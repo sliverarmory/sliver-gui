@@ -66,7 +66,11 @@ function ApplicationRoot(): React.JSX.Element {
     ) : <NetworkWindowApp />;
   }
   return surface === "cloud-deployment" ? (
-    <CloudDeploymentWindowApp />
+    window.cloudDeployment ? (
+      <ApplicationSettingsProvider api={window.cloudDeployment}>
+        <CloudDeploymentWindowApp />
+      </ApplicationSettingsProvider>
+    ) : <CloudDeploymentWindowApp />
   ) : surface === "ssh" ? (
     window.ssh ? (
       <ApplicationSettingsProvider api={window.ssh}>

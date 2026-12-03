@@ -6,6 +6,7 @@ import { useRendererTestEnvironment } from "../../../tests/renderer-test-helpers
 
 import type { TextEditorRemoteOverwriteRequest } from "../../../shared/text-editor-contracts";
 import { RemoteOverwriteDialog } from "./RemoteOverwriteDialog";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const request: TextEditorRemoteOverwriteRequest = {
   requestId: "00000000-0000-4000-8000-000000000001",
@@ -26,6 +27,16 @@ useRendererTestEnvironment();
 afterEach(cleanup);
 
 describe("RemoteOverwriteDialog", () => {
+  it("localizes the review while preserving remote data", () => {
+    render(<ApplicationLocaleProvider language="pt-BR">
+      <RemoteOverwriteDialog request={request} responseChoice={undefined} responseError={undefined} onRespond={vi.fn()} />
+    </ApplicationLocaleProvider>);
+    expect(screen.getByRole("alertdialog", { name: "Sobrescrever o arquivo remoto?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sobrescrever arquivo" })).toBeInTheDocument();
+    expect(screen.getByText("/tmp/remote.txt")).toBeInTheDocument();
+    expect(screen.getByText("Remote overwrite warning.")).toBeInTheDocument();
+  });
+
   it("treats a backdrop dismissal as cancellation and locks dismissal while responding", async () => {
     const onRespond = vi.fn();
     const user = userEvent.setup();

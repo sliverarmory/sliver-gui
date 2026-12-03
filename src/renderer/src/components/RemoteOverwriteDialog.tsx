@@ -3,6 +3,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { AlertDialog, Button } from "@heroui/react";
 
 import type { TextEditorRemoteOverwriteRequest } from "../../../shared/text-editor-contracts";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { editorAuxCopy } from "../i18n/editor-aux-copy";
 
 interface RemoteOverwriteDialogProps {
   readonly request: TextEditorRemoteOverwriteRequest | undefined;
@@ -17,6 +19,7 @@ export function RemoteOverwriteDialog({
   responseError,
   onRespond,
 }: RemoteOverwriteDialogProps): React.JSX.Element {
+  const copy = useLocalizedCopy(editorAuxCopy);
   const isResponding = responseChoice !== undefined;
 
   return (
@@ -35,38 +38,38 @@ export function RemoteOverwriteDialog({
             <AlertDialog.Icon status="warning">
               <FontAwesomeIcon aria-hidden className="size-5" icon={faTriangleExclamation} />
             </AlertDialog.Icon>
-            <AlertDialog.Heading>Overwrite remote file?</AlertDialog.Heading>
+            <AlertDialog.Heading>{copy.overwriteHeading}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             {request ? (
               <div className="space-y-4 text-sm">
                 <p className="leading-6 text-muted">
-                  Save the edited content over this file on the remote session?
+                  {copy.overwritePrompt}
                 </p>
 
-                <section aria-label="Remote file" className="rounded-xl border border-separator bg-default px-4 py-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Remote path</h3>
+                <section aria-label={copy.remoteFile} className="rounded-xl border border-separator bg-default px-4 py-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{copy.remotePath}</h3>
                   <p className="mt-1.5 select-all break-all font-mono text-sm text-foreground">{request.path}</p>
                 </section>
 
-                <section aria-label="Remote target" className="rounded-xl border border-separator bg-default px-4 py-3">
-                  <h3 className="font-medium text-foreground">{request.target.name || request.target.hostname || "Active session"}</h3>
+                <section aria-label={copy.remoteTarget} className="rounded-xl border border-separator bg-default px-4 py-3">
+                  <h3 className="font-medium text-foreground">{request.target.name || request.target.hostname || copy.activeSession}</h3>
                   <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-separator pt-3 text-xs">
-                    <dt className="text-muted">Hostname</dt>
-                    <dd className="min-w-0 break-words text-foreground">{request.target.hostname || "Unknown"}</dd>
-                    <dt className="text-muted">Backend</dt>
+                    <dt className="text-muted">{copy.hostname}</dt>
+                    <dd className="min-w-0 break-words text-foreground">{request.target.hostname || copy.unknown}</dd>
+                    <dt className="text-muted">{copy.backend}</dt>
                     <dd className="min-w-0 text-foreground">
                       <span>{request.target.backend.displayName}</span>{" "}
                       <span className="select-all break-all font-mono text-[11px] text-muted">({request.target.backend.id})</span>
                     </dd>
-                    <dt className="text-muted">Session ID</dt>
+                    <dt className="text-muted">{copy.sessionId}</dt>
                     <dd className="select-all break-all font-mono text-[11px] text-foreground">{request.target.sessionId}</dd>
                   </dl>
                 </section>
 
-                <section aria-label="Content digests" className="grid gap-3 sm:grid-cols-2">
-                  <DigestBlock digest={request.originalSha256} label="Original SHA-256" />
-                  <DigestBlock digest={request.newSha256} label="New SHA-256" />
+                <section aria-label={copy.contentDigests} className="grid gap-3 sm:grid-cols-2">
+                  <DigestBlock digest={request.originalSha256} label={copy.originalSha} />
+                  <DigestBlock digest={request.newSha256} label={copy.newSha} />
                 </section>
 
                 <div className="flex gap-3 rounded-xl bg-warning-soft px-4 py-3 text-warning-soft-foreground">
@@ -90,7 +93,7 @@ export function RemoteOverwriteDialog({
               variant="tertiary"
               onPress={() => onRespond(false)}
             >
-              {responseChoice === false ? "Cancelling…" : "Cancel"}
+              {responseChoice === false ? copy.cancelling : copy.cancel}
             </Button>
             <Button
               isDisabled={isResponding}
@@ -99,7 +102,7 @@ export function RemoteOverwriteDialog({
               variant="danger"
               onPress={() => onRespond(true)}
             >
-              {responseChoice === true ? "Overwriting…" : "Overwrite file"}
+              {responseChoice === true ? copy.overwriting : copy.overwriteFile}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>

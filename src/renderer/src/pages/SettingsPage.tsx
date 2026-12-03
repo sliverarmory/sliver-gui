@@ -1,6 +1,6 @@
 import { GhosttyThemeSettings } from "../components/GhosttyThemeSettings";
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, Description, Label, ListBox, Select, Tabs, toast } from "@heroui/react";
+import { Button, Card, Label, ListBox, Select, Tabs, toast } from "@heroui/react";
 import { Segment } from "@heroui-pro/react/segment";
 
 import {
@@ -151,10 +151,6 @@ export function SettingsPage({
                   </Select.Value>
                   <Select.Indicator />
                 </Select.Trigger>
-                <Description>
-                  <span className="block">{copy.languageDescription}</span>
-                  {settings.language === "system" ? <span className="block">{copy.systemLanguageDescription}</span> : null}
-                </Description>
                 <Select.Popover>
                   <ListBox>
                     <ListBox.Item id="system" textValue={copy.systemLanguage}>

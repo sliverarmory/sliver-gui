@@ -19,6 +19,7 @@ import {
   type NetworkWindowContext,
 } from "../../shared/network-forwarding-contracts";
 import { NetworkWindowApp } from "./NetworkWindowApp";
+import { ApplicationLocaleProvider } from "./i18n/ApplicationLocaleProvider";
 
 const session: NetworkSessionEntry = {
   session: {
@@ -235,6 +236,19 @@ function renderNetworkApp(): ReturnType<typeof render> {
 }
 
 describe("NetworkWindowApp", () => {
+  it("changes the network inventory and controls with the selected language", async () => {
+    const view = render(
+      <ApplicationLocaleProvider language="de"><NetworkWindowApp /></ApplicationLocaleProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Netzwerk" })).toBeInTheDocument();
+    expect(screen.getByRole("grid", { name: "Lokale Portweiterleitungen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aktualisieren" })).toBeInTheDocument();
+
+    view.rerender(<ApplicationLocaleProvider language="pt-BR"><NetworkWindowApp /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Rede" })).toBeInTheDocument();
+    expect(screen.getByRole("grid", { name: "Encaminhamentos locais de portas" })).toBeInTheDocument();
+  });
+
   it("loads the standalone inventory, routes native navigation, and releases subscriptions", async () => {
     const view = renderNetworkApp();
 

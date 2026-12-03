@@ -148,6 +148,19 @@ afterEach(() => {
 });
 
 describe("ApplicationContextMenuController", () => {
+  it("uses the current application language for trusted context-menu labels", () => {
+    let language = "de";
+    controller.dispose();
+    controller = new ApplicationContextMenuController(() => language);
+    const contents = new FakeWebContents(244);
+    controller.install(contents as unknown as WebContents);
+    emitContextMenu(contents, contextParams({ selectionText: "sample", editFlags: editFlags({ canCopy: true }) }));
+    expect(actionItem(sentRequest(contents), "copy")?.label).toBe("Kopieren");
+    language = "pt-BR";
+    emitContextMenu(contents, contextParams({ selectionText: "sample", editFlags: editFlags({ canCopy: true }) }));
+    expect(actionItem(sentRequest(contents), "copy")?.label).toBe("Copiar");
+  });
+
   it("installs the isolated action channel and emits a serializable native-event model", () => {
     const contents = new FakeWebContents(41);
     controller.install(contents as unknown as WebContents);

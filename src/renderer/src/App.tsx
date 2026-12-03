@@ -48,7 +48,6 @@ import {
   type ApplicationSettingsValues,
   type ResolvedApplicationIcon,
 } from "../../shared/application-settings-contracts";
-import { CONSOLE_WINDOW_OPEN_REQUEST_ERROR } from "../../shared/console-contracts";
 import type { BeaconSummary, SessionSummary, TargetRef } from "../../shared/target-contracts";
 import sliverDarkIcon from "../../../build/icon1a-dark.png";
 import sliverLightIcon from "../../../build/icon1a-light.png";
@@ -77,6 +76,7 @@ import {
 import { TargetsPage } from "./pages/TargetsPage";
 import { ApplicationLocaleProvider, useMessages } from "./i18n/ApplicationLocaleProvider";
 import { formatMessage, messagesForLanguage } from "./i18n/messages";
+import { shellText, useShellText, type ShellCopyKey } from "./i18n/shell-copy";
 
 type ViewId = "overview" | "operations" | "sessions" | "beacons" | "generate" | "artifacts" | "websites" | "loot" | "credentials" | "settings";
 
@@ -175,6 +175,7 @@ export function App() {
   );
   const settings = applicationSettings?.settings ?? standaloneSettings;
   const language = resolveApplicationLanguage(settings);
+  const t = (key: ShellCopyKey): string => shellText(language, key);
   const { settings: settingsCopy, shortcutActions, shell, navigation, palette } =
     messagesForLanguage(language);
   const [snapshot, setSnapshot] = useState<SliverSnapshot>(() => disconnectedSnapshot());
@@ -251,7 +252,7 @@ export function App() {
         const result = await window.sliver.listSavedConfigs();
         if (!result.ok || !result.value) {
           setSavedConfigs([]);
-          setSavedConfigError(result.error ?? "Could not load saved configurations");
+          setSavedConfigError(result.error ?? t("loadConfigsFailed"));
           return;
         }
         setSavedConfigs(result.value);
@@ -269,7 +270,7 @@ export function App() {
     } finally {
       if (savedConfigLoadRef.current === request) savedConfigLoadRef.current = null;
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     let mounted = true;
@@ -390,21 +391,21 @@ export function App() {
       const result = await window.sliver.chooseConfig();
       if (!result.ok || !result.value) {
         if (result.error && !/cancel/i.test(result.error)) {
-          toast.danger("Connection failed", { description: result.error });
+          toast.danger(t("connectionFailed"), { description: result.error });
         }
         return;
       }
       if (snapshotEventGenerationRef.current === eventGeneration) setSnapshot(result.value);
       setIsConfigSelectorOpen(false);
-      toast.success("Connected", { description: result.value.connection.server });
+      toast.success(t("connected"), { description: result.value.connection.server });
     } catch (error) {
-      toast.danger("Connection failed", {
+      toast.danger(t("connectionFailed"), {
         description: error instanceof Error ? error.message : String(error),
       });
     } finally {
       setIsConnecting(false);
     }
-  }, []);
+  }, [language]);
 
   const connectSavedConfig = useCallback(async (config: SavedConfigSummary): Promise<void> => {
     const eventGeneration = snapshotEventGenerationRef.current;
@@ -412,82 +413,86 @@ export function App() {
     try {
       const result = await window.sliver.connectSavedConfig(config.id);
       if (!result.ok || !result.value) {
-        toast.danger("Connection failed", { description: result.error });
+        toast.danger(t("connectionFailed"), { description: result.error });
         return;
       }
       if (snapshotEventGenerationRef.current === eventGeneration) setSnapshot(result.value);
       setIsConfigSelectorOpen(false);
-      toast.success("Connected", { description: result.value.connection.server });
+      toast.success(t("connected"), { description: result.value.connection.server });
     } catch (error) {
-      toast.danger("Connection failed", {
+      toast.danger(t("connectionFailed"), {
         description: error instanceof Error ? error.message : String(error),
       });
     } finally {
       setIsConnecting(false);
     }
-  }, []);
+  }, [language]);
 
   const importConfig = useCallback(async (displayName: string): Promise<void> => {
     const result = await window.sliver.importConfig({ displayName });
     if (!result.ok || !result.value) {
       if (result.error && /cancel/i.test(result.error)) return;
-      throw new Error(result.error ?? "Could not import the configuration");
+      throw new Error(result.error ?? t("importConfigFailed"));
     }
     await loadSavedConfigs(true);
-    toast.success("Configuration imported", { description: result.value.displayName });
-  }, [loadSavedConfigs]);
+    toast.success(t("configImported"), { description: result.value.displayName });
+  }, [language, loadSavedConfigs]);
 
   const removeConfig = useCallback(async (config: SavedConfigSummary): Promise<void> => {
     const result = await window.sliver.removeSavedConfig({ id: config.id });
-    if (!result.ok) throw new Error(result.error ?? "Could not remove the configuration");
+    if (!result.ok) throw new Error(result.error ?? t("removeConfigFailed"));
     await loadSavedConfigs(true);
-    toast.success("Configuration forgotten", {
+    toast.success(t("configForgotten"), {
       description: config.displayName,
     });
-  }, [loadSavedConfigs]);
+  }, [language, loadSavedConfigs]);
 
   const disconnect = useCallback(async () => {
     const eventGeneration = snapshotEventGenerationRef.current;
     const result = await window.sliver.disconnect();
     if (!result.ok || !result.value) {
-      toast.danger("Could not disconnect", { description: result.error });
+      toast.danger(t("disconnectFailed"), { description: result.error });
       return;
     }
     if (snapshotEventGenerationRef.current === eventGeneration) setSnapshot(result.value);
-  }, []);
+  }, [language]);
 
   const refreshServer = useCallback(async (): Promise<void> => {
     const eventGeneration = snapshotEventGenerationRef.current;
     const result = await window.sliver.refresh();
     if (!result.ok || !result.value) {
-      toast.danger("Could not refresh server", { description: result.error });
+      toast.danger(t("refreshServerFailed"), { description: result.error });
       return;
     }
     if (snapshotEventGenerationRef.current === eventGeneration) setSnapshot(result.value);
     setLootCountRefreshSequence((current) => current + 1);
     invalidateCredentialCount();
-  }, [invalidateCredentialCount]);
+  }, [invalidateCredentialCount, language]);
 
   async function openWindow(inheritConnection: boolean) {
     const result = await window.sliver.openWindow({ inheritConnection });
-    if (!result.ok) toast.danger("Could not open window", { description: result.error });
+    if (!result.ok) toast.danger(t("openWindowFailed"), { description: result.error });
   }
 
   async function reportScreenshot(): Promise<void> {
     try {
       const result = await window.sliver.reportScreenshot();
       if (!result.ok || !result.value) {
-        toast.danger("Could not capture screenshots", {
-          description: result.error ?? "The screenshots could not be saved.",
+        toast.danger(t("captureScreenshotsFailed"), {
+          description: result.error ?? t("screenshotsSaveFailed"),
         });
         return;
       }
       const count = result.value.files.length;
-      toast.success("Report screenshots saved", {
-        description: `Saved ${count} ${count === 1 ? "window" : "windows"} to ${result.value.directory}.`,
+      const plural = new Intl.PluralRules(language).select(count);
+      toast.success(t("screenshotsSaved"), {
+        description: formatMessage(t(plural === "one" ? "screenshotOne" : plural === "few" ? "screenshotFew" : "screenshotMany"), {
+          count: new Intl.NumberFormat(language).format(count),
+          directory: result.value.directory,
+        }),
       });
     } catch (error) {
-      toast.danger("Could not capture screenshots", {
+      toast.danger(t("captureScreenshotsFailed"), {
         description: error instanceof Error ? error.message : String(error),
       });
     }
@@ -497,10 +502,10 @@ export function App() {
     try {
       const result = await window.sliver.openCloudDeploymentWindow();
       if (!result.ok) {
-        toast.danger("Could not open Cloud Deployment", { description: result.error });
+        toast.danger(t("openCloudFailed"), { description: result.error });
       }
     } catch (error) {
-      toast.danger("Could not open Cloud Deployment", {
+      toast.danger(t("openCloudFailed"), {
         description: error instanceof Error ? error.message : String(error),
       });
     }
@@ -510,11 +515,11 @@ export function App() {
     try {
       const result = await window.sliver.openRdpWindow();
       if (!result.ok) {
-        toast.danger("Could not open Remote Desktop", { description: result.error });
+        toast.danger(t("openRdpFailed"), { description: result.error });
       }
     } catch {
-      toast.danger("Could not open Remote Desktop", {
-        description: "The Remote Desktop window could not be opened. Try again.",
+      toast.danger(t("openRdpFailed"), {
+        description: t("rdpOpenRequestFailed"),
       });
     }
   }
@@ -523,14 +528,14 @@ export function App() {
     try {
       const result = await window.sliver.openConsoleWindow();
       if (!result.ok) {
-        toast.danger("Could not open Sliver console", { description: result.error });
+        toast.danger(t("openConsoleFailed"), { description: result.error });
       }
     } catch {
-      toast.danger("Could not open Sliver console", {
-        description: CONSOLE_WINDOW_OPEN_REQUEST_ERROR,
+      toast.danger(t("openConsoleFailed"), {
+        description: t("consoleOpenRequestFailed"),
       });
     }
-  }, []);
+  }, [language]);
 
   useConsoleShortcut({ isEnabled: connected, onOpenConsole: openConsole, settings });
 
@@ -628,7 +633,7 @@ export function App() {
       target.id !== session.id ||
       target.backendEpoch !== backendEpoch
     ) {
-      toast.warning("Session changed", { description: "Reconnect and select the session again." });
+      toast.warning(t("sessionChanged"), { description: t("reconnectSession") });
       return;
     }
     setSessionWorkspaceRoute({
@@ -639,7 +644,7 @@ export function App() {
     });
     setBeaconWorkspaceRoute(undefined);
     setView("sessions");
-  }, [setView, snapshot.connection.epoch, snapshot.connection.incarnation]);
+  }, [language, setView, snapshot.connection.epoch, snapshot.connection.incarnation]);
   const changeSessionWorkspace = useCallback((next: SliverSnapshot, route: SessionWorkspaceRoute) => {
     setSnapshot(next);
     setSessionWorkspaceRoute(route);
@@ -652,7 +657,7 @@ export function App() {
       target.id !== beacon.id ||
       target.backendEpoch !== backendEpoch
     ) {
-      toast.warning("Beacon changed", { description: "Reconnect and select the beacon again." });
+      toast.warning(t("beaconChanged"), { description: t("reconnectBeacon") });
       return;
     }
     setBeaconWorkspaceRoute({
@@ -661,7 +666,7 @@ export function App() {
     });
     setSessionWorkspaceRoute(undefined);
     setView("beacons");
-  }, [setView, snapshot.connection.epoch, snapshot.connection.incarnation]);
+  }, [language, setView, snapshot.connection.epoch, snapshot.connection.incarnation]);
 
   useEffect(() => {
     if (!sessionWorkspaceRoute) return;
@@ -1471,11 +1476,14 @@ function CompatibilityMismatchModal({
   snapshot: SliverSnapshot;
   onOpenChange: (isOpen: boolean) => void;
 }) {
+  const t = useShellText();
   const capabilities = snapshot.connection.capabilities;
   if (capabilities?.compatibility !== "degraded") return null;
 
-  const serverVersion = capabilities.serverVersion ?? snapshot.connection.version ?? "Not reported";
-  const reason = capabilities.reason ?? `This server is outside the compatible ${SLIVER_PROTOCOL_COMPATIBILITY.series} version series`;
+  const serverVersion = capabilities.serverVersion ?? snapshot.connection.version ?? t("notReported");
+  const reason = capabilities.reason ?? formatMessage(t("compatibilityReason"), {
+    series: SLIVER_PROTOCOL_COMPATIBILITY.series,
+  });
 
   return (
     <Modal.Backdrop isOpen={isOpen} variant="blur" onOpenChange={onOpenChange}>
@@ -1490,23 +1498,23 @@ function CompatibilityMismatchModal({
               <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} className="size-4" />
             </Modal.Icon>
             <div className="min-w-0 flex-1">
-              <Modal.Heading>Server version mismatch</Modal.Heading>
+              <Modal.Heading>{t("mismatchHeading")}</Modal.Heading>
               <p
                 className="mt-1 text-sm font-normal leading-relaxed text-muted"
                 id="server-version-mismatch-description"
               >
-                Sliver Desktop connected successfully, but this server is outside the version series verified for this app.
+                {t("mismatchDescription")}
               </p>
             </div>
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-3">
             <dl className="grid gap-2 rounded-xl border border-separator bg-default p-3 text-sm">
               <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted">Connected server</dt>
+                <dt className="text-muted">{t("connectedServer")}</dt>
                 <dd className="text-right font-medium text-foreground">{serverVersion}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted">Compatible series</dt>
+                <dt className="text-muted">{t("compatibleSeries")}</dt>
                 <dd className="font-mono text-xs text-foreground">{SLIVER_PROTOCOL_COMPATIBILITY.series}</dd>
               </div>
             </dl>
@@ -1515,7 +1523,7 @@ function CompatibilityMismatchModal({
             </p>
           </Modal.Body>
           <Modal.Footer>
-            <Button slot="close">Continue</Button>
+            <Button slot="close">{t("continue")}</Button>
           </Modal.Footer>
         </Modal.Dialog>
       </Modal.Container>

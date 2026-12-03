@@ -4,7 +4,7 @@ import { detectApplicationSystemLanguage } from "./application-system-language.j
 
 describe("detectApplicationSystemLanguage", () => {
   it("selects the first supported language in system preference order", () => {
-    expect(detectApplicationSystemLanguage(() => ["de-DE", "fr-CA", "es-419"])).toBe("fr");
+    expect(detectApplicationSystemLanguage(() => ["it-IT", "fr-CA", "es-419"])).toBe("fr");
     expect(detectApplicationSystemLanguage(() => ["es-419", "fr-CA"])).toBe("es");
     expect(detectApplicationSystemLanguage(() => ["en-GB", "ja-JP"])).toBe("en");
   });
@@ -16,16 +16,19 @@ describe("detectApplicationSystemLanguage", () => {
     ["fr", "fr"],
     ["fr-FR@euro", "fr"],
     ["en-US@posix", "en"],
+    ["de-DE", "de"],
+    ["pt-BR", "pt-BR"],
+    ["PT-br-u-ca-gregory", "pt-BR"],
   ])("uses the language of %s", (locale, language) => {
     expect(detectApplicationSystemLanguage(() => [locale, "ja-JP"])).toBe(language);
   });
 
   it("skips malformed and unsupported preferences", () => {
-    expect(detectApplicationSystemLanguage(() => ["", "C", "es--MX", "fr@!", "de-DE", "uk-UA"])).toBe("uk");
+    expect(detectApplicationSystemLanguage(() => ["", "C", "es--MX", "fr@!", "pt-PT", "it-IT", "uk-UA"])).toBe("uk");
   });
 
   it("falls back to English when the system cannot provide a supported preference", () => {
-    expect(detectApplicationSystemLanguage(() => ["de-DE", "it-IT"])).toBe("en");
+    expect(detectApplicationSystemLanguage(() => ["pt-PT", "it-IT"])).toBe("en");
     expect(detectApplicationSystemLanguage(() => [])).toBe("en");
     expect(detectApplicationSystemLanguage(() => { throw new Error("System language unavailable"); })).toBe("en");
   });

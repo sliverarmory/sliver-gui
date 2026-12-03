@@ -6,6 +6,8 @@ import {
   isCommandPaletteShortcut,
   normalizeCommandPaletteShortcutKey,
 } from "../../../shared/application-settings-contracts";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { shortcutRecorderCopy } from "../i18n/shortcut-recorder-copy";
 
 interface ShortcutKeyboardEvent {
   readonly altKey: boolean;
@@ -31,6 +33,7 @@ export function CommandPaletteShortcutRecorder({
   shortcut,
   onChange,
 }: CommandPaletteShortcutRecorderProps): React.JSX.Element {
+  const copy = useLocalizedCopy(shortcutRecorderCopy);
   const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -49,10 +52,10 @@ export function CommandPaletteShortcutRecorder({
     if (!next) {
       const hasModifier = isApplePlatform() ? event.metaKey : event.ctrlKey;
       setError(hasModifier && normalizeCommandPaletteShortcutKey(event.key, event.code)
-        ? "That shortcut is reserved by the app or operating system. Try another."
+        ? copy.reserved
         : hasModifier
-          ? "Press a letter, number, or function key with the modifier."
-          : "Include Command on macOS or Ctrl on Windows and Linux.");
+          ? copy.keyRequired
+          : copy.modifierRequired);
       return;
     }
 
@@ -81,7 +84,7 @@ export function CommandPaletteShortcutRecorder({
             setError(undefined);
           }}
         >
-          {isRecording ? "Press shortcut…" : "Change shortcut"}
+          {isRecording ? copy.pressShortcut : copy.changeShortcut}
         </Button>
         <Button
           isDisabled={isDisabled || shortcut === DEFAULT_COMMAND_PALETTE_SHORTCUT}
@@ -89,14 +92,14 @@ export function CommandPaletteShortcutRecorder({
           variant="tertiary"
           onPress={() => onChange(DEFAULT_COMMAND_PALETTE_SHORTCUT)}
         >
-          Reset
+          {copy.reset}
         </Button>
       </div>
       <p
         aria-live="polite"
         className={error ? "text-xs text-danger sm:text-right" : "text-xs text-muted sm:text-right"}
       >
-        {error ?? (isRecording ? "Press Escape to cancel." : "Works while a Sliver Desktop window is focused.")}
+        {error ?? (isRecording ? copy.escapeCancels : copy.windowFocused)}
       </p>
     </div>
   );

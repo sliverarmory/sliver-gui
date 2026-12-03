@@ -41,6 +41,9 @@ import {
 } from "../components/GhosttyTerminal";
 import { applicationTerminalAppearance } from "../components/application-terminal-appearance";
 import { useApplicationSettings } from "../components/ApplicationSettingsProvider";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { sessionTerminalText, type SessionTerminalCopyKey } from "../i18n/session-terminal-copy";
+import type { ApplicationLanguage } from "../../../shared/application-settings-contracts";
 import {
   SessionShellTransport,
   type SessionShellTransportSnapshot,
@@ -51,6 +54,15 @@ const DEFAULT_COLUMNS = 80;
 const MAX_PASTE_BYTES = 64 * 1_024;
 const METRICS_UPDATE_MILLISECONDS = 250;
 const WIDE_SHELL_WORKSPACE_QUERY = "(min-width: 768px)";
+
+function useTerminalText() {
+  const language = useApplicationLanguage();
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const text = useCallback((key: SessionTerminalCopyKey, values?: Record<string, string | number>) =>
+    sessionTerminalText(languageRef.current, key, values), []);
+  return { language, languageRef, text };
+}
 
 let cachedTerminalRuntime: TerminalRuntimeAsset | undefined;
 let pendingTerminalRuntime: Promise<TerminalRuntimeAsset> | undefined;
@@ -123,6 +135,7 @@ export function SessionTerminalPanel({
   route,
   session,
 }: SessionTerminalPanelProps): React.JSX.Element {
+  const { languageRef, text } = useTerminalText();
   const applicationSettings = useApplicationSettings();
   const routeIdentity = terminalRouteIdentity(route);
   const routeIdentityRef = useRef(routeIdentity);
@@ -202,7 +215,7 @@ export function SessionTerminalPanel({
         generation !== lifecycleGenerationRef.current ||
         !isCurrent(expectedIdentity)
       ) return undefined;
-      if (!result.ok || !result.value) throw new Error(result.error ?? "Managed shells are unavailable");
+      if (!result.ok || !result.value) throw new Error(result.error ?? text("inventoryUnavailable"));
       inventoryRef.current = result.value;
       setInventory(result.value);
       const nextSelection = chooseSelectedResource(result.value.resources, selectedResourceIdRef.current);
@@ -218,7 +231,7 @@ export function SessionTerminalPanel({
       ) setError(errorMessage(caught));
       return undefined;
     }
-  }, [isCurrent, routeIdentity]);
+  }, [isCurrent, routeIdentity, text]);
 
   useEffect(() => {
     const generation = ++lifecycleGenerationRef.current;
@@ -246,7 +259,7 @@ export function SessionTerminalPanel({
 
     void (async () => {
       try {
-        const runtime = await loadCachedTerminalRuntime();
+        const runtime = await loadCachedTerminalRuntime(text);
         if (
           disposed ||
           generation !== lifecycleGenerationRef.current ||
@@ -413,7 +426,7 @@ export function SessionTerminalPanel({
         generation !== lifecycleGenerationRef.current ||
         !isCurrent(expectedIdentity)
       ) return;
-      if (!result.ok || !result.value) throw new Error(result.error ?? "The shell could not be prepared");
+      if (!result.ok || !result.value) throw new Error(result.error ?? text("prepareFailed"));
       await attachWithTicket(
         result.value.resourceId,
         result.value.attachment.attachmentToken,
@@ -432,7 +445,7 @@ export function SessionTerminalPanel({
         isCurrent(expectedIdentity)
       ) setIsStarting(false);
     }
-  }, [attachWithTicket, isCurrent, routeIdentity, session.os]);
+  }, [attachWithTicket, isCurrent, routeIdentity, session.os, text]);
 
   const startAttachmentPump = useCallback((
     expectedIdentity = routeIdentity,
@@ -466,14 +479,14 @@ export function SessionTerminalPanel({
         if (!resource) {
           if (desiredAttachmentResourceIdRef.current === resourceId) {
             desiredAttachmentResourceIdRef.current = undefined;
-            setError("The selected managed shell is no longer available");
+            setError(text("selectedUnavailable"));
           }
           continue;
         }
         if (resource.state !== "detached") {
           if (desiredAttachmentResourceIdRef.current === resourceId) {
             desiredAttachmentResourceIdRef.current = undefined;
-            setError(`Only a detached shell can be attached (${shellStateLabel(resource.state)})`);
+            setError(text("detachedOnly", { state: shellStateLabel(resource.state, languageRef.current) }));
           }
           continue;
         }
@@ -502,7 +515,7 @@ export function SessionTerminalPanel({
         if (!attachmentResult.ok || !attachmentResult.value?.attachment) {
           if (desiredAttachmentResourceIdRef.current === resourceId) {
             desiredAttachmentResourceIdRef.current = undefined;
-            setError(attachmentResult.error ?? "The managed shell could not be attached");
+            setError(attachmentResult.error ?? text("attachFailed"));
           }
           continue;
         }
@@ -575,7 +588,7 @@ export function SessionTerminalPanel({
       }
     });
     attachmentPumpRef.current = { generation, promise: pump };
-  }, [activateTransport, focusAttachedResource, isCurrent, loadInventory, routeIdentity]);
+  }, [activateTransport, focusAttachedResource, isCurrent, loadInventory, routeIdentity, text]);
   startAttachmentPumpRef.current = startAttachmentPump;
 
   const selectAndAttach = useCallback((resourceId: string): void => {
@@ -608,19 +621,19 @@ export function SessionTerminalPanel({
 
     const resource = inventoryRef.current?.resources.find((candidate) => candidate.resourceId === resourceId);
     if (!resource) {
-      setError("The selected managed shell is no longer available");
+      setError(text("selectedUnavailable"));
       return;
     }
     if (resource.state !== "detached") {
       desiredAttachmentResourceIdRef.current = undefined;
-      setError(`Only a detached shell can be attached (${shellStateLabel(resource.state)})`);
+      setError(text("detachedOnly", { state: shellStateLabel(resource.state, languageRef.current) }));
       return;
     }
 
     desiredAttachmentResourceIdRef.current = resourceId;
     setError(undefined);
     startAttachmentPump(routeIdentity, lifecycleGenerationRef.current);
-  }, [focusAttachedResource, routeIdentity, startAttachmentPump]);
+  }, [focusAttachedResource, routeIdentity, startAttachmentPump, text]);
 
   useEffect(() => {
     if (!preferredResourceId || panelStatus !== "ready" || !inventory) return;
@@ -680,7 +693,7 @@ export function SessionTerminalPanel({
         generation !== lifecycleGenerationRef.current ||
         !isCurrent(expectedIdentity)
       ) return;
-      if (!result.ok || !result.value) throw new Error(result.error ?? `The shell could not be ${action}ed`);
+      if (!result.ok || !result.value) throw new Error(result.error ?? text("actionFailed", { action: text(action === "close" ? "close" : action === "kill" ? "kill" : action === "detach" ? "detach" : "attach") }));
       if (action !== "attach") {
         releaseTransport(resourceId, action === "detach" ? "detach" : "close");
       }
@@ -697,27 +710,27 @@ export function SessionTerminalPanel({
         isCurrent(expectedIdentity)
       ) setActiveAction(undefined);
     }
-  }, [isCurrent, loadInventory, releaseTransport, routeIdentity]);
+  }, [isCurrent, loadInventory, releaseTransport, routeIdentity, text]);
 
   const copySelection = useCallback(async () => {
     try {
-      requireActiveClipboardGesture();
+      requireActiveClipboardGesture(text);
       const selection = selectedTerminalHandle(attachedTerminalsRef.current, selectedResourceIdRef.current)
         ?.getSelection() ?? "";
       if (!selection) {
-        toast.warning("Nothing selected", { description: "Select terminal text before copying." });
+        toast.warning(text("nothingSelected"), { description: text("selectBeforeCopy") });
         return;
       }
-      if (!navigator.clipboard?.writeText) throw new Error("Clipboard write is unavailable");
+      if (!navigator.clipboard?.writeText) throw new Error(text("clipboardWriteUnavailable"));
       await navigator.clipboard.writeText(selection);
-      toast.success("Selection copied");
+      toast.success(text("selectionCopied"));
     } catch (caught) {
-      toast.danger("Could not copy selection", { description: errorMessage(caught) });
+      toast.danger(text("copyFailed"), { description: errorMessage(caught) });
     }
-  }, []);
+  }, [text]);
 
   const stagePaste = useCallback((
-    text: string,
+    clipboardText: string,
     resourceId: string,
     entry: AttachedTerminal,
     expectedIdentity: string,
@@ -728,21 +741,21 @@ export function SessionTerminalPanel({
       attachedTerminalsRef.current.get(resourceId) !== entry
     ) return;
 
-    const review = inspectPaste(text);
+    const review = inspectPaste(clipboardText);
     if (review.bytes === 0) {
-      toast.warning("Clipboard is empty");
+      toast.warning(text("clipboardEmpty"));
       return;
     }
-    if (review.bytes > MAX_PASTE_BYTES) throw new Error(`Clipboard text exceeds ${MAX_PASTE_BYTES} bytes`);
-    if (text.includes("\0")) throw new Error("Clipboard text contains a NUL byte");
+    if (review.bytes > MAX_PASTE_BYTES) throw new Error(sessionTerminalText(languageRef.current, "clipboardTooLarge", { count: MAX_PASTE_BYTES }));
+    if (clipboardText.includes("\0")) throw new Error(text("clipboardNul"));
     if (requiresPasteConfirmation(review)) {
-      pendingPasteRef.current = { entry, resourceId, routeIdentity: expectedIdentity, text };
+      pendingPasteRef.current = { entry, resourceId, routeIdentity: expectedIdentity, text: clipboardText };
       setPasteReview(review);
       return;
     }
-    entry.terminalRef.current?.paste(text);
+    entry.terminalRef.current?.paste(clipboardText);
     entry.terminalRef.current?.focus();
-  }, [isCurrent]);
+  }, [isCurrent, text]);
 
   const requestPaste = useCallback(async () => {
     const expectedIdentity = routeIdentity;
@@ -750,14 +763,14 @@ export function SessionTerminalPanel({
     const entry = resourceId ? attachedTerminalsRef.current.get(resourceId) : undefined;
     if (!resourceId || !entry || !isCurrent(expectedIdentity)) return;
     try {
-      requireActiveClipboardGesture();
-      if (!navigator.clipboard?.readText) throw new Error("Clipboard read is unavailable");
-      const text = await navigator.clipboard.readText();
-      stagePaste(text, resourceId, entry, expectedIdentity);
+      requireActiveClipboardGesture(text);
+      if (!navigator.clipboard?.readText) throw new Error(text("clipboardReadUnavailable"));
+      const clipboardText = await navigator.clipboard.readText();
+      stagePaste(clipboardText, resourceId, entry, expectedIdentity);
     } catch (caught) {
-      toast.danger("Could not paste", { description: errorMessage(caught) });
+      toast.danger(text("pasteFailed"), { description: errorMessage(caught) });
     }
-  }, [isCurrent, routeIdentity, stagePaste]);
+  }, [isCurrent, routeIdentity, stagePaste, text]);
 
   const confirmPaste = useCallback(() => {
     const pending = pendingPasteRef.current;
@@ -773,9 +786,9 @@ export function SessionTerminalPanel({
       pending.entry.terminalRef.current?.paste(pending.text);
       pending.entry.terminalRef.current?.focus();
     } catch (caught) {
-      toast.danger("Could not paste", { description: errorMessage(caught) });
+      toast.danger(text("pasteFailed"), { description: errorMessage(caught) });
     }
-  }, [isCurrent]);
+  }, [isCurrent, text]);
 
   const resources = useMemo(() => (
     [...(inventory?.resources ?? [])].sort((left, right) => left.createdAt.localeCompare(right.createdAt))
@@ -813,7 +826,7 @@ export function SessionTerminalPanel({
         <GhosttyTerminal
           ref={entry.terminalRef}
           {...(terminalAppearance ? { appearance: terminalAppearance } : {})}
-          ariaLabel={`Interactive shell for ${session.name || session.hostname || session.id}`}
+          ariaLabel={text("interactiveShellFor", { name: session.name || session.hostname || session.id })}
           enableClipboard
           pipedWindowsInput={isWindows(session.os)}
           transport={entry.transport}
@@ -891,15 +904,15 @@ export function SessionTerminalPanel({
         <div className="flex min-w-0 items-center gap-3">
           <span className="section-icon"><FontAwesomeIcon aria-hidden icon={faTerminal} /></span>
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-foreground" id="session-shells-heading">Managed Shells</h2>
-            <p className="text-xs text-muted">Bounded, session-only interactive streams owned by this window.</p>
+            <h2 className="text-base font-semibold text-foreground" id="session-shells-heading">{text("managedShells")}</h2>
+            <p className="text-xs text-muted">{text("managedShellsDescription")}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           {onPopOut && !isDedicated ? (
             <Tooltip delay={250}>
               <Button
-                aria-label="Pop out managed shells"
+                aria-label={text("popOut")}
                 isDisabled={isStarting || isAttaching}
                 isIconOnly
                 isPending={isPoppingOut}
@@ -909,7 +922,7 @@ export function SessionTerminalPanel({
               >
                 <FontAwesomeIcon aria-hidden icon={faUpRightFromSquare} />
               </Button>
-              <Tooltip.Content>Pop out managed shells</Tooltip.Content>
+              <Tooltip.Content>{text("popOut")}</Tooltip.Content>
             </Tooltip>
           ) : null}
           <Button
@@ -919,7 +932,7 @@ export function SessionTerminalPanel({
             variant="primary"
             onPress={() => void startShell()}
           >
-            New shell
+            {text("newShell")}
           </Button>
         </div>
       </div>
@@ -958,7 +971,7 @@ export function SessionTerminalPanel({
               <Sheet.Dialog className="h-full">
                 <Sheet.CloseTrigger />
                 <Sheet.Header>
-                  <Sheet.Heading>Managed Shells</Sheet.Heading>
+                  <Sheet.Heading>{text("managedShells")}</Sheet.Heading>
                 </Sheet.Header>
                 <Sheet.Body className="min-h-0 p-0">{shellList}</Sheet.Body>
               </Sheet.Dialog>
@@ -1002,29 +1015,30 @@ function ShellList({
   selectedResourceId: string | undefined;
   onSelect: (resourceId: string) => void;
 }): React.JSX.Element {
+  const { language, text } = useTerminalText();
   const selection = useMemo<Selection>(() => (
     selectedResourceId ? new Set([selectedResourceId]) : new Set()
   ), [selectedResourceId]);
   return (
-    <aside className="flex h-full min-h-0 flex-col bg-surface-secondary" aria-label="Managed shell inventory">
+    <aside className="flex h-full min-h-0 flex-col bg-surface-secondary" aria-label={text("shellInventory")}>
       <div className="px-4 pb-3 pt-4">
-        <p className="text-sm font-medium text-foreground">Shells</p>
+        <p className="text-sm font-medium text-foreground">{text("shells")}</p>
         <p className="mt-0.5 text-xs tabular-nums text-muted">
-          {aggregate ? `${aggregate.metrics.activeStreams} active · ${aggregate.metrics.detachedStreams} detached` : "Window-scoped inventory"}
+          {aggregate ? text("activeDetached", { active: aggregate.metrics.activeStreams, detached: aggregate.metrics.detachedStreams }) : text("windowInventory")}
         </p>
       </div>
       <ScrollShadow className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" hideScrollBar={false}>
         <ListView
-          aria-label="Managed shells"
+          aria-label={text("managedShells")}
           disabledKeys={isInteractionDisabled ? resources.map((resource) => resource.resourceId) : []}
           items={resources}
           renderEmptyState={() => (
             <EmptyState className="min-h-64 px-4 py-10" size="sm">
               <EmptyState.Header>
                 <EmptyState.Media variant="icon"><FontAwesomeIcon aria-hidden icon={faTerminal} /></EmptyState.Media>
-                <EmptyState.Title>{isLoading ? "Loading shells" : "No managed shells"}</EmptyState.Title>
+                <EmptyState.Title>{isLoading ? text("loadingShells") : text("noShells")}</EmptyState.Title>
                 <EmptyState.Description>
-                  {isLoading ? "Reading this window’s bounded stream inventory…" : "Start a shell to create a session-only managed stream."}
+                  {isLoading ? text("readingInventory") : text("startToCreate")}
                 </EmptyState.Description>
               </EmptyState.Header>
             </EmptyState>
@@ -1043,27 +1057,27 @@ function ShellList({
           {(resource) => (
             <ListView.Item
               id={resource.resourceId}
-              textValue={shellListTitle(resources, resource)}
+              textValue={shellListTitle(resources, resource, language)}
               onPress={() => onSelect(resource.resourceId)}
             >
               <ListView.ItemContent>
                 <span aria-hidden className={`size-2 shrink-0 rounded-full ${shellStateDot(resource.state)}`} />
                 <div className="flex min-w-0 flex-col">
-                  <ListView.Title>{shellListTitle(resources, resource)}</ListView.Title>
+                  <ListView.Title>{shellListTitle(resources, resource, language)}</ListView.Title>
                   <ListView.Description>
-                    {shellStateLabel(resource.state)} · {ptyLabel(resource.pty)}
+                    {shellStateLabel(resource.state, language)} · {ptyLabel(resource.pty, language)}
                   </ListView.Description>
                 </div>
               </ListView.ItemContent>
               <ListView.ItemAction>
-                <span className="text-[11px] tabular-nums text-muted">{formatShortTime(resource.lastActivityAt)}</span>
+                <span className="text-[11px] tabular-nums text-muted">{formatShortTime(resource.lastActivityAt, language)}</span>
               </ListView.ItemAction>
             </ListView.Item>
           )}
         </ListView>
       </ScrollShadow>
       <p className="px-4 py-3 text-[11px] leading-relaxed text-muted">
-        Payload bytes stay inside the terminal transport and are never added to activity history.
+        {text("payloadPrivate")}
       </p>
     </aside>
   );
@@ -1106,6 +1120,7 @@ function TerminalSurface({
   onRequestKill: (resourceId: string) => void;
   onStart: () => void;
 }): React.JSX.Element {
+  const { language, text } = useTerminalText();
   const isAttached = Boolean(selectedResource && activeResourceId === selectedResource.resourceId);
   const isBusy = isStarting || isAttaching;
   const [isStatisticsOpen, setIsStatisticsOpen] = useState(false);
@@ -1122,12 +1137,12 @@ function TerminalSurface({
       <div className="flex shrink-0 flex-col gap-3 bg-surface px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-2">
           {!isWide ? (
-            <Button size="sm" variant="secondary" onPress={onOpenShellList}>Shells</Button>
+            <Button size="sm" variant="secondary" onPress={onOpenShellList}>{text("shells")}</Button>
           ) : null}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <p className="truncate text-sm font-medium text-foreground">
-                {selectedResource ? "Interactive Session Shell" : "Terminal"}
+                {selectedResource ? text("interactiveShell") : text("terminal")}
               </p>
               {selectedResource ? (
                 <Chip
@@ -1136,30 +1151,30 @@ function TerminalSurface({
                   variant="soft"
                 >
                   {isAttached
-                    ? transportStateLabel(transportSnapshot.state)
+                    ? transportStateLabel(transportSnapshot.state, language)
                     : isAttaching
-                      ? "Connecting"
-                      : shellStateLabel(selectedResource.state)}
+                      ? text("connecting")
+                      : shellStateLabel(selectedResource.state, language)}
                 </Chip>
               ) : null}
               {isAttached && transportSnapshot.pressure === "high" ? (
-                <Chip color="warning" size="sm" variant="soft">Backpressure</Chip>
+                <Chip color="warning" size="sm" variant="soft">{text("backpressure")}</Chip>
               ) : null}
             </div>
             <p className="mt-0.5 text-xs text-muted">
-              {selectedResource ? `${ptyLabel(selectedResource.pty)} · ${resizeLabel(session, selectedResource)}` : "Select a managed shell or start a new one."}
+              {selectedResource ? `${ptyLabel(selectedResource.pty, language)} · ${resizeLabel(session, selectedResource, language)}` : text("selectOrStart")}
             </p>
           </div>
         </div>
-        <Toolbar aria-label="Terminal actions" className="flex-wrap gap-1">
+        <Toolbar aria-label={text("terminalActions")} className="flex-wrap gap-1">
           {selectedResource ? (
-            <Button ref={statisticsTriggerRef} size="sm" variant="ghost" onPress={() => setIsStatisticsOpen(true)}>Stats</Button>
+            <Button ref={statisticsTriggerRef} size="sm" variant="ghost" onPress={() => setIsStatisticsOpen(true)}>{text("stats")}</Button>
           ) : null}
           {isAttached ? (
             <>
-              <Button size="sm" variant="ghost" onPress={onCopy}>Copy</Button>
-              <Button size="sm" variant="ghost" onPress={onPaste}>Paste</Button>
-              <Button isDisabled={isBusy} size="sm" variant="secondary" onPress={onDetach}>Detach</Button>
+              <Button size="sm" variant="ghost" onPress={onCopy}>{text("copy")}</Button>
+              <Button size="sm" variant="ghost" onPress={onPaste}>{text("paste")}</Button>
+              <Button isDisabled={isBusy} size="sm" variant="secondary" onPress={onDetach}>{text("detach")}</Button>
             </>
           ) : null}
           {selectedResource ? (
@@ -1170,7 +1185,7 @@ function TerminalSurface({
                 variant="danger-soft"
                 onPress={() => onRequestClose(selectedResource.resourceId)}
               >
-                Close
+                {text("close")}
               </Button>
               <Button
                 isDisabled={isBusy || !selectedResource.canKill}
@@ -1178,7 +1193,7 @@ function TerminalSurface({
                 variant="danger-soft"
                 onPress={() => onRequestKill(selectedResource.resourceId)}
               >
-                Kill
+                {text("kill")}
               </Button>
             </>
           ) : null}
@@ -1196,26 +1211,26 @@ function TerminalSurface({
                 </EmptyState.Media>
                 <EmptyState.Title>
                   {panelStatus === "loading"
-                    ? "Loading terminal runtime"
+                    ? text("loadingRuntime")
                     : isAttaching && selectedResource
-                      ? "Attaching shell"
+                      ? text("attachingShell")
                       : selectedResource
-                      ? "Shell is not attached"
-                      : "No shell selected"}
+                      ? text("shellNotAttached")
+                      : text("noShellSelected")}
                 </EmptyState.Title>
                 <EmptyState.Description className="max-w-md text-pretty">
                   {panelStatus === "loading"
-                    ? "Verifying the pinned Ghostty runtime and this window’s managed streams…"
+                    ? text("verifyingRuntime")
                     : isAttaching && selectedResource
-                      ? "Opening the selected managed shell and its bounded terminal stream…"
+                      ? text("openingShell")
                       : selectedResource
-                      ? "Select this shell again from the managed shell inventory to retry attachment."
-                      : "Start a session shell or select an existing detached shell from the inventory."}
+                      ? text("selectAgain")
+                      : text("startOrSelect")}
                 </EmptyState.Description>
               </EmptyState.Header>
               <EmptyState.Content>
                 {!selectedResource && panelStatus !== "loading" ? (
-                  <Button isPending={isStarting} onPress={onStart}>New shell</Button>
+                  <Button isPending={isStarting} onPress={onStart}>{text("newShell")}</Button>
                 ) : null}
               </EmptyState.Content>
             </EmptyState>
@@ -1228,21 +1243,21 @@ function TerminalSurface({
           <Modal.Dialog className="sm:max-w-[420px]">
             <Modal.CloseTrigger />
             <Modal.Header>
-              <Modal.Heading>Shell statistics</Modal.Heading>
-              <p className="mt-1 text-sm text-muted">Live, metadata-only counters for the selected managed shell.</p>
+              <Modal.Heading>{text("shellStatistics")}</Modal.Heading>
+              <p className="mt-1 text-sm text-muted">{text("statisticsDescription")}</p>
             </Modal.Header>
             <Modal.Body>
               {selectedResource ? (
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
-                  <Metric label="Input queued" value={formatBytes(isAttached ? transportSnapshot.queuedInputBytes : selectedResource.metrics.queuedInputBytes)} />
-                  <Metric label="Output queued" value={formatBytes(isAttached ? transportSnapshot.queuedOutputBytes : selectedResource.metrics.queuedOutputBytes)} />
-                  <Metric label="Bytes in" value={formatCount(isAttached ? transportSnapshot.bytesFromRemote : selectedResource.metrics.bytesToRenderer)} />
-                  <Metric label="Bytes out" value={formatCount(isAttached ? transportSnapshot.bytesToRemote : selectedResource.metrics.bytesFromRenderer)} />
+                  <Metric label={text("inputQueued")} value={formatBytes(isAttached ? transportSnapshot.queuedInputBytes : selectedResource.metrics.queuedInputBytes)} />
+                  <Metric label={text("outputQueued")} value={formatBytes(isAttached ? transportSnapshot.queuedOutputBytes : selectedResource.metrics.queuedOutputBytes)} />
+                  <Metric label={text("bytesIn")} value={formatCount(isAttached ? transportSnapshot.bytesFromRemote : selectedResource.metrics.bytesToRenderer, language)} />
+                  <Metric label={text("bytesOut")} value={formatCount(isAttached ? transportSnapshot.bytesToRemote : selectedResource.metrics.bytesFromRenderer, language)} />
                 </dl>
               ) : null}
             </Modal.Body>
             <Modal.Footer>
-              <Button slot="close" size="sm" variant="secondary">Close</Button>
+              <Button slot="close" size="sm" variant="secondary">{text("close")}</Button>
             </Modal.Footer>
           </Modal.Dialog>
         </Modal.Container>
@@ -1262,6 +1277,7 @@ function ResourceActionDialog({
   onCancel: () => void;
   onConfirm: (action: PendingResourceAction) => void;
 }): React.JSX.Element {
+  const { text } = useTerminalText();
   return (
     <AlertDialog.Backdrop
       isOpen={action !== undefined}
@@ -1274,17 +1290,17 @@ function ResourceActionDialog({
         <AlertDialog.Dialog className="sm:max-w-[420px]">
           <AlertDialog.Header>
             <AlertDialog.Icon status="danger"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /></AlertDialog.Icon>
-            <AlertDialog.Heading>{action?.action === "kill" ? "Kill this shell process?" : "Close this managed shell?"}</AlertDialog.Heading>
+            <AlertDialog.Heading>{action?.action === "kill" ? text("killQuestion") : text("closeQuestion")}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             <p className="text-sm leading-relaxed text-muted">
               {action?.action === "kill"
-                ? "This requests termination of the remote shell process. Its exit outcome may be unknown if the session disconnects."
-                : "This closes the local managed stream and sends bounded best-effort exit and logout requests before closing the transport. It does not confirm remote process termination. Detached scrollback cannot be recovered."}
+                ? text("killWarning")
+                : text("closeWarning")}
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button isDisabled={isPending} size="sm" variant="tertiary" onPress={onCancel}>Cancel</Button>
+            <Button isDisabled={isPending} size="sm" variant="tertiary" onPress={onCancel}>{text("cancel")}</Button>
             <Button
               isPending={isPending}
               size="sm"
@@ -1293,7 +1309,7 @@ function ResourceActionDialog({
                 if (action) onConfirm(action);
               }}
             >
-              {action?.action === "kill" ? "Kill process" : "Close shell"}
+              {action?.action === "kill" ? text("killProcess") : text("closeShell")}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
@@ -1311,6 +1327,7 @@ function PasteReviewDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }): React.JSX.Element {
+  const { text } = useTerminalText();
   return (
     <AlertDialog.Backdrop
       isOpen={review !== undefined}
@@ -1323,16 +1340,16 @@ function PasteReviewDialog({
         <AlertDialog.Dialog className="sm:max-w-[420px]">
           <AlertDialog.Header>
             <AlertDialog.Icon status="warning"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /></AlertDialog.Icon>
-            <AlertDialog.Heading>Paste reviewed clipboard text?</AlertDialog.Heading>
+            <AlertDialog.Heading>{text("pasteQuestion")}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             <p className="text-sm leading-relaxed text-muted">
-              The clipboard contains {review?.lines ?? 0} lines and {review?.controlCharacters ?? 0} control characters ({formatBytes(review?.bytes ?? 0)}). Its contents are intentionally hidden. Pasting may execute multiple commands.
+              {text("pasteWarning", { lines: review?.lines ?? 0, controls: review?.controlCharacters ?? 0, bytes: formatBytes(review?.bytes ?? 0) })}
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button size="sm" variant="tertiary" onPress={onCancel}>Cancel</Button>
-            <Button size="sm" variant="primary" onPress={onConfirm}>Paste anyway</Button>
+            <Button size="sm" variant="tertiary" onPress={onCancel}>{text("cancel")}</Button>
+            <Button size="sm" variant="primary" onPress={onConfirm}>{text("pasteAnyway")}</Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
       </AlertDialog.Container>
@@ -1374,14 +1391,14 @@ export function requiresPasteConfirmation(review: PasteReview): boolean {
   return review.lines > 1 || review.controlCharacters > 0;
 }
 
-async function loadCachedTerminalRuntime(): Promise<TerminalRuntimeAsset> {
+async function loadCachedTerminalRuntime(text: (key: SessionTerminalCopyKey) => string): Promise<TerminalRuntimeAsset> {
   if (cachedTerminalRuntime) return cachedTerminalRuntime;
   if (pendingTerminalRuntime) return pendingTerminalRuntime;
 
   const request = window.sliver.getTerminalRuntime()
     .then((result) => {
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "Terminal runtime is unavailable");
+        throw new Error(result.error ?? text("runtimeUnavailable"));
       }
       const source = result.value.bytes;
       const bytes = new Uint8Array(new ArrayBuffer(source.byteLength));
@@ -1430,29 +1447,29 @@ function selectedTerminalHandle(
   return resourceId ? terminals.get(resourceId)?.terminalRef.current : undefined;
 }
 
-function shellListTitle(resources: readonly SessionShellResource[], resource: SessionShellResource): string {
-  return `Shell ${Math.max(1, resources.findIndex((candidate) => candidate.resourceId === resource.resourceId) + 1)}`;
+function shellListTitle(resources: readonly SessionShellResource[], resource: SessionShellResource, language: ApplicationLanguage): string {
+  return sessionTerminalText(language, "shellNumber", { count: Math.max(1, resources.findIndex((candidate) => candidate.resourceId === resource.resourceId) + 1) });
 }
 
-function shellStateLabel(state: SessionShellResource["state"]): string {
+function shellStateLabel(state: SessionShellResource["state"], language: ApplicationLanguage): string {
   switch (state) {
-    case "prepared": return "Prepared";
-    case "handshaking": return "Handshaking";
-    case "opening": return "Opening";
-    case "attached": return "Attached";
-    case "detached": return "Detached";
-    case "closing": return "Closing";
+    case "prepared": return sessionTerminalText(language, "prepared");
+    case "handshaking": return sessionTerminalText(language, "handshaking");
+    case "opening": return sessionTerminalText(language, "opening");
+    case "attached": return sessionTerminalText(language, "attached");
+    case "detached": return sessionTerminalText(language, "detached");
+    case "closing": return sessionTerminalText(language, "closing");
   }
 }
 
-function transportStateLabel(state: SessionShellTransportSnapshot["state"]): string {
+function transportStateLabel(state: SessionShellTransportSnapshot["state"], language: ApplicationLanguage): string {
   switch (state) {
-    case "connecting": return "Connecting";
-    case "opening": return "Opening";
-    case "attached": return "Attached";
-    case "detached": return "Detached";
-    case "closed": return "Closed";
-    case "failed": return "Failed";
+    case "connecting": return sessionTerminalText(language, "connecting");
+    case "opening": return sessionTerminalText(language, "opening");
+    case "attached": return sessionTerminalText(language, "attached");
+    case "detached": return sessionTerminalText(language, "detached");
+    case "closed": return sessionTerminalText(language, "closed");
+    case "failed": return sessionTerminalText(language, "failed");
   }
 }
 
@@ -1471,30 +1488,30 @@ function shellStateDot(state: SessionShellResource["state"]): string {
   return "bg-muted";
 }
 
-function ptyLabel(pty: SessionShellResource["pty"]): string {
-  return pty === "requested-unconfirmed" ? "PTY requested · unconfirmed" : "Non-PTY";
+function ptyLabel(pty: SessionShellResource["pty"], language: ApplicationLanguage): string {
+  return sessionTerminalText(language, pty === "requested-unconfirmed" ? "ptyRequested" : "nonPty");
 }
 
-function resizeLabel(session: SessionSummary, resource: SessionShellResource): string {
-  if (isWindows(session.os)) return "Windows resize unavailable";
-  return resource.canResize ? "Resize requested · unconfirmed" : "Resize unavailable";
+function resizeLabel(session: SessionSummary, resource: SessionShellResource, language: ApplicationLanguage): string {
+  if (isWindows(session.os)) return sessionTerminalText(language, "windowsResize");
+  return sessionTerminalText(language, resource.canResize ? "resizeRequested" : "resizeUnavailable");
 }
 
 function isWindows(os: string): boolean {
   return os.toLocaleLowerCase().includes("windows");
 }
 
-function requireActiveClipboardGesture(): void {
+function requireActiveClipboardGesture(text: (key: SessionTerminalCopyKey) => string): void {
   if (navigator.userActivation && !navigator.userActivation.isActive) {
-    throw new Error("Clipboard access requires an explicit operator action");
+    throw new Error(text("clipboardGesture"));
   }
 }
 
-function formatShortTime(value: string): string {
+function formatShortTime(value: string, language: ApplicationLanguage): string {
   const date = new Date(value);
   return Number.isNaN(date.valueOf())
-    ? "Unknown"
-    : new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(date);
+    ? sessionTerminalText(language, "unknown")
+    : new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
 function formatBytes(value: number): string {
@@ -1503,10 +1520,10 @@ function formatBytes(value: number): string {
   return `${(value / (1_024 * 1_024)).toFixed(1)} MiB`;
 }
 
-function formatCount(value: string): string {
+function formatCount(value: string, language: ApplicationLanguage): string {
   const count = Number(value);
   if (!Number.isSafeInteger(count) || count < 0) return value;
-  return new Intl.NumberFormat().format(count);
+  return new Intl.NumberFormat(language).format(count);
 }
 
 function errorMessage(error: unknown): string {

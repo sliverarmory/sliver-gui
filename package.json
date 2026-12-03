@@ -33,6 +33,7 @@
     "dev": "npm run build && electron-vite preview --skipBuild",
     "predev": "npm run prepare:node-pty && npm run build:rdp:host",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "i18n:review": "node ./scripts/audit-i18n.mjs",
     "build": "npm run typecheck && electron-vite build && node ./scripts/verifyPreloadBundles.mjs",
     "pretest": "npm run prepare:node-pty",
     "test": "vitest run",
@@ -85,6 +86,7 @@
     "test:e2e:rdp-socks-live": "npm run build:e2e-app && node --test .e2e-dist/src/e2e/rdp-socks-live.e2e.js"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.9",
     "@electron/asar": "4.3.1",
     "@fortawesome/fontawesome-svg-core": "7.3.1",
     "@fortawesome/free-brands-svg-icons": "7.3.1",

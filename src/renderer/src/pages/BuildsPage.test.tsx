@@ -15,6 +15,7 @@ import type {
   SliverSnapshot,
 } from "../../../shared/contracts";
 import { BuildsPage } from "./BuildsPage";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 useRendererTestEnvironment();
 
@@ -22,6 +23,16 @@ afterEach(() => {
   cleanup();
   toast.clear();
   Reflect.deleteProperty(window, "sliver");
+});
+
+it.each([
+  ["de", "Builds und Profile", "Archivierte Builds"],
+  ["pt-BR", "Builds e perfis", "Builds arquivados"],
+  ["ja", "ビルドとプロファイル", "アーカイブ済みビルド"],
+] as const)("renders the build inventory in %s", (language, heading, archive) => {
+  render(<ApplicationLocaleProvider language={language}><BuildsPage snapshot={disconnectedSnapshot()} /></ApplicationLocaleProvider>);
+  expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: archive })).toBeInTheDocument();
 });
 
 function profileGenerationSnapshot() {

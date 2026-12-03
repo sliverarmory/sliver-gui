@@ -7,6 +7,7 @@ import { deferred } from "../../../tests/renderer-test-helpers";
 import { disconnectedSnapshot } from "../../../shared/contracts";
 import type { OperationResult, SliverDesktopAPI } from "../../../shared/contracts";
 import type { CredentialCatalogPage } from "../../../shared/operator-data-contracts";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { CredentialsPage } from "./CredentialsPage";
 
 const CREDENTIAL_ID = "8f45c4cd-8309-46de-88b8-1f08b92e9541";
@@ -29,6 +30,24 @@ afterEach(() => {
 });
 
 describe("CredentialsPage", () => {
+  it.each([
+    { language: "de" as const, title: "Anmeldedaten", add: "Anmeldedaten hinzufügen", view: "Anmeldedaten anzeigen" },
+    { language: "pt-BR" as const, title: "Credenciais", add: "Adicionar credencial", view: "Exibir credencial" },
+  ])("localizes inventory and detail controls in $language", async ({ language, title, add, view }) => {
+    const user = userEvent.setup();
+    installAPI({ listCredentials: vi.fn().mockResolvedValue({ ok: true, value: credentialPage() }) });
+    render(<ApplicationLocaleProvider language={language}><CredentialsPage snapshot={connectedSnapshot()} /></ApplicationLocaleProvider>);
+
+    expect(screen.getByRole("heading", { name: title, level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: view })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: view }));
+    expect(await screen.findByRole("dialog", { name: "alice" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reveal" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: language === "de" ? "Fertig" : "Concluído" }));
+    await user.click(screen.getByRole("button", { name: add }));
+    expect(await screen.findByRole("dialog", { name: add })).toBeInTheDocument();
+  });
+
   it("loads only metadata and wipes a deliberately revealed field on blur", async () => {
     const user = userEvent.setup();
     const revealedBytes = new TextEncoder().encode("operator-secret");

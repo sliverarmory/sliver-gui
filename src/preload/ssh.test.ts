@@ -273,8 +273,8 @@ describe("SSH preload bridge", () => {
     const valid = {
       ...DEFAULT_APPLICATION_SETTINGS_STATE,
       revision: 4,
-      language: "system" as const,
-      systemLanguage: "ja" as const,
+      language: "de" as const,
+      systemLanguage: "pt-BR" as const,
       theme: "light" as const,
       appIcon: "passion" as const,
       disableWindowTransparency: true,
@@ -327,6 +327,7 @@ describe("SSH preload bridge", () => {
     handler({}, missingLanguage);
     handler({}, { ...missingLanguage, v: 10 });
     handler({}, { ...valid, language: "pt" });
+    handler({}, { ...valid, language: "pt-PT" });
     const { systemLanguage: _systemLanguage, ...missingSystemLanguage } = valid;
     handler({}, missingSystemLanguage);
     handler({}, { ...missingSystemLanguage, v: 11, language: "ja" });

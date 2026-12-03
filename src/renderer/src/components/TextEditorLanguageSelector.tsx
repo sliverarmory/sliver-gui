@@ -8,6 +8,8 @@ import {
   type MonacoLanguageOption,
 } from "../editor/monaco-language-catalog";
 import { monacoLanguageIcon } from "../editor/monaco-language-icons";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { editorWindowCopy } from "../i18n/editor-window-copy";
 
 export interface TextEditorLanguageSelectorProps {
   readonly language: string;
@@ -20,13 +22,14 @@ export function TextEditorLanguageSelector({
   languages,
   onChange,
 }: TextEditorLanguageSelectorProps): React.JSX.Element {
+  const copy = useLocalizedCopy(editorWindowCopy);
   const [query, setQuery] = useState("");
   const rankedLanguages = useMemo(() => rankMonacoLanguageOptions(languages, query), [languages, query]);
   const selected = languages.find(({ id }) => id === language);
 
   return (
     <Autocomplete
-      aria-label="Document language"
+      aria-label={copy.documentLanguage}
       className="w-48 max-w-full"
       selectionMode="single"
       value={language}
@@ -57,16 +60,16 @@ export function TextEditorLanguageSelector({
         style={{ width: "min(20rem, calc(100vw - 2rem))", maxWidth: "calc(100vw - 2rem)" }}
       >
         <Autocomplete.Filter inputValue={query} filter={() => true} onInputChange={setQuery}>
-          <SearchField autoFocus aria-label="Search syntax languages" name="text-editor-language-search" variant="secondary">
+          <SearchField autoFocus aria-label={copy.searchSyntaxLanguages} name="text-editor-language-search" variant="secondary">
             <SearchField.Group>
               <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Search languages…" />
+              <SearchField.Input placeholder={copy.searchLanguages} />
               <SearchField.ClearButton />
             </SearchField.Group>
           </SearchField>
           <ListBox
             renderEmptyState={() => (
-              <p className="px-3 py-6 text-center text-sm text-muted">No matching languages.</p>
+              <p className="px-3 py-6 text-center text-sm text-muted">{copy.noMatchingLanguages}</p>
             )}
           >
             {rankedLanguages.map((option) => (

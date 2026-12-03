@@ -31,6 +31,7 @@ import type {
   UpdateCloudFirewallInput,
 } from "./cloud-deployment-contracts.js";
 import type { OperationResult } from "./contracts.js";
+import type { ApplicationSettingsState } from "./application-settings-contracts.js";
 import type {
   InstallLocalRedirectorInput,
   ListLocalRedirectorListenersInput,
@@ -60,6 +61,7 @@ import type {
 } from "./ssh-contracts.js";
 
 export const CLOUD_DEPLOYMENT_IPC_INVOKE = {
+  getApplicationSettings: "sliver:cloud-deployment:application-settings:get",
   getSnapshot: "sliver:cloud-deployment:snapshot:get",
   refreshDeployments: "sliver:cloud-deployment:status:refresh",
   copyInstanceId: "sliver:cloud-deployment:instance-id:copy",
@@ -112,6 +114,7 @@ export const CLOUD_DEPLOYMENT_IPC_INVOKE = {
 } as const;
 
 export const CLOUD_DEPLOYMENT_IPC_EVENTS = {
+  applicationSettingsChanged: "sliver:application-settings:changed",
   changed: "sliver:cloud-deployment:changed",
   awsLoginProgress: "sliver:cloud-deployment:aws:login:progress",
   softwareInstallProgress: "sliver:cloud-deployment:software:install:progress",
@@ -312,6 +315,8 @@ function isCanonicalIpv4Address(value: unknown): value is string {
 }
 
 export interface CloudDeploymentAPI {
+  getApplicationSettings(): Promise<ApplicationSettingsState>;
+  onApplicationSettingsChanged(listener: (state: ApplicationSettingsState) => void): () => void;
   getSnapshot(): Promise<OperationResult<CloudDeploymentSnapshot>>;
   /** Read provider state; passive change notifications continue to use getSnapshot. */
   refreshDeployments(): Promise<OperationResult<CloudDeploymentRefreshResult>>;

@@ -71,6 +71,24 @@ import { BeaconTaskStore } from "./beacon-task-store.js";
 import type { OperationEngine } from "./operation-engine.js";
 import * as websiteFiles from "./websites.js";
 
+describe("native dialog localization", () => {
+  setupRegistryFixtures();
+
+  it("uses the current language for operator configuration pickers", async () => {
+    const registry = createRegistry(() => new FakeSliverClient().adapter);
+    registry.setNativeLanguageResolver(() => "de");
+    registry.registerWindow(1);
+    electronMocks.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] });
+
+    await registry.importConfig(sender(1), "Fixture");
+
+    expect(electronMocks.showOpenDialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      title: "Sliver-Operatorkonfiguration importieren",
+      filters: expect.arrayContaining([expect.objectContaining({ name: "Alle Dateien" })]),
+    }));
+  });
+});
+
 let root: string;
 let externalDirectory: string;
 let managedDirectory: string;

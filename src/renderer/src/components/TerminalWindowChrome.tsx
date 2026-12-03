@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faGear } from "@fortawesome/free-solid-svg-icons";
 
 import type { GhosttyTerminalAppearance } from "./GhosttyTerminal";
+import { useMessages } from "../i18n/ApplicationLocaleProvider";
 
 export function TerminalWindowFrame({
   appearance,
@@ -52,6 +53,7 @@ export function TerminalWindowToolbar({
   readonly description: string;
   readonly onOpenSettings: () => void;
 }): React.JSX.Element {
+  const { shortcutActions } = useMessages();
   return (
     <header aria-label={description} className="terminal-window__toolbar">
       {children}
@@ -59,7 +61,7 @@ export function TerminalWindowToolbar({
         {actions}
         <Tooltip delay={250}>
           <Button
-            aria-label="Terminal settings"
+            aria-label={shortcutActions.terminalSettings.label}
             isIconOnly
             size="sm"
             variant="ghost"
@@ -67,7 +69,7 @@ export function TerminalWindowToolbar({
           >
             <FontAwesomeIcon aria-hidden icon={faGear} />
           </Button>
-          <Tooltip.Content placement="bottom">Terminal settings</Tooltip.Content>
+          <Tooltip.Content placement="bottom">{shortcutActions.terminalSettings.label}</Tooltip.Content>
         </Tooltip>
       </div>
     </header>

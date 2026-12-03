@@ -17,6 +17,9 @@ import {
   type TargetOperationRecord,
 } from "../../../shared/operation-contracts";
 import type { SessionSummary } from "../../../shared/target-contracts";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { commonDialogCopy } from "../i18n/common-dialog-copy";
+import { formatMessage } from "../i18n/messages";
 
 export interface RenameSessionModalProps {
   readonly session: SessionSummary;
@@ -33,6 +36,7 @@ export function RenameSessionModal({
   onClose,
   onSubmitted,
 }: RenameSessionModalProps): React.JSX.Element {
+  const copy = useLocalizedCopy(commonDialogCopy);
   const formId = `rename-session-${useId()}`;
   const [name, setName] = useState(session.name);
   const [error, setError] = useState<string>();
@@ -46,14 +50,14 @@ export function RenameSessionModal({
   const capability = capabilities.find((candidate) => candidate.id === "target.rename");
   const unavailableReason = capability?.available
     ? undefined
-    : capability?.reason?.message ?? "Renaming is unavailable for this session.";
+    : capability?.reason?.message ?? copy.renameUnavailable;
   const normalizedName = name.trim();
   let input: TargetOperationInput | undefined;
   let validationError: string | undefined;
   try {
     input = parseTargetOperationInput({ operationId: "target.rename", name: normalizedName });
   } catch {
-    validationError = `Use 1–${OPERATION_INPUT_LIMITS.renameLength} letters, numbers, dots, dashes, or underscores. Names cannot be \".\" or start with \"..\".`;
+    validationError = formatMessage(copy.renameInvalid, { max: String(OPERATION_INPUT_LIMITS.renameLength) });
   }
   const canRename = input !== undefined && normalizedName !== session.name && !unavailableReason && !isPending;
 
@@ -95,15 +99,15 @@ export function RenameSessionModal({
       const result = await window.sliver.submitTargetOperation(input);
       if (!isCurrent()) return;
       if (!result.ok || !result.value) {
-        setError(result.error ?? "The rename was rejected.");
+        setError(result.error ?? copy.renameRejected);
         return;
       }
       if (!onSubmitted(result.value) || !isCurrent()) return;
       if (["failed", "canceled", "partial", "outcome-unknown", "target-disappeared"].includes(result.value.state)) {
-        setError(result.value.message ?? "The session could not be renamed.");
+        setError(result.value.message ?? copy.renameFailed);
         return;
       }
-      toast.success("Rename submitted", { description: normalizedName });
+      toast.success(copy.renameSubmitted, { description: normalizedName });
       onClose();
     } catch (submitError) {
       if (isCurrent()) setError(submitError instanceof Error ? submitError.message : String(submitError));
@@ -127,8 +131,8 @@ export function RenameSessionModal({
         <Modal.Dialog>
           <Modal.CloseTrigger isDisabled={isPending} />
           <Modal.Header className="pr-10">
-            <Modal.Heading>Rename session</Modal.Heading>
-            <p className="mt-1 text-sm leading-5 text-muted">Change the session name for {session.hostname}.</p>
+            <Modal.Heading>{copy.renameSession}</Modal.Heading>
+            <p className="mt-1 text-sm leading-5 text-muted">{formatMessage(copy.changeSessionName, { host: session.hostname })}</p>
           </Modal.Header>
           <Modal.Body>
             <form id={formId} onSubmit={(event) => { void submit(event); }}>
@@ -141,7 +145,7 @@ export function RenameSessionModal({
                 variant="secondary"
                 onChange={(value) => { setName(value); setError(undefined); }}
               >
-                <Label>Session name</Label>
+                <Label>{copy.sessionName}</Label>
                 <Input
                   autoFocus
                   maxLength={OPERATION_INPUT_LIMITS.renameLength}
@@ -153,7 +157,7 @@ export function RenameSessionModal({
                 />
                 {validationError
                   ? <FieldError>{validationError}</FieldError>
-                  : <Description>Up to {OPERATION_INPUT_LIMITS.renameLength} letters, numbers, dots, dashes, or underscores.</Description>}
+                  : <Description>{formatMessage(copy.sessionNameHint, { max: String(OPERATION_INPUT_LIMITS.renameLength) })}</Description>}
               </TextField>
               {error || unavailableReason ? (
                 <p className="mt-3 text-sm text-danger" role="alert">{error ?? unavailableReason}</p>
@@ -161,8 +165,8 @@ export function RenameSessionModal({
             </form>
           </Modal.Body>
           <Modal.Footer>
-            <Button isDisabled={isPending} size="sm" variant="secondary" onPress={close}>Cancel</Button>
-            <Button form={formId} isDisabled={!canRename} isPending={isPending} size="sm" type="submit">Rename</Button>
+            <Button isDisabled={isPending} size="sm" variant="secondary" onPress={close}>{copy.cancel}</Button>
+            <Button form={formId} isDisabled={!canRename} isPending={isPending} size="sm" type="submit">{copy.rename}</Button>
           </Modal.Footer>
         </Modal.Dialog>
       </Modal.Container>

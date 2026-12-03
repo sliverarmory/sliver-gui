@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionFileEntry } from "../../../shared/session-contracts";
 import { SessionFileTree } from "./SessionFileTree";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 afterEach(cleanup);
 
@@ -12,6 +13,26 @@ function directory(name: string, path: string): SessionFileEntry {
 }
 
 describe("SessionFileTree", () => {
+  it("switches navigation labels without changing remote folder names", () => {
+    const props = {
+      breadcrumbs: [{ label: "/", path: "/" }, { label: "work", path: "/work" }],
+      isDisabled: false,
+      path: "/work",
+      snapshots: [],
+      windows: false,
+      onNavigate: vi.fn(),
+    };
+    const { rerender } = render(<ApplicationLocaleProvider language="pt-BR"><SessionFileTree {...props} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Pastas" })).toBeVisible();
+    expect(screen.getByRole("treegrid", { name: "Pastas remotas" })).toBeVisible();
+    expect(screen.getByText("work")).toBeVisible();
+
+    rerender(<ApplicationLocaleProvider language="de"><SessionFileTree {...props} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Ordner" })).toBeVisible();
+    expect(screen.getByRole("treegrid", { name: "Remote-Ordner" })).toBeVisible();
+    expect(screen.getByText("work")).toBeVisible();
+  });
+
   it("shows expanded ancestry and loaded folders, and navigates only when a different folder is selected", async () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn();

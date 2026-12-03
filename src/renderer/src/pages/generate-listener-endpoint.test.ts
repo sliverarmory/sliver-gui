@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobSummary } from "../../../shared/contracts";
+import { LISTENER_ENDPOINT_COPY } from "../i18n/listener-endpoint-copy";
 import {
   appendListenerEndpoint,
   listenerEndpointAlreadyAdded,
@@ -25,6 +26,16 @@ function job(overrides: Partial<JobSummary> = {}): JobSummary {
 }
 
 describe("running listener endpoint derivation", () => {
+  it("uses localized app-owned fallback reasons while preserving server job data", () => {
+    const [option] = listenerEndpointOptions([
+      job({ name: "WG", protocol: "udp", description: "", domains: [] }),
+    ], LISTENER_ENDPOINT_COPY.de);
+    expect(option?.description).toBe("WireGuard-Listener");
+    expect(option?.unavailableReason).toBe(LISTENER_ENDPOINT_COPY.de.wireguardMetadataMissing);
+    expect(listenerEndpointOptions([job({ description: "Primary HTTPS listener" })], LISTENER_ENDPOINT_COPY.de)[0]?.description)
+      .toBe("Primary HTTPS listener");
+  });
+
   it("derives DNS endpoints from every advertised domain without the listener port", () => {
     expect(
       listenerEndpointOptions([

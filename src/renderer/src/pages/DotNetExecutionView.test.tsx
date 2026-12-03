@@ -11,6 +11,7 @@ import type { AssemblySource, DotNetExecutionRecord, ExecuteAssemblyDraft, Execu
 import type { SessionSummary, TargetRef } from "../../../shared/target-contracts";
 import { renderWithApplicationContextMenu as render } from "../application-context-menu-test-utils";
 import { ApplicationSettingsProvider, type ApplicationSettingsAPI } from "../components/ApplicationSettingsProvider";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { DotNetExecutionView } from "./DotNetExecutionView";
 
 vi.mock("../components/ExecutionOutputTerminal", () => ({
@@ -120,6 +121,16 @@ async function selectAssembly(user: ReturnType<typeof userEvent.setup>, command:
 }
 
 describe(".NET execution view", () => {
+  it("switches assembly copy between German and Brazilian Portuguese", async () => {
+    installApi();
+    const view = <DotNetExecutionView capability={capability} isExecuting={false} isPreparing={false} isRefreshing={false} target={target} targetRef={targetRef} onPrepare={async () => undefined} />;
+    const { rerender } = render(<ApplicationLocaleProvider language="de">{view}</ApplicationLocaleProvider>);
+    expect(await screen.findByRole("region", { name: ".NET-Assembly-Ausführung" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: ".NET-Assembly ausführen" })).toBeInTheDocument();
+    rerender(<ApplicationLocaleProvider language="pt-BR">{view}</ApplicationLocaleProvider>);
+    expect(screen.getByRole("region", { name: "Execução de assembly .NET" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Executar um assembly .NET" })).toBeInTheDocument();
+  });
   it("uses the current terminal font for assembly arguments and host process, including later changes", async () => {
     installApi();
     const initialSettings: ApplicationSettingsState = {

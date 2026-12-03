@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@heroui/react";
 import { EmptyState } from "@heroui-pro/react/empty-state";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -15,6 +15,9 @@ import { ConnectionProvider } from "./components/ConnectionProvider";
 import type { SessionWorkspacePanelContext, SessionWorkspaceRoute } from "./pages/SessionWorkspacePage";
 import { SessionFilesPanel, SessionNetworkPanel, SessionProcessesPanel, SessionRegistryPanel } from "./pages/session-workbench-panels";
 import { TargetExecutionWorkbench } from "./pages/TargetExecutionWorkbench";
+import { useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
+import { dedicatedWindowCopy } from "./i18n/dedicated-window-copy";
+import { formatMessage } from "./i18n/messages";
 
 type SessionPanelLaunch = Extract<WindowLaunchContext, { kind: "session-panel" }>;
 
@@ -27,6 +30,9 @@ interface ReadySessionPanel {
 let pendingLaunchContext: Promise<OperationResult<WindowLaunchContext>> | undefined;
 
 export function SessionPanelWindowApp(): React.JSX.Element {
+  const copy = useLocalizedCopy(dedicatedWindowCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const [launchContext, setLaunchContext] = useState<SessionPanelLaunch>();
   const [snapshot, setSnapshot] = useState<SliverSnapshot>();
   const [error, setError] = useState<string>();
@@ -46,21 +52,21 @@ export function SessionPanelWindowApp(): React.JSX.Element {
         result.value.kind !== "session-panel" ||
         !isSessionPanelKind(result.value.panel)
       ) {
-        setError(result.error ?? "This window is not authorized to host a session panel");
+        setError(result.error ?? copyRef.current.panelUnauthorized);
         return;
       }
       if (
         result.value.snapshot.targetContext.activeTarget?.domainRevision !== result.value.target.domainRevision ||
         !resolveReadySessionPanel(result.value.snapshot, result.value)
       ) {
-        setError("The dedicated panel context did not match its main-owned session");
+        setError(copyRef.current.panelContextMismatch);
         return;
       }
       setLaunchContext(result.value);
       if (!receivedEvent) setSnapshot(result.value.snapshot);
       setError(undefined);
     }).catch(() => {
-      if (mounted) setError("The dedicated session panel could not be loaded");
+      if (mounted) setError(copyRef.current.panelLoadFailed);
     });
     return () => {
       mounted = false;
@@ -75,27 +81,27 @@ export function SessionPanelWindowApp(): React.JSX.Element {
 
   useEffect(() => {
     if (!ready || !launchContext) return;
-    const panelName = panelTitle(launchContext.panel);
+    const panelName = panelTitle(launchContext.panel, copy);
     document.title = `${panelName} — ${ready.session.name || ready.session.hostname || ready.session.id}`;
-  }, [launchContext, ready]);
+  }, [launchContext, ready, copy]);
 
   let content: React.JSX.Element;
   if (error) {
-    content = <PanelWindowState title="Session panel unavailable" description={error} />;
+    content = <PanelWindowState title={copy.panelUnavailable} description={error} />;
   } else if (!launchContext || !snapshot) {
     content = (
       <div className="grid h-full min-h-48 place-items-center" aria-busy="true">
         <div className="flex items-center gap-3 text-sm text-muted" role="status">
           <Spinner size="sm" />
-          <span>Opening session panel…</span>
+          <span>{copy.openingPanel}</span>
         </div>
       </div>
     );
   } else if (!ready) {
     content = (
       <PanelWindowState
-        title="Session no longer available"
-        description="The exact session or backend connection changed. Open a new window from a live session."
+        title={copy.sessionUnavailable}
+        description={copy.panelSessionChanged}
       />
     );
   } else {
@@ -120,22 +126,22 @@ export function SessionPanelWindowApp(): React.JSX.Element {
 
   const panel = launchContext?.panel;
   const sessionName = ready?.session.name || ready?.session.hostname || ready?.session.id;
-  const hostname = ready?.session.hostname || ready?.session.hostId || "Unknown host";
+  const hostname = ready?.session.hostname || ready?.session.hostId || copy.unknownHost;
   const hostLabel = ready?.session.username
-    ? `${ready.session.username} on ${hostname}`
+    ? formatMessage(copy.userOnHost, { user: ready.session.username, host: hostname })
     : hostname;
   return (
     <ConnectionProvider connection={snapshot?.connection}>
       <AuxiliaryWindowFrame
-        ariaLabel={panel ? `Standalone ${panelTitle(panel)} window` : "Standalone session panel window"}
+        ariaLabel={panel ? formatMessage(copy.standalonePanelNamed, { panel: panelTitle(panel, copy) }) : copy.standalonePanelWindow}
         className="session-panel-window flex min-h-0 flex-col overflow-hidden"
       >
         <header
-          aria-label="Session window header"
+          aria-label={copy.sessionWindowHeader}
           className="session-panel-window__header flex h-10 shrink-0 items-center gap-2 border-b border-separator bg-surface px-4 text-xs"
         >
           <span className="shrink-0 font-semibold text-foreground">
-            {panel ? panelTitle(panel) : "Session panel"}
+            {panel ? panelTitle(panel, copy) : copy.sessionPanel}
           </span>
           {ready ? (
             <>
@@ -199,13 +205,13 @@ function sessionRouteIdentity(route: SessionWorkspaceRoute): string {
   return `${route.backendEpoch}:${route.connectionIncarnation}:session:${route.sessionId}:${route.targetFingerprint}`;
 }
 
-function panelTitle(panel: SessionPanelLaunch["panel"]): string {
+function panelTitle(panel: SessionPanelLaunch["panel"], copy: (typeof dedicatedWindowCopy)["en"]): string {
   switch (panel) {
-    case "execution": return "Execution";
-    case "files": return "Files";
-    case "processes": return "Processes";
-    case "network": return "Network";
-    case "registry": return "Registry";
+    case "execution": return copy.panelExecution;
+    case "files": return copy.panelFiles;
+    case "processes": return copy.panelProcesses;
+    case "network": return copy.panelNetwork;
+    case "registry": return copy.panelRegistry;
   }
 }
 

@@ -5,24 +5,19 @@ import { faWindows } from "@fortawesome/free-brands-svg-icons";
 import { faArrowUpRightFromSquare, faChevronDown, faRoute } from "@fortawesome/free-solid-svg-icons";
 import { rdpNetworkingKey, type RdpConnectInput, type RdpCredentialPersistence, type RdpNetworking, type RdpPendingConnection, type RdpProfile, type RdpSaveProfileInput, type RdpSocks5Proxy, type RdpSocks5Session, type RdpWindowAPI } from "../../../../shared/rdp-contracts";
 import { useApplicationSettings } from "../ApplicationSettingsProvider";
+import { useApplicationLanguage, useLocalizedCopy } from "../../i18n/ApplicationLocaleProvider";
+import { rdpConnectCopy } from "../../i18n/rdp-connect-copy";
+import { rdpValidationCopy } from "../../i18n/rdp-validation-copy";
 import { SwitchRow } from "../FormControls";
 import { RDP_RESOLUTIONS, validateRdpConnectForm, type RdpConnectFormField } from "./rdp-connect-form";
-
-const PERSISTENCE_CHOICES = [
-  { value: "none", label: "Do not save" },
-  { value: "session", label: "Until the app quits" },
-  { value: "secure", label: "Save securely on this device" },
-] as const;
-const RESOLUTION_CHOICES = [...RDP_RESOLUTIONS.map((size) => ({ value: size.value, label: `${size.width} × ${size.height}` })),
-  { value: "custom", label: "Custom" }];
 
 function sessionLabel(session: RdpSocks5Session): string {
   const hostname = session.hostname.trim();
   return hostname && hostname.toLowerCase() !== session.label.trim().toLowerCase() ? `${session.label} · ${hostname}` : session.label;
 }
 
-function proxyLabel(proxy: RdpSocks5Proxy): string {
-  return `${proxy.label} — ${proxy.host.includes(":") ? `[${proxy.host}]` : proxy.host}:${proxy.port}${proxy.available ? "" : " (unavailable)"}`;
+function proxyLabel(proxy: RdpSocks5Proxy, unavailable: string): string {
+  return `${proxy.label} — ${proxy.host.includes(":") ? `[${proxy.host}]` : proxy.host}:${proxy.port}${proxy.available ? "" : ` (${unavailable})`}`;
 }
 
 interface Props {
@@ -38,6 +33,15 @@ interface Props {
 }
 
 export function RdpConnectDialog({ api, securePersistenceAvailable, initial: selectedProfile, temporary, socks5Proxies = [], socks5Sessions = [], onClose, onConnected, onProfileSaved }: Props): React.JSX.Element {
+  const copy = useLocalizedCopy(rdpConnectCopy);
+  const validationCopy = rdpValidationCopy(useApplicationLanguage());
+  const persistenceChoices = [
+    { value: "none", label: copy.doNotSave },
+    { value: "session", label: copy.untilQuit },
+    { value: "secure", label: copy.saveSecurely },
+  ] as const;
+  const resolutionChoices = [...RDP_RESOLUTIONS.map((size) => ({ value: size.value, label: `${size.width} × ${size.height}` })),
+    { value: "custom", label: copy.custom }];
   const initial = temporary ? undefined : selectedProfile;
   const applicationSettings = useApplicationSettings();
   const formId = useId();
@@ -104,22 +108,22 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
   const previousSession = selectedSession?.id === selectedSessionId ? selectedSession : undefined;
   const missingSessionChoice = selectedSessionId && !liveSelectedSession ? {
     value: `session:${selectedSessionId}`,
-    label: `Via ${previousSession ? sessionLabel(previousSession) : selectedProxy?.label ?? "Sliver session"} (unavailable)`,
-    ...(previousSession ? { description: `Session ID: ${previousSession.sessionId}` } : {}), disabled: true,
+    label: `${copy.via} ${previousSession ? sessionLabel(previousSession) : selectedProxy?.label ?? copy.sliverSession} (${copy.unavailable})`,
+    ...(previousSession ? { description: `${copy.sessionId} ${previousSession.sessionId}` } : {}), disabled: true,
   } : undefined;
   const routeChoices: readonly { value: string; label: string; description?: string; disabled?: boolean }[] = [
-    { value: "", label: "Direct" },
-    { value: "manual", label: "Manual SOCKS5" },
-    ...socks5Sessions.map((session) => ({ value: `session:${session.id}`, label: `Via ${sessionLabel(session)}`, description: `Session ID: ${session.sessionId}` })),
+    { value: "", label: copy.direct },
+    { value: "manual", label: copy.manualSocks5 },
+    ...socks5Sessions.map((session) => ({ value: `session:${session.id}`, label: `${copy.via} ${sessionLabel(session)}`, description: `${copy.sessionId} ${session.sessionId}` })),
     ...(missingSessionChoice ? [missingSessionChoice] : []),
     ...(route && !manualProxy && !sessionRoute && !selectedProxy?.viaSessionId && !currentProxy
-      ? [{ value: route, label: selectedProxy ? proxyLabel(selectedProxy) : "Saved SOCKS5 proxy (unavailable)", disabled: true }] : []),
-    ...availableProxies.filter((proxy) => !proxy.viaSessionId).map((proxy) => ({ value: proxy.id, label: proxyLabel(proxy), disabled: !proxy.available })),
+      ? [{ value: route, label: selectedProxy ? proxyLabel(selectedProxy, copy.unavailable) : copy.savedProxyUnavailable, disabled: true }] : []),
+    ...availableProxies.filter((proxy) => !proxy.viaSessionId).map((proxy) => ({ value: proxy.id, label: proxyLabel(proxy, copy.unavailable), disabled: !proxy.available })),
   ];
-  const selectedRoute = selectedProxy ? { value: route, label: proxyLabel(selectedProxy) } : routeChoices.find((choice) => choice.value === route);
+  const selectedRoute = selectedProxy ? { value: route, label: proxyLabel(selectedProxy, copy.unavailable) } : routeChoices.find((choice) => choice.value === route);
   const selectedMenuKey = selectedSessionId ? `session:${selectedSessionId}` : route || "direct";
   const routeLabel = (choice: (typeof routeChoices)[number] | undefined): React.ReactNode => choice?.value.startsWith("session:")
-    ? <><span className="font-normal italic text-muted">Via</span>{" "}<span className="font-medium">{choice.label.slice(4)}</span></>
+    ? <><span className="font-normal italic text-muted">{copy.via}</span>{" "}<span className="font-medium">{choice.label.slice(copy.via.length + 1)}</span></>
     : choice?.label;
   const networking: RdpNetworking | undefined = temporary || !route || sessionRoute ? undefined : manualProxy
     ? { kind: "socks5-manual", host: proxyHost.trim(), port: Number(proxyPort), ...(proxyUsername.trim() ? { username: proxyUsername } : {}) }
@@ -132,7 +136,7 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
     credentialProfile.host.toLowerCase() === host.trim().toLowerCase() && credentialProfile.port === Number(port) &&
     rdpNetworkingKey(credentialProfile.networking) === rdpNetworkingKey(networking) &&
     credentialProfile.username === username.trim() && credentialProfile.domain === domain.trim());
-  const validationErrors = validateRdpConnectForm(formValues, submitted !== "save" && !canUseSavedCredential, submitted !== "save");
+  const validationErrors = validateRdpConnectForm(formValues, submitted !== "save" && !canUseSavedCredential, submitted !== "save", validationCopy);
   const fieldError = (field: RdpConnectFormField): string | undefined =>
     touched[field] || submitted ? validationErrors[field] : undefined;
   const fieldProps = (field: RdpConnectFormField) => ({
@@ -167,11 +171,11 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
     try {
       const result = await api.startSessionProxy(sessionId);
       if (!result.ok) throw new Error(result.error);
-      if (!result.value.available) throw new Error("The session's SOCKS5 proxy is unavailable. Choose another route or try again.");
+      if (!result.value.available) throw new Error(copy.sessionProxyUnavailable);
       setCreatedProxies((current) => [...current.filter((proxy) => proxy.id !== result.value.id), { ...result.value, viaSessionId: result.value.viaSessionId ?? sessionId }]);
       setRoute(result.value.id);
     } catch (cause) {
-      setSessionProxyError(cause instanceof Error ? cause.message : "The session's SOCKS5 proxy could not be started.");
+      setSessionProxyError(cause instanceof Error ? cause.message : copy.sessionProxyStartFailed);
     } finally { operationPending.current = false; setPending(undefined); }
   };
 
@@ -181,7 +185,7 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
     try {
       const result = await api.openNetworkManager();
       if (!result.ok) throw new Error(result.error);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The Network manager could not be opened."); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : copy.networkManagerFailed); }
     finally { networkManagerPending.current = false; setOpeningNetworkManager(false); }
   };
 
@@ -196,10 +200,10 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
       const saved = await applicationSettings.updateSettings((current) => ({
         ...current, rdp: { ...current.rdp, clipboard: selected },
       }));
-      if (!saved) throw new Error("The clipboard preference could not be saved. Try again.");
+      if (!saved) throw new Error(copy.clipboardSaveFailed);
     } catch {
       setClipboardDraft(previous);
-      setError("The clipboard preference could not be saved. Try again.");
+      setError(copy.clipboardSaveFailed);
     } finally { setSavingClipboard(false); }
   };
 
@@ -207,7 +211,7 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
     if (operationPending.current || preferencesPending || sessionRoute || (temporary && action === "save")) return;
     setError(undefined);
     setSubmitted(action);
-    const errors = validateRdpConnectForm(formValues, action === "connect" && !canUseSavedCredential, action === "connect");
+    const errors = validateRdpConnectForm(formValues, action === "connect" && !canUseSavedCredential, action === "connect", validationCopy);
     const firstInvalid = Object.keys(errors)[0];
     if (firstInvalid) {
       if (firstInvalid.startsWith("proxy")) setNetworkingOpen(true);
@@ -216,7 +220,7 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
     }
     if (action === "connect" && networking?.kind === "socks5" && !availableProxies.some((proxy) => proxy.id === networking.proxyId && proxy.available)) {
       setNetworkingOpen(true);
-      setError("The selected SOCKS5 proxy is unavailable. Choose an available proxy or Direct.");
+      setError(copy.selectedProxyUnavailable);
       return;
     }
     const input = values();
@@ -238,7 +242,7 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
         setCredentialProfile(saved.value);
         onProfileSaved();
         if (action === "save") {
-          toast.success("Profile saved", { description: remoteScreen ? "Sign in after the remote screen opens." : "Passwords are stored only when you connect with a remember option." });
+          toast.success(copy.profileSaved, { description: remoteScreen ? copy.signInAfterOpen : copy.passwordStorageHint });
           return;
         }
       }
@@ -263,11 +267,11 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
       if (!result.ok) throw new Error(result.error);
       onConnected(result.value.id);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "The connection could not be started.";
+      const message = cause instanceof Error ? cause.message : copy.connectionFailed;
       setError(message);
       // Consuming a temporary request can unmount this dialog before the native
       // connection finishes, so its failure must also survive outside the form.
-      if (temporary) toast.danger("Could not start Remote Desktop", { description: message });
+      if (temporary) toast.danger(copy.startRemoteDesktopFailed, { description: message });
     } finally { setPassword(""); setProxyPassword(""); setPending(undefined); operationPending.current = false; }
   };
 
@@ -282,9 +286,9 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
       if (!result.ok) throw new Error(result.error);
       onClose();
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "The temporary connection could not be canceled.";
+      const message = cause instanceof Error ? cause.message : copy.temporaryCancelFailed;
       setError(message);
-      if (temporary) toast.danger("Could not cancel Remote Desktop", { description: message });
+      if (temporary) toast.danger(copy.cancelRemoteDesktopFailed, { description: message });
     } finally { setPending(undefined); operationPending.current = false; }
   };
 
@@ -293,56 +297,56 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
       <Modal.CloseTrigger isDisabled={Boolean(pending)} />
       <Modal.Header><Modal.Heading className="flex items-center gap-2 pr-8">
         <FontAwesomeIcon aria-hidden icon={faWindows} />
-        {temporary ? "Connect to Remote Desktop" : initial ? "Edit Remote Desktop" : "New Remote Desktop"}
+        {temporary ? copy.connectHeading : initial ? copy.editHeading : copy.newHeading}
       </Modal.Heading>
       </Modal.Header>
       <Modal.Body className="max-h-[65vh] overflow-y-auto"
         render={(props) => <ScrollShadow {...props} hideScrollBar={false} size={28} />}>
         <form ref={formRef} id={formId} noValidate className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void submit("connect"); }}>
           <TextField {...fieldProps("label")} value={label} onChange={setLabel} isDisabled={Boolean(pending)}>
-            <Label>Connection name</Label><Input variant="secondary" maxLength={120} placeholder="Optional display name" />
+            <Label>{copy.connectionName}</Label><Input variant="secondary" maxLength={120} placeholder={copy.optionalDisplayName} />
             {fieldError("label") && <FieldError>{fieldError("label")}</FieldError>}
           </TextField>
           <div className="grid grid-cols-[1fr_7rem] gap-4">
             <TextField {...fieldProps("host")} value={host} onChange={(value) => { setHost(value); if (value.trim().toLowerCase() !== host.trim().toLowerCase()) clearIdentitySecrets(); }} isRequired isReadOnly={Boolean(temporary)} isDisabled={Boolean(pending)}>
-              <Label>Computer</Label><Input variant="secondary" autoFocus={!temporary} maxLength={253} placeholder="hostname or IP address" autoComplete="off" />
+              <Label>{copy.computer}</Label><Input variant="secondary" autoFocus={!temporary} maxLength={253} placeholder={copy.hostnameOrIp} autoComplete="off" />
               {fieldError("host") && <FieldError className="text-balance">{fieldError("host")}</FieldError>}
             </TextField>
             <TextField {...fieldProps("port")} value={port} onChange={(value) => { setPort(value); if (Number(value) !== Number(port)) clearIdentitySecrets(); }} isRequired isReadOnly={Boolean(temporary)} isDisabled={Boolean(pending)}>
-              <Label>Port</Label><Input variant="secondary" inputMode="numeric" maxLength={5} />
+              <Label>{copy.port}</Label><Input variant="secondary" inputMode="numeric" maxLength={5} />
               {fieldError("port") && <FieldError className="text-balance">{fieldError("port")}</FieldError>}
             </TextField>
           </div>
-          <SwitchRow label="Sign in on the remote screen" description="Requires a server that allows connections without NLA."
+          <SwitchRow label={copy.remoteScreenSignIn} description={copy.remoteScreenRequiresNoNla}
             selected={remoteScreen} disabled={Boolean(pending)} onChange={(selected) => {
               setRemoteScreen(selected); setUsername(""); setDomain(""); clearIdentitySecrets(); setSubmitted(undefined); setTouched({});
             }} />
           {!remoteScreen && <><div className="grid grid-cols-2 gap-4">
             <TextField {...fieldProps("username")} value={username} onChange={(value) => { setUsername(value); if (value.trim() !== username.trim()) clearIdentitySecrets(); }} isRequired isDisabled={Boolean(pending)}>
-              <Label>Username</Label><Input variant="secondary" autoFocus={Boolean(temporary)} maxLength={256} autoComplete="off" placeholder="Administrator" />
+              <Label>{copy.username}</Label><Input variant="secondary" autoFocus={Boolean(temporary)} maxLength={256} autoComplete="off" placeholder="Administrator" />
               {fieldError("username") && <FieldError>{fieldError("username")}</FieldError>}
             </TextField>
             <TextField {...fieldProps("domain")} value={domain} onChange={(value) => { setDomain(value); if (value.trim() !== domain.trim()) clearIdentitySecrets(); }} isDisabled={Boolean(pending)}>
-              <Label>Domain</Label><Input variant="secondary" maxLength={256} autoComplete="off" placeholder="Optional" />
+              <Label>{copy.domain}</Label><Input variant="secondary" maxLength={256} autoComplete="off" placeholder={copy.optional} />
               {fieldError("domain") && <FieldError>{fieldError("domain")}</FieldError>}
             </TextField>
           </div>
           <TextField {...fieldProps("password")} value={password} onChange={setPassword} isRequired={!canUseSavedCredential} isDisabled={Boolean(pending)}>
-            <Label>Password</Label><Input variant="secondary" type="password" maxLength={4096} autoComplete="new-password" placeholder={canUseSavedCredential ? "Use saved credential" : "Windows account password"} />
+            <Label>{copy.password}</Label><Input variant="secondary" type="password" maxLength={4096} autoComplete="new-password" placeholder={canUseSavedCredential ? copy.savedCredential : copy.windowsPassword} />
             {fieldError("password") && <FieldError>{fieldError("password")}</FieldError>}
           </TextField>
-          {!temporary && <div className="grid gap-2"><Label htmlFor={`${formId}-remember`}>Remember password</Label>
+          {!temporary && <div className="grid gap-2"><Label htmlFor={`${formId}-remember`}>{copy.rememberPassword}</Label>
             <Dropdown>
-              <Button type="button" id={`${formId}-remember`} aria-label="Remember password" data-selected-value={persistence} variant="secondary" fullWidth
+              <Button type="button" id={`${formId}-remember`} aria-label={copy.rememberPassword} data-selected-value={persistence} variant="secondary" fullWidth
                 className="justify-between" isDisabled={Boolean(pending)}>
-                <span className="truncate">{PERSISTENCE_CHOICES.find((choice) => choice.value === persistence)?.label}</span><FontAwesomeIcon aria-hidden icon={faChevronDown} className="size-3 shrink-0 text-muted" />
+                <span className="truncate">{persistenceChoices.find((choice) => choice.value === persistence)?.label}</span><FontAwesomeIcon aria-hidden icon={faChevronDown} className="size-3 shrink-0 text-muted" />
               </Button>
               <Dropdown.Popover placement="bottom start" className="max-h-80 w-[var(--trigger-width)] max-w-[calc(100vw-2rem)]">
-                <Dropdown.Menu aria-label="Remember password" selectionMode="single" selectedKeys={new Set([persistence])} onAction={(key) => {
-                  const choice = PERSISTENCE_CHOICES.find((item) => item.value === key);
+                <Dropdown.Menu aria-label={copy.rememberPassword} selectionMode="single" selectedKeys={new Set([persistence])} onAction={(key) => {
+                  const choice = persistenceChoices.find((item) => item.value === key);
                   if (!operationPending.current && choice && (choice.value !== "secure" || securePersistenceAvailable)) setPersistence(choice.value);
                 }}>
-                  {PERSISTENCE_CHOICES.map((choice) => <Dropdown.Item key={choice.value} id={choice.value} data-selected-value={choice.value}
+                  {persistenceChoices.map((choice) => <Dropdown.Item key={choice.value} id={choice.value} data-selected-value={choice.value}
                     textValue={choice.label} isDisabled={choice.value === "secure" && !securePersistenceAvailable}>
                     <Dropdown.ItemIndicator className="shrink-0 text-accent" /><Label>{choice.label}</Label>
                   </Dropdown.Item>)}
@@ -350,23 +354,23 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
               </Dropdown.Popover>
             </Dropdown>
           </div>}
-          {!temporary && !securePersistenceAvailable && <p className="text-xs text-muted">Secure password storage is unavailable. Passwords can be remembered until the app quits.</p>}</>}
-          <div className="grid gap-2"><Label htmlFor={`${formId}-resolution`}>Desktop resolution</Label>
+          {!temporary && !securePersistenceAvailable && <p className="text-xs text-muted">{copy.secureStorageUnavailable}</p>}</>}
+          <div className="grid gap-2"><Label htmlFor={`${formId}-resolution`}>{copy.desktopResolution}</Label>
             <Dropdown>
-              <Button type="button" id={`${formId}-resolution`} aria-label="Desktop resolution" data-selected-value={resolution} variant="secondary" fullWidth
+              <Button type="button" id={`${formId}-resolution`} aria-label={copy.desktopResolution} data-selected-value={resolution} variant="secondary" fullWidth
                 className="justify-between" isDisabled={Boolean(pending)}>
-                <span className="truncate">{RESOLUTION_CHOICES.find((choice) => choice.value === resolution)?.label}</span><FontAwesomeIcon aria-hidden icon={faChevronDown} className="size-3 shrink-0 text-muted" />
+                <span className="truncate">{resolutionChoices.find((choice) => choice.value === resolution)?.label}</span><FontAwesomeIcon aria-hidden icon={faChevronDown} className="size-3 shrink-0 text-muted" />
               </Button>
               <Dropdown.Popover placement="bottom start" className="max-h-80 w-[var(--trigger-width)] max-w-[calc(100vw-2rem)]">
-                <Dropdown.Menu aria-label="Desktop resolution" selectionMode="single" selectedKeys={new Set([resolution])} onAction={(key) => {
+                <Dropdown.Menu aria-label={copy.desktopResolution} selectionMode="single" selectedKeys={new Set([resolution])} onAction={(key) => {
                   const next = String(key);
-                  if (operationPending.current || !RESOLUTION_CHOICES.some((choice) => choice.value === next)) return;
+                  if (operationPending.current || !resolutionChoices.some((choice) => choice.value === next)) return;
                   if (next === "custom" && !customSizeEdited && preset) {
                     setWidth(String(preset.width)); setHeight(String(preset.height));
                   }
                   setResolution(next);
                 }}>
-                  {RESOLUTION_CHOICES.map((choice) => <Dropdown.Item key={choice.value} id={choice.value} data-selected-value={choice.value} textValue={choice.label}>
+                  {resolutionChoices.map((choice) => <Dropdown.Item key={choice.value} id={choice.value} data-selected-value={choice.value} textValue={choice.label}>
                     <Dropdown.ItemIndicator className="shrink-0 text-accent" /><Label>{choice.label}</Label>
                   </Dropdown.Item>)}
                 </Dropdown.Menu>
@@ -375,31 +379,31 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
           </div>
           {resolution === "custom" && <div className="grid grid-cols-2 gap-4">
             <TextField {...fieldProps("width")} value={width} onChange={(value) => { setWidth(value); setCustomSizeEdited(true); }} isRequired isDisabled={Boolean(pending)}>
-              <Label>Desktop width</Label><Input variant="secondary" inputMode="numeric" maxLength={4} />
+              <Label>{copy.desktopWidth}</Label><Input variant="secondary" inputMode="numeric" maxLength={4} />
               {fieldError("width") && <FieldError>{fieldError("width")}</FieldError>}
             </TextField>
             <TextField {...fieldProps("height")} value={height} onChange={(value) => { setHeight(value); setCustomSizeEdited(true); }} isRequired isDisabled={Boolean(pending)}>
-              <Label>Desktop height</Label><Input variant="secondary" inputMode="numeric" maxLength={4} />
+              <Label>{copy.desktopHeight}</Label><Input variant="secondary" inputMode="numeric" maxLength={4} />
               {fieldError("height") && <FieldError>{fieldError("height")}</FieldError>}
             </TextField>
           </div>}
-          <SwitchRow label="Clipboard" description="Use the toolbar to send or receive text and files for this connection." selected={clipboard}
+          <SwitchRow label={copy.clipboard} description={copy.clipboardDescription} selected={clipboard}
             onChange={(selected) => { void updateClipboard(selected); }} disabled={Boolean(pending) || preferencesPending} />
           <Disclosure isExpanded={networkingOpen} onExpandedChange={setNetworkingOpen} className="rounded-xl bg-surface-secondary">
             <Disclosure.Heading><Disclosure.Trigger className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium">
-              <span className="flex items-center gap-2"><FontAwesomeIcon aria-hidden icon={faRoute} className="size-3.5 text-muted" />Networking</span>
+              <span className="flex items-center gap-2"><FontAwesomeIcon aria-hidden icon={faRoute} className="size-3.5 text-muted" />{copy.networking}</span>
               <Disclosure.Indicator><FontAwesomeIcon aria-hidden icon={faChevronDown} className="size-3 text-muted" /></Disclosure.Indicator>
             </Disclosure.Trigger></Disclosure.Heading>
             <Disclosure.Content><Disclosure.Body className="grid gap-2 px-4 pb-4">
-              {temporary ? <p className="text-sm text-muted">This temporary connection uses the selected Sliver session.</p> : <>
-                <div className="grid gap-2"><Label htmlFor={`${formId}-route`}>Connection route</Label>
+              {temporary ? <p className="text-sm text-muted">{copy.temporarySession}</p> : <>
+                <div className="grid gap-2"><Label htmlFor={`${formId}-route`}>{copy.connectionRoute}</Label>
                   <Dropdown>
-                    <Button type="button" id={`${formId}-route`} aria-label="Connection route" data-route-value={route} variant="secondary" fullWidth
+                    <Button type="button" id={`${formId}-route`} aria-label={copy.connectionRoute} data-route-value={route} variant="secondary" fullWidth
                       className="justify-between" isDisabled={Boolean(pending)}>
                       <span className="truncate">{routeLabel(selectedRoute)}</span><FontAwesomeIcon aria-hidden icon={faChevronDown} className="size-3 shrink-0 text-muted" />
                     </Button>
                     <Dropdown.Popover placement="bottom start" className="max-h-80 w-[var(--trigger-width)] min-w-80 max-w-[calc(100vw-2rem)]">
-                      <Dropdown.Menu aria-label="Connection route" selectionMode="single" selectedKeys={new Set([selectedMenuKey])}
+                      <Dropdown.Menu aria-label={copy.connectionRoute} selectionMode="single" selectedKeys={new Set([selectedMenuKey])}
                         onAction={(key) => { void selectRoute(key === "direct" ? "" : String(key)); }}>
                         {routeChoices.map((choice) => <Dropdown.Item key={choice.value || "direct"} id={choice.value || "direct"}
                           data-route-value={choice.value} textValue={`${choice.label}${choice.description ? ` ${choice.description}` : ""}`} isDisabled={Boolean(choice.disabled)}>
@@ -413,30 +417,30 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
                     </Dropdown.Popover>
                   </Dropdown>
                 </div>
-                {pending === "proxy" && <p role="status" className="text-xs text-muted">Starting SOCKS5 proxy…</p>}
+                {pending === "proxy" && <p role="status" className="text-xs text-muted">{copy.startingProxy}</p>}
                 {sessionProxyError && <p role="alert" className="text-sm text-danger">{sessionProxyError}</p>}
                 {manualProxy ? <div className="mt-2 grid gap-4">
                   <div className="grid grid-cols-[1fr_7rem] gap-4">
                     <TextField {...fieldProps("proxyHost")} value={proxyHost} onChange={(value) => { setProxyHost(value); if (value.trim().toLowerCase() !== proxyHost.trim().toLowerCase()) clearIdentitySecrets(); }} isRequired isDisabled={Boolean(pending)}>
-                      <Label>Proxy address</Label><Input variant="secondary" maxLength={253} autoComplete="off" placeholder="hostname or IP address" />
+                      <Label>{copy.proxyAddress}</Label><Input variant="secondary" maxLength={253} autoComplete="off" placeholder={copy.hostnameOrIp} />
                       {fieldError("proxyHost") && <FieldError>{fieldError("proxyHost")}</FieldError>}
                     </TextField>
                     <TextField {...fieldProps("proxyPort")} value={proxyPort} onChange={(value) => { setProxyPort(value); if (Number(value) !== Number(proxyPort)) clearIdentitySecrets(); }} isRequired isDisabled={Boolean(pending)}>
-                      <Label>Proxy port</Label><Input variant="secondary" inputMode="numeric" maxLength={5} />
+                      <Label>{copy.proxyPort}</Label><Input variant="secondary" inputMode="numeric" maxLength={5} />
                       {fieldError("proxyPort") && <FieldError>{fieldError("proxyPort")}</FieldError>}
                     </TextField>
                   </div>
                   <TextField {...fieldProps("proxyUsername")} value={proxyUsername} onChange={(value) => { setProxyUsername(value); if (value !== proxyUsername) clearIdentitySecrets(); }} isDisabled={Boolean(pending)}>
-                    <Label>Proxy username</Label><Input variant="secondary" maxLength={255} autoComplete="off" placeholder="Optional" />
+                    <Label>{copy.proxyUsername}</Label><Input variant="secondary" maxLength={255} autoComplete="off" placeholder={copy.optional} />
                     {fieldError("proxyUsername") && <FieldError>{fieldError("proxyUsername")}</FieldError>}
                   </TextField>
                   {proxyUsername.trim() && <><TextField {...fieldProps("proxyPassword")} value={proxyPassword} onChange={setProxyPassword} isRequired isDisabled={Boolean(pending)}>
-                    <Label>Proxy password</Label><Input variant="secondary" type="password" maxLength={255} autoComplete="new-password" />
+                    <Label>{copy.proxyPassword}</Label><Input variant="secondary" type="password" maxLength={255} autoComplete="new-password" />
                     {fieldError("proxyPassword") && <FieldError>{fieldError("proxyPassword")}</FieldError>}
-                  </TextField><p className="text-xs text-muted">Proxy passwords are not remembered.</p></>}
-                </div> : !sessionRoute && !availableProxies.some((proxy) => proxy.available) && !socks5Sessions.length && <p className="text-xs text-muted">No active Sliver sessions or managed SOCKS5 proxies are available.</p>}
+                  </TextField><p className="text-xs text-muted">{copy.proxyPasswordsNotRemembered}</p></>}
+                </div> : !sessionRoute && !availableProxies.some((proxy) => proxy.available) && !socks5Sessions.length && <p className="text-xs text-muted">{copy.noProxies}</p>}
                 <Button size="sm" variant="tertiary" className="mt-1 justify-self-start" isPending={openingNetworkManager} isDisabled={Boolean(pending) || openingNetworkManager} onPress={() => { void openNetworkManager(); }}>
-                  <FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} />Open Network manager
+                  <FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} />{copy.openNetworkManager}
                 </Button>
               </>}
             </Disclosure.Body></Disclosure.Content>
@@ -444,9 +448,9 @@ export function RdpConnectDialog({ api, securePersistenceAvailable, initial: sel
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         </form>
       </Modal.Body>
-      <Modal.Footer className="flex-wrap"><Button variant="tertiary" isDisabled={Boolean(pending)} isPending={pending === "cancel"} onPress={() => void close()}>Cancel</Button>
-        {!temporary && <Button variant="secondary" isDisabled={Boolean(pending) || preferencesPending || sessionRoute} isPending={pending === "save"} onPress={() => void submit("save")}>Save profile</Button>}
-        <Button type="submit" form={formId} isPending={pending === "connect"} isDisabled={Boolean(pending) || preferencesPending || sessionRoute}>Connect</Button>
+      <Modal.Footer className="flex-wrap"><Button variant="tertiary" isDisabled={Boolean(pending)} isPending={pending === "cancel"} onPress={() => void close()}>{copy.cancel}</Button>
+        {!temporary && <Button variant="secondary" isDisabled={Boolean(pending) || preferencesPending || sessionRoute} isPending={pending === "save"} onPress={() => void submit("save")}>{copy.saveProfile}</Button>}
+        <Button type="submit" form={formId} isPending={pending === "connect"} isDisabled={Boolean(pending) || preferencesPending || sessionRoute}>{copy.connect}</Button>
       </Modal.Footer>
     </Modal.Dialog></Modal.Container>
   </Modal.Backdrop>;

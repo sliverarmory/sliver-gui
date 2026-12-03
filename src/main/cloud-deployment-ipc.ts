@@ -83,6 +83,8 @@ import {
   type UpdateCloudFirewallInput,
 } from "../shared/cloud-deployment-contracts.js";
 import type { ManagedServerReference, OperationResult } from "../shared/contracts.js";
+import { DEFAULT_APPLICATION_SETTINGS_STATE, type ApplicationSettingsState } from "../shared/application-settings-contracts.js";
+import { resolveApplicationLanguage } from "../shared/application-settings-contracts.js";
 import {
   parseInstallLocalRedirectorInput,
   parseListLocalRedirectorListenersInput,
@@ -121,6 +123,7 @@ import { awsRequiredPermissionsTerraform } from "../shared/cloud-permission-terr
 import { writePrivateArtifactFileAtomic } from "./secure-file.js";
 import { awsConsoleEntryUrl } from "./cloud/aws-console-entry.js";
 import type { TrustedWindowIdentity } from "./ipc.js";
+import { formatNativeMessage, nativeMessagesForLanguage } from "./native-messages.js";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -216,7 +219,15 @@ export function registerCloudDeploymentIpcHandlers(
   exactRendererUrl: string,
   authorizeWindow: CloudWindowAuthorizer,
   sshWindows?: CloudSshWindowController,
+  getApplicationSettings: () => ApplicationSettingsState = () => DEFAULT_APPLICATION_SETTINGS_STATE,
 ): void {
+  handleCloud(
+    CLOUD_DEPLOYMENT_IPC_INVOKE.getApplicationSettings,
+    exactRendererUrl,
+    authorizeWindow,
+    parseNoArguments,
+    () => getApplicationSettings(),
+  );
   handleCloud(
     CLOUD_DEPLOYMENT_IPC_INVOKE.getSnapshot,
     exactRendererUrl,
@@ -552,9 +563,9 @@ export function registerCloudDeploymentIpcHandlers(
       let selection;
       try {
         selection = await dialog.showSaveDialog(cloudSender.window, {
-          title: `Save ${input.operatorName} operator config`,
+          title: formatNativeMessage(nativeMessagesForLanguage(resolveApplicationLanguage(getApplicationSettings())).saveOperatorConfig, { name: input.operatorName }),
           defaultPath: defaultFileName,
-          filters: [{ name: "Sliver operator config", extensions: ["cfg"] }],
+          filters: [{ name: nativeMessagesForLanguage(resolveApplicationLanguage(getApplicationSettings())).operatorConfig, extensions: ["cfg"] }],
         });
       } catch {
         return {

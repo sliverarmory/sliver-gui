@@ -18,6 +18,7 @@ import {
   E2E_AZURE_DEPLOYMENT,
 } from "../e2e/cloud-deployment-fixture.js";
 import { awsRequiredPermissionsTerraform } from "../shared/cloud-permission-terraform.js";
+import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../shared/application-settings-contracts.js";
 import {
   CLOUD_DEPLOYMENT_IPC_INVOKE,
   CLOUD_DEPLOYMENT_IPC_EVENTS,
@@ -708,6 +709,21 @@ describe("Cloud Deployment IPC boundary", () => {
     expect(electronMocks.removeHandler.mock.calls.map(([channel]) => channel).sort()).toEqual(
       Object.values(CLOUD_DEPLOYMENT_IPC_INVOKE).sort(),
     );
+  });
+
+  it("exposes application settings only to the authorized cloud document", async () => {
+    const state = { ...DEFAULT_APPLICATION_SETTINGS_STATE, revision: 4 };
+    const getApplicationSettings = vi.fn(() => state);
+    registerCloudDeploymentIpcHandlers(controllerMock(), CLOUD_RENDERER_URL, authorizeCurrentWindow,
+      undefined, getApplicationSettings);
+    const authorized = invokeEvent(CLOUD_RENDERER_URL, 77).event;
+    await expect(invoke(CLOUD_DEPLOYMENT_IPC_INVOKE.getApplicationSettings, authorized)).resolves.toBe(state);
+    expect(getApplicationSettings).toHaveBeenCalledOnce();
+    await expect(invoke(CLOUD_DEPLOYMENT_IPC_INVOKE.getApplicationSettings, authorized, null))
+      .resolves.toEqual(REJECTED);
+    await expect(invoke(CLOUD_DEPLOYMENT_IPC_INVOKE.getApplicationSettings,
+      invokeEvent("sliver://app/index.html", 77).event)).resolves.toEqual(REJECTED);
+    expect(getApplicationSettings).toHaveBeenCalledOnce();
   });
 
   it("accepts only the exact authorized Cloud Deployment main-frame document", async () => {

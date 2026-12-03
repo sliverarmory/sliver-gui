@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { SavedConfigSelector } from "./SavedConfigSelector";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class ResizeObserver {
@@ -80,6 +81,19 @@ function renderSelector(overrides: Partial<React.ComponentProps<typeof SavedConf
 }
 
 describe("SavedConfigSelector", () => {
+  it("renders German and Brazilian Portuguese labels without changing configuration values", () => {
+    const { rerender, props } = renderSelector();
+    rerender(<ApplicationLocaleProvider language="de"><SavedConfigSelector {...props} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("dialog", { name: "Gespeicherte Konfigurationen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Verbinden" })).toBeInTheDocument();
+    expect(screen.getByText("red-team.cfg")).toBeInTheDocument();
+    expect(screen.queryByText(/Users\/example/)).not.toBeInTheDocument();
+
+    rerender(<ApplicationLocaleProvider language="pt-BR"><SavedConfigSelector {...props} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("dialog", { name: "Configurações salvas" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Conectar" })).toBeInTheDocument();
+  });
+
   it("shows operator and connection metadata without exposing a source path", () => {
     renderSelector();
 

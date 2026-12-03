@@ -25,20 +25,9 @@ import {
   type TextEditorSettingsValues,
 } from "../../../shared/text-editor-settings-contracts";
 import { SwitchRow } from "./FormControls";
-
-const LINE_NUMBER_OPTIONS = [
-  { id: "on", label: "On" },
-  { id: "relative", label: "Relative" },
-  { id: "off", label: "Off" },
-] as const;
-
-const WHITESPACE_OPTIONS = [
-  { id: "none", label: "None" },
-  { id: "selection", label: "Selection" },
-  { id: "boundary", label: "Boundary" },
-  { id: "trailing", label: "Trailing" },
-  { id: "all", label: "All" },
-] as const;
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { editorSettingsCopy } from "../i18n/editor-settings-copy";
+import { formatMessage } from "../i18n/messages";
 
 export interface TextEditorSettingsModalProps {
   readonly draft: TextEditorSettingsValues;
@@ -59,6 +48,19 @@ export function TextEditorSettingsModal({
   onOpenChange,
   onSave,
 }: TextEditorSettingsModalProps): React.JSX.Element {
+  const copy = useLocalizedCopy(editorSettingsCopy);
+  const lineNumberOptions = [
+    { id: "on", label: copy.on },
+    { id: "relative", label: copy.relative },
+    { id: "off", label: copy.off },
+  ] as const;
+  const whitespaceOptions = [
+    { id: "none", label: copy.none },
+    { id: "selection", label: copy.selection },
+    { id: "boundary", label: copy.boundary },
+    { id: "trailing", label: copy.trailing },
+    { id: "all", label: copy.all },
+  ] as const;
   const selectedFont = TEXT_EDITOR_FONTS.find(({ id }) => id === draft.fontId);
   const validFontSize = integerInRange(draft.fontSize, TEXT_EDITOR_FONT_SIZE_MIN, TEXT_EDITOR_FONT_SIZE_MAX);
   const validTabSize = integerInRange(draft.tabSize, TEXT_EDITOR_TAB_SIZE_MIN, TEXT_EDITOR_TAB_SIZE_MAX);
@@ -82,9 +84,9 @@ export function TextEditorSettingsModal({
               <FontAwesomeIcon aria-hidden icon={faGear} />
             </Modal.Icon>
             <div className="min-w-0">
-              <Modal.Heading>Editor settings</Modal.Heading>
+              <Modal.Heading>{copy.heading}</Modal.Heading>
               <p className="mt-1 text-sm leading-5 text-muted">
-                Applied to every standalone text editor window.
+                {copy.description}
               </p>
             </div>
           </Modal.Header>
@@ -96,10 +98,10 @@ export function TextEditorSettingsModal({
             <section aria-labelledby="text-editor-settings-typography" className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-foreground" id="text-editor-settings-typography">
-                  Typography and indentation
+                  {copy.typography}
                 </h3>
                 <p className="mt-1 text-xs leading-5 text-muted">
-                  Choose an embedded font and how Monaco formats indentation.
+                  {copy.typographyDescription}
                 </p>
               </div>
               <div className="grid gap-5 sm:grid-cols-2">
@@ -112,7 +114,7 @@ export function TextEditorSettingsModal({
                     if (isTextEditorFontId(value)) onDraftChange({ ...draft, fontId: value });
                   }}
                 >
-                  <Label>Font family</Label>
+                  <Label>{copy.fontFamily}</Label>
                   <Select.Trigger>
                     <Select.Value>{selectedFont?.label}</Select.Value>
                     <Select.Indicator />
@@ -127,13 +129,13 @@ export function TextEditorSettingsModal({
                       ))}
                     </ListBox>
                   </Select.Popover>
-                  <Description>Embedded in Sliver GUI and available offline.</Description>
+                  <Description>{copy.embeddedFont}</Description>
                 </Select>
 
                 <NumberSetting
-                  description={`${TEXT_EDITOR_FONT_SIZE_MIN}–${TEXT_EDITOR_FONT_SIZE_MAX} pixels.`}
+                  description={formatMessage(copy.pixelRange, { min: String(TEXT_EDITOR_FONT_SIZE_MIN), max: String(TEXT_EDITOR_FONT_SIZE_MAX) })}
                   invalid={!validFontSize}
-                  label="Font size"
+                  label={copy.fontSize}
                   max={TEXT_EDITOR_FONT_SIZE_MAX}
                   min={TEXT_EDITOR_FONT_SIZE_MIN}
                   value={draft.fontSize}
@@ -142,9 +144,9 @@ export function TextEditorSettingsModal({
                 />
 
                 <NumberSetting
-                  description={`${TEXT_EDITOR_TAB_SIZE_MIN}–${TEXT_EDITOR_TAB_SIZE_MAX} spaces per indentation level.`}
+                  description={formatMessage(copy.spacesPerIndent, { min: String(TEXT_EDITOR_TAB_SIZE_MIN), max: String(TEXT_EDITOR_TAB_SIZE_MAX) })}
                   invalid={!validTabSize}
-                  label="Tab size"
+                  label={copy.tabSize}
                   max={TEXT_EDITOR_TAB_SIZE_MAX}
                   min={TEXT_EDITOR_TAB_SIZE_MIN}
                   value={draft.tabSize}
@@ -161,14 +163,14 @@ export function TextEditorSettingsModal({
                     if (isTextEditorLineNumbers(value)) onDraftChange({ ...draft, lineNumbers: value });
                   }}
                 >
-                  <Label>Line numbers</Label>
+                  <Label>{copy.lineNumbers}</Label>
                   <Select.Trigger>
                     <Select.Value />
                     <Select.Indicator />
                   </Select.Trigger>
                   <Select.Popover>
                     <ListBox>
-                      {LINE_NUMBER_OPTIONS.map((option) => (
+                      {lineNumberOptions.map((option) => (
                         <ListBox.Item id={option.id} key={option.id} textValue={option.label}>
                           {option.label}
                           <ListBox.ItemIndicator />
@@ -189,14 +191,14 @@ export function TextEditorSettingsModal({
                     }
                   }}
                 >
-                  <Label>Visible whitespace</Label>
+                  <Label>{copy.visibleWhitespace}</Label>
                   <Select.Trigger>
                     <Select.Value />
                     <Select.Indicator />
                   </Select.Trigger>
                   <Select.Popover>
                     <ListBox>
-                      {WHITESPACE_OPTIONS.map((option) => (
+                      {whitespaceOptions.map((option) => (
                         <ListBox.Item id={option.id} key={option.id} textValue={option.label}>
                           {option.label}
                           <ListBox.ItemIndicator />
@@ -204,7 +206,7 @@ export function TextEditorSettingsModal({
                       ))}
                     </ListBox>
                   </Select.Popover>
-                  <Description>Show whitespace everywhere or only in selected contexts.</Description>
+                  <Description>{copy.whitespaceDescription}</Description>
                 </Select>
               </div>
             </section>
@@ -212,30 +214,30 @@ export function TextEditorSettingsModal({
             <section aria-labelledby="text-editor-settings-features" className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-foreground" id="text-editor-settings-features">
-                  Editor features
+                  {copy.features}
                 </h3>
                 <p className="mt-1 text-xs leading-5 text-muted">
-                  Control navigation aids and source display behavior.
+                  {copy.featuresDescription}
                 </p>
               </div>
               <div className="grid gap-px overflow-hidden rounded-xl bg-surface-secondary p-1 sm:grid-cols-2">
-                <SwitchRow disabled={isSaving} label="Minimap"
-                  description="Show a compact overview beside the document." selected={draft.minimap}
+                <SwitchRow disabled={isSaving} label={copy.minimap}
+                  description={copy.minimapDescription} selected={draft.minimap}
                   onChange={(minimap) => onDraftChange({ ...draft, minimap })} />
-                <SwitchRow disabled={isSaving} label="Word wrap"
-                  description="Wrap long lines inside the editor viewport." selected={draft.wordWrap}
+                <SwitchRow disabled={isSaving} label={copy.wordWrap}
+                  description={copy.wordWrapDescription} selected={draft.wordWrap}
                   onChange={(wordWrap) => onDraftChange({ ...draft, wordWrap })} />
-                <SwitchRow disabled={isSaving} label="Insert spaces"
-                  description="Use spaces when indenting instead of tab characters." selected={draft.insertSpaces}
+                <SwitchRow disabled={isSaving} label={copy.insertSpaces}
+                  description={copy.insertSpacesDescription} selected={draft.insertSpaces}
                   onChange={(insertSpaces) => onDraftChange({ ...draft, insertSpaces })} />
-                <SwitchRow disabled={isSaving} label="Sticky scroll"
-                  description="Keep enclosing scopes visible while scrolling." selected={draft.stickyScroll}
+                <SwitchRow disabled={isSaving} label={copy.stickyScroll}
+                  description={copy.stickyScrollDescription} selected={draft.stickyScroll}
                   onChange={(stickyScroll) => onDraftChange({ ...draft, stickyScroll })} />
-                <SwitchRow disabled={isSaving} label="Bracket pair colors"
-                  description="Use distinct colors for nested bracket pairs." selected={draft.bracketPairColorization}
+                <SwitchRow disabled={isSaving} label={copy.bracketColors}
+                  description={copy.bracketColorsDescription} selected={draft.bracketPairColorization}
                   onChange={(bracketPairColorization) => onDraftChange({ ...draft, bracketPairColorization })} />
-                <SwitchRow disabled={isSaving} label="Font ligatures"
-                  description="Combine supported character sequences into glyphs." selected={draft.fontLigatures}
+                <SwitchRow disabled={isSaving} label={copy.fontLigatures}
+                  description={copy.fontLigaturesDescription} selected={draft.fontLigatures}
                   onChange={(fontLigatures) => onDraftChange({ ...draft, fontLigatures })} />
               </div>
             </section>
@@ -252,14 +254,14 @@ export function TextEditorSettingsModal({
               variant="tertiary"
               onPress={() => onDraftChange({ ...DEFAULT_TEXT_EDITOR_SETTINGS })}
             >
-              Reset defaults
+              {copy.resetDefaults}
             </Button>
             <div className="flex items-center justify-end gap-2">
               <Button isDisabled={isSaving} size="sm" variant="secondary" onPress={() => onOpenChange(false)}>
-                Cancel
+                {copy.cancel}
               </Button>
               <Button isDisabled={!validSettings} isPending={isSaving} size="sm" onPress={onSave}>
-                Save
+                {copy.save}
               </Button>
             </div>
           </Modal.Footer>

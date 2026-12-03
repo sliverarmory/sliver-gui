@@ -19,6 +19,9 @@ import { STREAM_MAX_FRAME_BYTES, STREAM_MAX_TERMINAL_DIMENSION } from "../../../
 
 import { TerminalOutputSanitizer } from "./terminal-output-sanitizer";
 import { GhosttyTerminalClipboard } from "./GhosttyTerminalClipboard";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { formatMessage } from "../i18n/messages";
+import { terminalCommonCopy } from "../i18n/terminal-common-copy";
 import { PipedWindowsShellInput } from "./piped-windows-shell-input";
 
 const MIN_TERMINAL_DIMENSION = 1;
@@ -91,7 +94,7 @@ export const GhosttyTerminal = forwardRef<GhosttyTerminalHandle, GhosttyTerminal
   function GhosttyTerminal(
     {
       appearance,
-      ariaLabel = "Interactive session terminal",
+      ariaLabel: providedAriaLabel,
       className,
       disableInput = false,
       enableClipboard = false,
@@ -106,6 +109,9 @@ export const GhosttyTerminal = forwardRef<GhosttyTerminalHandle, GhosttyTerminal
     },
     forwardedRef,
   ): React.JSX.Element {
+    const copy = useLocalizedCopy(terminalCommonCopy);
+    const copyRef = useLatest(copy);
+    const ariaLabel = providedAriaLabel ?? copy.interactiveTerminal;
     const hostRef = useRef<HTMLDivElement>(null);
     const terminalRef = useRef<Terminal | undefined>(undefined);
     const fitAddonRef = useRef<FitAddon | undefined>(undefined);
@@ -133,9 +139,9 @@ export const GhosttyTerminal = forwardRef<GhosttyTerminalHandle, GhosttyTerminal
       getSelection: () => boundedText(terminalRef.current?.getSelection() ?? ""),
       paste: (text: string) => {
         const bytes = textEncoder.encode(text);
-        if (text.includes("\0")) throw new Error("Terminal paste cannot contain NUL bytes");
+        if (text.includes("\0")) throw new Error(copyRef.current.pasteNul);
         if (bytes.byteLength > MAX_EXPLICIT_TEXT_BYTES) {
-          throw new RangeError(`Terminal paste exceeds ${MAX_EXPLICIT_TEXT_BYTES} bytes`);
+          throw new RangeError(formatMessage(copyRef.current.pasteMax, { max: String(MAX_EXPLICIT_TEXT_BYTES) }));
         }
         terminalRef.current?.paste(text);
       },
@@ -275,7 +281,7 @@ export const GhosttyTerminal = forwardRef<GhosttyTerminalHandle, GhosttyTerminal
         }
         if (pendingOutputBytes + filtered.byteLength > MAX_PENDING_OUTPUT_BYTES) {
           filtered.fill(0);
-          reportError(new Error("Terminal output arrived faster than the runtime could initialize"));
+          reportError(new Error(copyRef.current.outputTooFast));
           return;
         }
         pendingOutput.push(filtered);
@@ -390,7 +396,7 @@ export const GhosttyTerminal = forwardRef<GhosttyTerminalHandle, GhosttyTerminal
         } finally {
           terminal.focus = explicitFocus;
         }
-        disablePinnedGhosttyAutoCopy(terminal);
+        disablePinnedGhosttyAutoCopy(terminal, copyRef.current.selectionManagerUnsupported);
         host.setAttribute("aria-label", ariaLabelRef.current);
         if (disableInput) host.setAttribute("aria-readonly", "true");
         // Defensively restore workspace focus if open directly displaces it,
@@ -553,7 +559,7 @@ export const GhosttyTerminal = forwardRef<GhosttyTerminalHandle, GhosttyTerminal
         />
         {terminalState === "failed" ? (
           <p className="absolute inset-0 grid place-items-center text-sm text-danger" role="alert">
-            Terminal runtime unavailable
+            {copy.runtimeUnavailable}
           </p>
         ) : null}
       </div>
@@ -659,7 +665,7 @@ async function loadTerminalFont(fontFamily: string, fontSize: number): Promise<v
  * selection itself available to the parent-owned explicit Copy action. Fail
  * closed if a package update changes the reviewed shape.
  */
-function disablePinnedGhosttyAutoCopy(terminal: Terminal): void {
+function disablePinnedGhosttyAutoCopy(terminal: Terminal, unsupportedMessage: string): void {
   const selectionManager = (
     terminal as unknown as {
       selectionManager?: {
@@ -669,7 +675,7 @@ function disablePinnedGhosttyAutoCopy(terminal: Terminal): void {
   ).selectionManager;
 
   if (!selectionManager || typeof selectionManager.copyToClipboard !== "function") {
-    throw new Error("Unsupported Ghostty selection manager; automatic copy was not disabled");
+    throw new Error(unsupportedMessage);
   }
 
   Object.defineProperty(selectionManager, "copyToClipboard", {

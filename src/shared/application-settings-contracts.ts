@@ -28,9 +28,11 @@ export const CONSOLE_TERMINAL_FONTS = [
 
 export const APPLICATION_LANGUAGES = [
   { id: "en", label: "English" },
+  { id: "de", label: "Deutsch" },
   { id: "es", label: "Español" },
   { id: "fr", label: "Français" },
   { id: "ja", label: "日本語" },
+  { id: "pt-BR", label: "Português (Brasil)" },
   { id: "uk", label: "Українська" },
 ] as const;
 

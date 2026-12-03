@@ -19,6 +19,11 @@ import {
   type TargetOperationInput,
   type TargetOperationRecord,
 } from "../../../shared/operation-contracts";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { commonDialogCopy } from "../i18n/common-dialog-copy";
+import { formatMessage } from "../i18n/messages";
+
+type CommonDialogCopy = (typeof commonDialogCopy)["en"];
 
 interface EnvironmentVariableModalBaseProps {
   readonly targetIdentity: string;
@@ -47,6 +52,8 @@ const UNSUCCESSFUL_OPERATION_STATES = new Set<TargetOperationRecord["state"]>([
 ]);
 
 export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): React.JSX.Element {
+  const copy = useLocalizedCopy(commonDialogCopy);
+  const language = useApplicationLanguage();
   const { mode, targetIdentity, capabilities, onClose, onSubmitted } = props;
   const formId = `environment-variable-${useId()}`;
   const initialName = mode === "edit" ? props.entry.name : "";
@@ -65,13 +72,13 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
   const capability = capabilities.find((candidate) => candidate.id === "target.environment.write");
   const unavailableReason = capability?.available
     ? undefined
-    : capability?.reason?.message ?? "Environment changes are unavailable for this session.";
+    : capability?.reason?.message ?? copy.environmentUnavailable;
   const submittedName = mode === "edit" ? props.entry.name : name.trim();
-  const { input, nameValidationError, valueValidationError } = validateDraft(submittedName, value);
+  const { input, nameValidationError, valueValidationError } = validateDraft(submittedName, value, copy, language);
   const hasValueChange = mode === "add" || (isValueDirty && (props.entry.redacted || value !== initialValue));
   const canSubmit = input !== undefined && hasValueChange && !unavailableReason && !isPending;
-  const heading = mode === "add" ? "Add environment variable" : "Edit environment variable";
-  const submitLabel = mode === "add" ? "Add variable" : "Save changes";
+  const heading = mode === "add" ? copy.addEnvironment : copy.editEnvironment;
+  const submitLabel = mode === "add" ? copy.addVariable : copy.saveChanges;
 
   useEffect(() => {
     activeRef.current = true;
@@ -113,15 +120,15 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
       const result = await window.sliver.submitTargetOperation(input);
       if (!isCurrent()) return;
       if (!result.ok || !result.value) {
-        setError(result.error ?? "The environment change was rejected.");
+        setError(result.error ?? copy.environmentRejected);
         return;
       }
       if (!onSubmitted(result.value) || !isCurrent()) return;
       if (UNSUCCESSFUL_OPERATION_STATES.has(result.value.state)) {
-        setError(result.value.message ?? "The environment variable could not be updated.");
+        setError(result.value.message ?? copy.environmentFailed);
         return;
       }
-      toast.success(mode === "add" ? "Environment variable added" : "Environment variable updated", {
+      toast.success(mode === "add" ? copy.environmentAdded : copy.environmentUpdated, {
         description: submittedName,
       });
       onClose();
@@ -150,8 +157,8 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
             <Modal.Heading>{heading}</Modal.Heading>
             <p className="mt-1 text-sm leading-5 text-muted">
               {mode === "add"
-                ? "Add a variable to the selected session environment."
-                : `Replace the value of ${props.entry.name}.`}
+                ? copy.addVariableDescription
+                : formatMessage(copy.replaceValue, { name: props.entry.name })}
             </p>
           </Modal.Header>
           <Modal.Body>
@@ -169,7 +176,7 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
                   setError(undefined);
                 }}
               >
-                <Label>Variable name</Label>
+                <Label>{copy.variableName}</Label>
                 <Input
                   autoFocus={mode === "add"}
                   className="font-mono text-xs"
@@ -179,7 +186,7 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
                 />
                 {nameValidationError
                   ? <FieldError>{nameValidationError}</FieldError>
-                  : <Description>Names cannot contain equals signs or NUL characters.</Description>}
+                  : <Description>{copy.variableNameRules}</Description>}
               </TextField>
 
               <TextField
@@ -194,7 +201,7 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
                   setError(undefined);
                 }}
               >
-                <Label>Variable value</Label>
+                <Label>{copy.variableValue}</Label>
                 <TextArea
                   autoFocus={mode === "edit"}
                   className="min-h-24 font-mono text-xs"
@@ -206,8 +213,8 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
                 {!valueValidationError ? (
                   <Description>
                     {mode === "edit" && props.entry.redacted
-                      ? "The current value is protected. Enter a replacement value to enable Save; empty values are allowed after an explicit edit."
-                      : "Empty values are allowed."}
+                      ? copy.protectedValue
+                      : copy.emptyValuesAllowed}
                   </Description>
                 ) : null}
               </TextField>
@@ -218,7 +225,7 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
             </form>
           </Modal.Body>
           <Modal.Footer>
-            <Button isDisabled={isPending} size="sm" variant="secondary" onPress={close}>Cancel</Button>
+            <Button isDisabled={isPending} size="sm" variant="secondary" onPress={close}>{copy.cancel}</Button>
             <Button form={formId} isDisabled={!canSubmit} isPending={isPending} size="sm" type="submit">
               {submitLabel}
             </Button>
@@ -229,7 +236,7 @@ export function EnvironmentVariableModal(props: EnvironmentVariableModalProps): 
   );
 }
 
-function validateDraft(name: string, value: string): {
+function validateDraft(name: string, value: string, copy: CommonDialogCopy, language: string): {
   input?: TargetOperationInput;
   nameValidationError?: string;
   valueValidationError?: string;
@@ -238,7 +245,7 @@ function validateDraft(name: string, value: string): {
     parseTargetOperationInput({ operationId: "target.env-unset", name });
   } catch {
     return {
-      nameValidationError: `Use 1–${OPERATION_INPUT_LIMITS.environmentNameLength} characters without equals signs or NUL characters.`,
+      nameValidationError: formatMessage(copy.environmentNameInvalid, { max: String(OPERATION_INPUT_LIMITS.environmentNameLength) }),
     };
   }
 
@@ -248,7 +255,7 @@ function validateDraft(name: string, value: string): {
     };
   } catch {
     return {
-      valueValidationError: `Use at most ${OPERATION_INPUT_LIMITS.environmentValueLength.toLocaleString("en-US")} characters without NUL characters.`,
+      valueValidationError: formatMessage(copy.environmentValueInvalid, { max: OPERATION_INPUT_LIMITS.environmentValueLength.toLocaleString(language) }),
     };
   }
 }

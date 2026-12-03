@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { SliverReleaseDownloadEvent } from "../../../shared/release-contracts";
 import type { SliverDesktopAPI } from "../../../shared/contracts";
 import { ReleaseDownloadToasts, formatBytes } from "./ReleaseDownloadToasts";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const downloadId = "8e577480-5dc2-4dde-aa58-23c8f1770627";
 let releaseListener: ((event: SliverReleaseDownloadEvent) => void) | undefined;
@@ -41,6 +42,23 @@ afterEach(() => {
 });
 
 describe("release download toasts", () => {
+  it("updates an active download toast when the application language changes", async () => {
+    const view = render(<>
+      <ApplicationLocaleProvider language="pt-BR"><ReleaseDownloadToasts /></ApplicationLocaleProvider>
+      <Toast.Provider maxVisibleToasts={4} placement="bottom" />
+    </>);
+    emit({ status: "started", downloadId, artifact: "server", os: "linux", arch: "amd64" });
+    expect(await screen.findByText("Sliver servidor")).toBeInTheDocument();
+    view.rerender(<>
+      <ApplicationLocaleProvider language="de"><ReleaseDownloadToasts /></ApplicationLocaleProvider>
+      <Toast.Provider maxVisibleToasts={4} placement="bottom" />
+    </>);
+    expect(await screen.findByText("Sliver Server")).toBeInTheDocument();
+    emit({ status: "completed", downloadId, artifact: "server", os: "linux", arch: "amd64", version: "v1", fileName: "server.zip", receivedBytes: 10, totalBytes: 10 });
+    expect(await screen.findByText("Download abgeschlossen")).toBeInTheDocument();
+    expect(screen.getByText("server.zip wurde in Downloads gespeichert.")).toBeInTheDocument();
+  });
+
   it("shows indeterminate startup, determinate progress, and a completion toast", async () => {
     render(
       <>

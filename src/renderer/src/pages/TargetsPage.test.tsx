@@ -24,6 +24,7 @@ import { SessionWorkspacePage } from "./SessionWorkspacePage";
 import { TargetExecutionWorkbench } from "./TargetExecutionWorkbench";
 import { TargetsPage } from "./TargetsPage";
 import { formatTimestamp } from "./target-page-model";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { renderWithApplicationContextMenu as render } from "../application-context-menu-test-utils";
 
 vi.mock("../components/ExecutionOutputTerminal", () => ({
@@ -609,6 +610,22 @@ function emitResize(record: ResizeObserverRecord, target: Element): void {
 }
 
 describe("TargetsPage", () => {
+  it.each([
+    ["de", "Sliver-Beacons", "Letzte Rückmeldung", "Mit warehouse interagieren"],
+    ["pt-BR", "beacons do Sliver", "Último contato", "Interagir com warehouse"],
+  ] as const)("renders beacon catalog controls in %s", (language, gridName, lastCheckin, interact) => {
+    installAPI();
+    render(
+      <ApplicationLocaleProvider language={language}>
+        <TargetsPage mode="beacon" snapshot={targetSnapshot("none")} onSnapshot={vi.fn()} />
+      </ApplicationLocaleProvider>,
+    );
+
+    const grid = screen.getByRole("grid", { name: gridName });
+    expect(within(grid).getByRole("columnheader", { name: lastCheckin })).toBeInTheDocument();
+    expect(within(grid).getByRole("button", { name: interact })).toBeInTheDocument();
+  });
+
   it.each(["none", "beacon"] as const)("keeps the beacon catalog full width with %s selected and no detail sidebar", (active) => {
     installAPI();
     render(<TargetsPage mode="beacon" snapshot={targetSnapshot(active)} onSnapshot={vi.fn()} />);

@@ -57,8 +57,12 @@ import { TerminalWindowFrame, TerminalWindowToolbar } from "./components/Termina
 import { RenamableTab } from "./components/RenamableTab";
 import { RenameTabDialog } from "./components/RenameTabDialog";
 import { terminalKeyboardShortcutForEvent, terminalTabShortcutLabels } from "./terminal-shortcuts";
+import { useApplicationLanguage, useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
+import { formatMessage } from "./i18n/messages";
+import { sshWindowCopy } from "./i18n/ssh-window-copy";
 
 const EMPTY_SSH_TAB_KEY = "sliver-ssh-empty";
+type SshCopy = (typeof sshWindowCopy)["en"];
 
 type SshWindowPhase = "claiming" | "starting" | "ready";
 
@@ -81,6 +85,9 @@ let cachedSshTerminalRuntime: TerminalRuntimeAsset | undefined;
 let pendingSshTerminalRuntime: Promise<TerminalRuntimeAsset> | undefined;
 
 export function SshWindowApp(): React.JSX.Element {
+  const copy = useLocalizedCopy(sshWindowCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const api = sshWindowApi();
   const applicationSettings = useApplicationSettings();
   const shortcutSettings = applicationSettings?.settings ?? DEFAULT_APPLICATION_SETTINGS_STATE;
@@ -164,7 +171,7 @@ export function SshWindowApp(): React.JSX.Element {
     if (!persist || !api) return;
     void api.selectSshTab({ tabId }).then((result) => {
       if (!result.ok && mountedRef.current) {
-        setActionError(result.error ?? "The active SSH tab could not be saved");
+        setActionError(result.error ?? copyRef.current.saveActiveTabFailed);
       }
     }).catch((caught: unknown) => {
       if (mountedRef.current) setActionError(errorMessage(caught));
@@ -187,7 +194,7 @@ export function SshWindowApp(): React.JSX.Element {
 
     openingTabIdsRef.current.add(tabContext.tabId);
     try {
-      const tab = await openSshTabWithRecovery(api, tabContext);
+      const tab = await openSshTabWithRecovery(api, tabContext, copyRef.current);
       if (!mountedRef.current) {
         tab.transport.close();
         return false;
@@ -243,7 +250,7 @@ export function SshWindowApp(): React.JSX.Element {
     }
     if (result.context) {
       if (result.context.tabId !== result.tabId) {
-        setActionError("The SSH tab identity changed while it was opening");
+        setActionError(copyRef.current.tabIdentityChangedOpening);
         return;
       }
       await adoptTabContext(result.context);
@@ -255,28 +262,28 @@ export function SshWindowApp(): React.JSX.Element {
       return;
     }
     if (!api) {
-      setActionError("The secure SSH bridge is unavailable");
+      setActionError(copyRef.current.bridgeUnavailable);
       return;
     }
     try {
       const reattached = await api.reattachSshTab({ tabId: result.tabId });
       if (!reattached.ok || !reattached.value) {
-        throw new Error(reattached.error ?? "The SSH session could not be reattached");
+        throw new Error(reattached.error ?? copyRef.current.sessionReattachFailed);
       }
       if (reattached.value.tabId !== result.tabId) {
-        throw new Error("The SSH tab identity changed while it was reattaching");
+        throw new Error(copyRef.current.tabIdentityChangedReattaching);
       }
       await adoptTabContext(reattached.value);
     } catch (caught: unknown) {
       if (mountedRef.current) {
-        setActionError(`Could not recover the SSH tab: ${errorMessage(caught)}`);
+        setActionError(formatMessage(copyRef.current.recoverTabFailed, { error: errorMessage(caught) }));
       }
     }
   }, [adoptTabContext, api, selectTab]);
 
   const showTargetPicker = useCallback(async (): Promise<void> => {
     if (!api) {
-      setActionError("The secure SSH bridge is unavailable");
+      setActionError(copyRef.current.bridgeUnavailable);
       return;
     }
     if (!tabHostReadyRef.current) {
@@ -284,7 +291,7 @@ export function SshWindowApp(): React.JSX.Element {
       return;
     }
     if (tabsRef.current.length >= SSH_MAX_TABS_PER_WINDOW) {
-      setActionError(`An SSH window supports at most ${SSH_MAX_TABS_PER_WINDOW} sessions`);
+      setActionError(formatMessage(copyRef.current.windowTabLimit, { count: String(SSH_MAX_TABS_PER_WINDOW) }));
       return;
     }
 
@@ -295,7 +302,7 @@ export function SshWindowApp(): React.JSX.Element {
     try {
       const result = await api.listSshTargets();
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "Managed SSH servers are unavailable");
+        throw new Error(result.error ?? copyRef.current.serversUnavailable);
       }
       if (!mountedRef.current) return;
       setTargets([...result.value].sort(compareSshTargets));
@@ -315,7 +322,7 @@ export function SshWindowApp(): React.JSX.Element {
     try {
       const result = await api.createSshTab({ deploymentId });
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "The SSH session could not be opened");
+        throw new Error(result.error ?? copyRef.current.sessionOpenFailed);
       }
       if (!mountedRef.current) return;
       await acceptOpenResult(result.value);
@@ -336,7 +343,7 @@ export function SshWindowApp(): React.JSX.Element {
     try {
       const result = await api.approveSshHostKey({ token: hostKeyReview.token });
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "The SSH host key could not be trusted");
+        throw new Error(result.error ?? copyRef.current.trustHostKeyFailed);
       }
       if (!mountedRef.current) return;
       await acceptOpenResult(result.value);
@@ -357,7 +364,7 @@ export function SshWindowApp(): React.JSX.Element {
     try {
       const result = await api.createSshTab({ deploymentId: hostKeyReview.deploymentId });
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "The SSH host could not be checked again");
+        throw new Error(result.error ?? copyRef.current.recheckHostFailed);
       }
       if (!mountedRef.current) return;
       await acceptOpenResult(result.value);
@@ -381,10 +388,10 @@ export function SshWindowApp(): React.JSX.Element {
     try {
       const result = await api.reattachSshTab({ tabId });
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "The SSH session could not be reattached");
+        throw new Error(result.error ?? copyRef.current.sessionReattachFailed);
       }
       if (result.value.tabId !== tabId) {
-        throw new Error("The SSH tab identity changed while it was reattaching");
+        throw new Error(copyRef.current.tabIdentityChangedReattaching);
       }
       await adoptTabContext(result.value);
     } catch (caught: unknown) {
@@ -409,7 +416,7 @@ export function SshWindowApp(): React.JSX.Element {
     updateTab(tab.context.tabId, { actionError: undefined });
     try {
       const result = await api.closeSshTab({ tabId: tab.context.tabId });
-      if (!result.ok) throw new Error(result.error ?? "The SSH tab could not be closed");
+      if (!result.ok) throw new Error(result.error ?? copyRef.current.closeTabFailed);
       tab.transport?.close();
       const remaining = tabsRef.current.filter(({ context: tabContext }) =>
         tabContext.tabId !== tab.context.tabId);
@@ -447,10 +454,10 @@ export function SshWindowApp(): React.JSX.Element {
     try {
       const result = await api.copySshCommand({ tabId });
       if (!mountedRef.current) return;
-      if (result.ok) toast.success("SSH command copied to clipboard");
-      else toast.danger("Could not copy SSH command", { description: result.error });
+      if (result.ok) toast.success(copyRef.current.copyCommandSuccess);
+      else toast.danger(copyRef.current.copyCommandFailed, { description: result.error });
     } catch (caught) {
-      if (mountedRef.current) toast.danger("Could not copy SSH command", {
+      if (mountedRef.current) toast.danger(copyRef.current.copyCommandFailed, {
         description: errorMessage(caught),
       });
     }
@@ -466,10 +473,10 @@ export function SshWindowApp(): React.JSX.Element {
     try {
       const result = await api.renameSshTab({ tabId, label });
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "The SSH tab could not be renamed");
+        throw new Error(result.error ?? copyRef.current.renameTabFailed);
       }
       if (result.value.tabId !== tabId) {
-        throw new Error("The SSH tab identity changed while it was being renamed");
+        throw new Error(copyRef.current.tabIdentityChangedRenaming);
       }
       if (!mountedRef.current) return;
       replaceTabs((current) => current.map((tab) => tab.context.tabId === tabId
@@ -515,7 +522,7 @@ export function SshWindowApp(): React.JSX.Element {
     mountedRef.current = true;
     tabHostReadyRef.current = false;
     if (!api) {
-      setFatalError("The secure SSH bridge is unavailable. Restart the application and try again.");
+      setFatalError(copyRef.current.bridgeRestart);
       return () => {
         mountedRef.current = false;
       };
@@ -541,13 +548,13 @@ export function SshWindowApp(): React.JSX.Element {
       .then(async (result) => {
         if (!mounted) return;
         if (!result.ok || !result.value || result.value.kind !== "ssh") {
-          throw new Error(result.error ?? "This window is not authorized to host managed SSH sessions");
+          throw new Error(result.error ?? copyRef.current.unauthorized);
         }
         const launchContext = result.value;
         setPhase("starting");
-        initialTabPromises = launchContext.tabs.map((tabContext) => openSshTabWithRecovery(api, tabContext));
+        initialTabPromises = launchContext.tabs.map((tabContext) => openSshTabWithRecovery(api, tabContext, copyRef.current));
         const [terminalRuntime, settledInitialTabs] = await Promise.all([
-          loadSshTerminalRuntime(api),
+          loadSshTerminalRuntime(api, copyRef.current.runtimeUnavailable),
           Promise.allSettled(initialTabPromises),
         ]);
         const initialTabs = settledInitialTabs.map((result, index) => result.status === "fulfilled"
@@ -629,9 +636,9 @@ export function SshWindowApp(): React.JSX.Element {
   const activeTab = tabs.find(({ context: tabContext }) => tabContext.tabId === activeTabId);
   useEffect(() => {
     document.title = activeTab
-      ? `SSH — ${activeTab.context.label} — ${sshEndpoint(activeTab.context.target)}`
-      : "Managed SSH";
-  }, [activeTab]);
+      ? `SSH — ${activeTab.context.label} — ${sshEndpoint(activeTab.context.target, copy)}`
+      : copy.managedSsh;
+  }, [activeTab, copy.managedSsh]);
 
   const nativeTerminalTransparency = applicationSettings?.nativeTerminalTransparency ?? false;
   const transparentWindow = nativeTerminalTransparency && settings.transparentWindows &&
@@ -647,7 +654,7 @@ export function SshWindowApp(): React.JSX.Element {
   if (fatalError) {
     return (
       <SshWindowState
-        title="Managed SSH unavailable"
+        title={copy.managedSshUnavailable}
         description={fatalError}
         icon={faTriangleExclamation}
       />
@@ -658,7 +665,7 @@ export function SshWindowApp(): React.JSX.Element {
       <main className="grid min-h-screen place-items-center bg-background" aria-busy="true">
         <div className="flex items-center gap-3 text-sm text-muted" role="status">
           <Spinner size="sm" />
-          <span>{phase === "claiming" ? "Claiming SSH window…" : "Starting managed SSH sessions…"}</span>
+          <span>{phase === "claiming" ? copy.claiming : copy.starting}</span>
         </div>
       </main>
     );
@@ -669,7 +676,7 @@ export function SshWindowApp(): React.JSX.Element {
   return (
     <TerminalWindowFrame
       appearance={appearance}
-      label="Managed SSH client window"
+      label={copy.clientWindow}
       nativeChromeSupported={nativeTerminalTransparency}
       transparent={transparentWindow}
     >
@@ -680,13 +687,13 @@ export function SshWindowApp(): React.JSX.Element {
         onSelectionChange={(key) => selectTab(String(key))}
       >
         <TerminalWindowToolbar
-          description="Managed SSH sessions"
+          description={copy.sessions}
           onOpenSettings={openSettings}
           actions={(
             <>
               <Tooltip delay={250}>
                 <Button
-                  aria-label="New SSH tab"
+                  aria-label={copy.newTab}
                   isDisabled={atTabLimit}
                   isIconOnly
                   isPending={isLoadingTargets}
@@ -697,12 +704,12 @@ export function SshWindowApp(): React.JSX.Element {
                   <FontAwesomeIcon aria-hidden icon={faPlus} />
                 </Button>
                 <Tooltip.Content placement="bottom">
-                  {atTabLimit ? `Maximum ${SSH_MAX_TABS_PER_WINDOW} SSH sessions` : "New SSH tab"}
+                  {atTabLimit ? formatMessage(copy.maxSessions, { count: String(SSH_MAX_TABS_PER_WINDOW) }) : copy.newTab}
                 </Tooltip.Content>
               </Tooltip>
               <Tooltip delay={250}>
                 <Button
-                  aria-label="Close active SSH tab"
+                  aria-label={copy.closeActiveTab}
                   isDisabled={!activeTab || retryingTabId === activeTabId}
                   isIconOnly
                   isPending={closingTabId === activeTabId}
@@ -712,23 +719,23 @@ export function SshWindowApp(): React.JSX.Element {
                 >
                   <FontAwesomeIcon aria-hidden icon={faXmark} />
                 </Button>
-                <Tooltip.Content placement="bottom">Close active SSH tab</Tooltip.Content>
+                <Tooltip.Content placement="bottom">{copy.closeActiveTab}</Tooltip.Content>
               </Tooltip>
             </>
           )}
         >
           <Tabs.ListContainer className="terminal-window__tabs">
-            <Tabs.List aria-label="Managed SSH tabs" className="terminal-window__tab-list">
+            <Tabs.List aria-label={copy.tabs} className="terminal-window__tab-list">
               {tabs.map((tab, index) => {
                 const state = sshTabState(tab);
                 const shortcutLabels = terminalTabShortcutLabels(index, shortcutSettings, context.shortcutModifier === "Command");
                 return (
                   <RenamableTab
-                    ariaLabel={`${tab.context.label}, ${sshEndpoint(tab.context.target)}, ${tabStateLabel(state)}, shortcut ${shortcutLabels.accessible}`}
+                    ariaLabel={formatMessage(copy.tabAccessible, { tab: tab.context.label, endpoint: sshEndpoint(tab.context.target, copy), state: tabStateLabel(state, copy), shortcut: shortcutLabels.accessible })}
                     className="terminal-window__tab max-w-64 min-w-32"
                     contextMenuActions={[{
                       id: "ssh-tab.copy-command",
-                      label: "Copy SSH Command",
+                      label: copy.copyCommand,
                       icon: faCopy,
                       onAction: () => copySshCommand(tab.context.tabId),
                     }]}
@@ -744,7 +751,7 @@ export function SshWindowApp(): React.JSX.Element {
                     >
                       {shortcutLabels.display}
                     </kbd>
-                    <span className="sr-only"> {tabStateLabel(state)}</span>
+                    <span className="sr-only"> {tabStateLabel(state, copy)}</span>
                     <Tabs.Indicator className="terminal-window__tab-indicator" />
                   </RenamableTab>
                 );
@@ -754,7 +761,7 @@ export function SshWindowApp(): React.JSX.Element {
         </TerminalWindowToolbar>
 
         <section
-          aria-label="SSH terminal"
+          aria-label={copy.terminal}
           className="terminal-window__content"
         >
           {tabs.map((tab) => {
@@ -775,7 +782,7 @@ export function SshWindowApp(): React.JSX.Element {
                       enableClipboard
                       ref={tab.terminalRef}
                       appearance={appearance}
-                      ariaLabel={`SSH session ${tab.context.label} for ${sshEndpoint(tab.context.target)}`}
+                      ariaLabel={formatMessage(copy.sessionTerminal, { tab: tab.context.label, endpoint: sshEndpoint(tab.context.target, copy) })}
                       className="h-full min-h-0"
                       transport={tab.transport}
                       wasmBytes={runtime.bytes}
@@ -784,7 +791,7 @@ export function SshWindowApp(): React.JSX.Element {
                           candidate.tabId === tab.context.tabId);
                         if (current?.transport !== tab.transport) return;
                         updateTab(tab.context.tabId, {
-                          exitMessage: reason ?? "SSH session exited",
+                          exitMessage: reason ?? copyRef.current.sessionExited,
                         });
                       }}
                       onError={(terminalError) => {
@@ -806,20 +813,20 @@ export function SshWindowApp(): React.JSX.Element {
                           variant="secondary"
                           onPress={() => void retryTabAttachment(tab.context.tabId)}
                         >
-                          Retry
+                          {copy.retry}
                         </Button>
                       )}
                       message={tab.attachmentError}
-                      title="SSH session could not be restored"
+                      title={copy.restoreFailed}
                     />
                   ) : message ? (
                     <SshTabNotice
                       message={message}
                       title={tab.terminalError
-                        ? "Terminal unavailable"
+                        ? copy.terminalUnavailable
                         : tab.exitMessage
-                          ? "SSH session exited"
-                          : "SSH tab could not be closed"}
+                          ? copy.sessionExited
+                          : copy.tabCloseNotice}
                     />
                   ) : null}
                 </div>
@@ -833,11 +840,11 @@ export function SshWindowApp(): React.JSX.Element {
                 <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent-soft-foreground">
                   <FontAwesomeIcon aria-hidden icon={faTerminal} />
                 </span>
-                <p className="text-sm font-semibold text-foreground">No SSH sessions</p>
+                <p className="text-sm font-semibold text-foreground">{copy.noSessions}</p>
                 <p className="text-xs leading-relaxed text-muted">
-                  Select a managed server to start a secure shell using its stored SSH key.
+                  {copy.noSessionsHint}
                 </p>
-                <Button size="sm" onPress={() => void showTargetPicker()}>Choose server</Button>
+                <Button size="sm" onPress={() => void showTargetPicker()}>{copy.chooseServer}</Button>
               </div>
             </div>
           ) : null}
@@ -852,11 +859,11 @@ export function SshWindowApp(): React.JSX.Element {
                 <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">SSH tab action failed</p>
+                <p className="text-sm font-semibold">{copy.tabActionFailed}</p>
                 <p className="mt-1 break-words text-xs leading-relaxed">{actionError}</p>
               </div>
               <Button
-                aria-label="Dismiss SSH error"
+                aria-label={copy.dismissError}
                 isIconOnly
                 size="sm"
                 variant="ghost"
@@ -930,7 +937,7 @@ export function SshWindowApp(): React.JSX.Element {
       />
 
       <RenameTabDialog
-        description="The managed server name and connection details stay unchanged."
+        description={copy.renameHint}
         error={renameError}
         isOpen={renameTabId !== undefined}
         isPending={isRenamingTab}
@@ -972,6 +979,7 @@ function SshTargetPicker({
   readonly onChoose: (deploymentId: string) => void;
   readonly onOpenChange: (open: boolean) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(sshWindowCopy);
   return (
     <Modal.Backdrop isOpen={isOpen} variant="blur" onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="md">
@@ -982,9 +990,9 @@ function SshTargetPicker({
               <FontAwesomeIcon aria-hidden icon={faTerminal} />
             </Modal.Icon>
             <div className="min-w-0">
-              <Modal.Heading>New SSH Session</Modal.Heading>
+              <Modal.Heading>{copy.newSession}</Modal.Heading>
               <p className="mt-1 text-sm leading-5 text-muted">
-                Choose a managed server that has a stored SSH key.
+                {copy.chooseServerHint}
               </p>
             </div>
           </Modal.Header>
@@ -993,36 +1001,36 @@ function SshTargetPicker({
               <div className="grid min-h-40 place-items-center" role="status">
                 <div className="flex items-center gap-3 text-sm text-muted">
                   <Spinner size="sm" />
-                  <span>Loading managed servers…</span>
+                  <span>{copy.loadingServers}</span>
                 </div>
               </div>
             ) : error ? (
               <div className="rounded-xl border border-danger/50 bg-danger-soft px-4 py-3" role="alert">
-                <p className="text-sm font-semibold text-danger-soft-foreground">Managed servers unavailable</p>
+                <p className="text-sm font-semibold text-danger-soft-foreground">{copy.serversUnavailable}</p>
                 <p className="mt-1 break-words text-xs leading-5 text-danger-soft-foreground">{error}</p>
               </div>
             ) : targets.length === 0 ? (
               <div className="grid min-h-40 place-items-center text-center">
                 <div className="max-w-sm">
-                  <p className="text-sm font-semibold">No SSH-capable managed servers</p>
+                  <p className="text-sm font-semibold">{copy.noSshServers}</p>
                   <p className="mt-1 text-xs leading-5 text-muted">
-                    Add a managed server with a stored SSH key, then try again.
+                    {copy.noSshServersHint}
                   </p>
                 </div>
               </div>
             ) : (
-              <div aria-label="Managed SSH servers" className="flex max-h-96 flex-col gap-2 overflow-y-auto" role="list">
+              <div aria-label={copy.servers} className="flex max-h-96 flex-col gap-2 overflow-y-auto" role="list">
                 {targets.map((target) => {
                   const hasOpenSession = activeDeploymentIds.has(target.deploymentId);
                   const detail = !target.connectable
-                    ? target.unavailableReason ?? "Unavailable"
+                    ? target.unavailableReason ?? copy.unavailable
                     : hasOpenSession
-                      ? "Open another SSH session"
-                      : titleCase(target.status);
+                      ? copy.openAnother
+                      : sshStatusLabel(target.status, copy);
                   return (
                     <div key={target.deploymentId} role="listitem">
                       <Button
-                        aria-label={`${hasOpenSession ? "Open another SSH session to" : "Connect to"} ${target.name}, ${sshEndpoint(target)}`}
+                        aria-label={formatMessage(hasOpenSession ? copy.openAnotherTo : copy.connectTo, { name: target.name, endpoint: sshEndpoint(target, copy) })}
                         className="h-auto min-h-16 justify-start px-3 py-2 text-start"
                         fullWidth
                         isDisabled={!target.connectable}
@@ -1035,7 +1043,7 @@ function SshTargetPicker({
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-foreground">{target.name}</span>
-                          <span className="block truncate font-mono text-xs text-muted">{sshEndpoint(target)}</span>
+                          <span className="block truncate font-mono text-xs text-muted">{sshEndpoint(target, copy)}</span>
                         </span>
                         <Chip
                           color={hasOpenSession ? "accent" : sshTargetColor(target)}
@@ -1052,7 +1060,7 @@ function SshTargetPicker({
             )}
           </Modal.Body>
           <Modal.Footer>
-            <Button variant="secondary" onPress={() => onOpenChange(false)}>Cancel</Button>
+            <Button variant="secondary" onPress={() => onOpenChange(false)}>{copy.cancel}</Button>
           </Modal.Footer>
         </Modal.Dialog>
       </Modal.Container>
@@ -1075,6 +1083,8 @@ function SshHostKeyReviewDialog({
   readonly onCancel: () => void;
   readonly onRecheck: () => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(sshWindowCopy);
+  const language = useApplicationLanguage();
   return (
     <AlertDialog.Backdrop
       isOpen={review !== undefined}
@@ -1089,24 +1099,23 @@ function SshHostKeyReviewDialog({
             <AlertDialog.Icon status="warning">
               <FontAwesomeIcon aria-hidden className="size-5" icon={faKey} />
             </AlertDialog.Icon>
-            <AlertDialog.Heading>Trust SSH host key?</AlertDialog.Heading>
+            <AlertDialog.Heading>{copy.trustHostKey}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             <div className="space-y-4 text-sm leading-6 text-muted">
               <p>
-                Verify this fingerprint before connecting to <strong className="text-foreground">{review?.name}</strong>.
-                The app will pin it to this managed server and reject later changes.
+                {copy.verifyFingerprint} <strong className="text-foreground">{review?.name}</strong>. {copy.pinKeyHint}
               </p>
               <dl className="space-y-3 rounded-xl bg-surface-secondary p-4">
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-muted">Server</dt>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted">{copy.server}</dt>
                   <dd className="mt-1 font-mono text-xs text-foreground">{review ? `${review.host}:${review.port}` : ""}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-muted">SHA-256 fingerprint</dt>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted">{copy.fingerprint}</dt>
                   <dd className="mt-1">
                     <input
-                      aria-label="SSH host-key fingerprint; select to copy"
+                      aria-label={copy.fingerprintCopy}
                       className="w-full select-all rounded-lg border border-border bg-surface px-2 py-1.5 font-mono text-xs text-foreground"
                       readOnly
                       value={review?.fingerprint ?? ""}
@@ -1115,8 +1124,8 @@ function SshHostKeyReviewDialog({
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-muted">Approval expires</dt>
-                  <dd className="mt-1 text-xs text-foreground">{formatReviewExpiry(review?.expiresAt)}</dd>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted">{copy.approvalExpires}</dt>
+                  <dd className="mt-1 text-xs text-foreground">{formatReviewExpiry(review?.expiresAt, language)}</dd>
                 </div>
               </dl>
               {error ? (
@@ -1127,13 +1136,13 @@ function SshHostKeyReviewDialog({
             </div>
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button isDisabled={isApproving} variant="secondary" onPress={onCancel}>Cancel</Button>
+            <Button isDisabled={isApproving} variant="secondary" onPress={onCancel}>{copy.cancel}</Button>
             <Button
               isPending={isApproving}
               variant="primary"
               onPress={error ? onRecheck : onApprove}
             >
-              {error ? "Re-check Host" : "Trust & Connect"}
+              {error ? copy.recheckHost : copy.trustConnect}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
@@ -1201,10 +1210,10 @@ function sshTabState(tab: SshTab): SshTabState {
   return "connected";
 }
 
-function tabStateLabel(state: SshTabState): string {
-  if (state === "connected") return "Connected";
-  if (state === "failed") return "Failed";
-  return "Exited";
+function tabStateLabel(state: SshTabState, copy: SshCopy): string {
+  if (state === "connected") return copy.connected;
+  if (state === "failed") return copy.failed;
+  return copy.exited;
 }
 
 function tabStateColor(state: SshTabState): string {
@@ -1241,6 +1250,7 @@ async function openSshTab(api: SshWindowAPI, context: SshTabLaunchContext): Prom
 async function openSshTabWithRecovery(
   api: SshWindowAPI,
   context: SshTabLaunchContext,
+  copy: SshCopy,
 ): Promise<AttachedSshTab> {
   try {
     return await openSshTab(api, context);
@@ -1248,11 +1258,11 @@ async function openSshTabWithRecovery(
     const replacement = await api.reattachSshTab({ tabId: context.tabId });
     if (!replacement.ok || !replacement.value) {
       throw new Error(
-        replacement.error ?? `SSH stream attachment failed: ${errorMessage(initialError)}`,
+        replacement.error ?? formatMessage(copy.streamAttachFailed, { error: errorMessage(initialError) }),
       );
     }
     if (replacement.value.tabId !== context.tabId) {
-      throw new Error("The SSH tab identity changed while it was reattaching");
+      throw new Error(copy.tabIdentityChangedReattaching);
     }
     return await openSshTab(api, replacement.value);
   }
@@ -1270,13 +1280,13 @@ function failedSshTab(context: SshTabLaunchContext, attachmentError: string): Ss
   };
 }
 
-async function loadSshTerminalRuntime(api: SshWindowAPI): Promise<TerminalRuntimeAsset> {
+async function loadSshTerminalRuntime(api: SshWindowAPI, unavailableMessage: string): Promise<TerminalRuntimeAsset> {
   if (cachedSshTerminalRuntime) return cachedSshTerminalRuntime;
   if (pendingSshTerminalRuntime) return pendingSshTerminalRuntime;
   const request = api.getTerminalRuntime()
     .then((result) => {
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "Terminal runtime is unavailable");
+        throw new Error(result.error ?? unavailableMessage);
       }
       const source = result.value.bytes;
       const bytes = new Uint8Array(new ArrayBuffer(source.byteLength));
@@ -1299,16 +1309,16 @@ async function loadSshTerminalRuntime(api: SshWindowAPI): Promise<TerminalRuntim
   return request;
 }
 
-function sshEndpoint(target: ManagedSshTarget): string {
-  if (target.host.length === 0) return "Address unavailable";
+function sshEndpoint(target: ManagedSshTarget, copy: SshCopy): string {
+  if (target.host.length === 0) return copy.addressUnavailable;
   return `${target.username}@${target.host}:${target.port}`;
 }
 
-function formatReviewExpiry(expiresAt: string | undefined): string {
+function formatReviewExpiry(expiresAt: string | undefined, language: string): string {
   if (!expiresAt) return "";
   const expiry = new Date(expiresAt);
   if (!Number.isFinite(expiry.getTime())) return expiresAt;
-  return expiry.toLocaleString();
+  return expiry.toLocaleString(language);
 }
 
 function compareSshTargets(left: ManagedSshTarget, right: ManagedSshTarget): number {
@@ -1323,9 +1333,14 @@ function sshTargetColor(target: ManagedSshTarget): "default" | "success" | "warn
   return "default";
 }
 
-function titleCase(value: string): string {
-  return value.replace(/(^|-)([a-z])/gu, (_match, separator: string, letter: string) =>
-    `${separator === "-" ? " " : ""}${letter.toUpperCase()}`);
+function sshStatusLabel(status: ManagedSshTarget["status"], copy: SshCopy): string {
+  switch (status) {
+    case "provisioning": return copy.statusProvisioning;
+    case "running": return copy.statusRunning;
+    case "stopped": return copy.statusStopped;
+    case "failed": return copy.statusFailed;
+    case "deleting": return copy.statusDeleting;
+  }
 }
 
 function errorMessage(error: unknown): string {

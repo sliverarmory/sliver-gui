@@ -67,6 +67,7 @@ import {
 } from "../../../shared/target-contracts";
 import type {
   BeaconTaskDetail,
+  BeaconTaskState,
   BeaconTaskSummary,
   OperationDisposition,
   OperationRecordId,
@@ -99,6 +100,9 @@ import type { TargetModeFilter } from "./target-page-model";
 import { BeaconInteractionWorkspace } from "./BeaconInteractionWorkspace";
 import { BeaconWorkspaceHeader } from "./BeaconWorkspaceHeader";
 import { getBeaconTaskPresentation } from "./beacon-task-presentation";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { TARGETS_COPY, type TargetsCopy } from "../i18n/targets-copy";
+import { formatMessage } from "../i18n/messages";
 
 export interface TargetsPageProps {
   mode: TargetMode;
@@ -202,6 +206,9 @@ export function TargetsPage({
   presentation = "catalog",
   expectedTarget,
 }: TargetsPageProps): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
+  const number = useMemo(() => new Intl.NumberFormat(language), [language]);
   const [query, setQuery] = useState("");
   const [checkinNow, setCheckinNow] = useState(Date.now);
   const [isSelecting, setIsSelecting] = useState(false);
@@ -313,8 +320,8 @@ export function TargetsPage({
     active.id === expectedTarget.id
   );
   const selectedKeys = active ? new Set([targetRowKey(active)]) : new Set<string>();
-  const pageLabel = mode === "session" ? "Sessions" : "Beacons";
-  const pageLabelLower = mode === "session" ? "sessions" : "beacons";
+  const pageLabel = mode === "session" ? copy.sessions : copy.beacons;
+  const pageLabelLower = mode === "session" ? copy.sessionsLower : copy.beaconsLower;
   const pageIcon = mode === "session" ? faComputer : faSatellite;
   const pageTotal = mode === "session" ? currentTargetInventory.sessionPage.total : currentTargetInventory.beaconPage.total;
   const hasVisibleBeaconTiming = mode === "beacon" && (
@@ -358,7 +365,7 @@ export function TargetsPage({
         expectedIdentity !== targetInventoryIdentityRef.current
       ) return;
       if (!result.ok || !result.value) {
-        toast.danger(`Could not load more ${targetMode}s`, { description: result.error });
+        toast.danger(formatMessage(copy.loadMoreTargetsFailed, { targets: targetMode === "session" ? copy.sessionsLower : copy.beaconsLower }), { description: result.error });
         return;
       }
       setTargetInventory((current) => {
@@ -379,7 +386,7 @@ export function TargetsPage({
         requestSequence === targetInventoryPageRequestSequence.current[targetMode] &&
         expectedIdentity === targetInventoryIdentityRef.current
       ) {
-        toast.danger(`Could not load more ${targetMode}s`, { description: errorMessage(error) });
+        toast.danger(formatMessage(copy.loadMoreTargetsFailed, { targets: targetMode === "session" ? copy.sessionsLower : copy.beaconsLower }), { description: errorMessage(error) });
       }
     } finally {
       if (
@@ -393,7 +400,7 @@ export function TargetsPage({
         });
       }
     }
-  }, []);
+  }, [copy]);
 
   const loadMoreSearchTargets = useCallback(async (
     targetMode: TargetMode,
@@ -415,7 +422,7 @@ export function TargetsPage({
         searchIdentity !== targetSearchIdentityRef.current
       ) return;
       if (!result.ok || !result.value) {
-        setTargetSearchError(result.error ?? `Could not load more ${targetMode} search results`);
+        setTargetSearchError(result.error ?? formatMessage(copy.loadSearchFailed, { targets: targetMode === "session" ? copy.sessionsLower : copy.beaconsLower }));
         return;
       }
       setTargetSearch((current) => {
@@ -449,7 +456,7 @@ export function TargetsPage({
         });
       }
     }
-  }, []);
+  }, [copy]);
 
   const loadOperations = useCallback(async (cursor?: string) => {
     const append = cursor !== undefined;
@@ -474,7 +481,7 @@ export function TargetsPage({
           setOperations([]);
           setOperationsPage(undefined);
         }
-        setOperationsError(result.error ?? "Operation history is unavailable");
+        setOperationsError(result.error ?? copy.operationHistoryUnavailable);
         return;
       }
       setOperations((current) => append
@@ -500,7 +507,7 @@ export function TargetsPage({
         if (append) setIsLoadingMoreOperations(false);
       }
     }
-  }, []);
+  }, [copy]);
 
   const loadTasks = useCallback(async (cursor?: string) => {
     const append = cursor !== undefined;
@@ -518,7 +525,7 @@ export function TargetsPage({
     if (!taskReadCapability?.available) {
       setTasks([]);
       setTasksPage(undefined);
-      setTasksError(taskReadCapability?.reason?.message ?? "Beacon task inventory is unavailable for this target");
+      setTasksError(taskReadCapability?.reason?.message ?? copy.taskInventoryUnavailable);
       setIsLoadingTasks(false);
       setIsLoadingMoreTasks(false);
       return;
@@ -545,7 +552,7 @@ export function TargetsPage({
           setTasks([]);
           setTasksPage(undefined);
         }
-        setTasksError(result.error ?? "Beacon tasks are unavailable");
+        setTasksError(result.error ?? copy.tasksUnavailable);
         return;
       }
       setTasksIdentity(`${expectedIncarnation}:${expectedTargetIdentity}`);
@@ -575,7 +582,7 @@ export function TargetsPage({
         else setIsLoadingTasks(false);
       }
     }
-  }, [active?.id, active?.mode, activeIdentity, dedicatedTargetIsCurrent, taskReadCapability?.available, taskReadCapability?.reason?.message]);
+  }, [active?.id, active?.mode, activeIdentity, copy, dedicatedTargetIsCurrent, taskReadCapability?.available, taskReadCapability?.reason?.message]);
 
   const selectTaskDetail = useCallback(async (task: BeaconTaskSummary): Promise<boolean | undefined> => {
     const expectedTargetIdentity = activeIdentityRef.current;
@@ -598,8 +605,9 @@ export function TargetsPage({
         expectedIncarnation === backendIncarnationRef.current &&
         expectedTargetIdentity === activeIdentityRef.current &&
         requestSequence === taskDetailRequestSequence.current,
+      copy,
     );
-  }, []);
+  }, [copy]);
 
   const cancelSelectedTask = useCallback(async (task: BeaconTaskDetail): Promise<BeaconTaskDetail | undefined> => {
     const expectedTargetIdentity = activeIdentityRef.current;
@@ -613,7 +621,7 @@ export function TargetsPage({
         (presentation !== "dedicated" && selectedTaskIdRef.current !== task.taskId)
       ) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not cancel beacon task", { description: result.error });
+        toast.danger(copy.cancelTaskFailed, { description: result.error });
         return;
       }
       const updated = { ...task, ...result.value };
@@ -625,10 +633,10 @@ export function TargetsPage({
         expectedIncarnation === backendIncarnationRef.current &&
         expectedTargetIdentity === activeIdentityRef.current &&
         (presentation === "dedicated" || selectedTaskIdRef.current === task.taskId)
-      ) toast.danger("Could not cancel beacon task", { description: errorMessage(error) });
+      ) toast.danger(copy.cancelTaskFailed, { description: errorMessage(error) });
     }
     return undefined;
-  }, [presentation]);
+  }, [copy, presentation]);
 
   useEffect(() => {
     targetInventoryPageRequestSequence.current.session += 1;
@@ -668,7 +676,7 @@ export function TargetsPage({
             targetSearchIdentity !== targetSearchIdentityRef.current
           ) return;
           if (!result.ok || !result.value) {
-            setTargetSearchError(result.error ?? `Could not search ${request.mode}s`);
+            setTargetSearchError(result.error ?? formatMessage(copy.searchFailed, { targets: request.mode === "session" ? copy.sessionsLower : copy.beaconsLower }));
             return;
           }
           setTargetSearch((current) => {
@@ -702,7 +710,7 @@ export function TargetsPage({
       }
     }, 150);
     return () => window.clearTimeout(timer);
-  }, [mode, normalizedTargetQuery, targetSearchContextIdentity, targetSearchIdentity]);
+  }, [copy, mode, normalizedTargetQuery, targetSearchContextIdentity, targetSearchIdentity]);
 
   useEffect(() => {
     targetSelectionRequestSequence.current += 1;
@@ -783,16 +791,16 @@ export function TargetsPage({
     try {
       const result = await window.sliver.prepareTargetAction({ actionId });
       if (!result.ok || !result.value) {
-        toast.danger("Could not review action", { description: result.error });
+        toast.danger(copy.reviewFailed, { description: result.error });
         return;
       }
       setReviewPlan(result.value);
     } catch (error) {
-      toast.danger("Could not review action", { description: errorMessage(error) });
+      toast.danger(copy.reviewFailed, { description: errorMessage(error) });
     } finally {
       setIsPreparingAction(false);
     }
-  }, []);
+  }, [copy]);
 
   const runTargetRowAction = useCallback(async (
     ref: TargetRef,
@@ -813,7 +821,7 @@ export function TargetsPage({
           activeIdentityRef.current !== requestedIdentity)
       ) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not select target", { description: result.error });
+        toast.danger(copy.selectFailed, { description: result.error });
         return;
       }
       const selectedRef = result.value.targetContext.activeTarget;
@@ -826,8 +834,8 @@ export function TargetsPage({
         selectedSummary?.mode !== ref.mode ||
         selectedSummary.id !== ref.id
       ) {
-        toast.warning("Target changed", {
-          description: "The server did not confirm the selected target. Return to the live inventory and select it again.",
+        toast.warning(copy.targetChanged, {
+          description: copy.serverDidNotConfirm,
         });
         return;
       }
@@ -841,7 +849,7 @@ export function TargetsPage({
         const opened = await window.sliver.openInteractionWindow();
         if (!opened.ok && requestSequence === targetSelectionRequestSequence.current &&
           expectedIncarnation === backendIncarnationRef.current) {
-          toast.danger("Could not open interaction window", { description: opened.error });
+          toast.danger(copy.openInteractionFailed, { description: opened.error });
         }
         return;
       }
@@ -855,7 +863,7 @@ export function TargetsPage({
         actionId === "target.kill" ? "target.terminate" : "session.close",
       );
       if (!capability?.available) {
-        toast.warning("Session action unavailable", { description: capability?.reason?.message });
+        toast.warning(copy.sessionActionUnavailable, { description: capability?.reason?.message });
         return;
       }
       await prepareAction(actionId);
@@ -863,23 +871,23 @@ export function TargetsPage({
       if (
         requestSequence === targetSelectionRequestSequence.current &&
         expectedIncarnation === backendIncarnationRef.current
-      ) toast.danger("Could not select target", { description: errorMessage(error) });
+      ) toast.danger(copy.selectFailed, { description: errorMessage(error) });
     } finally {
       if (
         requestSequence === targetSelectionRequestSequence.current &&
         expectedIncarnation === backendIncarnationRef.current
       ) setIsSelecting(false);
     }
-  }, [onSnapshot, onOpenSession, onOpenBeacon, prepareAction, presentation]);
+  }, [copy, onSnapshot, onOpenSession, onOpenBeacon, prepareAction, presentation]);
 
   const selectTarget = useCallback(async (target: TargetSummary) => {
     const ref = presentedTargetInventory.refs[targetRowKey(target)];
     if (!ref) {
-      toast.warning("Target changed", { description: "Return to the live inventory and select it again." });
+      toast.warning(copy.targetChanged, { description: copy.selectAgain });
       return;
     }
     await runTargetRowAction(ref, "target.interact");
-  }, [presentedTargetInventory.refs, runTargetRowAction]);
+  }, [copy, presentedTargetInventory.refs, runTargetRowAction]);
 
   const selectTargetByKey = useCallback((key: Key) => {
     const target = allTargets.find((candidate) => targetRowKey(candidate) === String(key));
@@ -891,16 +899,16 @@ export function TargetsPage({
     try {
       const result = await window.sliver.setBeaconWatch({ enabled });
       if (!result.ok || !result.value) {
-        toast.danger("Could not change beacon watch", { description: result.error });
+        toast.danger(copy.watchFailed, { description: result.error });
         return;
       }
       onSnapshot(result.value);
     } catch (error) {
-      toast.danger("Could not change beacon watch", { description: errorMessage(error) });
+      toast.danger(copy.watchFailed, { description: errorMessage(error) });
     } finally {
       setIsChangingWatch(false);
     }
-  }, [onSnapshot]);
+  }, [copy, onSnapshot]);
 
   const openInteractionWindow = useCallback(async () => {
     const canOpenFromThisSurface = presentation === "catalog" || onBack !== undefined;
@@ -909,23 +917,23 @@ export function TargetsPage({
     try {
       const result = await window.sliver.openInteractionWindow();
       if (!result.ok) {
-        toast.danger("Could not pop out interaction", { description: result.error });
+        toast.danger(copy.popoutFailed, { description: result.error });
       }
     } catch (error) {
-      toast.danger("Could not pop out interaction", { description: errorMessage(error) });
+      toast.danger(copy.popoutFailed, { description: errorMessage(error) });
     } finally {
       setIsOpeningInteractionWindow(false);
     }
-  }, [mode, onBack, presentation]);
+  }, [copy, mode, onBack, presentation]);
 
   const refreshSnapshot = useCallback(async () => {
     try {
       const result = await window.sliver.refresh();
       if (result.ok && result.value) onSnapshot(result.value);
     } catch (error) {
-      toast.danger("Could not refresh targets", { description: errorMessage(error) });
+      toast.danger(copy.refreshFailed, { description: errorMessage(error) });
     }
-  }, [onSnapshot]);
+  }, [copy, onSnapshot]);
 
   const executeAction = useCallback(async () => {
     if (!reviewPlan) return;
@@ -933,97 +941,97 @@ export function TargetsPage({
     try {
       const result = await window.sliver.executeTargetActionPlan({ token: reviewPlan.token });
       if (!result.ok || !result.value) {
-        toast.danger("Target action failed", { description: result.error });
+        toast.danger(copy.targetActionFailed, { description: result.error });
         return;
       }
       setActionResult(result.value);
       const failures = result.value.outcomes.filter((outcome) => outcome.status !== "succeeded");
       if (failures.length === 0) {
-        toast.success("Target action complete", { description: `${result.value.outcomes.length} target result recorded.` });
+        toast.success(copy.targetActionComplete, { description: formatMessage(copy.resultsRecorded, { count: number.format(result.value.outcomes.length) }) });
       } else {
-        toast.warning("Target action needs review", { description: `${failures.length} outcome${failures.length === 1 ? "" : "s"} were not confirmed.` });
+        toast.warning(copy.targetActionReview, { description: formatMessage(copy.outcomesUnconfirmed, { count: number.format(failures.length) }) });
       }
       await refreshSnapshot();
     } catch (error) {
-      toast.danger("Target action failed", { description: errorMessage(error) });
+      toast.danger(copy.targetActionFailed, { description: errorMessage(error) });
     } finally {
       setIsExecutingAction(false);
     }
-  }, [refreshSnapshot, reviewPlan]);
+  }, [copy, number, refreshSnapshot, reviewPlan]);
 
   const targetColumns = useMemo<DataGridColumn<TargetSummary>[]>(() => [
     {
       id: "target",
-      header: "Target",
+      header: copy.target,
       isRowHeader: true,
       allowsSorting: true,
       minWidth: 220,
       sortFn: (left, right) => left.name.localeCompare(right.name),
       cell: (target) => (
         <div className="min-w-0 py-1">
-          <p className="truncate text-sm font-medium text-foreground">{target.name || target.hostname || "Unnamed target"}</p>
+          <p className="truncate text-sm font-medium text-foreground">{target.name || target.hostname || copy.unnamedTarget}</p>
           <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{target.id}</p>
         </div>
       ),
     },
     {
       id: "host",
-      header: "Host & user",
+      header: copy.hostAndUser,
       minWidth: 190,
       cell: (target) => (
         <div className="min-w-0 text-xs">
-          <p className="truncate text-foreground">{target.hostname || "Unknown host"}</p>
-          <p className="mt-0.5 truncate text-muted">{target.username || "Unknown user"} · {target.os}/{target.arch}</p>
+          <p className="truncate text-foreground">{target.hostname || copy.unknownHost}</p>
+          <p className="mt-0.5 truncate text-muted">{target.username || copy.unknownUser} · {target.os}/{target.arch}</p>
         </div>
       ),
     },
     {
       id: "transport",
-      header: "Transport",
+      header: copy.transport,
       accessorKey: "transport",
       allowsSorting: true,
       minWidth: 120,
       cell: (target) => (
         <div className="min-w-0 text-xs">
           <p className="uppercase text-foreground">{target.transport}</p>
-          <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{target.remoteAddress || "Not reported"}</p>
+          <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{target.remoteAddress || copy.notReported}</p>
         </div>
       ),
     },
     {
       id: "status",
-      header: "Status",
+      header: copy.status,
       allowsSorting: true,
       minWidth: 114,
-      sortFn: (left, right) => targetStatus(left, checkinNow).label.localeCompare(targetStatus(right, checkinNow).label),
+      sortFn: (left, right) => targetStatus(left, checkinNow, copy).label.localeCompare(targetStatus(right, checkinNow, copy).label),
       cell: (target) => {
-        const status = targetStatus(target, checkinNow);
+        const status = targetStatus(target, checkinNow, copy);
         return <ResponsiveTargetStatus color={status.color} label={status.label} />;
       },
     },
     ...(mode === "beacon" ? [
       {
         id: "last-checkin",
-        header: "Last check-in",
+        header: copy.lastCheckin,
         minWidth: 168,
         cell: (target: TargetSummary) => (
-          <span className="text-xs tabular-nums text-muted">{formatTimestamp(target.lastCheckinAt)}</span>
+          <span className="text-xs tabular-nums text-muted">{formatTimestamp(target.lastCheckinAt, language, copy.notReported)}</span>
         ),
       },
       {
         id: "next-checkin",
-        header: "Next check-in",
+        header: copy.nextCheckin,
         minWidth: 190,
         cell: (target: TargetSummary) => {
           if (target.mode !== "beacon") return null;
-          const timing = beaconCheckinTiming(target, checkinNow);
+          const timing = beaconCheckinTiming(target, checkinNow, copy);
           return (
             <div className="text-xs tabular-nums">
               <p className={timing.status.color === "warning" ? "text-warning" : "text-foreground"}>
                 {timing.countdown}
               </p>
-              {timing.countdown !== "Not reported" ? (
-                <p className="mt-0.5 text-[11px] text-muted">{formatTimestamp(target.nextCheckinAt)}</p>
+              {timing.countdown !== copy.notReported ? (
+                <p className="mt-0.5 text-[11px] text-muted">{formatTimestamp(target.nextCheckinAt, language, copy.notReported)}</p>
               ) : null}
             </div>
           );
@@ -1031,26 +1039,26 @@ export function TargetsPage({
       },
       {
         id: "interval",
-        header: "Interval / jitter",
+        header: copy.intervalJitter,
         minWidth: 132,
         cell: (target: TargetSummary) => target.mode === "beacon" ? (
-          <span className="text-xs tabular-nums text-muted">{formatDuration(target.intervalMs)} / {formatDuration(target.jitterMs)}</span>
+          <span className="text-xs tabular-nums text-muted">{formatDuration(target.intervalMs, copy.notReported)} / {formatDuration(target.jitterMs, copy.notReported)}</span>
         ) : null,
       },
       {
         id: "tasks",
-        header: "Tasks",
+        header: copy.tasks,
         minWidth: 130,
         cell: (target: TargetSummary) => target.mode === "beacon"
-          ? <span className="text-xs tabular-nums text-muted">{beaconTaskCountLabel(target)}</span>
+          ? <span className="text-xs tabular-nums text-muted">{beaconTaskCountLabel(target, language, copy)}</span>
           : null,
       },
     ] : [{
       id: "timing",
-      header: "Timing",
+      header: copy.timing,
       minWidth: 210,
       cell: (target: TargetSummary) => (
-        <span className="text-xs tabular-nums text-muted">{targetTimingLabel(target)}</span>
+        <span className="text-xs tabular-nums text-muted">{targetTimingLabel(target, language, copy)}</span>
       ),
     }]),
     {
@@ -1060,17 +1068,17 @@ export function TargetsPage({
       ...(mode === "beacon" ? { pinned: "end" as const, width: 124 } : {}),
       cell: (target: TargetSummary) => (
         <Button
-          aria-label={`Interact with ${target.name || target.hostname || target.id}`}
+          aria-label={formatMessage(copy.interactWith, { name: target.name || target.hostname || target.id })}
           isDisabled={isSelecting || targetSearchIsStale}
           size="sm"
           variant="secondary"
           onPress={() => void selectTarget(target)}
         >
-          Interact <FontAwesomeIcon aria-hidden icon={faArrowRight} />
+          {copy.interact} <FontAwesomeIcon aria-hidden icon={faArrowRight} />
         </Button>
       ),
     },
-  ], [checkinNow, isSelecting, mode, selectTarget, targetSearchIsStale]);
+  ], [checkinNow, copy, isSelecting, language, mode, number, selectTarget, targetSearchIsStale]);
 
   if (!dedicatedTargetIsCurrent) {
     return (
@@ -1081,13 +1089,13 @@ export function TargetsPage({
               <EmptyState.Media variant="icon">
                 <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} />
               </EmptyState.Media>
-              <EmptyState.Title>Beacon interaction unavailable</EmptyState.Title>
+              <EmptyState.Title>{copy.unavailableBeacon}</EmptyState.Title>
               <EmptyState.Description className="max-w-md text-pretty">
-                This window is pinned to an exact beacon identity. The active target changed or became unavailable, so its interaction controls are quarantined.
+                {copy.unavailableBeaconDescription}
               </EmptyState.Description>
               {onBack ? (
                 <Button className="mt-4" variant="secondary" onPress={onBack}>
-                  <FontAwesomeIcon aria-hidden icon={faArrowLeft} /> Back to live beacons
+                  <FontAwesomeIcon aria-hidden icon={faArrowLeft} /> {copy.backToBeacons}
                 </Button>
               ) : null}
             </EmptyState.Header>
@@ -1129,13 +1137,13 @@ export function TargetsPage({
     <section className={`page-stack targets-page${isDedicatedBeacon ? " beacon-workspace" : ""}`} data-presentation={presentation}>
       {presentation === "catalog" ? <header className="page-heading targets-page__header">
         <div className="min-w-0">
-          <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={pageIcon} /> {mode === "session" ? "Session" : "Beacon"} workspace</div>
+          <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={pageIcon} /> {formatMessage(copy.workspace, { mode: mode === "session" ? copy.session : copy.beacon })}</div>
           <h1>{pageLabel}</h1>
-          <p>Inspect live {pageLabelLower}, choose this window's active {mode}, and track every submitted operation.</p>
+          <p>{formatMessage(copy.workspaceDescription, { targets: pageLabelLower, mode: mode === "session" ? copy.session.toLocaleLowerCase(language) : copy.beacon.toLocaleLowerCase(language) })}</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Chip size="sm" variant="soft">{pageTotal} {pageLabelLower}</Chip>
-          <Chip size="sm" variant="soft">{snapshot.operators.filter((operator) => operator.online).length} online operators</Chip>
+          <Chip size="sm" variant="soft">{number.format(pageTotal)} {pageLabelLower}</Chip>
+          <Chip size="sm" variant="soft">{formatMessage(copy.onlineOperators, { count: number.format(snapshot.operators.filter((operator) => operator.online).length) })}</Chip>
           <MaintenanceMenu
             disabled={isPreparingAction}
             mode={mode}
@@ -1151,12 +1159,12 @@ export function TargetsPage({
             <div className="flex min-w-0 items-center gap-3">
               <span className="section-icon"><FontAwesomeIcon aria-hidden icon={pageIcon} /></span>
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-foreground" id="target-inventory-heading">Live {pageLabelLower}</h2>
-                <p className="text-xs text-muted">Selection belongs to this window and does not affect other operators.</p>
+                <h2 className="text-sm font-semibold text-foreground" id="target-inventory-heading">{formatMessage(copy.liveTargets, { targets: pageLabelLower })}</h2>
+                <p className="text-xs text-muted">{copy.selectionNote}</p>
               </div>
             </div>
             <SearchField
-              aria-label={`Filter ${pageLabelLower}`}
+              aria-label={formatMessage(copy.filterTargets, { targets: pageLabelLower })}
               className="w-full lg:max-w-sm"
               value={query}
               variant="secondary"
@@ -1166,7 +1174,7 @@ export function TargetsPage({
                 <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
                 <SearchField.Input
                   maxLength={MAX_TARGET_CATALOG_QUERY_LENGTH}
-                  placeholder="Filter name, host, user, ID, or C2"
+                  placeholder={copy.filterPlaceholder}
                 />
                 <SearchField.ClearButton />
               </SearchField.Group>
@@ -1200,7 +1208,7 @@ export function TargetsPage({
             }}
           >
             <DataGrid
-              aria-label={`Sliver ${pageLabelLower}`}
+              aria-label={formatMessage(copy.sliverTargets, { targets: pageLabelLower })}
               {...(mode === "beacon" ? { className: "beacons-inventory-grid" } : {})}
               columns={targetColumns}
               contentClassName={mode === "session" ? "min-w-[850px]" : "min-w-[1380px]"}
@@ -1226,21 +1234,21 @@ export function TargetsPage({
                   <EmptyState.Content>
                     <EmptyState.Title>
                       {isSearchingTargets
-                        ? `Searching ${pageLabelLower}`
+                        ? formatMessage(copy.searching, { targets: pageLabelLower })
                         : normalizedTargetQuery
-                          ? `No ${pageLabelLower} match`
+                          ? formatMessage(copy.noMatches, { targets: pageLabelLower })
                           : allTargets.length === 0
-                            ? `No ${pageLabelLower} connected`
-                            : `No ${pageLabelLower} match`}
+                            ? formatMessage(copy.noneConnected, { targets: pageLabelLower })
+                            : formatMessage(copy.noMatches, { targets: pageLabelLower })}
                     </EmptyState.Title>
                     <EmptyState.Description>
                       {isSearchingTargets
-                        ? "Searching the complete bounded server catalog…"
+                        ? copy.searchingCatalog
                         : normalizedTargetQuery
-                          ? "Clear the search or try another query."
+                          ? copy.clearSearch
                           : allTargets.length === 0
-                            ? `${pageLabel} appear here as the server reports them.`
-                            : "Try another query."}
+                            ? formatMessage(copy.reportedTargets, { targets: pageLabel })
+                            : copy.tryAnotherQuery}
                     </EmptyState.Description>
                   </EmptyState.Content>
                 </EmptyState>
@@ -1271,37 +1279,37 @@ export function TargetsPage({
         </section>
       </div> : isDedicatedBeacon ? (
         <>
-          <header aria-label="Beacon workspace navigation" className="beacon-workspace__trail-frame flex min-w-0 items-center justify-between gap-3">
+          <header aria-label={copy.beaconNavigation} className="beacon-workspace__trail-frame flex min-w-0 items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               {onBack ? (
                 <Tooltip delay={250}>
-                  <Button aria-label="Back to live beacons" isIconOnly size="sm" variant="ghost" onPress={onBack}>
+                  <Button aria-label={copy.backToBeacons} isIconOnly size="sm" variant="ghost" onPress={onBack}>
                     <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
                   </Button>
-                  <Tooltip.Content>Back to live beacons</Tooltip.Content>
+                  <Tooltip.Content>{copy.backToBeacons}</Tooltip.Content>
                 </Tooltip>
               ) : null}
-              <nav aria-label="Beacon workspace breadcrumbs" className="min-w-0">
-                <Breadcrumbs aria-label="Breadcrumb items" className="min-w-0">
+              <nav aria-label={copy.beaconBreadcrumbs} className="min-w-0">
+                <Breadcrumbs aria-label={copy.breadcrumbItems} className="min-w-0">
                   {onOpenBeacon ? (
                     <Breadcrumbs.Item>
                       {() => (
                         <>
                           <Dropdown>
                             <Button
-                              aria-label="Beacons, switch beacon"
+                              aria-label={copy.beaconsSwitch}
                               className="-mx-2 px-2 text-muted"
                               isDisabled={isPreparingAction || isExecutingAction || isOpeningInteractionWindow || Boolean(reviewPlan)}
                               isPending={isSelecting}
                               size="sm"
                               variant="ghost"
                             >
-                              Beacons
+                              {copy.beacons}
                               <FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} />
                             </Button>
                             <Dropdown.Popover className="max-h-96 min-w-80" placement="bottom start">
                               <Dropdown.Menu
-                                aria-label="Switch beacon"
+                                aria-label={copy.switchBeacon}
                                 selectionMode="single"
                                 selectedKeys={new Set([targetRowKey(active)])}
                                 onAction={(key) => {
@@ -1313,19 +1321,19 @@ export function TargetsPage({
                               >
                                 {beaconMenu.options.map((option) => {
                                   const name = option.summary.name || option.summary.hostname || option.summary.id;
-                                  const status = targetStatus(option.summary);
+                                  const status = targetStatus(option.summary, undefined, copy);
                                   const isCurrent = targetRefIdentity(option.ref) === activeIdentity;
                                   return (
                                     <Dropdown.Item
                                       id={targetRowKey(option.ref)}
                                       key={targetRowKey(option.ref)}
-                                      textValue={`${name}, ${option.summary.hostname || "unknown host"}, ${status.label}`}
+                                      textValue={`${name}, ${option.summary.hostname || copy.unknownHost}, ${status.label}`}
                                     >
                                       <Dropdown.ItemIndicator className="shrink-0 text-accent" />
                                       <div className="min-w-0">
-                                        <Label className="block truncate">{name}{isCurrent ? " — Current" : ""}</Label>
+                                        <Label className="block truncate">{name}{isCurrent ? ` — ${copy.current}` : ""}</Label>
                                         <Description className="block truncate">
-                                          {option.summary.username || "Unknown user"} · {option.summary.hostname || "unknown host"} · {status.label}
+                                          {option.summary.username || copy.unknownUser} · {option.summary.hostname || copy.unknownHost} · {status.label}
                                         </Description>
                                       </div>
                                     </Dropdown.Item>
@@ -1342,13 +1350,13 @@ export function TargetsPage({
                                   >
                                     <FontAwesomeIcon aria-hidden className="size-3.5 shrink-0 text-muted" icon={faList} />
                                     <span className="min-w-0">
-                                      <span className="block text-sm font-medium">View all beacons</span>
-                                      <span className="block truncate text-xs font-normal text-muted">Showing {beaconMenu.options.length} of {beaconMenu.total} available beacons</span>
+                                      <span className="block text-sm font-medium">{copy.viewAllBeacons}</span>
+                                      <span className="block truncate text-xs font-normal text-muted">{formatMessage(copy.showingAvailable, { visible: number.format(beaconMenu.options.length), total: number.format(beaconMenu.total) })}</span>
                                     </span>
                                   </Button>
                                 ) : (
                                   <p className="border-t border-separator px-3 py-2 text-xs text-muted">
-                                    Showing {beaconMenu.options.length} of {beaconMenu.total} available beacons. Additional beacons are available in the main window.
+                                    {formatMessage(copy.showingAvailableMore, { visible: number.format(beaconMenu.options.length), total: number.format(beaconMenu.total) })}
                                   </p>
                                 )
                               ) : null}
@@ -1359,7 +1367,7 @@ export function TargetsPage({
                       )}
                     </Breadcrumbs.Item>
                   ) : (
-                    <Breadcrumbs.Item className="no-underline">Beacons</Breadcrumbs.Item>
+                    <Breadcrumbs.Item className="no-underline">{copy.beacons}</Breadcrumbs.Item>
                   )}
                   <Breadcrumbs.Item className="max-w-72 truncate no-underline">{active.name || active.hostname || active.id}</Breadcrumbs.Item>
                 </Breadcrumbs>
@@ -1368,7 +1376,7 @@ export function TargetsPage({
             {onBack ? (
               <Tooltip delay={250}>
                 <Button
-                  aria-label="Pop out interaction"
+                  aria-label={copy.popOut}
                   isDisabled={isSelecting || isPreparingAction}
                   isIconOnly
                   isPending={isOpeningInteractionWindow}
@@ -1378,7 +1386,7 @@ export function TargetsPage({
                 >
                   <FontAwesomeIcon aria-hidden icon={faUpRightFromSquare} />
                 </Button>
-                <Tooltip.Content>Pop out interaction into a new window</Tooltip.Content>
+                <Tooltip.Content>{copy.popOutDescription}</Tooltip.Content>
               </Tooltip>
             ) : null}
           </header>
@@ -1442,6 +1450,7 @@ export function TargetsPage({
               },
               () => expectedIncarnation === backendIncarnationRef.current &&
                 requestSequence === operationDetailRequestSequence.current,
+              copy,
             );
           }}
         />
@@ -1541,6 +1550,7 @@ function TargetsPageContent({
   pageLabel: string;
   presentation: "catalog" | "dedicated";
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -1559,7 +1569,7 @@ function TargetsPageContent({
   return (
     <ScrollShadow
       ref={viewportRef}
-      aria-label={`${pageLabel} content`}
+      aria-label={formatMessage(copy.content, { page: pageLabel })}
       className="targets-page__viewport min-h-0 flex-1 overflow-y-auto overscroll-contain"
       hideScrollBar={false}
       orientation="vertical"
@@ -1598,15 +1608,18 @@ function TargetDetail({
   onOperationSubmitted: (operation: TargetOperationRecord) => boolean;
   operationTargetIdentity: string;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
+  const modeLabel = mode === "session" ? copy.session.toLocaleLowerCase(language) : copy.beacon.toLocaleLowerCase(language);
   if (!active) {
     return (
       <aside className={`min-w-0 rounded-2xl border border-separator bg-surface p-6 ${isDedicated ? "" : "self-start 2xl:sticky 2xl:top-0"}`}>
         <EmptyState size="sm">
           <EmptyState.Media><FontAwesomeIcon aria-hidden icon={mode === "session" ? faComputer : faSatellite} /></EmptyState.Media>
           <EmptyState.Content>
-            <EmptyState.Title>{unavailableReason ? `${capitalize(mode)} unavailable` : `Select a ${mode}`}</EmptyState.Title>
+            <EmptyState.Title>{unavailableReason ? formatMessage(copy.unavailableMode, { mode: modeLabel }) : formatMessage(copy.selectMode, { mode: modeLabel })}</EmptyState.Title>
             <EmptyState.Description>
-              {unavailableReason ?? `Choose a ${mode} to inspect its capabilities and submit an operation.`}
+              {unavailableReason ?? formatMessage(copy.chooseMode, { mode: modeLabel })}
             </EmptyState.Description>
           </EmptyState.Content>
         </EmptyState>
@@ -1614,18 +1627,18 @@ function TargetDetail({
     );
   }
 
-  const status = targetStatus(active);
+  const status = targetStatus(active, undefined, copy);
   const lifecycleActions: DestructiveTargetActionId[] = active.mode === "session"
     ? ["target.kill", "session.close"]
     : ["target.kill", "beacon.remove"];
 
   return (
-    <aside aria-label={isDedicated ? "Beacon details" : undefined} className={`min-w-0 overflow-hidden ${isDedicated ? "" : "rounded-2xl border border-separator bg-surface self-start 2xl:sticky 2xl:top-0"}`}>
+    <aside aria-label={isDedicated ? copy.beaconDetails : undefined} className={`min-w-0 overflow-hidden ${isDedicated ? "" : "rounded-2xl border border-separator bg-surface self-start 2xl:sticky 2xl:top-0"}`}>
       {!isDedicated ? <div className="flex items-start gap-3 px-4 py-4">
         <span className="section-icon"><FontAwesomeIcon aria-hidden icon={active.mode === "session" ? faComputer : faSatellite} /></span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-sm font-semibold text-foreground">{active.name || active.hostname || "Unnamed target"}</h1>
+            <h1 className="truncate text-sm font-semibold text-foreground">{active.name || active.hostname || copy.unnamedTarget}</h1>
             <Chip color={status.color} size="sm" variant="soft">{status.label}</Chip>
           </div>
           <p className="mt-1 truncate font-mono text-[11px] text-muted">{active.id}</p>
@@ -1635,29 +1648,29 @@ function TargetDetail({
       <dl className={`grid grid-cols-2 gap-x-4 gap-y-3 border-y border-separator px-4 py-4 text-xs ${isDedicated ? "sm:grid-cols-3 xl:grid-cols-4" : "bg-default"}`}>
         {!isDedicated ? (
           <>
-            <DetailItem label="Host" value={active.hostname || "Not reported"} />
-            <DetailItem label="User" value={active.username || "Not reported"} />
-            <DetailItem label="Platform" value={`${active.os || "unknown"}/${active.arch || "unknown"}`} mono />
-            <DetailItem label="Process" value={active.pid === undefined ? "Not reported" : String(active.pid)} mono />
+            <DetailItem label={copy.host} value={active.hostname || copy.notReported} />
+            <DetailItem label={copy.user} value={active.username || copy.notReported} />
+            <DetailItem label={copy.platform} value={`${active.os || "unknown"}/${active.arch || "unknown"}`} mono />
+            <DetailItem label={copy.process} value={active.pid === undefined ? copy.notReported : String(active.pid)} mono />
           </>
         ) : null}
-        <DetailItem label="Transport" value={active.transport.toUpperCase()} />
-        <DetailItem label="Remote" value={active.remoteAddress || "Not reported"} mono />
-        <DetailItem className="col-span-2" label="Active C2" value={active.activeC2 || "Not reported"} mono />
-        <DetailItem className="col-span-2" label="Executable" value={active.executable || "Not reported"} mono />
-        <DetailItem label="Version" value={active.version || "Not reported"} />
-        <DetailItem label="Locale" value={active.locale || "Not reported"} mono />
-        <DetailItem label="Integrity" value={active.integrity || "Not reported"} />
-        <DetailItem label="Burned" value={active.burned ? "Yes" : "No"} />
-        <DetailItem label="First contact" value={formatTimestamp(active.firstContactAt)} />
-        {!isDedicated ? <DetailItem label="Last check-in" value={formatTimestamp(active.lastCheckinAt)} /> : null}
+        <DetailItem label={copy.transport} value={active.transport.toUpperCase()} />
+        <DetailItem label={copy.remote} value={active.remoteAddress || copy.notReported} mono />
+        <DetailItem className="col-span-2" label={copy.activeC2} value={active.activeC2 || copy.notReported} mono />
+        <DetailItem className="col-span-2" label={copy.executable} value={active.executable || copy.notReported} mono />
+        <DetailItem label={copy.version} value={active.version || copy.notReported} />
+        <DetailItem label={copy.locale} value={active.locale || copy.notReported} mono />
+        <DetailItem label={copy.integrity} value={active.integrity || copy.notReported} />
+        <DetailItem label={copy.burned} value={active.burned ? copy.yes : copy.no} />
+        <DetailItem label={copy.firstContact} value={formatTimestamp(active.firstContactAt, language, copy.notReported)} />
+        {!isDedicated ? <DetailItem label={copy.lastCheckin} value={formatTimestamp(active.lastCheckinAt, language, copy.notReported)} /> : null}
         {active.mode === "session" ? (
-          <DetailItem label="Reconnect" value={formatDuration(active.reconnectIntervalMs)} />
+          <DetailItem label={copy.reconnect} value={formatDuration(active.reconnectIntervalMs, copy.notReported)} />
         ) : (
           <>
-            <DetailItem label="Next check-in" value={formatTimestamp(active.nextCheckinAt)} />
-            <DetailItem label="Interval / jitter" value={`${formatDuration(active.intervalMs)} / ${formatDuration(active.jitterMs)}`} />
-            <DetailItem label="Tasks" value={beaconTaskCountLabel(active)} />
+            <DetailItem label={copy.nextCheckin} value={formatTimestamp(active.nextCheckinAt, language, copy.notReported)} />
+            <DetailItem label={copy.intervalJitter} value={`${formatDuration(active.intervalMs, copy.notReported)} / ${formatDuration(active.jitterMs, copy.notReported)}`} />
+            <DetailItem label={copy.tasks} value={beaconTaskCountLabel(active, language, copy)} />
           </>
         )}
       </dl>
@@ -1665,14 +1678,14 @@ function TargetDetail({
       {active.mode === "beacon" ? (
         <div className="border-b border-separator px-4 py-3">
           <Switch
-            aria-label="Watch active beacon"
+            aria-label={copy.watchActive}
             isDisabled={isChangingWatch || !capabilityFor(capabilities, "beacon.tasks.read")?.available}
             isSelected={watchEnabled}
             onChange={onWatchChange}
           >
             <Switch.Content className="min-w-0 flex-1">
-              <span className="block text-xs font-medium text-foreground">Watch active beacon</span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">Poll beacon status between normal check-ins for this window.</span>
+              <span className="block text-xs font-medium text-foreground">{copy.watchActive}</span>
+              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">{copy.watchDescription}</span>
             </Switch.Content>
             <Switch.Control><Switch.Thumb /></Switch.Control>
           </Switch>
@@ -1680,21 +1693,21 @@ function TargetDetail({
       ) : null}
 
       <div className="px-4 py-4">
-        <h3 className="text-xs font-semibold text-foreground">Capabilities</h3>
+        <h3 className="text-xs font-semibold text-foreground">{copy.capabilities}</h3>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {capabilities.map((capability) => (
             <Tooltip delay={250} key={capability.id}>
               <Chip color={capability.available ? "success" : "default"} size="sm" variant="soft">
-                {capabilityLabel(capability.id)}
+                {capabilityLabel(capability.id, copy)}
               </Chip>
-              <Tooltip.Content>{capability.available ? "Available" : capability.reason?.message ?? "Unavailable"}</Tooltip.Content>
+              <Tooltip.Content>{capability.available ? copy.available : capability.reason?.message ?? copy.unavailable}</Tooltip.Content>
             </Tooltip>
           ))}
         </div>
         {capabilities.some((capability) => !capability.available) ? (
-          <ul className="mt-3 flex flex-col gap-1.5 text-[11px] leading-relaxed text-muted" aria-label="Unavailable capability reasons">
+          <ul className="mt-3 flex flex-col gap-1.5 text-[11px] leading-relaxed text-muted" aria-label={copy.unavailableReasons}>
             {capabilities.filter((capability) => !capability.available).map((capability) => (
-              <li key={capability.id}><span className="font-medium text-foreground">{capabilityLabel(capability.id)}:</span> {capability.reason?.message ?? "Unavailable"}</li>
+              <li key={capability.id}><span className="font-medium text-foreground">{capabilityLabel(capability.id, copy)}:</span> {capability.reason?.message ?? copy.unavailable}</li>
             ))}
           </ul>
         ) : null}
@@ -1714,7 +1727,7 @@ function TargetDetail({
       <div className="flex flex-wrap gap-2 border-t border-separator px-4 py-4">
         {lifecycleActions.map((action) => {
           const capability = capabilityFor(capabilities, lifecycleCapabilityId(action));
-          const unavailableReason = capability?.reason?.message ?? "This action is unavailable for the current target";
+          const unavailableReason = capability?.reason?.message ?? copy.actionUnavailable;
           return (
             <Tooltip delay={250} key={action}>
               <Button
@@ -1724,9 +1737,9 @@ function TargetDetail({
                 onPress={() => onPrepareAction(action)}
               >
                 <FontAwesomeIcon aria-hidden icon={action === "beacon.remove" ? faTrash : action === "session.close" ? faStop : faSkullCrossbones} />
-                {targetActionLabel(action)}
+                {targetActionLabel(action, copy)}
               </Button>
-              <Tooltip.Content>{capability?.available ? targetActionLabel(action) : unavailableReason}</Tooltip.Content>
+              <Tooltip.Content>{capability?.available ? targetActionLabel(action, copy) : unavailableReason}</Tooltip.Content>
             </Tooltip>
           );
         })}
@@ -1752,9 +1765,10 @@ function TargetTableContextMenu({
   capabilities: SliverSnapshot["targetContext"]["capabilities"];
   onAction: (target: TargetRef, actionId: SessionContextActionId) => void;
 }): React.JSX.Element {
+  const language = useApplicationLanguage();
   const [contextTarget, setContextTarget] = useState<TargetRef>();
   const scope = useApplicationContextMenuScope({
-    actions: sessionContextMenuActions({ target: contextTarget, activeTarget, capabilities, disabled, onAction }),
+    actions: sessionContextMenuActions({ target: contextTarget, activeTarget, capabilities, disabled, onAction, language }),
   });
 
   return (
@@ -1789,6 +1803,8 @@ export function OperationComposer({
   operationIds?: readonly [TargetOperationId, ...TargetOperationId[]];
   onSubmitted: (operation: TargetOperationRecord) => boolean;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
   const availableOperations = useMemo<TargetOperationId[]>(() => operationIds
     ? [...operationIds]
     : active.mode === "beacon"
@@ -1821,7 +1837,7 @@ export function OperationComposer({
     const submittedTargetIdentity = targetIdentity;
     let input: TargetOperationInput;
     try {
-      input = operationInputFromDraft(draft);
+      input = operationInputFromDraft(draft, copy);
       setError(undefined);
     } catch (validationError) {
       setError(errorMessage(validationError));
@@ -1832,12 +1848,12 @@ export function OperationComposer({
       const result = await window.sliver.submitTargetOperation(input);
       if (submittedTargetIdentity !== targetIdentityRef.current) return;
       if (!result.ok || !result.value) {
-        setError(result.error ?? "The operation was rejected");
+        setError(result.error ?? copy.operationRejected);
         return;
       }
       if (!onSubmitted(result.value)) return;
-      toast.success("Operation submitted", {
-        description: `${operationLabel(result.value.operationId)} · ${result.value.targetName}`,
+      toast.success(copy.operationSubmitted, {
+        description: `${operationLabel(result.value.operationId, language)} · ${result.value.targetName}`,
       });
       setDraft((current) => ({ ...DEFAULT_OPERATION_DRAFT, operationId: current.operationId }));
     } catch (submitError) {
@@ -1846,25 +1862,25 @@ export function OperationComposer({
     } finally {
       if (submittedTargetIdentity === targetIdentityRef.current) setIsSubmitting(false);
     }
-  }, [draft, onSubmitted, targetIdentity]);
+  }, [copy, draft, language, onSubmitted, targetIdentity]);
 
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
         <div>
           <h3 className="text-xs font-semibold text-foreground">
-            {availableOperations.length === 1 ? operationLabel(draft.operationId) : "Run operation"}
+            {availableOperations.length === 1 ? operationLabel(draft.operationId, language) : copy.runOperation}
           </h3>
-          <p className="mt-0.5 text-[11px] text-muted">The main process binds this request to the selected target.</p>
+          <p className="mt-0.5 text-[11px] text-muted">{copy.requestBound}</p>
         </div>
         {availableOperations.length > 1 ? (
           <Dropdown>
             <Button size="sm" variant="tertiary">
-              {operationLabel(draft.operationId)} <FontAwesomeIcon aria-hidden icon={faChevronDown} />
+              {operationLabel(draft.operationId, language)} <FontAwesomeIcon aria-hidden icon={faChevronDown} />
             </Button>
             <Dropdown.Popover className="min-w-64" placement="bottom end">
               <Dropdown.Menu
-                aria-label="Target operation"
+                aria-label={copy.targetOperation}
                 selectionMode="single"
                 selectedKeys={new Set([draft.operationId])}
                 onAction={(key) => {
@@ -1873,9 +1889,9 @@ export function OperationComposer({
                 }}
               >
                 {availableOperations.map((operationId) => (
-                  <Dropdown.Item id={operationId} key={operationId} textValue={operationLabel(operationId)}>
+                  <Dropdown.Item id={operationId} key={operationId} textValue={operationLabel(operationId, language)}>
                     <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={operationIcon(operationId)} />
-                    <Label>{operationLabel(operationId)}</Label>
+                    <Label>{operationLabel(operationId, language)}</Label>
                   </Dropdown.Item>
                 ))}
               </Dropdown.Menu>
@@ -1886,31 +1902,31 @@ export function OperationComposer({
 
       <div className="mt-3 flex flex-col gap-3">
         {draft.operationId === "target.rename" ? (
-          <Field label="New target name" value={draft.name} onChange={(name) => setDraft((current) => ({ ...current, name }))} />
+          <Field label={copy.newTargetName} value={draft.name} onChange={(name) => setDraft((current) => ({ ...current, name }))} />
         ) : null}
         {draft.operationId === "target.env-set" ? (
           <>
-            <Field label="Variable name" mono value={draft.name} onChange={(name) => setDraft((current) => ({ ...current, name }))} />
-            <AreaField label="Variable value" mono rows={3} value={draft.value} onChange={(value) => setDraft((current) => ({ ...current, value }))} />
+            <Field label={copy.variableName} mono value={draft.name} onChange={(name) => setDraft((current) => ({ ...current, name }))} />
+            <AreaField label={copy.variableValue} mono rows={3} value={draft.value} onChange={(value) => setDraft((current) => ({ ...current, value }))} />
           </>
         ) : null}
         {draft.operationId === "target.env-unset" ? (
-          <Field label="Variable name" mono value={draft.name} onChange={(name) => setDraft((current) => ({ ...current, name }))} />
+          <Field label={copy.variableName} mono value={draft.name} onChange={(name) => setDraft((current) => ({ ...current, name }))} />
         ) : null}
         {draft.operationId === "beacon.reconfigure" ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Reconnect seconds" type="number" min={1} value={draft.reconnectIntervalSeconds} onChange={(value) => setDraft((current) => ({ ...current, reconnectIntervalSeconds: value }))} />
-            <Field label="Interval seconds" type="number" min={1} value={draft.intervalSeconds} onChange={(value) => setDraft((current) => ({ ...current, intervalSeconds: value }))} />
-            <Field label="Jitter seconds" type="number" min={1} value={draft.jitterSeconds} onChange={(value) => setDraft((current) => ({ ...current, jitterSeconds: value }))} />
+            <Field label={copy.reconnectSeconds} type="number" min={1} value={draft.reconnectIntervalSeconds} onChange={(value) => setDraft((current) => ({ ...current, reconnectIntervalSeconds: value }))} />
+            <Field label={copy.intervalSeconds} type="number" min={1} value={draft.intervalSeconds} onChange={(value) => setDraft((current) => ({ ...current, intervalSeconds: value }))} />
+            <Field label={copy.jitterSeconds} type="number" min={1} value={draft.jitterSeconds} onChange={(value) => setDraft((current) => ({ ...current, jitterSeconds: value }))} />
           </div>
         ) : null}
         {draft.operationId === "beacon.open-session" ? (
-          <Field label="Delay seconds" type="number" min={0} value={draft.delaySeconds} onChange={(value) => setDraft((current) => ({ ...current, delaySeconds: value }))} />
+          <Field label={copy.delaySeconds} type="number" min={0} value={draft.delaySeconds} onChange={(value) => setDraft((current) => ({ ...current, delaySeconds: value }))} />
         ) : null}
 
         {!capability?.available ? (
           <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground" role="status">
-            {capability?.reason?.message ?? "This operation is unavailable for the selected target."}
+            {capability?.reason?.message ?? copy.operationUnavailable}
           </p>
         ) : null}
         {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-xs text-danger-soft-foreground" role="alert">{error}</p> : null}
@@ -1921,7 +1937,7 @@ export function OperationComposer({
           size="sm"
           onPress={() => void submit()}
         >
-          <FontAwesomeIcon aria-hidden icon={faPlay} /> Run {operationLabel(draft.operationId).toLocaleLowerCase()}
+          <FontAwesomeIcon aria-hidden icon={faPlay} /> {formatMessage(copy.runNamed, { operation: operationLabel(draft.operationId, language).toLocaleLowerCase(language) })}
         </Button>
       </div>
     </div>
@@ -1943,52 +1959,54 @@ function OperationHistory({
   onLoadMore: (cursor: string) => void;
   onOpen: (operation: TargetOperationRecord) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
   const columns = useMemo<DataGridColumn<TargetOperationRecord>[]>(() => [
     {
       id: "operation",
-      header: "Operation",
+      header: copy.operation,
       isRowHeader: true,
       minWidth: 190,
       cell: (operation) => (
         <div className="min-w-0 py-1">
-          <p className="truncate text-sm font-medium text-foreground">{operationLabel(operation.operationId)}</p>
+          <p className="truncate text-sm font-medium text-foreground">{operationLabel(operation.operationId, language)}</p>
           <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{operation.requestId}</p>
         </div>
       ),
     },
     {
       id: "target",
-      header: "Target",
+      header: copy.target,
       minWidth: 170,
       cell: (operation) => (
         <div className="min-w-0 text-xs">
           <p className="truncate text-foreground">{operation.targetName}</p>
-          <p className="mt-0.5 capitalize text-muted">{operation.mode}</p>
+          <p className="mt-0.5 text-muted">{operation.mode === "session" ? copy.session : copy.beacon}</p>
         </div>
       ),
     },
     {
       id: "state",
-      header: "State",
+      header: copy.state,
       accessorKey: "state",
       minWidth: 150,
-      cell: (operation) => <Chip color={operationStateColor(operation.state)} size="sm" variant="soft">{operationStateLabel(operation.state)}</Chip>,
+      cell: (operation) => <Chip color={operationStateColor(operation.state)} size="sm" variant="soft">{operationStateLabel(operation.state, copy)}</Chip>,
     },
     {
       id: "owner",
-      header: "Origin",
+      header: copy.origin,
       minWidth: 120,
       cell: (operation) => <OwnershipChip ownership={operation.ownership} />,
     },
     {
       id: "updated",
-      header: "Updated",
+      header: copy.updated,
       accessorKey: "updatedAt",
       allowsSorting: true,
       minWidth: 190,
-      cell: (operation) => <span className="text-xs tabular-nums text-muted">{formatTimestamp(operation.updatedAt)}</span>,
+      cell: (operation) => <span className="text-xs tabular-nums text-muted">{formatTimestamp(operation.updatedAt, language, copy.notReported)}</span>,
     },
-  ], []);
+  ], [copy, language]);
 
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl border border-separator bg-surface" aria-labelledby="operation-history-heading">
@@ -1996,14 +2014,14 @@ function OperationHistory({
         <div className="flex min-w-0 items-center gap-3">
           <span className="section-icon"><FontAwesomeIcon aria-hidden icon={faClockRotateLeft} /></span>
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-foreground" id="operation-history-heading">All target operations</h2>
-            <p className="text-xs text-muted">Across sessions and beacons on this backend; local requests retain their owning window.</p>
+            <h2 className="text-sm font-semibold text-foreground" id="operation-history-heading">{copy.allOperations}</h2>
+            <p className="text-xs text-muted">{copy.operationsDescription}</p>
           </div>
         </div>
       </div>
       {error ? <InlineNotice tone="danger" message={error} /> : null}
       <DataGrid
-        aria-label="Target operation history"
+        aria-label={copy.operationHistory}
         columns={columns}
         contentClassName="min-w-[820px]"
         data={operations}
@@ -2019,16 +2037,16 @@ function OperationHistory({
           <EmptyState className="min-h-56 px-6 py-10" size="sm">
             <EmptyState.Media><FontAwesomeIcon aria-hidden icon={faClockRotateLeft} /></EmptyState.Media>
             <EmptyState.Content>
-              <EmptyState.Title>No operations yet</EmptyState.Title>
-              <EmptyState.Description>Submitted target operations will remain visible here as they progress.</EmptyState.Description>
+              <EmptyState.Title>{copy.noOperations}</EmptyState.Title>
+              <EmptyState.Description>{copy.noOperationsDescription}</EmptyState.Description>
             </EmptyState.Content>
           </EmptyState>
         )}
       />
       <HistoryPagingFooter
-        boundedMessage="Older operation records are not available from this window's bounded history."
+        boundedMessage={copy.olderOperations}
         isLoadingMore={isLoadingMore}
-        itemLabel="operations"
+        itemLabel={copy.operations}
         loadedCount={operations.length}
         page={page}
         onLoadMore={onLoadMore}
@@ -2038,19 +2056,20 @@ function OperationHistory({
 }
 
 function OperatorPresence({ snapshot }: { snapshot: SliverSnapshot }): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
   return (
     <aside className="min-w-0 self-start overflow-hidden rounded-2xl border border-separator bg-surface" aria-labelledby="operators-heading">
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="section-icon"><FontAwesomeIcon aria-hidden icon={faUserGroup} /></span>
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-foreground" id="operators-heading">Operator presence</h2>
-          <p className="text-xs text-muted">Read-only server presence; attribution is never inferred.</p>
+          <h2 className="text-sm font-semibold text-foreground" id="operators-heading">{copy.operatorPresence}</h2>
+          <p className="text-xs text-muted">{copy.presenceDescription}</p>
         </div>
       </div>
       {snapshot.domains.operators.error ? <InlineNotice tone="danger" message={snapshot.domains.operators.error} /> : null}
       <ScrollShadow className="max-h-[360px] overflow-y-auto" hideScrollBar={false} size={20}>
         {snapshot.operators.length > 0 ? (
-          <ul className="divide-y divide-separator" aria-label="Connected operators">
+          <ul className="divide-y divide-separator" aria-label={copy.connectedOperators}>
             {snapshot.operators.map((operator) => (
               <li className="flex items-center justify-between gap-3 px-4 py-3" key={operator.id}>
                 <div className="min-w-0">
@@ -2058,13 +2077,13 @@ function OperatorPresence({ snapshot }: { snapshot: SliverSnapshot }): React.JSX
                   <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{operator.id}</p>
                 </div>
                 <Chip color={operator.online ? "success" : "default"} size="sm" variant="soft">
-                  {operator.online ? "Online" : "Offline"}
+                  {operator.online ? copy.online : copy.offline}
                 </Chip>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="px-4 pb-4 text-xs leading-relaxed text-muted">No operator presence records were returned by this server.</p>
+          <p className="px-4 pb-4 text-xs leading-relaxed text-muted">{copy.noOperatorRecords}</p>
         )}
       </ScrollShadow>
     </aside>
@@ -2092,14 +2111,16 @@ function BeaconTasks({
   onOpen: (task: BeaconTaskSummary) => void;
   onRefresh: () => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
   const columns = useMemo<DataGridColumn<BeaconTaskSummary>[]>(() => [
     {
       id: "task",
-      header: "Task",
+      header: copy.task,
       isRowHeader: true,
       minWidth: 220,
       cell: (task) => {
-        const presentation = getBeaconTaskPresentation(task);
+        const presentation = getBeaconTaskPresentation(task, language);
         return (
           <div className="min-w-0 py-1">
             <p className="flex items-center gap-2 text-sm font-medium text-foreground">
@@ -2113,31 +2134,31 @@ function BeaconTasks({
     },
     {
       id: "state",
-      header: "State",
+      header: copy.state,
       accessorKey: "state",
       minWidth: 120,
-      cell: (task) => <Chip color={taskStateColor(task.state)} size="sm" variant="soft">{capitalize(task.state)}</Chip>,
+      cell: (task) => <Chip color={taskStateColor(task.state)} size="sm" variant="soft">{beaconTaskStateLabel(task.state, copy)}</Chip>,
     },
     {
       id: "origin",
-      header: "Origin",
+      header: copy.origin,
       minWidth: 120,
       cell: (task) => <OwnershipChip ownership={task.ownership} />,
     },
     {
       id: "created",
-      header: "Created",
+      header: copy.created,
       accessorKey: "createdAt",
       minWidth: 190,
-      cell: (task) => <span className="text-xs tabular-nums text-muted">{formatTimestamp(task.createdAt)}</span>,
+      cell: (task) => <span className="text-xs tabular-nums text-muted">{formatTimestamp(task.createdAt, language, copy.notReported)}</span>,
     },
     {
       id: "result",
-      header: "Result",
+      header: copy.result,
       minWidth: 110,
-      cell: (task) => <span className="text-xs text-muted">{task.resultAvailable ? "Available" : "Pending"}</span>,
+      cell: (task) => <span className="text-xs text-muted">{task.resultAvailable ? copy.available : copy.pending}</span>,
     },
-  ], []);
+  ], [copy, language]);
 
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl border border-separator bg-surface" aria-labelledby="beacon-tasks-heading">
@@ -2146,22 +2167,22 @@ function BeaconTasks({
           <span className="section-icon"><FontAwesomeIcon aria-hidden icon={faListCheck} /></span>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-foreground" id="beacon-tasks-heading">Beacon tasks</h2>
-              {watchEnabled ? <Chip color="accent" size="sm" variant="soft">Watching</Chip> : null}
+              <h2 className="text-sm font-semibold text-foreground" id="beacon-tasks-heading">{copy.beaconTasks}</h2>
+              {watchEnabled ? <Chip color="accent" size="sm" variant="soft">{copy.watching}</Chip> : null}
             </div>
-            <p className="text-xs text-muted">Server task metadata for the active beacon. Raw protobuf buffers remain in the main process.</p>
+            <p className="text-xs text-muted">{copy.taskMetadataDescription}</p>
           </div>
         </div>
         <Tooltip delay={250}>
-          <Button aria-label="Refresh beacon tasks" isDisabled={isLoadingMore} isIconOnly isPending={isLoading} size="sm" variant="ghost" onPress={onRefresh}>
+          <Button aria-label={copy.refreshTasks} isDisabled={isLoadingMore} isIconOnly isPending={isLoading} size="sm" variant="ghost" onPress={onRefresh}>
             <FontAwesomeIcon aria-hidden icon={faRotate} />
           </Button>
-          <Tooltip.Content>Refresh beacon tasks</Tooltip.Content>
+          <Tooltip.Content>{copy.refreshTasks}</Tooltip.Content>
         </Tooltip>
       </div>
       {error ? <InlineNotice tone="danger" message={error} /> : null}
       <DataGrid
-        aria-label="Active beacon tasks"
+        aria-label={copy.activeTasks}
         columns={columns}
         contentClassName="min-w-[760px]"
         data={tasks}
@@ -2176,16 +2197,16 @@ function BeaconTasks({
           <EmptyState className="min-h-48 px-6 py-10" size="sm">
             <EmptyState.Media><FontAwesomeIcon aria-hidden icon={faListCheck} /></EmptyState.Media>
             <EmptyState.Content>
-              <EmptyState.Title>No beacon tasks</EmptyState.Title>
-              <EmptyState.Description>Queued and completed operations for this beacon will appear here.</EmptyState.Description>
+              <EmptyState.Title>{copy.noTasks}</EmptyState.Title>
+              <EmptyState.Description>{copy.noTasksDescription}</EmptyState.Description>
             </EmptyState.Content>
           </EmptyState>
         )}
       />
       <HistoryPagingFooter
-        boundedMessage="Older task records are outside the available server task catalog."
+        boundedMessage={copy.olderTasks}
         isLoadingMore={isLoadingMore}
-        itemLabel="beacon tasks"
+        itemLabel={copy.beaconTasksLower}
         loadedCount={tasks.length}
         page={page}
         onLoadMore={onLoadMore}
@@ -2209,20 +2230,23 @@ function HistoryPagingFooter({
   page: PageSummary | undefined;
   onLoadMore: (cursor: string) => void;
 }): React.JSX.Element | null {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
+  const number = new Intl.NumberFormat(language);
   if (!page) return null;
   const nextCursor = page.nextCursor;
   const total = Math.max(page.total, loadedCount);
   const isBounded = page.truncated && nextCursor === undefined;
   const boundedPrefix = loadedCount < page.total
-    ? `Showing ${loadedCount} of ${page.total} ${itemLabel}. `
-    : "This history is reported as truncated, and no additional page cursor is available. ";
+    ? formatMessage(copy.boundedShowing, { visible: number.format(loadedCount), total: number.format(page.total), items: itemLabel })
+    : copy.truncatedNoCursor;
 
   return (
     <>
       {isBounded ? <InlineNotice tone="warning" message={`${boundedPrefix}${boundedMessage}`} /> : null}
       <div className="flex min-h-12 items-center justify-between gap-3 border-t border-separator px-4 py-2.5">
         <p className="text-xs tabular-nums text-muted" aria-live="polite">
-          Showing {loadedCount} of {total} {itemLabel}
+          {formatMessage(copy.showingCount, { visible: number.format(loadedCount), total: number.format(total), items: itemLabel })}
         </p>
         {nextCursor !== undefined ? (
           <Button
@@ -2231,7 +2255,7 @@ function HistoryPagingFooter({
             variant="tertiary"
             onPress={() => onLoadMore(nextCursor)}
           >
-            Load more {itemLabel}
+            {formatMessage(copy.loadMore, { items: itemLabel })}
           </Button>
         ) : null}
       </div>
@@ -2250,6 +2274,8 @@ export function OperationDetailModal({
   onChanged: (operation: TargetOperationRecord) => void;
   onOpenChange: (open: boolean) => void;
 }): React.JSX.Element | null {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
   const [isCanceling, setIsCanceling] = useState(false);
   if (!operation) return null;
 
@@ -2259,12 +2285,12 @@ export function OperationDetailModal({
       const result = await window.sliver.cancelTargetOperation({ requestId: operation.requestId });
       if (!isCurrent()) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not cancel operation", { description: result.error });
+        toast.danger(copy.cancelOperationFailed, { description: result.error });
         return;
       }
       onChanged(result.value);
     } catch (error) {
-      if (isCurrent()) toast.danger("Could not cancel operation", { description: errorMessage(error) });
+      if (isCurrent()) toast.danger(copy.cancelOperationFailed, { description: errorMessage(error) });
     } finally {
       setIsCanceling(false);
     }
@@ -2278,23 +2304,23 @@ export function OperationDetailModal({
           <Modal.Header className="flex-row items-start pr-8">
             <Modal.Icon className="bg-accent-soft text-accent-soft-foreground"><FontAwesomeIcon aria-hidden icon={operationIcon(operation.operationId)} /></Modal.Icon>
             <div className="min-w-0 flex-1">
-              <Modal.Heading>{operationLabel(operation.operationId)}</Modal.Heading>
+              <Modal.Heading>{operationLabel(operation.operationId, language)}</Modal.Heading>
               <p className="mt-1 truncate font-mono text-xs text-muted">{operation.requestId}</p>
             </div>
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-4">
             <div className="grid gap-3 rounded-xl bg-default p-4 text-sm sm:grid-cols-2">
-              <DetailItem label="Target" value={operation.targetName} />
-              <DetailItem label="State" value={operationStateLabel(operation.state)} />
-              <DetailItem label="Backend" value={operation.backend.server} mono />
-              <DetailItem label="Operator" value={operation.backend.operator} />
-              <DetailItem label="Created" value={formatTimestamp(operation.createdAt)} />
-              <DetailItem label="Updated" value={formatTimestamp(operation.updatedAt)} />
-              <DetailItem label="Attempts" value={String(operation.attempts)} mono />
-              <DetailItem label="Task ID" value={operation.taskId ?? "Synchronous"} mono />
+              <DetailItem label={copy.target} value={operation.targetName} />
+              <DetailItem label={copy.state} value={operationStateLabel(operation.state, copy)} />
+              <DetailItem label={copy.backend} value={operation.backend.server} mono />
+              <DetailItem label={copy.operator} value={operation.backend.operator} />
+              <DetailItem label={copy.created} value={formatTimestamp(operation.createdAt, language, copy.notReported)} />
+              <DetailItem label={copy.updated} value={formatTimestamp(operation.updatedAt, language, copy.notReported)} />
+              <DetailItem label={copy.attempts} value={String(operation.attempts)} mono />
+              <DetailItem label={copy.taskId} value={operation.taskId ?? copy.synchronous} mono />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Chip color={operationStateColor(operation.state)} size="sm" variant="soft">{operationStateLabel(operation.state)}</Chip>
+              <Chip color={operationStateColor(operation.state)} size="sm" variant="soft">{operationStateLabel(operation.state, copy)}</Chip>
               <OwnershipChip ownership={operation.ownership} />
               {operation.progress ? (
                 <span className="text-xs tabular-nums text-muted">
@@ -2307,10 +2333,10 @@ export function OperationDetailModal({
             <DispositionView disposition={operation.disposition} />
           </Modal.Body>
           <Modal.Footer>
-            <Button slot="close" variant="tertiary">Close</Button>
+            <Button slot="close" variant="tertiary">{copy.close}</Button>
             {isOperationCancelable(operation) ? (
               <Button isPending={isCanceling} variant="danger-soft" onPress={() => void cancel()}>
-                <FontAwesomeIcon aria-hidden icon={faBan} /> Cancel operation
+                <FontAwesomeIcon aria-hidden icon={faBan} /> {copy.cancelOperation}
               </Button>
             ) : null}
           </Modal.Footer>
@@ -2331,9 +2357,11 @@ function TaskDetailModal({
   onChanged: (task: BeaconTaskDetail) => void;
   onOpenChange: (open: boolean) => void;
 }): React.JSX.Element | null {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
   const [isCanceling, setIsCanceling] = useState(false);
   if (!task) return null;
-  const presentation = getBeaconTaskPresentation(task);
+  const presentation = getBeaconTaskPresentation(task, language);
 
   const cancel = async () => {
     setIsCanceling(true);
@@ -2341,12 +2369,12 @@ function TaskDetailModal({
       const result = await window.sliver.cancelBeaconTask({ taskId: task.taskId });
       if (!isCurrent()) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not cancel beacon task", { description: result.error });
+        toast.danger(copy.cancelTaskFailed, { description: result.error });
         return;
       }
       onChanged({ ...task, ...result.value });
     } catch (error) {
-      if (isCurrent()) toast.danger("Could not cancel beacon task", { description: errorMessage(error) });
+      if (isCurrent()) toast.danger(copy.cancelTaskFailed, { description: errorMessage(error) });
     } finally {
       setIsCanceling(false);
     }
@@ -2366,22 +2394,22 @@ function TaskDetailModal({
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-4">
             <div className="grid gap-3 rounded-xl bg-default p-4 text-sm sm:grid-cols-2">
-              <DetailItem label="State" value={capitalize(task.state)} />
-              <DetailItem label="Operation" value={task.operationId ? operationLabel(task.operationId) : "External or unknown"} />
-              <DetailItem label="Created" value={formatTimestamp(task.createdAt)} />
-              <DetailItem label="Sent" value={formatTimestamp(task.sentAt)} />
-              <DetailItem label="Completed" value={formatTimestamp(task.completedAt)} />
-              <DetailItem label="Local request" value={task.localRequestId ?? "Not locally owned"} mono />
+              <DetailItem label={copy.state} value={beaconTaskStateLabel(task.state, copy)} />
+              <DetailItem label={copy.operation} value={task.operationId ? operationLabel(task.operationId, language) : copy.externalUnknown} />
+              <DetailItem label={copy.created} value={formatTimestamp(task.createdAt, language, copy.notReported)} />
+              <DetailItem label={copy.sent} value={formatTimestamp(task.sentAt, language, copy.notReported)} />
+              <DetailItem label={copy.completed} value={formatTimestamp(task.completedAt, language, copy.notReported)} />
+              <DetailItem label={copy.localRequest} value={task.localRequestId ?? copy.notLocallyOwned} mono />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Chip color={taskStateColor(task.state)} size="sm" variant="soft">{capitalize(task.state)}</Chip>
+              <Chip color={taskStateColor(task.state)} size="sm" variant="soft">{beaconTaskStateLabel(task.state, copy)}</Chip>
               <OwnershipChip ownership={task.ownership} />
             </div>
             {task.error ? <InlineNotice tone="danger" message={task.error} /> : null}
             <DispositionView disposition={task.disposition} hideTitle />
           </Modal.Body>
           <Modal.Footer>
-            <Button slot="close" variant="tertiary">Close</Button>
+            <Button slot="close" variant="tertiary">{copy.close}</Button>
             {task.state === "pending" ? (
               <>
                 {!task.cancellation.available && task.cancellation.reason ? (
@@ -2393,7 +2421,7 @@ function TaskDetailModal({
                   variant="danger-soft"
                   onPress={() => void cancel()}
                 >
-                  <FontAwesomeIcon aria-hidden icon={faBan} /> Cancel task
+                  <FontAwesomeIcon aria-hidden icon={faBan} /> {copy.cancelTask}
                 </Button>
               </>
             ) : null}
@@ -2417,6 +2445,9 @@ export function DestructiveReviewModal({
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
 }): React.JSX.Element | null {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
+  const number = new Intl.NumberFormat(language);
   if (!plan) return null;
   return (
     <Modal.Backdrop isOpen variant="blur" onOpenChange={onOpenChange}>
@@ -2426,27 +2457,27 @@ export function DestructiveReviewModal({
           <Modal.Header className="flex-row items-start pr-8">
             <Modal.Icon className="bg-danger-soft text-danger-soft-foreground"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /></Modal.Icon>
             <div className="min-w-0 flex-1">
-              <Modal.Heading>{result ? "Target action results" : `Review ${targetActionLabel(plan.impact.actionId).toLocaleLowerCase()}`}</Modal.Heading>
+              <Modal.Heading>{result ? copy.actionResults : formatMessage(copy.reviewAction, { action: targetActionLabel(plan.impact.actionId, copy).toLocaleLowerCase(language) })}</Modal.Heading>
               <p className="mt-1 text-sm leading-relaxed text-muted">
-                {result ? "The server outcomes below are reported individually." : plan.impact.warning}
+                {result ? copy.serverOutcomes : plan.impact.warning}
               </p>
             </div>
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-4">
             <div className="grid gap-3 rounded-xl bg-default p-4 text-sm sm:grid-cols-2">
-              <DetailItem label="Server" value={plan.impact.backend.server} mono />
-              <DetailItem label="Operator" value={plan.impact.backend.operator} />
+              <DetailItem label={copy.server} value={plan.impact.backend.server} mono />
+              <DetailItem label={copy.operator} value={plan.impact.backend.operator} />
               <DetailItem
-                label="Targets"
+                label={copy.targets}
                 value={plan.impact.truncated
                   ? `${plan.impact.targets.length} of ${plan.impact.totalTargets}`
                   : String(plan.impact.totalTargets)}
                 mono
               />
-              <DetailItem label="Review expires" value={formatTimestamp(plan.expiresAt)} />
+              <DetailItem label={copy.reviewExpires} value={formatTimestamp(plan.expiresAt, language, copy.notReported)} />
             </div>
             <ScrollShadow className="max-h-64 overflow-y-auto rounded-xl bg-default" hideScrollBar={false} size={20}>
-              <ul className="divide-y divide-separator" aria-label="Affected targets">
+              <ul className="divide-y divide-separator" aria-label={copy.affectedTargets}>
                 {(result?.outcomes ?? plan.impact.targets.map((target) => ({ target, status: undefined }))).map((item) => (
                   <li className="flex items-center justify-between gap-3 px-4 py-3" key={targetRowKey(item.target)}>
                     <div className="min-w-0">
@@ -2454,7 +2485,7 @@ export function DestructiveReviewModal({
                       <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{item.target.id}</p>
                       {"error" in item && item.error ? <p className="mt-1 text-xs text-danger">{item.error}</p> : null}
                     </div>
-                    {item.status ? <Chip color={actionOutcomeColor(item.status)} size="sm" variant="soft">{item.status.split("-").map(capitalize).join(" ")}</Chip> : <Chip size="sm" variant="soft">{capitalize(item.target.mode)}</Chip>}
+                    {item.status ? <Chip color={actionOutcomeColor(item.status)} size="sm" variant="soft">{actionOutcomeLabel(item.status, copy)}</Chip> : <Chip size="sm" variant="soft">{item.target.mode === "session" ? copy.session : copy.beacon}</Chip>}
                   </li>
                 ))}
               </ul>
@@ -2463,16 +2494,16 @@ export function DestructiveReviewModal({
               <InlineNotice
                 tone="danger"
                 message={plan.impact.truncated
-                  ? `This one-use review is bound to the exact backend epoch and ${plan.impact.targets.length} targets shown above. ${plan.impact.totalTargets - plan.impact.targets.length} additional matching targets require another reviewed plan.`
-                  : "This one-use review is bound to the exact backend epoch and target set shown above."}
+                  ? formatMessage(copy.truncatedReview, { shown: number.format(plan.impact.targets.length), more: number.format(plan.impact.totalTargets - plan.impact.targets.length) })
+                  : copy.exactReview}
               />
             ) : null}
           </Modal.Body>
           <Modal.Footer>
-            <Button slot="close" isDisabled={isExecuting} variant="tertiary">{result ? "Done" : "Cancel"}</Button>
+            <Button slot="close" isDisabled={isExecuting} variant="tertiary">{result ? copy.done : copy.cancel}</Button>
             {!result ? (
               <Button isPending={isExecuting} variant="danger-soft" onPress={onConfirm}>
-                <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /> {targetActionLabel(plan.impact.actionId)}
+                <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /> {targetActionLabel(plan.impact.actionId, copy)}
               </Button>
             ) : null}
           </Modal.Footer>
@@ -2486,19 +2517,20 @@ function DispositionView({ disposition, hideTitle = false }: {
   disposition: OperationDisposition | undefined;
   hideTitle?: boolean;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
   if (!disposition) {
     return (
       <div className="rounded-xl bg-default px-4 py-4 text-sm text-muted">
-        No decoded result is available for this operation.
+        {copy.noDecodedResult}
       </div>
     );
   }
   if (disposition.kind === "inline-text") {
     return (
       <div>
-        <p className="mb-2 text-xs font-semibold text-foreground">Decoded output</p>
+        <p className="mb-2 text-xs font-semibold text-foreground">{copy.decodedOutput}</p>
         <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-default p-4 font-mono text-xs leading-relaxed text-foreground">{disposition.text}</pre>
-        {disposition.truncated ? <p className="mt-2 text-xs text-warning">Output was truncated to the safe preview limit.</p> : null}
+        {disposition.truncated ? <p className="mt-2 text-xs text-warning">{copy.outputTruncated}</p> : null}
       </div>
     );
   }
@@ -2530,8 +2562,8 @@ function DispositionView({ disposition, hideTitle = false }: {
     <div className="flex items-start gap-3 rounded-xl bg-default p-4">
       <FontAwesomeIcon aria-hidden className="mt-0.5 text-accent" icon={faFileCode} />
       <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">{dispositionLabel(disposition.kind)}</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted">The main process retained this binary result behind a short-lived safe handle. Arbitrary paths and raw buffers are not exposed here.</p>
+        <p className="text-sm font-medium text-foreground">{dispositionLabel(disposition.kind, copy)}</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted">{copy.binaryHandleDescription}</p>
         {"suggestedFileName" in disposition ? <p className="mt-2 truncate font-mono text-xs text-foreground">{disposition.suggestedFileName}</p> : null}
       </div>
     </div>
@@ -2547,22 +2579,23 @@ function MaintenanceMenu({
   mode: TargetMode;
   onAction: (action: DestructiveTargetActionId) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(TARGETS_COPY);
   return (
     <Dropdown>
       <Button isDisabled={disabled} size="sm" variant="tertiary">
-        <FontAwesomeIcon aria-hidden icon={faBroom} /> Maintenance <FontAwesomeIcon aria-hidden icon={faChevronDown} />
+        <FontAwesomeIcon aria-hidden icon={faBroom} /> {copy.maintenance} <FontAwesomeIcon aria-hidden icon={faChevronDown} />
       </Button>
       <Dropdown.Popover className="min-w-60" placement="bottom end">
-        <Dropdown.Menu aria-label="Target maintenance" onAction={(key) => onAction(String(key) as DestructiveTargetActionId)}>
+        <Dropdown.Menu aria-label={copy.targetMaintenance} onAction={(key) => onAction(String(key) as DestructiveTargetActionId)}>
           {mode === "session" ? (
-            <Dropdown.Item id="sessions.prune-dead" textValue="Prune dead sessions" variant="danger">
+            <Dropdown.Item id="sessions.prune-dead" textValue={copy.pruneDeadSessions} variant="danger">
               <FontAwesomeIcon aria-hidden className="text-danger" icon={faComputer} />
-              <Label>Prune dead sessions</Label>
+              <Label>{copy.pruneDeadSessions}</Label>
             </Dropdown.Item>
           ) : (
-            <Dropdown.Item id="beacons.prune-overdue" textValue="Prune overdue beacons" variant="danger">
+            <Dropdown.Item id="beacons.prune-overdue" textValue={copy.pruneOverdueBeacons} variant="danger">
               <FontAwesomeIcon aria-hidden className="text-danger" icon={faSatellite} />
-              <Label>Prune overdue beacons</Label>
+              <Label>{copy.pruneOverdueBeacons}</Label>
             </Dropdown.Item>
           )}
         </Dropdown.Menu>
@@ -2572,15 +2605,16 @@ function MaintenanceMenu({
 }
 
 function OwnershipChip({ ownership }: { ownership: TargetOperationRecord["ownership"] }): React.JSX.Element {
-  const verifiedActor = ownership.actor.attribution === "verified" ? ownership.actor.name : "Unknown actor";
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const verifiedActor = ownership.actor.attribution === "verified" ? ownership.actor.name : copy.unknownActor;
   return (
     <Tooltip delay={250}>
       <Chip color={ownership.origin === "local" ? "accent" : "default"} size="sm" variant="soft">
         {ownership.origin === "local"
-          ? "This window"
+          ? copy.thisWindow
           : ownership.origin === "external"
-            ? "External"
-            : "Unknown origin"}
+            ? copy.external
+            : copy.unknownOrigin}
       </Chip>
       <Tooltip.Content>{verifiedActor}</Tooltip.Content>
     </Tooltip>
@@ -2613,6 +2647,9 @@ function TargetCatalogPaging({
   disabled: boolean;
   onLoadMore: (mode: TargetMode, cursor: string) => void;
 }): React.JSX.Element | null {
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
+  const number = new Intl.NumberFormat(language);
   const showSessions = filter !== "beacon" && sessionPage.truncated;
   const showBeacons = filter !== "session" && beaconPage.truncated;
   const sessionCursor = sessionPage.nextCursor;
@@ -2628,10 +2665,10 @@ function TargetCatalogPaging({
     : filter === "beacon"
       ? beaconPage.total
       : sessionPage.total + beaconPage.total;
-  const itemLabel = filter === "session" ? "sessions" : filter === "beacon" ? "beacons" : "targets";
+  const itemLabel = filter === "session" ? copy.sessionsLower : filter === "beacon" ? copy.beaconsLower : copy.targetsLower;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <p className="text-xs tabular-nums text-muted" role="status">Showing {loaded} of {total} {itemLabel}</p>
+      <p className="text-xs tabular-nums text-muted" role="status">{formatMessage(copy.showingCount, { visible: number.format(loaded), total: number.format(total), items: itemLabel })}</p>
       <div className="flex flex-wrap items-center gap-2">
         {showSessions && sessionCursor ? (
           <Button
@@ -2641,7 +2678,7 @@ function TargetCatalogPaging({
             variant="secondary"
             onPress={() => onLoadMore("session", sessionCursor)}
           >
-            Load more sessions
+            {formatMessage(copy.loadMore, { items: copy.sessionsLower })}
           </Button>
         ) : null}
         {showBeacons && beaconCursor ? (
@@ -2652,7 +2689,7 @@ function TargetCatalogPaging({
             variant="secondary"
             onPress={() => onLoadMore("beacon", beaconCursor)}
           >
-            Load more beacons
+            {formatMessage(copy.loadMore, { items: copy.beaconsLower })}
           </Button>
         ) : null}
       </div>
@@ -2746,11 +2783,13 @@ function DomainNotice({
   mode: TargetMode;
   truncated: boolean;
 }): React.JSX.Element | null {
-  const label = mode === "session" ? "session" : "beacon";
-  if (status === "loading") return <InlineNotice tone="default" message={`Updating ${label} inventory…`} pending />;
-  if (status === "unsupported") return <InlineNotice tone="warning" message={error ?? `This server does not support ${label} inventory.`} />;
-  if (status === "error") return <InlineNotice tone="danger" message={error ?? `${capitalize(label)} inventory could not be updated.`} />;
-  if (truncated) return <InlineNotice tone="default" message={`Additional ${label}s are available from the bounded server catalog.`} />;
+  const copy = useLocalizedCopy(TARGETS_COPY);
+  const label = mode === "session" ? copy.session.toLowerCase() : copy.beacon.toLowerCase();
+  const plural = mode === "session" ? copy.sessionsLower : copy.beaconsLower;
+  if (status === "loading") return <InlineNotice tone="default" message={formatMessage(copy.updatingInventory, { mode: label })} pending />;
+  if (status === "unsupported") return <InlineNotice tone="warning" message={error ?? formatMessage(copy.inventoryUnsupported, { mode: label })} />;
+  if (status === "error") return <InlineNotice tone="danger" message={error ?? formatMessage(copy.inventoryUpdateFailed, { mode: label })} />;
+  if (truncated) return <InlineNotice tone="default" message={formatMessage(copy.additionalAvailable, { mode: plural })} />;
   return null;
 }
 
@@ -2802,18 +2841,19 @@ export async function openOperationDetail(
   operation: TargetOperationRecord,
   setOperation: (operation: TargetOperationRecord) => void,
   isCurrent: () => boolean,
+  copy: TargetsCopy = TARGETS_COPY.en,
 ): Promise<void> {
   try {
     const result = await window.sliver.getTargetOperation({ requestId: operation.requestId });
     if (!isCurrent()) return;
     if (!result.ok || !result.value) {
-      toast.danger("Could not load operation", { description: result.error });
+      toast.danger(copy.loadOperationFailed, { description: result.error });
       return;
     }
     setOperation(result.value);
   } catch (error) {
     if (!isCurrent()) return;
-    toast.danger("Could not load operation", { description: errorMessage(error) });
+    toast.danger(copy.loadOperationFailed, { description: errorMessage(error) });
   }
 }
 
@@ -2821,48 +2861,49 @@ async function openTaskDetail(
   task: BeaconTaskSummary,
   setTask: (task: BeaconTaskDetail) => void,
   isCurrent: () => boolean,
+  copy: TargetsCopy = TARGETS_COPY.en,
 ): Promise<boolean | undefined> {
   try {
     const result = await window.sliver.getBeaconTask({ taskId: task.taskId });
     if (!isCurrent()) return undefined;
     if (!result.ok || !result.value) {
-      toast.danger("Could not load beacon task", { description: result.error });
+      toast.danger(copy.loadTaskFailed, { description: result.error });
       return false;
     }
     setTask(result.value);
     return true;
   } catch (error) {
     if (!isCurrent()) return undefined;
-    toast.danger("Could not load beacon task", { description: errorMessage(error) });
+    toast.danger(copy.loadTaskFailed, { description: errorMessage(error) });
     return false;
   }
 }
 
-function operationInputFromDraft(draft: OperationDraft): TargetOperationInput {
+function operationInputFromDraft(draft: OperationDraft, copy: TargetsCopy): TargetOperationInput {
   switch (draft.operationId) {
     case "target.ping":
       return { operationId: "target.ping" };
     case "target.rename": {
       const name = draft.name.trim();
-      if (!name) throw new Error("Enter a new target name.");
+      if (!name) throw new Error(copy.enterTargetName);
       return { operationId: "target.rename", name };
     }
     case "target.env-set": {
       const name = draft.name.trim();
-      if (!name) throw new Error("Enter an environment variable name.");
+      if (!name) throw new Error(copy.enterVariableName);
       return { operationId: "target.env-set", name, value: draft.value };
     }
     case "target.env-unset": {
       const name = draft.name.trim();
-      if (!name) throw new Error("Enter an environment variable name.");
+      if (!name) throw new Error(copy.enterVariableName);
       return { operationId: "target.env-unset", name };
     }
     case "beacon.reconfigure": {
-      const reconnectIntervalSeconds = optionalInteger(draft.reconnectIntervalSeconds, "Reconnect seconds", 1);
-      const intervalSeconds = optionalInteger(draft.intervalSeconds, "Interval seconds", 1);
-      const jitterSeconds = optionalInteger(draft.jitterSeconds, "Jitter seconds", 1);
+      const reconnectIntervalSeconds = optionalInteger(draft.reconnectIntervalSeconds, copy.reconnectSeconds, 1, copy);
+      const intervalSeconds = optionalInteger(draft.intervalSeconds, copy.intervalSeconds, 1, copy);
+      const jitterSeconds = optionalInteger(draft.jitterSeconds, copy.jitterSeconds, 1, copy);
       if (reconnectIntervalSeconds === undefined && intervalSeconds === undefined && jitterSeconds === undefined) {
-        throw new Error("Change at least one beacon setting.");
+        throw new Error(copy.changeBeaconSetting);
       }
       return {
         operationId: "beacon.reconfigure",
@@ -2874,7 +2915,7 @@ function operationInputFromDraft(draft: OperationDraft): TargetOperationInput {
     case "beacon.open-session":
       return {
         operationId: "beacon.open-session",
-        delaySeconds: requiredInteger(draft.delaySeconds, "Delay seconds", 0),
+        delaySeconds: requiredInteger(draft.delaySeconds, copy.delaySeconds, 0, copy),
       };
     case "beacon.filesystem.pwd":
     case "beacon.filesystem.ls":
@@ -2899,18 +2940,18 @@ function operationInputFromDraft(draft: OperationDraft): TargetOperationInput {
     case "beacon.service.info":
     case "beacon.service.start":
     case "beacon.service.stop":
-      throw new Error("Use the beacon task workspace for this command.");
+      throw new Error(copy.useTaskWorkspace);
   }
 }
 
-function optionalInteger(value: string, label: string, minimum: number): number | undefined {
+function optionalInteger(value: string, label: string, minimum: number, copy: TargetsCopy): number | undefined {
   if (!value.trim()) return undefined;
-  return requiredInteger(value, label, minimum);
+  return requiredInteger(value, label, minimum, copy);
 }
 
-function requiredInteger(value: string, label: string, minimum: number): number {
+function requiredInteger(value: string, label: string, minimum: number, copy: TargetsCopy): number {
   const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < minimum) throw new Error(`${label} must be an integer of ${minimum} or greater.`);
+  if (!Number.isSafeInteger(parsed) || parsed < minimum) throw new Error(formatMessage(copy.integerMinimum, { label, minimum: String(minimum) }));
   return parsed;
 }
 
@@ -2922,19 +2963,19 @@ function targetDomainStatus(snapshot: SliverSnapshot, mode: TargetMode): "loadin
   return "ready";
 }
 
-function capabilityLabel(id: TargetCapabilityId): string {
+function capabilityLabel(id: TargetCapabilityId, copy: TargetsCopy): string {
   return ({
-    "target.ping": "Ping",
-    "target.rename": "Rename",
-    "target.terminate": "Terminate",
-    "target.task.execute": "Execute tasks",
-    "target.environment.write": "Environment",
-    "session.close": "Close session",
-    "beacon.remove": "Remove beacon",
-    "beacon.reconfigure": "Reconfigure",
-    "beacon.open-session": "Open session",
-    "beacon.tasks.read": "Read tasks",
-    "beacon.tasks.cancel": "Cancel tasks",
+    "target.ping": copy.ping,
+    "target.rename": copy.rename,
+    "target.terminate": copy.terminate,
+    "target.task.execute": copy.executeTasks,
+    "target.environment.write": copy.environment,
+    "session.close": copy.closeSession,
+    "beacon.remove": copy.removeBeacon,
+    "beacon.reconfigure": copy.reconfigure,
+    "beacon.open-session": copy.openSession,
+    "beacon.tasks.read": copy.readTasks,
+    "beacon.tasks.cancel": copy.cancelTasks,
   } as const)[id];
 }
 
@@ -2946,13 +2987,13 @@ function operationIcon(operationId: OperationRecordId): typeof faPlay {
   return faCodeBranch;
 }
 
-function targetActionLabel(action: DestructiveTargetActionId): string {
+function targetActionLabel(action: DestructiveTargetActionId, copy: TargetsCopy): string {
   return ({
-    "target.kill": "Kill target",
-    "session.close": "Close session",
-    "beacon.remove": "Remove beacon",
-    "sessions.prune-dead": "Prune dead sessions",
-    "beacons.prune-overdue": "Prune overdue beacons",
+    "target.kill": copy.killTarget,
+    "session.close": copy.closeSession,
+    "beacon.remove": copy.removeBeacon,
+    "sessions.prune-dead": copy.pruneDeadSessions,
+    "beacons.prune-overdue": copy.pruneOverdueBeacons,
   } as const)[action];
 }
 
@@ -2989,16 +3030,28 @@ function actionOutcomeColor(status: TargetActionExecutionResult["outcomes"][numb
   return "default";
 }
 
-function dispositionLabel(kind: OperationDisposition["kind"]): string {
-  if (kind === "native-save") return "Native save available";
-  if (kind === "loot-save") return "Loot save available";
-  if (kind === "binary-preview") return "Binary preview available";
-  if (kind === "stream-attachment") return "Stream attachment available";
-  return "Decoded result";
+function dispositionLabel(kind: OperationDisposition["kind"], copy: TargetsCopy): string {
+  if (kind === "native-save") return copy.nativeSave;
+  if (kind === "loot-save") return copy.lootSave;
+  if (kind === "binary-preview") return copy.binaryPreview;
+  if (kind === "stream-attachment") return copy.streamAttachment;
+  return copy.decodedResult;
 }
 
-function capitalize(value: string): string {
-  return value.length === 0 ? value : `${value[0]?.toUpperCase()}${value.slice(1)}`;
+function beaconTaskStateLabel(state: BeaconTaskState, copy: TargetsCopy): string {
+  if (state === "pending") return copy.pending;
+  if (state === "sent") return copy.sent;
+  if (state === "completed") return copy.completedState;
+  if (state === "canceled") return copy.canceled;
+  if (state === "failed") return copy.failed;
+  return copy.unknown;
+}
+
+function actionOutcomeLabel(status: TargetActionExecutionResult["outcomes"][number]["status"], copy: TargetsCopy): string {
+  if (status === "succeeded") return copy.succeeded;
+  if (status === "failed") return copy.failed;
+  if (status === "skipped") return copy.skipped;
+  return copy.outcomeUnknown;
 }
 
 function errorMessage(error: unknown): string {

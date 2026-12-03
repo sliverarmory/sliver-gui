@@ -11,6 +11,7 @@ import {
 import type { ExecutionActionDraft, ExecutionCapability } from "../../../shared/execution-contracts";
 import type { SessionSummary } from "../../../shared/target-contracts";
 import { ApplicationSettingsProvider, type ApplicationSettingsAPI } from "../components/ApplicationSettingsProvider";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { ExecutionActionForm } from "./target-execution-forms";
 
 const capability: ExecutionCapability = {
@@ -70,6 +71,34 @@ function renderCompact(target: SessionSummary = linuxTarget): {
 }
 
 describe("compact process execution form", () => {
+  it.each([
+    { language: "de" as const, executable: "Pfad zur ausführbaren Datei", arguments: "Argumente", error: "Argument mit doppeltem Anführungszeichen nicht geschlossen." },
+    { language: "pt-BR" as const, executable: "Caminho do executável", arguments: "Argumentos", error: "Argumento entre aspas duplas não terminado." },
+  ])("localizes $language field names and argument validation", async ({ language, executable, arguments: argumentLabel, error }) => {
+    const user = userEvent.setup();
+    const onPrepare = vi.fn(async (_draft: ExecutionActionDraft) => undefined);
+    render(
+      <ApplicationLocaleProvider language={language}>
+        <ExecutionActionForm
+          capability={capability}
+          compactProcess
+          formId="localized-process-form"
+          isPreparing={false}
+          operationId="execution.process"
+          target={linuxTarget}
+          onPrepare={onPrepare}
+        />
+        <button form="localized-process-form" type="submit">Review</button>
+      </ApplicationLocaleProvider>,
+    );
+
+    expect(screen.getByRole("textbox", { name: executable })).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: argumentLabel }), '"unfinished');
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    expect(onPrepare).not.toHaveBeenCalled();
+  });
+
   it("uses the selected terminal font for the executable and argument inputs, including later changes", async () => {
     const initialSettings: ApplicationSettingsState = {
       ...DEFAULT_APPLICATION_SETTINGS_STATE,

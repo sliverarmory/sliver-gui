@@ -16,6 +16,8 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 
 import type { BeaconTaskDetail, BeaconTaskSummary } from "../../../shared/operation-contracts";
+import type { ApplicationLanguage } from "../../../shared/application-settings-contracts";
+import { translateTargetTaskLabel } from "../i18n/target-task-copy";
 
 export interface BeaconTaskPresentation {
   label: string;
@@ -179,13 +181,13 @@ function lookup(
 }
 
 /** A locally correlated operation can distinguish tasks sharing one wire type. */
-export function getBeaconTaskPresentation(task: BeaconTaskSummary | BeaconTaskDetail): BeaconTaskPresentation {
+export function getBeaconTaskPresentation(task: BeaconTaskSummary | BeaconTaskDetail, language: ApplicationLanguage = "en"): BeaconTaskPresentation {
   const detail = task as BeaconTaskDetail;
   const known = lookup(OPERATION_PRESENTATIONS, detail.operationId)
     ?? lookup(OPERATION_PRESENTATIONS, detail.execution?.operationId)
     ?? lookup(OPERATION_PRESENTATIONS, detail.executionRead?.operationId)
     ?? lookup(TASK_PRESENTATIONS, task.description);
-  if (known) return known;
+  if (known) return { ...known, label: translateTargetTaskLabel(known.label, language) };
 
   const description = task.description.trim();
   const isTechnical = /(?:Req|Request|Resp|Response)$/u.test(description)
@@ -193,5 +195,7 @@ export function getBeaconTaskPresentation(task: BeaconTaskSummary | BeaconTaskDe
       /[_.:/]/u.test(description) || /[a-z][A-Z]/u.test(description)
     )
     || Object.hasOwn(Object.prototype, description);
-  return description && !isTechnical ? display(description, DEFAULT_PRESENTATION.icon) : DEFAULT_PRESENTATION;
+  return description && !isTechnical
+    ? display(description, DEFAULT_PRESENTATION.icon)
+    : { ...DEFAULT_PRESENTATION, label: translateTargetTaskLabel(DEFAULT_PRESENTATION.label, language) };
 }

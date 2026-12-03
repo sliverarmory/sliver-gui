@@ -6,6 +6,7 @@ import type {
   AwsLoginProgress,
 } from "../shared/cloud-deployment-ipc.js";
 import type { SoftwareInstallProgress } from "../shared/software-deployment-contracts.js";
+import { parseApplicationSettingsState, type ApplicationSettingsState } from "../shared/application-settings-contracts.js";
 import type {
   ApplicationContextMenuActionRequest,
   ApplicationContextMenuAPI,
@@ -21,6 +22,7 @@ import type {
 // not load Rollup chunks. The preload test locks this literal to the shared
 // main-process contract.
 const CHANNELS = Object.freeze({
+  getApplicationSettings: "sliver:cloud-deployment:application-settings:get",
   getSnapshot: "sliver:cloud-deployment:snapshot:get",
   refreshDeployments: "sliver:cloud-deployment:status:refresh",
   copyInstanceId: "sliver:cloud-deployment:instance-id:copy",
@@ -75,6 +77,7 @@ const CHANNELS = Object.freeze({
   softwareInstallProgress: "sliver:cloud-deployment:software:install:progress",
   navigationRequested: "sliver:cloud-deployment:navigation-requested",
   themeChanged: "sliver:cloud-deployment:theme-changed",
+  applicationSettingsChanged: "sliver:application-settings:changed",
 });
 const CONTEXT_MENU_CHANNELS = Object.freeze({
   menuRequested: "sliver:application-context-menu:requested",
@@ -113,9 +116,19 @@ interface RestrictedMutationObserverConstructor {
 }
 
 const themeListeners = new Set<(dark: boolean) => void>();
+const applicationSettingsListeners = new Set<(state: ApplicationSettingsState) => void>();
 const navigationListeners = new Set<(request: CloudDeploymentNavigationRequest) => void>();
 let latestTheme: boolean | undefined;
+let latestApplicationSettings: ApplicationSettingsState | undefined;
 let pendingNavigationRequest: CloudDeploymentNavigationRequest | undefined;
+
+ipcRenderer.on(CHANNELS.applicationSettingsChanged, (_event, ...payload: unknown[]) => {
+  if (payload.length !== 1) return;
+  let state: ApplicationSettingsState;
+  try { state = parseApplicationSettingsState(payload[0]); } catch { return; }
+  latestApplicationSettings = state;
+  for (const listener of applicationSettingsListeners) listener(state);
+});
 
 ipcRenderer.on(CHANNELS.themeChanged, (_event, ...payload: unknown[]) => {
   if (payload.length !== 1 || typeof payload[0] !== "boolean") return;
@@ -135,6 +148,17 @@ ipcRenderer.on(CHANNELS.navigationRequested, (_event, ...payload: unknown[]) => 
 });
 
 const api: CloudDeploymentAPI = {
+  getApplicationSettings: () => ipcRenderer.invoke(CHANNELS.getApplicationSettings),
+  onApplicationSettingsChanged: (listener) => {
+    if (typeof listener !== "function") throw new TypeError("application settings listener must be a function");
+    applicationSettingsListeners.add(listener);
+    if (latestApplicationSettings) {
+      queueMicrotask(() => {
+        if (applicationSettingsListeners.has(listener) && latestApplicationSettings) listener(latestApplicationSettings);
+      });
+    }
+    return () => applicationSettingsListeners.delete(listener);
+  },
   getSnapshot: () => ipcRenderer.invoke(CHANNELS.getSnapshot),
   refreshDeployments: () => ipcRenderer.invoke(CHANNELS.refreshDeployments),
   copyInstanceId: (input) => ipcRenderer.invoke(CHANNELS.copyInstanceId, input),

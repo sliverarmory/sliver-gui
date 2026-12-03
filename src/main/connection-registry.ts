@@ -28,6 +28,8 @@ import {
 import type { Subscription } from "rxjs";
 import { normalizePivotTopology } from "./pivot-topology.js";
 import { createRdpTemporaryRoute, type RdpTemporaryRoute } from "./rdp-temporary-route.js";
+import { formatNativeMessage, nativeMessagesForLanguage } from "./native-messages.js";
+import { executionNativeFileTitle } from "./execution-native-copy.js";
 import { normalizeCrackstations, normalizeExternalBuilders } from "./infrastructure-services.js";
 import type { InfrastructureServiceSummary, InfrastructureServicesSnapshot, PivotTopologySnapshot } from "../shared/topology-contracts.js";
 
@@ -766,7 +768,16 @@ export class ConnectionRegistry {
   private readonly clientRootDirectory: string;
   private resolveManagedServer: (configDigest: string) => ManagedServerReference | null;
   private managedListenerFirewall: ManagedListenerFirewallController;
+  private nativeLanguage: () => string = () => "en";
   private nextEpoch = 1;
+
+  setNativeLanguageResolver(resolver: () => string): void {
+    this.nativeLanguage = resolver;
+  }
+
+  private nativeCopy() {
+    return nativeMessagesForLanguage(this.nativeLanguage());
+  }
 
   constructor(options: string | ConnectionRegistryOptions = {}) {
     const normalized = typeof options === "string" ? { savedConfigDirectory: options } : options;
@@ -1098,11 +1109,11 @@ export class ConnectionRegistry {
     try {
       const owner = requireOwnerWindow(sender);
       const result = await dialog.showOpenDialog(owner, {
-        title: "Choose Sliver Operator Config",
+        title: this.nativeCopy().chooseOperatorConfig,
         properties: ["openFile"],
         filters: [
-          { name: "Sliver operator configs", extensions: ["cfg", "json"] },
-          { name: "All files", extensions: ["*"] },
+          { name: this.nativeCopy().sliverConfigs, extensions: ["cfg", "json"] },
+          { name: this.nativeCopy().allFiles, extensions: ["*"] },
         ],
       });
       const filePath = result.filePaths[0];
@@ -1136,11 +1147,11 @@ export class ConnectionRegistry {
     try {
       const owner = requireOwnerWindow(sender);
       const result = await dialog.showOpenDialog(owner, {
-        title: "Import Sliver Operator Config",
+        title: this.nativeCopy().importOperatorConfig,
         properties: ["openFile"],
         filters: [
-          { name: "Sliver operator configs", extensions: ["cfg", "json"] },
-          { name: "All files", extensions: ["*"] },
+          { name: this.nativeCopy().sliverConfigs, extensions: ["cfg", "json"] },
+          { name: this.nativeCopy().allFiles, extensions: ["*"] },
         ],
       });
       const filePath = result.filePaths[0];
@@ -2581,9 +2592,9 @@ export class ConnectionRegistry {
         }
       };
       const selection = await dialog.showOpenDialog(requireOwnerWindow(sender), {
-        title: "Open .NET assembly",
+        title: this.nativeCopy().openDotNetAssembly,
         properties: ["openFile"],
-        filters: [{ name: ".NET assemblies", extensions: ["exe", "dll"] }],
+        filters: [{ name: this.nativeCopy().dotNetAssemblies, extensions: ["exe", "dll"] }],
       });
       if (selection.canceled || selection.filePaths.length !== 1) return null;
       assertCurrent();
@@ -2633,7 +2644,7 @@ export class ConnectionRegistry {
         }
       };
       const selection = await dialog.showOpenDialog(requireOwnerWindow(sender), {
-        title: "Open Armory BOF directory", properties: ["openDirectory"],
+        title: this.nativeCopy().openBofDirectory, properties: ["openDirectory"],
       });
       if (selection.canceled || selection.filePaths.length !== 1) return null;
       assertCurrent();
@@ -2688,7 +2699,7 @@ export class ConnectionRegistry {
       const command = entries.find((entry) => entry.dto.id === input.commandId && entry.dto.available);
       if (!command || command.arguments[input.index]?.type !== "file") throw new Error("The selected BOF file argument is unavailable");
       const owner = requireOwnerWindow(sender);
-      const selection = await dialog.showOpenDialog(owner, { title: `Choose ${command.arguments[input.index]!.name}`, properties: ["openFile"] });
+      const selection = await dialog.showOpenDialog(owner, { title: formatNativeMessage(this.nativeCopy().chooseNamedFile, { name: command.arguments[input.index]!.name }), properties: ["openFile"] });
       if (selection.canceled || selection.filePaths.length !== 1) return null;
       assertBinding();
       if (!context.activeTarget || !sameTargetRefIdentity(context.activeTarget, target.ref)) throw new Error("The selected target changed");
@@ -3038,7 +3049,7 @@ export class ConnectionRegistry {
         data = selected.data;
         const owner = requireOwnerWindow(sender);
         const selection = await dialog.showSaveDialog(owner, {
-          title: "Save BOF output",
+          title: this.nativeCopy().saveBofOutput,
           defaultPath: safeArtifactFileName(`${selected.record.commandName}-${input.stream}-${input.id}.txt`),
         });
         if (selection.canceled || !selection.filePath) return { saved: false };
@@ -3601,12 +3612,13 @@ export class ConnectionRegistry {
             selectedFileName = file.fileName;
           } else {
             let selection;
+            const fileTitle = executionNativeFileTitle(this.nativeLanguage(), requested.role);
             try {
               selection = await dialog.showOpenDialog(owner, {
-                title: requested.title,
+                title: fileTitle,
                 properties: ["openFile"],
                 ...(requested.extensions.length > 0
-                  ? { filters: [{ name: requested.title, extensions: requested.extensions }] }
+                  ? { filters: [{ name: fileTitle, extensions: requested.extensions }] }
                   : {}),
               });
             } catch {
@@ -3618,7 +3630,7 @@ export class ConnectionRegistry {
             selectedFileName = safeArtifactFileName(basename(filePath));
             try {
               selectedFile = await readBoundedRegularFile(filePath, {
-                label: requested.title,
+                label: fileTitle,
                 maxBytes: requested.maximumBytes,
               });
             } catch {
@@ -4454,7 +4466,7 @@ export class ConnectionRegistry {
       let selection;
       try {
         selection = await dialog.showSaveDialog(owner, {
-          title: "Save execution output",
+          title: this.nativeCopy().saveExecutionOutput,
           defaultPath: safeArtifactFileName(metadata.suggestedBasename),
         });
       } catch {
@@ -4510,7 +4522,7 @@ export class ConnectionRegistry {
       let selection;
       try {
         selection = await dialog.showSaveDialog(owner, {
-          title: "Save execution output",
+          title: this.nativeCopy().saveExecutionOutput,
           defaultPath: safeArtifactFileName(metadata.suggestedFileName),
         });
       } catch {
@@ -5700,7 +5712,7 @@ export class ConnectionRegistry {
         let selection;
         try {
           selection = await dialog.showSaveDialog(owner, {
-            title: "Save session artifact",
+            title: this.nativeCopy().saveSessionArtifact,
             defaultPath: safeArtifactFileName(suggestedBasename),
           });
         } catch {
@@ -5743,7 +5755,7 @@ export class ConnectionRegistry {
           let selection;
           try {
             selection = await dialog.showOpenDialog(owner, {
-              title: "Choose a file to upload",
+              title: this.nativeCopy().chooseUploadFile,
               properties: ["openFile"],
             });
           } catch {
@@ -5850,7 +5862,7 @@ export class ConnectionRegistry {
         let selection;
         try {
           selection = await dialog.showSaveDialog(owner, {
-            title: "Save session artifact",
+            title: this.nativeCopy().saveSessionArtifact,
             defaultPath: metadata.suggestedBasename,
           });
         } catch {
@@ -5999,7 +6011,7 @@ export class ConnectionRegistry {
     let selection;
     try {
       selection = await dialog.showOpenDialog(owner, {
-        title: "Choose a file to upload",
+        title: this.nativeCopy().chooseUploadFile,
         properties: ["openFile"],
       });
     } catch {
@@ -6829,17 +6841,17 @@ export class ConnectionRegistry {
     try {
       const owner = requireOwnerWindow(sender);
       const certificate = await dialog.showOpenDialog(owner, {
-        title: "Choose PEM Certificate",
+        title: this.nativeCopy().choosePemCertificate,
         properties: ["openFile"],
-        filters: [{ name: "PEM certificate", extensions: ["pem", "crt", "cer"] }],
+        filters: [{ name: this.nativeCopy().pemCertificate, extensions: ["pem", "crt", "cer"] }],
       });
       const certificatePath = certificate.filePaths[0];
       if (certificate.canceled || !certificatePath) return { ok: false, error: "Certificate selection canceled" };
 
       const key = await dialog.showOpenDialog(owner, {
-        title: "Choose PEM Private Key",
+        title: this.nativeCopy().choosePemKey,
         properties: ["openFile"],
-        filters: [{ name: "PEM private key", extensions: ["pem", "key"] }],
+        filters: [{ name: this.nativeCopy().pemKey, extensions: ["pem", "key"] }],
       });
       const keyPath = key.filePaths[0];
       if (key.canceled || !keyPath) return { ok: false, error: "Private key selection canceled" };
@@ -7261,7 +7273,7 @@ export class ConnectionRegistry {
         GENERATE_TIMEOUT_SECONDS,
       );
       assertBinding();
-      const saved = await saveArtifact(owner, response);
+      const saved = await saveArtifact(owner, response, this.nativeCopy().saveGeneratedArtifact);
       assertBinding();
       await pool.refreshDomains(["builds"]);
       return saved;
@@ -7284,7 +7296,7 @@ export class ConnectionRegistry {
         GENERATE_TIMEOUT_SECONDS,
       );
       assertBinding();
-      const saved = await saveArtifact(owner, response);
+      const saved = await saveArtifact(owner, response, this.nativeCopy().saveGeneratedArtifact);
       assertBinding();
       await pool.refreshDomains(["builds"]);
       return saved;
@@ -7300,7 +7312,7 @@ export class ConnectionRegistry {
       assertBinding();
       const response = await pool.client.regenerateImplant(normalized, GENERATE_TIMEOUT_SECONDS);
       assertBinding();
-      return saveArtifact(owner, response);
+      return saveArtifact(owner, response, this.nativeCopy().saveGeneratedArtifact);
     });
   }
 
@@ -7709,7 +7721,7 @@ export class ConnectionRegistry {
       try { assertBinding(); websiteDetail(before, input.name); }
       finally { clearWebsiteContents(before); }
       const selection = await dialog.showOpenDialog(owner, {
-        title: input.directory ? "Import website directory" : "Import website content",
+        title: input.directory ? this.nativeCopy().importWebsiteDirectory : this.nativeCopy().importWebsiteContent,
         properties: [input.directory ? "openDirectory" : "openFile"],
       });
       assertBinding();
@@ -7748,15 +7760,17 @@ export class ConnectionRegistry {
         let overwrite = false;
         if (conflicts.length > 0) {
           const listedPaths = conflicts.slice(0, 20).join("\n");
-          const remaining = conflicts.length > 20 ? `\n… and ${conflicts.length - 20} more` : "";
+          const remaining = conflicts.length > 20
+            ? `\n${formatNativeMessage(this.nativeCopy().moreConflicts, { count: conflicts.length - 20 })}`
+            : "";
           // Retain the exact dropped bytes, but leave the mutation queue free
           // while the owner decides. Revalidate all reviewed paths afterward.
           const decision = await dialog.showMessageBox(owner, {
             type: "warning",
-            title: "Overwrite website files?",
-            message: `Replace ${conflicts.length} existing ${conflicts.length === 1 ? "file" : "files"} on ${input.name}?`,
-            detail: `${listedPaths}${remaining}\n\nOverwrite replaces these files and uploads any new files in this drop. Skip existing uploads only new files. Cancel leaves the website unchanged.`,
-            buttons: ["Cancel", "Overwrite", "Skip existing"],
+            title: this.nativeCopy().overwriteWebsiteFiles,
+            message: formatNativeMessage(this.nativeCopy().replaceWebsiteFiles, { count: conflicts.length, site: input.name }),
+            detail: `${listedPaths}${remaining}\n\n${this.nativeCopy().overwriteWebsiteFilesDetail}`,
+            buttons: [this.nativeCopy().cancel, this.nativeCopy().overwrite, this.nativeCopy().skipExisting],
             defaultId: 0,
             cancelId: 0,
             noLink: true,
@@ -7910,7 +7924,7 @@ export class ConnectionRegistry {
         digest = item.Sha256;
         fileName = safeArtifactFileName(posixPath.basename(input.path) || "index.html");
       } finally { clearWebsiteContents(before); }
-      const selection = await dialog.showSaveDialog(owner, { title: "Export website content", defaultPath: fileName });
+      const selection = await dialog.showSaveDialog(owner, { title: this.nativeCopy().exportWebsiteContent, defaultPath: fileName });
       assertBinding();
       if (selection.canceled || !selection.filePath) return { saved: false, fileName, size: 0 };
       const intent = await this.reserveSessionSaveIntent(selection.filePath);
@@ -7955,7 +7969,7 @@ export class ConnectionRegistry {
     const owner = requireOwnerWindow(sender);
     return this.withPool(sender.id, async (pool, assertBinding) => {
       const selection = await dialog.showOpenDialog(owner, {
-        title: "Add local file to loot",
+        title: this.nativeCopy().addLocalLoot,
         properties: ["openFile"],
       });
       assertBinding();
@@ -8059,7 +8073,7 @@ export class ConnectionRegistry {
       }
       const fileName = safeArtifactFileName(item.fileName || item.name);
       const selection = await dialog.showSaveDialog(owner, {
-        title: "Save loot",
+        title: this.nativeCopy().saveLoot,
         defaultPath: fileName,
       });
       assertBinding();
@@ -10548,7 +10562,7 @@ export function summarizeEvent(event: clientpb.Event): RecentEventSummary {
   };
 }
 
-async function saveArtifact(owner: BrowserWindow, response: clientpb.Generate): Promise<SavedArtifact> {
+async function saveArtifact(owner: BrowserWindow, response: clientpb.Generate, title: string): Promise<SavedArtifact> {
   const file = response.File;
   if (!file) throw new Error("Server returned no generated file");
   const suggestedFileName = safeArtifactFileName(file.Name || response.ImplantName);
@@ -10557,7 +10571,7 @@ async function saveArtifact(owner: BrowserWindow, response: clientpb.Generate): 
   try {
     if (owner.isDestroyed()) throw new Error("The application window was closed before the artifact could be saved");
     const selection = await dialog.showSaveDialog(owner, {
-      title: "Save Generated Artifact",
+      title,
       defaultPath: suggestedFileName,
     });
 

@@ -6,6 +6,10 @@ import { DesktopKeyboard, desktopPoint, specialKeyInputs, unicodeInputs } from "
 import { RdpPreview } from "./rdp-preview";
 import { rdpWindowResize } from "./rdp-resize";
 import { isRdpReady, RdpTransport } from "./rdp-transport";
+import type { ApplicationLanguage } from "../../../../shared/application-settings-contracts";
+import { useApplicationLanguage } from "../../i18n/ApplicationLocaleProvider";
+import { formatMessage } from "../../i18n/messages";
+import { rdpWindowText, type RdpWindowCopyKey } from "../../i18n/rdp-window-copy";
 
 export interface RdpDesktopHandle {
   focus(): void;
@@ -25,7 +29,26 @@ interface Props {
   readonly highDpi?: boolean;
 }
 
+const viewerErrorKeys: Readonly<Record<string, RdpWindowCopyKey>> = {
+  "The remote desktop sent an invalid display message.": "invalidDisplayMessage",
+  "The remote desktop display stream is invalid. Reattach the viewer to recover.": "invalidDisplayStream",
+  "The remote desktop display stream could not be read.": "displayStreamUnreadable",
+  "This remote desktop connection has changed. Reattach its viewer.": "connectionChanged",
+  "The remote desktop attachment is invalid.": "attachmentInvalid",
+  "The remote desktop viewer could not attach. Try again.": "attachmentTimeout",
+};
+
+function localizeViewerError(message: string, language: ApplicationLanguage): string {
+  const key = viewerErrorKeys[message];
+  return key ? rdpWindowText(language, key) : message;
+}
+
 export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDesktop({ api, tab, active, inputEnabled, scaleMode, autoResize, highDpi = false }, ref) {
+  const language = useApplicationLanguage();
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  // Keep transport callbacks stable when a user switches the interface language.
+  const t = useCallback((key: RdpWindowCopyKey) => rdpWindowText(languageRef.current, key), []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cursorRef = useRef<HTMLCanvasElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -96,10 +119,10 @@ export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDeskto
     }).catch(() => {
       if (generation === captureRef.current.generation) {
         captureRef.current.pending = false; queuedInput.current = []; setCaptureState("released");
-        setError("Keyboard capture could not be established. Click the desktop to retry.");
+        setError(t("keyboardCaptureFailed"));
       }
     });
-  }, [api, sendInputs, tab.id]);
+  }, [api, sendInputs, tab.id, t]);
 
   const focus = useCallback((): void => {
     if (!allowedRef.current) return;
@@ -148,18 +171,18 @@ export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDeskto
 
   const acceptCursor = useCallback((cursor: RdpCursor): void => {
     if (cursor.kind === "position") {
-      if (!Number.isSafeInteger(cursor.x) || !Number.isSafeInteger(cursor.y) || cursor.x! < 0 || cursor.y! < 0 || cursor.x! > 8191 || cursor.y! > 8191) throw new Error("Invalid remote cursor position");
+      if (!Number.isSafeInteger(cursor.x) || !Number.isSafeInteger(cursor.y) || cursor.x! < 0 || cursor.y! < 0 || cursor.x! > 8191 || cursor.y! > 8191) throw new Error(t("invalidCursorPosition"));
       pointerRef.current = { x: cursor.x!, y: cursor.y! };
     } else if (cursor.kind === "bitmap") {
       const { width, height, hotspotX, hotspotY, data } = cursor;
       if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width! < 1 || height! < 1 || width! > 256 || height! > 256 ||
         !Number.isSafeInteger(hotspotX) || !Number.isSafeInteger(hotspotY) || hotspotX! < 0 || hotspotY! < 0 || hotspotX! >= width! || hotspotY! >= height! ||
-        !(data instanceof ArrayBuffer) || data.byteLength !== width! * height! * 4) throw new Error("Invalid remote cursor");
+        !(data instanceof ArrayBuffer) || data.byteLength !== width! * height! * 4) throw new Error(t("invalidCursor"));
       const bitmap = document.createElement("canvas");
       bitmap.width = width!;
       bitmap.height = height!;
       const context = bitmap.getContext("2d");
-      if (!context) throw new Error("Cursor rendering is unavailable");
+      if (!context) throw new Error(t("cursorUnavailable"));
       context.putImageData(new ImageData(new Uint8ClampedArray(data), width!, height!), 0, 0);
       cursorBitmapRef.current = bitmap;
       cursorHotspotRef.current = { x: hotspotX!, y: hotspotY! };
@@ -167,9 +190,9 @@ export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDeskto
     } else if (cursor.kind === "default" || cursor.kind === "hidden") {
       cursorBitmapRef.current = undefined;
       setCursorKind(cursor.kind);
-    } else throw new Error("Invalid remote cursor");
+    } else throw new Error(t("invalidCursor"));
     drawCursor();
-  }, [drawCursor]);
+  }, [drawCursor, t]);
 
   useEffect(() => {
     // Reattaching the viewer keeps the connection attempt. Share its save queue
@@ -195,12 +218,12 @@ export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDeskto
     setFrameCount(0);
     let display: RdpDisplay;
     try { display = new RdpDisplay(canvas); }
-    catch { setError("This device could not initialize the remote desktop canvas."); return; }
+    catch { setError(t("canvasFailed")); return; }
     const preview = previewRef.current;
     void RdpTransport.open(api, tab.id, tab.attempt, controller.signal, (message) => {
       if (controller.signal.aborted) return;
       if (message.type === "ready") {
-        if (!isRdpReady(message)) throw new Error("Unsupported remote desktop protocol");
+        if (!isRdpReady(message)) throw new Error(t("unsupportedProtocol"));
         setAttached(true);
         transportRef.current?.send({ type: "snapshot" });
       } else if (message.type === "frame") {
@@ -217,19 +240,19 @@ export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDeskto
           setFrameCount((count) => count + 1);
         }
       } else if (message.type === "cursor") {
-        if (!Number.isSafeInteger(message.seq) || message.seq < 1 || (lastCursorSequence !== undefined && message.seq !== lastCursorSequence + 1)) throw new Error("Invalid remote cursor sequence");
+        if (!Number.isSafeInteger(message.seq) || message.seq < 1 || (lastCursorSequence !== undefined && message.seq !== lastCursorSequence + 1)) throw new Error(t("invalidCursorSequence"));
         acceptCursor(message);
         lastCursorSequence = message.seq;
         transportRef.current?.send({ type: "cursorAck", seq: message.seq });
       }
-      else if (message.type === "closed") { void preview?.flush(); setError("Viewer detached. Reattach to resume this remote desktop."); setAttached(false); release(); }
-      else throw new Error("Unsupported remote desktop message");
-    }, (message) => { if (!controller.signal.aborted) { void preview?.flush(); setError(message); setAttached(false); release(); } }).then((connected) => {
+      else if (message.type === "closed") { void preview?.flush(); setError(t("viewerDetached")); setAttached(false); release(); }
+      else throw new Error(t("unsupportedMessage"));
+    }, (message) => { if (!controller.signal.aborted) { void preview?.flush(); setError(localizeViewerError(message, languageRef.current)); setAttached(false); release(); } }).then((connected) => {
       if (controller.signal.aborted) { connected.close(); return; }
       transport = connected;
       transportRef.current = connected;
     }).catch((cause: unknown) => {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "The remote desktop viewer could not attach.");
+      if (!controller.signal.aborted) setError(cause instanceof Error ? localizeViewerError(cause.message, languageRef.current) : t("viewerAttachFailed"));
     });
     return () => {
       void preview?.flush();
@@ -238,7 +261,7 @@ export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDeskto
       transport?.close();
       if (transportRef.current === transport) transportRef.current = undefined;
     };
-  }, [acceptCursor, api, drawCursor, live, release, retry, tab.attempt, tab.id, tab.profileId]);
+  }, [acceptCursor, api, drawCursor, live, release, retry, tab.attempt, tab.id, tab.profileId, t]);
 
   useEffect(() => {
     if (!active || !inputEnabled) { release(); inputRef.current?.blur(); }
@@ -343,9 +366,9 @@ export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDeskto
         sendInputs([{ kind: "mouse", ...position }]);
       }}
       onPointerLeave={() => { pointerRef.current = undefined; drawCursor(); }}>
-      <canvas aria-label={`Remote desktop for ${tab.label}`} className="rdp-screen__canvas" ref={canvasRef} width={initialSize.current.width} height={initialSize.current.height} />
+      <canvas aria-label={formatMessage(t("desktopFor"), { name: tab.label })} className="rdp-screen__canvas" ref={canvasRef} width={initialSize.current.width} height={initialSize.current.height} />
       <canvas aria-hidden className="rdp-screen__cursor" ref={cursorRef} width={initialSize.current.width} height={initialSize.current.height} />
-      <textarea aria-label={`Keyboard input for ${tab.label}`} className="rdp-screen__input" ref={inputRef} autoCapitalize="off" autoComplete="off" spellCheck={false}
+      <textarea aria-label={formatMessage(t("keyboardInputFor"), { name: tab.label })} className="rdp-screen__input" ref={inputRef} autoCapitalize="off" autoComplete="off" spellCheck={false}
         tabIndex={active && inputEnabled ? 0 : -1}
         onFocus={capture}
         onBlur={release}
@@ -362,8 +385,8 @@ export const RdpDesktop = forwardRef<RdpDesktopHandle, Props>(function RdpDeskto
         onCompositionEnd={(event) => { composingRef.current = false; sendInputs(unicodeInputs(event.data)); event.currentTarget.value = ""; }}
         onInput={(event) => { if (!composingRef.current && event.currentTarget.value) { sendInputs(unicodeInputs(event.currentTarget.value)); event.currentTarget.value = ""; } }} />
       {(!hasFrame || error || !live) && <div className="rdp-screen__message" role={error ? "alert" : "status"}>
-        <p className="text-sm">{live ? error ?? tab.error ?? (tab.state === "active" ? "Waiting for the remote desktop…" : phaseLabel(tab.state)) : tab.error ?? phaseLabel(tab.state)}</p>
-        {error && live ? <Button size="sm" variant="secondary" onPress={() => setRetry((value) => value + 1)}>Reattach viewer</Button> : null}
+        <p className="text-sm">{live ? error ?? tab.error ?? (tab.state === "active" ? t("waitingDesktop") : phaseLabel(tab.state, language)) : tab.error ?? phaseLabel(tab.state, language)}</p>
+        {error && live ? <Button size="sm" variant="secondary" onPress={() => setRetry((value) => value + 1)}>{t("reattachViewer")}</Button> : null}
       </div>}
     </div>
   </div>;
@@ -373,13 +396,13 @@ function pointerButton(button: number): "left" | "middle" | "right" | "back" | "
   return (["left", "middle", "right", "back", "forward"] as const)[button];
 }
 
-export function phaseLabel(phase: RdpTab["state"]): string {
+export function phaseLabel(phase: RdpTab["state"], language: ApplicationLanguage = "en"): string {
   switch (phase) {
-    case "connecting": return "Connecting…";
-    case "certificate-review": return "Review the server certificate";
-    case "authenticating": return "Signing in…";
-    case "active": return "Connected";
-    case "disconnected": return "Disconnected";
-    case "failed": return "Connection failed";
+    case "connecting": return rdpWindowText(language, "connecting");
+    case "certificate-review": return rdpWindowText(language, "certificateReview");
+    case "authenticating": return rdpWindowText(language, "signingIn");
+    case "active": return rdpWindowText(language, "connected");
+    case "disconnected": return rdpWindowText(language, "disconnected");
+    case "failed": return rdpWindowText(language, "connectionFailed");
   }
 }

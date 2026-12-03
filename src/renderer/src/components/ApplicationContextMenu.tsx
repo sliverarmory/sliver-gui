@@ -39,6 +39,8 @@ import type {
   ApplicationContextMenuItemVariant,
   ApplicationContextMenuRequest,
 } from "../../../shared/application-context-menu-contracts";
+import { isApplicationLanguage } from "../../../shared/application-settings-contracts";
+import { shellText } from "../i18n/shell-copy";
 
 const SCOPE_ATTRIBUTE = "data-application-context-menu-scope" as const;
 const POLICY_ATTRIBUTE = "data-application-context-menu-policy" as const;
@@ -327,6 +329,10 @@ export function ApplicationContextMenu({
   }, [setOpen]);
 
   const menuActions = useMemo(() => buildMenuActions(session, api), [api, session]);
+  // This root-level menu is outside ApplicationLocaleProvider. Opening it updates
+  // the session and reads the active document language set by that provider.
+  const documentLanguage = document.documentElement.lang;
+  const menuLabel = shellText(isApplicationLanguage(documentLanguage) ? documentLanguage : "en", "contextMenu");
   const handleAction = useCallback((key: Key): void => {
     if (!session) return;
     const action = menuActions.get(String(key));
@@ -335,12 +341,12 @@ export function ApplicationContextMenu({
       capture: session.capture,
       consumesNativeCapability: action.consumesNativeCapability,
       menuElement: document.querySelector(
-        '[role="menu"][aria-label="Application context menu"]',
+        `[role="menu"][aria-label="${menuLabel}"]`,
       ),
       requestId: session.request.requestId,
       run: action.run,
     });
-  }, [menuActions, scheduleExecution, session]);
+  }, [menuActions, menuLabel, scheduleExecution, session]);
 
   return (
     <ApplicationContextMenuScopeRegistry.Provider value={registry}>
@@ -354,14 +360,14 @@ export function ApplicationContextMenu({
       >
         <ContextMenu open={isOpen} onOpenChange={setOpen}>
           {/* HeroUI labels the menu and its popover from this synthetic trigger. */}
-          <ContextMenu.Trigger aria-label="Application context menu" className="size-px">
+          <ContextMenu.Trigger aria-label={menuLabel} className="size-px">
             <span ref={triggerTargetRef} className="block size-px" />
           </ContextMenu.Trigger>
           <ContextMenu.Popover
             shouldSkipAnimation={pendingExecutionRef.current !== undefined}
           >
             <ContextMenu.Menu
-              aria-label="Application context menu"
+              aria-label={menuLabel}
               onAction={handleAction}
             >
               {session?.scopeActions.flatMap((item, index) => [

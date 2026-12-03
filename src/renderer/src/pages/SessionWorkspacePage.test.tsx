@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { deferred } from "../../../tests/renderer-test-helpers";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 import { disconnectedSnapshot } from "../../../shared/contracts";
 import type { SliverDesktopAPI, SliverSnapshot } from "../../../shared/contracts";
@@ -348,6 +349,22 @@ function emitIntersection(
 }
 
 describe("SessionWorkspacePage", () => {
+  it("updates Brazilian Portuguese and German workspace labels without changing the selected session", () => {
+    installAPI();
+    const page = (language: "pt-BR" | "de") => (
+      <ApplicationLocaleProvider language={language}>
+        <SessionWorkspacePage route={route} session={session} snapshot={workspaceSnapshot()} onSnapshot={vi.fn()} />
+      </ApplicationLocaleProvider>
+    );
+    const view = render(page("pt-BR"));
+    expect(screen.getByRole("tablist", { name: "Seções da interação da sessão" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Visão geral" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ações da sessão" })).toBeInTheDocument();
+    view.rerender(page("de"));
+    expect(screen.getByRole("tablist", { name: "Bereiche der Sitzungsinteraktion" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Übersicht" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: session.name })).toBeInTheDocument();
+  });
   it("keeps the embedded session summary and tabs together while reporting the stuck state", () => {
     installAPI();
     const view = render(
