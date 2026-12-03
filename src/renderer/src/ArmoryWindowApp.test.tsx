@@ -7,6 +7,7 @@ import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../shared/application-set
 import type { ArmoryAPI, ArmoryInstalledPackage, ArmoryPackage, ArmoryProgress, ArmorySnapshot, ArmorySource, ArmoryTabId } from "../../shared/armory-contracts";
 import type { OperationResult } from "../../shared/contracts";
 import { ArmoryWindowApp } from "./ArmoryWindowApp";
+import { ApplicationLocaleProvider } from "./i18n/ApplicationLocaleProvider";
 
 const source: ArmorySource = {
   id: "source-1", name: "Team Armory", repoUrl: "https://packages.example/armory.json",
@@ -97,6 +98,15 @@ function emitProgress(progress: ArmoryProgress): void {
 }
 
 describe("ArmoryWindowApp", () => {
+  it("switches Armory controls between German and Brazilian Portuguese", async () => {
+    const { rerender } = render(<ApplicationLocaleProvider language="de"><ArmoryWindowApp /></ApplicationLocaleProvider>);
+    expect(await screen.findByRole("button", { name: "Installierte aktualisieren" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Installierte Pakete" })).toBeInTheDocument();
+
+    rerender(<ApplicationLocaleProvider language="pt-BR"><ArmoryWindowApp /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("button", { name: "Atualizar instalados" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pacotes instalados" })).toBeInTheDocument();
+  });
   it.each([
     { tab: "manage", list: "Installed packages" },
     { tab: "install", list: "Available packages" },

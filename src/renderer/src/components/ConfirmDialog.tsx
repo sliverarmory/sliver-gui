@@ -1,6 +1,8 @@
 import { AlertDialog, Button, ScrollShadow } from "@heroui/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { commonDialogCopy } from "../i18n/common-dialog-copy";
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -23,6 +25,7 @@ export function ConfirmDialog({
   onOpenChange,
   onConfirm,
 }: ConfirmDialogProps) {
+  const copy = useLocalizedCopy(commonDialogCopy);
   const body = <p className="text-sm leading-6 text-muted">{description}</p>;
 
   return (
@@ -46,7 +49,7 @@ export function ConfirmDialog({
               )}
               <AlertDialog.Footer>
                 <Button variant="tertiary" onPress={close} isDisabled={isPending}>
-                  Cancel
+                  {copy.cancel}
                 </Button>
                 <Button
                   variant="danger"

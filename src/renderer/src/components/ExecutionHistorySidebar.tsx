@@ -9,6 +9,8 @@ import {
   type ApplicationContextMenuAction,
 } from "./ApplicationContextMenu";
 import { ExecutionHistoryScrollShadow } from "./ExecutionHistoryScrollShadow";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { sessionCommonText } from "../i18n/session-common-copy";
 
 export interface ExecutionHistorySidebarItem {
   readonly id: string;
@@ -40,6 +42,7 @@ export function ExecutionHistorySidebar({
   onSelect,
   onClearAll,
 }: ExecutionHistorySidebarProps): React.JSX.Element {
+  const language = useApplicationLanguage();
   const showingNew = selectedId === undefined;
 
   return (
@@ -63,21 +66,21 @@ export function ExecutionHistorySidebar({
               borderBottomColor: "transparent",
               boxShadow: showingNew ? "var(--shadow-surface)" : undefined,
             }}
-            textValue="New Execution"
+            textValue={sessionCommonText(language, "newExecution")}
           >
             <ChatListView.ItemContent>
               <ChatListView.Icon>
                 <FontAwesomeIcon aria-hidden className="size-3.5 text-accent" icon={faPlus} />
               </ChatListView.Icon>
               <ChatListView.Text>
-                <ChatListView.Title>New Execution</ChatListView.Title>
+                <ChatListView.Title>{sessionCommonText(language, "newExecution")}</ChatListView.Title>
               </ChatListView.Text>
             </ChatListView.ItemContent>
           </ChatListView.Item>
         </ChatListView>
         <ExecutionHistoryScrollShadow>
           <ChatListView
-            aria-label={`${label} items`}
+            aria-label={`${label} ${sessionCommonText(language, "items")}`}
             className="space-y-1"
             selectedKeys={showingNew ? new Set() : new Set([`${executionKeyPrefix}${selectedId}`])}
             selectionBehavior="replace"
@@ -101,12 +104,12 @@ export function ExecutionHistorySidebar({
           </ChatListView>
         </ExecutionHistoryScrollShadow>
       </nav>
-      {items.length === 0 ? <p className="px-4 pt-2 text-xs text-muted">No executions yet.</p> : null}
+      {items.length === 0 ? <p className="px-4 pt-2 text-xs text-muted">{sessionCommonText(language, "noExecutions")}</p> : null}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
-        <span className="text-xs text-muted">History · {items.length}</span>
+        <span className="text-xs text-muted">{sessionCommonText(language, "history")} · {new Intl.NumberFormat(language).format(items.length)}</span>
         <Button isDisabled={items.length === 0} size="sm" variant="danger-soft" onPress={onClearAll}>
           <FontAwesomeIcon aria-hidden className="size-3" icon={faTrashCan} />
-          Clear history
+          {sessionCommonText(language, "clearHistory")}
         </Button>
       </div>
     </aside>

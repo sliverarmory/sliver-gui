@@ -16,6 +16,8 @@ import {
   type SoftwareDeploymentState,
 } from "../../../shared/software-deployment-contracts";
 import { CloudProvisioningTerminal } from "./CloudProvisioningTerminal";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { localizedManagedSoftwareMessage, useManagedSoftwareText, type ManagedSoftwarePhrase } from "../i18n/managed-software-copy";
 
 type SoftwareAPI = Pick<CloudDeploymentAPI,
   "getSoftwareState" | "getSoftwareInstallProgress" | "onSoftwareInstallProgress" | "getTerminalRuntime" |
@@ -58,18 +60,22 @@ function statusColor(status: LocalRedirectorRecord["status"]): "success" | "warn
   return "default";
 }
 
-function formatStatus(status: LocalRedirectorRecord["status"]): string {
+function formatStatus(status: LocalRedirectorRecord["status"]): ManagedSoftwarePhrase {
   if (status === "outcome-unknown") return "Outcome unknown";
-  return `${status.charAt(0).toUpperCase()}${status.slice(1)}`;
+  if (status === "installing") return "Installing";
+  if (status === "active") return "Active";
+  if (status === "degraded") return "Degraded";
+  if (status === "failed") return "Failed";
+  return "Removing";
 }
 
-const INSTALL_STEPS: readonly { readonly id: SoftwareInstallProgress["step"]; readonly label: string }[] = [
+const INSTALL_STEPS = [
   { id: "dns", label: "Prepare public DNS" },
   { id: "listener", label: "Prepare localhost listener" },
   { id: "firewall", label: "Configure public firewall" },
   { id: "ssh", label: "Install software over SSH" },
   { id: "verify", label: "Verify public endpoint" },
-];
+] as const satisfies readonly { readonly id: SoftwareInstallProgress["step"]; readonly label: ManagedSoftwarePhrase }[];
 
 function SoftwareInstallScreen({
   api,
@@ -86,9 +92,11 @@ function SoftwareInstallScreen({
   readonly attemptKey: number;
   readonly onBack: () => void;
 }): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useManagedSoftwareText();
   const steps = INSTALL_STEPS.map(({ id, label }) => {
     const latest = progress.events.filter((event) => event.step === id && !event.output).at(-1);
-    return { id, label, status: latest?.status ?? "pending", message: latest?.message ?? null };
+    return { id, label: t(label), status: latest?.status ?? "pending", message: latest?.message ?? null };
   });
   const completed = steps.filter(({ status }) => status === "complete").length;
   const running = steps.some(({ status }) => status === "running");
@@ -108,53 +116,56 @@ function SoftwareInstallScreen({
   return <Card variant="secondary">
     <Card.Header className="flex-row items-start justify-between gap-3">
       <div>
-        <Card.Title>Installing {recipeName(progress.recipeId)}</Card.Title>
-        <Card.Description>Deployment on this managed server</Card.Description>
+        <Card.Title>{t("Installing {name}", { name: recipeName(progress.recipeId) })}</Card.Title>
+        <Card.Description>{t("Deployment on this managed server")}</Card.Description>
       </div>
       <Chip color={progress.status === "complete" ? "success" : progress.status === "failed" ? "danger" : "warning"} size="sm" variant="soft">
-        {progress.status === "complete" ? "Complete" : progress.status === "failed" ? "Failed" : "In progress"}
+        {t(progress.status === "complete" ? "Complete" : progress.status === "failed" ? "Failed" : "In progress")}
       </Chip>
     </Card.Header>
     <Card.Content className="space-y-6">
-      <ProgressBar aria-label={`${recipeName(progress.recipeId)} installation progress`} value={percent}>
-        <div className="mb-2 flex justify-between text-xs"><span>Deployment progress</span><ProgressBar.Output className="tabular-nums text-muted">{percent}%</ProgressBar.Output></div>
+      <ProgressBar aria-label={t("{name} installation progress", { name: recipeName(progress.recipeId) })} value={percent}>
+        <div className="mb-2 flex justify-between text-xs"><span>{t("Deployment progress")}</span><ProgressBar.Output className="tabular-nums text-muted">{percent}%</ProgressBar.Output></div>
         <ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track>
       </ProgressBar>
-      <ol aria-label="Installation steps" className="space-y-2">
+      <ol aria-label={t("Installation steps")} className="space-y-2">
         {steps.map(({ id, label, status, message }) => <li aria-current={status === "running" ? "step" : undefined} className="flex items-start gap-3 rounded-xl border border-separator px-4 py-3" key={id}>
           <span className={`mt-0.5 grid size-5 shrink-0 place-items-center ${status === "complete" ? "text-success" : status === "failed" ? "text-danger" : status === "running" ? "text-primary" : "text-muted"}`}>
             <FontAwesomeIcon aria-hidden className={status === "running" ? "animate-spin" : undefined} icon={status === "complete" ? faCheck : status === "failed" ? faTriangleExclamation : status === "running" ? faSpinner : faCircle} />
           </span>
-          <div className="min-w-0"><p className="text-sm font-medium">{label}</p>{message && status !== "failed" ? <p className="mt-0.5 break-words text-xs text-muted">{message}</p> : null}</div>
+          <div className="min-w-0"><p className="text-sm font-medium">{label}</p>{message && status !== "failed" ? <p className="mt-0.5 break-words text-xs text-muted">{localizedManagedSoftwareMessage(language, message)}</p> : null}</div>
         </li>)}
       </ol>
-      {failure && progress.status === "failed" ? <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground" role="alert">{failure}</p> : null}
-      {progress.status === "complete" ? <p className="rounded-xl bg-success-soft px-4 py-3 text-sm text-success-soft-foreground" role="status">{recipeName(progress.recipeId)} is installed. The managed software view has the public endpoint and removal controls.</p> : null}
+      {failure && progress.status === "failed" ? <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground" role="alert">{localizedManagedSoftwareMessage(language, failure)}</p> : null}
+      {progress.status === "complete" ? <p className="rounded-xl bg-success-soft px-4 py-3 text-sm text-success-soft-foreground" role="status">{t("{name} is installed. The managed software view has the public endpoint and removal controls.", { name: recipeName(progress.recipeId) })}</p> : null}
       <CloudProvisioningTerminal
         api={api}
         deploymentId={deploymentId}
         key={`${deploymentId}:${attemptKey}`}
         labels={{
-          sectionAriaLabel: "SSH installation output",
-          title: "SSH installation output",
-          description: "Read-only stdout and stderr from the redirector installation.",
-          terminalAriaLabel: `Read-only SSH installation output for ${deploymentId}`,
-          waiting: "Waiting for SSH",
-          live: "Live",
-          complete: "Complete",
-          failed: "Installation failed",
+          sectionAriaLabel: t("SSH installation output"),
+          title: t("SSH installation output"),
+          description: t("Read-only stdout and stderr from the redirector installation."),
+          terminalAriaLabel: t("Read-only SSH installation output for {id}", { id: deploymentId }),
+          waiting: t("Waiting for SSH"),
+          live: t("Live"),
+          complete: t("Complete"),
+          failed: t("Installation failed"),
         }}
         transcript={transcript}
       />
     </Card.Content>
     <Card.Footer className="flex justify-between gap-3">
-      {progress.status === "running" ? <p className="text-xs text-muted">Installation continues if you return to the software list.</p> : <span />}
-      <Button size="sm" variant={progress.status === "running" ? "outline" : "primary"} onPress={onBack}>Back to software</Button>
+      {progress.status === "running" ? <p className="text-xs text-muted">{t("Installation continues if you return to the software list.")}</p> : <span />}
+      <Button size="sm" variant={progress.status === "running" ? "outline" : "primary"} onPress={onBack}>{t("Back to software")}</Button>
     </Card.Footer>
   </Card>;
 }
 
 export function ManagedSoftwarePanel({ api, deploymentId, credentialId, publicIp, serverRunning }: ManagedSoftwarePanelProps): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useManagedSoftwareText();
+  const localizedReason = (reason: string): string => localizedManagedSoftwareMessage(language, reason);
   const refreshGeneration = useRef(0);
   const progressRequestGeneration = useRef(0);
   const progressDismissed = useRef(false);
@@ -397,6 +408,11 @@ export function ManagedSoftwarePanel({ api, deploymentId, credentialId, publicIp
     validationError = "Choose an eligible loopback listener.";
   }
   const publicUrl = domains.length ? `https://${domains[0]}` : `http://${publicIpValue}`;
+  const [reviewServingPrefix, reviewServingSuffix] = t("{name} will serve {url}{protocol}.", {
+    name: recipeName(recipeId),
+    url: publicUrl,
+    protocol: t(domains.length ? " with automatic HTTPS" : " over HTTP"),
+  }).split(publicUrl);
   const chosenListener = listeners.find(({ jobId }) => String(jobId) === listenerJobId);
 
   const beginReview = (event: FormEvent<HTMLFormElement>): void => {
@@ -461,7 +477,7 @@ export function ManagedSoftwarePanel({ api, deploymentId, credentialId, publicIp
       applyState(result.value);
       if (selectedDeploymentId.current !== deploymentId) return;
       setRemovingId(null);
-      setNotice(`${recipeName(record.recipeId)} removed.`);
+      setNotice(recipeName(record.recipeId));
     } catch (error) {
       if (selectedDeploymentId.current === deploymentId) setOperationError(formatError(error));
       await refreshState();
@@ -490,15 +506,15 @@ export function ManagedSoftwarePanel({ api, deploymentId, credentialId, publicIp
   return <Card variant="secondary">
     <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
       <div className="min-w-0 flex-1">
-        <Card.Title>Managed software</Card.Title>
+        <Card.Title>{t("Managed software")}</Card.Title>
       </div>
       <div className="flex items-center gap-2 self-end sm:self-auto">
         {installProgress ? <Button size="sm" variant="outline" onPress={() => setProgressView(true)}>
-          {installProgress.status === "running" ? "View install progress" : "View last install log"}
+          {t(installProgress.status === "running" ? "View install progress" : "View last install log")}
         </Button> : null}
-        <Tooltip delay={0}><Button aria-label="Refresh managed software" isDisabled={loading || pending !== null} isIconOnly size="sm" variant="outline" onPress={() => void refreshState()}>
+        <Tooltip delay={0}><Button aria-label={t("Refresh managed software")} isDisabled={loading || pending !== null} isIconOnly size="sm" variant="outline" onPress={() => void refreshState()}>
           <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={loading ? "animate-spin" : ""} />
-        </Button><Tooltip.Content>Refresh managed software</Tooltip.Content></Tooltip>
+        </Button><Tooltip.Content>{t("Refresh managed software")}</Tooltip.Content></Tooltip>
         <Button isDisabled={!serverRunning || !publicIp || !state || pending !== null || currentRecords.length > 0} size="sm" variant="primary" onPress={() => {
           if (!showForm) {
             setDnsTab("manual");
@@ -508,44 +524,44 @@ export function ManagedSoftwarePanel({ api, deploymentId, credentialId, publicIp
           setShowForm((current) => !current);
           setReviewing(false);
           setFormError(null);
-        }}><FontAwesomeIcon aria-hidden icon={faPlus} />Add software</Button>
+        }}><FontAwesomeIcon aria-hidden icon={faPlus} />{t("Add software")}</Button>
       </div>
     </Card.Header>
     <Card.Content className="space-y-5">
-      {loadError ? <p className="text-sm text-danger" role="alert">Could not load managed software: {loadError}</p> : null}
-      {operationError ? <p className="text-sm text-danger" role="alert">Software change failed: {operationError}</p> : null}
-      {notice ? <p className="text-sm text-success" role="status">{notice}</p> : null}
-      {!serverRunning ? <p className="text-sm text-muted">Start this server before deploying a redirector.</p> : null}
-      {serverRunning && !publicIp ? <p className="text-sm text-muted">Assign a public IPv4 to this server before deploying a redirector.</p> : null}
-      {currentRecords.length > 0 ? <p className="text-sm text-muted">One local HTTP redirector can run on this server. Remove the current redirector before adding another; the frontend reserves public port 80 and, for domains, port 443.</p> : null}
-      {loading && !state ? <p className="text-sm text-muted" role="status">Loading managed software…</p> : null}
-      {!loading && !loadError && currentRecords.length === 0 ? <p className="text-sm text-muted">No local HTTP redirectors installed.</p> : null}
+      {loadError ? <p className="text-sm text-danger" role="alert">{t("Could not load managed software: {error}", { error: localizedReason(loadError) })}</p> : null}
+      {operationError ? <p className="text-sm text-danger" role="alert">{t("Software change failed: {error}", { error: localizedReason(operationError) })}</p> : null}
+      {notice ? <p className="text-sm text-success" role="status">{t("{name} removed.", { name: notice })}</p> : null}
+      {!serverRunning ? <p className="text-sm text-muted">{t("Start this server before deploying a redirector.")}</p> : null}
+      {serverRunning && !publicIp ? <p className="text-sm text-muted">{t("Assign a public IPv4 to this server before deploying a redirector.")}</p> : null}
+      {currentRecords.length > 0 ? <p className="text-sm text-muted">{t("One local HTTP redirector can run on this server. Remove the current redirector before adding another; the frontend reserves public port 80 and, for domains, port 443.")}</p> : null}
+      {loading && !state ? <p className="text-sm text-muted" role="status">{t("Loading managed software…")}</p> : null}
+      {!loading && !loadError && currentRecords.length === 0 ? <p className="text-sm text-muted">{t("No local HTTP redirectors installed.")}</p> : null}
       {currentRecords.map((record) => <div className="space-y-3 rounded-xl border border-separator p-4" key={record.id}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2"><h3 className="font-semibold">{recipeName(record.recipeId)}</h3><Chip color={statusColor(record.status)} size="sm" variant="soft">{formatStatus(record.status)}</Chip></div>
+            <div className="flex items-center gap-2"><h3 className="font-semibold">{recipeName(record.recipeId)}</h3><Chip color={statusColor(record.status)} size="sm" variant="soft">{t(formatStatus(record.status))}</Chip></div>
             <p className="mt-1 break-all font-mono text-sm">{record.publicUrl}</p>
           </div>
-          <Button aria-label={`Remove ${recipeName(record.recipeId)} from ${record.publicUrl}`} isDisabled={pending !== null || !serverRunning} size="sm" variant="danger-soft" onPress={() => setRemovingId(record.id)}>
-            <FontAwesomeIcon aria-hidden icon={faTrash} />Remove
+          <Button aria-label={t("Remove {name} from {url}", { name: recipeName(record.recipeId), url: record.publicUrl })} isDisabled={pending !== null || !serverRunning} size="sm" variant="danger-soft" onPress={() => setRemovingId(record.id)}>
+            <FontAwesomeIcon aria-hidden icon={faTrash} />{t("Remove")}
           </Button>
         </div>
-        <p className="text-xs text-muted">{record.listener.ownership === "managed" ? "Managed" : "Existing"} {record.listener.kind.toUpperCase()} listener {record.listener.jobId === 0 ? "(job ID unconfirmed)" : `#${record.listener.jobId}`} · 127.0.0.1:{record.listener.port} · public port{record.frontendPorts.length === 1 ? "" : "s"} {record.frontendPorts.join(", ")}</p>
-        {record.lastError ? <p className="text-sm text-danger">{record.lastError}</p> : null}
-        {record.status === "outcome-unknown" ? <p className="text-xs text-warning">Check the remote service before attempting another change.</p> : null}
+        <p className="text-xs text-muted">{t("{ownership} {kind} listener {job} · 127.0.0.1:{port} · public {portsLabel} {ports}", { ownership: t(record.listener.ownership === "managed" ? "Managed" : "Existing"), kind: record.listener.kind.toUpperCase(), job: record.listener.jobId === 0 ? t("(job ID unconfirmed)") : `#${record.listener.jobId}`, port: String(record.listener.port), portsLabel: t(record.frontendPorts.length === 1 ? "port" : "ports"), ports: record.frontendPorts.join(", ") })}</p>
+        {record.lastError ? <p className="text-sm text-danger">{localizedReason(record.lastError)}</p> : null}
+        {record.status === "outcome-unknown" ? <p className="text-xs text-warning">{t("Check the remote service before attempting another change.")}</p> : null}
         {removingId === record.id ? <div className="space-y-2 rounded-lg bg-surface-secondary p-3">
-          <p className="text-sm">Remove {recipeName(record.recipeId)} and its managed frontend? {record.listener.ownership === "managed" ? record.listener.jobId === 0 ? "Inspect and stop any listener on the recorded backend port first; its job ID was not confirmed." : "The listener created for it will also be stopped." : "The existing listener will remain running."}</p>
-          <div className="flex gap-2"><Button isDisabled={pending !== null} size="sm" variant="tertiary" onPress={() => setRemovingId(null)}>Cancel</Button><Button isPending={pending === record.id} size="sm" variant="danger" onPress={() => void remove(record)}>Remove redirector</Button></div>
+          <p className="text-sm">{t("Remove {name} and its managed frontend?", { name: recipeName(record.recipeId) })} {t(record.listener.ownership === "managed" ? record.listener.jobId === 0 ? "Inspect and stop any listener on the recorded backend port first; its job ID was not confirmed." : "The listener created for it will also be stopped." : "The existing listener will remain running.")}</p>
+          <div className="flex gap-2"><Button isDisabled={pending !== null} size="sm" variant="tertiary" onPress={() => setRemovingId(null)}>{t("Cancel")}</Button><Button isPending={pending === record.id} size="sm" variant="danger" onPress={() => void remove(record)}>{t("Remove redirector")}</Button></div>
         </div> : null}
       </div>)}
 
       {showForm ? <form className="space-y-5 rounded-xl border border-separator p-4" onSubmit={beginReview}>
-        <div><h3 className="font-semibold">Deploy local HTTP redirector</h3><p className="mt-1 text-sm text-muted">Public traffic reaches the frontend. Sliver listens on this server at 127.0.0.1.</p></div>
+        <div><h3 className="font-semibold">{t("Deploy local HTTP redirector")}</h3><p className="mt-1 text-sm text-muted">{t("Public traffic reaches the frontend. Sliver listens on this server at 127.0.0.1.")}</p></div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <NativeSelect fullWidth><Label>Software</Label><NativeSelect.Trigger aria-label="Software" value={recipeId} onChange={(event) => { setRecipeId(event.target.value as LocalRedirectorRecipe); setReviewing(false); }}>
+          <NativeSelect fullWidth><Label>{t("Software")}</Label><NativeSelect.Trigger aria-label={t("Software")} value={recipeId} onChange={(event) => { setRecipeId(event.target.value as LocalRedirectorRecipe); setReviewing(false); }}>
             <NativeSelect.Option value="caddy">Caddy</NativeSelect.Option><NativeSelect.Option value="nginx">Nginx</NativeSelect.Option><NativeSelect.Indicator />
           </NativeSelect.Trigger></NativeSelect>
-          <TextField value={publicIpInput} onChange={(value) => { setPublicIpInput(value); setReviewing(false); }}><Label>Public IP</Label><Input placeholder="203.0.113.10" /><p className="mt-1 text-xs text-muted">Used for IP-only HTTP or DNS target checks.</p></TextField>
+          <TextField value={publicIpInput} onChange={(value) => { setPublicIpInput(value); setReviewing(false); }}><Label>{t("Public IP")}</Label><Input placeholder="203.0.113.10" /><p className="mt-1 text-xs text-muted">{t("Used for IP-only HTTP or DNS target checks.")}</p></TextField>
         </div>
         <Tabs className="min-w-0" selectedKey={dnsTab} onSelectionChange={(key) => {
           if (key === "cloud" && dnsTab !== "cloud") {
@@ -555,30 +571,30 @@ export function ManagedSoftwarePanel({ api, deploymentId, credentialId, publicIp
           if (key === "manual" || key === "cloud") setDnsTab(key);
         }}>
           <Tabs.ListContainer className="w-fit max-w-full">
-            <Tabs.List aria-label="Domain source" className="p-0.5">
-              <Tabs.Tab className="h-7 w-auto min-w-28 shrink-0 whitespace-nowrap px-3 text-xs" id="manual">Manual DNS<Tabs.Indicator /></Tabs.Tab>
-              <Tabs.Tab className="h-7 w-auto min-w-28 shrink-0 whitespace-nowrap px-3 text-xs" id="cloud">Cloud DNS<Tabs.Indicator /></Tabs.Tab>
+            <Tabs.List aria-label={t("Domain source")} className="p-0.5">
+              <Tabs.Tab className="h-7 w-auto min-w-28 shrink-0 whitespace-nowrap px-3 text-xs" id="manual">{t("Manual DNS")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab className="h-7 w-auto min-w-28 shrink-0 whitespace-nowrap px-3 text-xs" id="cloud">{t("Cloud DNS")}<Tabs.Indicator /></Tabs.Tab>
             </Tabs.List>
           </Tabs.ListContainer>
           <Tabs.Panel className="pt-4" id="manual">
-            {dnsTab === "manual" ? <TextField value={domainsInput} onChange={(value) => { setDomainsInput(value); setReviewing(false); }}><Label>Public domains</Label><TextArea rows={2} placeholder="c2.example.com" /><p className="mt-1 text-xs text-muted">Optional. Separate names with commas or new lines. Domains enable automatic HTTPS; the first domain is the primary callback address.</p></TextField> : null}
+            {dnsTab === "manual" ? <TextField value={domainsInput} onChange={(value) => { setDomainsInput(value); setReviewing(false); }}><Label>{t("Public domains")}</Label><TextArea rows={2} placeholder="c2.example.com" /><p className="mt-1 text-xs text-muted">{t("Optional. Separate names with commas or new lines. Domains enable automatic HTTPS; the first domain is the primary callback address.")}</p></TextField> : null}
           </Tabs.Panel>
           <Tabs.Panel className="space-y-3 pt-4" id="cloud">
             {dnsTab === "cloud" ? <>
-              <p className="text-xs text-muted">Use an existing record or create A records pointing to this server. Domains enable automatic HTTPS; the first domain is the primary callback address.</p>
-              {dnsError ? <p className="text-sm text-danger" role="alert">{dnsError}</p> : null}
+              <p className="text-xs text-muted">{t("Use an existing record or create A records pointing to this server. Domains enable automatic HTTPS; the first domain is the primary callback address.")}</p>
+              {dnsError ? <p className="text-sm text-danger" role="alert">{localizedReason(dnsError)}</p> : null}
               {zones.length > 0 ? <>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <NativeSelect fullWidth><Label>Public zone</Label><NativeSelect.Trigger aria-label="Public zone" value={zoneId} onChange={(event) => { setZoneId(event.target.value); setReviewing(false); setFormError(null); }}>
+                  <NativeSelect fullWidth><Label>{t("Public zone")}</Label><NativeSelect.Trigger aria-label={t("Public zone")} value={zoneId} onChange={(event) => { setZoneId(event.target.value); setReviewing(false); setFormError(null); }}>
                     {zones.map((zone) => <NativeSelect.Option key={zone.id} value={zone.id}>{zone.name}</NativeSelect.Option>)}<NativeSelect.Indicator />
                   </NativeSelect.Trigger></NativeSelect>
-                  <NativeSelect fullWidth><Label>DNS records</Label><NativeSelect.Trigger aria-label="DNS record setup" value={cloudDnsMode} onChange={(event) => { setCloudDnsMode(event.target.value as "existing" | "create"); setReviewing(false); setFormError(null); }}>
-                    <NativeSelect.Option value="existing">Use existing record</NativeSelect.Option>
-                    <NativeSelect.Option value="create">Create A records during deployment</NativeSelect.Option>
+                  <NativeSelect fullWidth><Label>{t("DNS records")}</Label><NativeSelect.Trigger aria-label={t("DNS record setup")} value={cloudDnsMode} onChange={(event) => { setCloudDnsMode(event.target.value as "existing" | "create"); setReviewing(false); setFormError(null); }}>
+                    <NativeSelect.Option value="existing">{t("Use existing record")}</NativeSelect.Option>
+                    <NativeSelect.Option value="create">{t("Create A records during deployment")}</NativeSelect.Option>
                     <NativeSelect.Indicator />
                   </NativeSelect.Trigger></NativeSelect>
                 </div>
-                {cloudDnsMode === "existing" ? <NativeSelect fullWidth><Label>Record pointing to this server</Label><NativeSelect.Trigger aria-label="DNS record" defaultValue="" key={`${zoneId}:${dnsRecords.length}`} onChange={(event) => {
+                {cloudDnsMode === "existing" ? <NativeSelect fullWidth><Label>{t("Record pointing to this server")}</Label><NativeSelect.Trigger aria-label={t("DNS record")} defaultValue="" key={`${zoneId}:${dnsRecords.length}`} onChange={(event) => {
                   const next = event.target.value;
                   if (!next) return;
                   try {
@@ -589,40 +605,40 @@ export function ManagedSoftwarePanel({ api, deploymentId, credentialId, publicIp
                   } catch (error) { setFormError(formatError(error)); }
                   event.target.value = "";
                 }}>
-                  <NativeSelect.Option value="">Choose record</NativeSelect.Option>
+                  <NativeSelect.Option value="">{t("Choose record")}</NativeSelect.Option>
                   {dnsChoices.map((record) => <NativeSelect.Option key={record.id} value={dnsRecordDomain(record)}>{dnsRecordDomain(record)} · {record.type}</NativeSelect.Option>)}
                   <NativeSelect.Indicator />
                 </NativeSelect.Trigger></NativeSelect> : <div className="space-y-2">
-                  <TextField fullWidth value={dnsNamesInput} onChange={(value) => { setDnsNamesInput(value); setReviewing(false); setFormError(null); }}><Label>Subdomains to create</Label><TextArea rows={2} placeholder="c2, edge.c2" /><p className="mt-1 text-xs text-muted">Separate names with commas or new lines. Use @ for the zone apex. Up to eight domains total.</p></TextField>
-                  {plannedDomains.length > 0 ? <div className="space-y-1 text-xs text-muted"><p>Cloud DNS will create missing A records with TTL 300 seconds:</p>{plannedDomains.map((domain) => <p className="break-all font-mono" key={domain}>{domain} → {publicIp}</p>)}</div> : null}
+                  <TextField fullWidth value={dnsNamesInput} onChange={(value) => { setDnsNamesInput(value); setReviewing(false); setFormError(null); }}><Label>{t("Subdomains to create")}</Label><TextArea rows={2} placeholder="c2, edge.c2" /><p className="mt-1 text-xs text-muted">{t("Separate names with commas or new lines. Use @ for the zone apex. Up to eight domains total.")}</p></TextField>
+                  {plannedDomains.length > 0 ? <div className="space-y-1 text-xs text-muted"><p>{t("Cloud DNS will create missing A records with TTL 300 seconds:")}</p>{plannedDomains.map((domain) => <p className="break-all font-mono" key={domain}>{domain} → {publicIp}</p>)}</div> : null}
                 </div>}
-              </> : !dnsError ? <p className="text-xs text-muted">{dnsLoading ? "Loading public DNS zones…" : "No public DNS zones found for this server’s cloud account. You can enter a domain manually or add a record in Cloud DNS."}</p> : null}
-              {cloudDnsMode === "existing" && zoneId && !dnsLoading && !dnsError && dnsChoices.length === 0 ? <p className="text-xs text-muted">No A records in this zone currently point to this server’s public IPv4. Choose “Create A records during deployment” or add a record in Cloud DNS.</p> : null}
-              {domains.length > 0 ? <p className="text-xs text-muted">Selected domains: {domains.join(", ")}.</p> : null}
+              </> : !dnsError ? <p className="text-xs text-muted">{t(dnsLoading ? "Loading public DNS zones…" : "No public DNS zones found for this server’s cloud account. You can enter a domain manually or add a record in Cloud DNS.")}</p> : null}
+              {cloudDnsMode === "existing" && zoneId && !dnsLoading && !dnsError && dnsChoices.length === 0 ? <p className="text-xs text-muted">{t("No A records in this zone currently point to this server’s public IPv4. Choose “Create A records during deployment” or add a record in Cloud DNS.")}</p> : null}
+              {domains.length > 0 ? <p className="text-xs text-muted">{t("Selected domains: {domains}.", { domains: domains.join(", ") })}</p> : null}
             </> : null}
           </Tabs.Panel>
         </Tabs>
         <div className="grid gap-4 sm:grid-cols-2">
-          <NativeSelect fullWidth><Label>Sliver listener</Label><NativeSelect.Trigger aria-label="Sliver listener" value={listenerMode} onChange={(event) => { setListenerMode(event.target.value as "create" | "existing"); setReviewing(false); }}>
-            <NativeSelect.Option value="create">Start new localhost listener</NativeSelect.Option><NativeSelect.Option value="existing">Use existing localhost listener</NativeSelect.Option><NativeSelect.Indicator />
+          <NativeSelect fullWidth><Label>{t("Sliver listener")}</Label><NativeSelect.Trigger aria-label={t("Sliver listener")} value={listenerMode} onChange={(event) => { setListenerMode(event.target.value as "create" | "existing"); setReviewing(false); }}>
+            <NativeSelect.Option value="create">{t("Start new localhost listener")}</NativeSelect.Option><NativeSelect.Option value="existing">{t("Use existing localhost listener")}</NativeSelect.Option><NativeSelect.Indicator />
           </NativeSelect.Trigger></NativeSelect>
-          {listenerMode === "create" ? <TextField value={listenerPort} onChange={(value) => { setListenerPort(value); setReviewing(false); }}><Label>Local listener port</Label><Input inputMode="numeric" /><p className="mt-1 text-xs text-muted">Sliver binds to 127.0.0.1 only. The port is not opened publicly.</p></TextField>
-            : <NativeSelect fullWidth><Label>Eligible listener</Label><NativeSelect.Trigger aria-label="Eligible listener" value={listenerJobId} onChange={(event) => { setListenerJobId(event.target.value); setReviewing(false); }}><NativeSelect.Option value="">Choose listener</NativeSelect.Option>
+          {listenerMode === "create" ? <TextField value={listenerPort} onChange={(value) => { setListenerPort(value); setReviewing(false); }}><Label>{t("Local listener port")}</Label><Input inputMode="numeric" /><p className="mt-1 text-xs text-muted">{t("Sliver binds to 127.0.0.1 only. The port is not opened publicly.")}</p></TextField>
+            : <NativeSelect fullWidth><Label>{t("Eligible listener")}</Label><NativeSelect.Trigger aria-label={t("Eligible listener")} value={listenerJobId} onChange={(event) => { setListenerJobId(event.target.value); setReviewing(false); }}><NativeSelect.Option value="">{t("Choose listener")}</NativeSelect.Option>
               {eligibleListeners.map((option) => <NativeSelect.Option key={option.jobId} value={String(option.jobId)}>#{option.jobId} · {option.kind.toUpperCase()} · 127.0.0.1:{option.port}</NativeSelect.Option>)}<NativeSelect.Indicator />
             </NativeSelect.Trigger></NativeSelect>}
         </div>
-        {listenerMode === "existing" ? <div className="space-y-1 text-xs text-muted">{listenersLoading ? <p>Checking existing listeners…</p> : null}{listenersError ? <p className="text-danger" role="alert">{listenersError}</p> : null}{!listenersLoading && !listenersError && eligibleListeners.length === 0 ? <p>No eligible listener is bound only to localhost.</p> : null}{listeners.filter((option) => !option.eligible).map((option) => <p key={option.jobId}>#{option.jobId} unavailable: {option.reason ?? "not eligible"}</p>)}</div> : null}
-        {formError ? <p className="text-sm text-danger" role="alert">{formError}</p> : null}
+        {listenerMode === "existing" ? <div className="space-y-1 text-xs text-muted">{listenersLoading ? <p>{t("Checking existing listeners…")}</p> : null}{listenersError ? <p className="text-danger" role="alert">{localizedReason(listenersError)}</p> : null}{!listenersLoading && !listenersError && eligibleListeners.length === 0 ? <p>{t("No eligible listener is bound only to localhost.")}</p> : null}{listeners.filter((option) => !option.eligible).map((option) => <p key={option.jobId}>{t("#{id} unavailable: {reason}", { id: String(option.jobId), reason: option.reason ? localizedReason(option.reason) : t("not eligible") })}</p>)}</div> : null}
+        {formError ? <p className="text-sm text-danger" role="alert">{localizedReason(formError)}</p> : null}
         {reviewing && !validationError ? <div className="space-y-2 rounded-lg bg-surface-secondary p-4 text-sm">
-          <h4 className="font-semibold">Review deployment</h4>
-          <p><strong>{recipeName(recipeId)}</strong> will serve <span className="break-all font-mono">{publicUrl}</span>{domains.length ? " with automatic HTTPS" : " over HTTP"}.</p>
-          <p>Upstream: {listenerMode === "create" ? `new HTTP listener on 127.0.0.1:${numericPort}` : `existing ${chosenListener?.kind.toUpperCase() ?? ""} listener #${listenerJobId} on 127.0.0.1:${chosenListener?.port ?? ""}`}.</p>
+          <h4 className="font-semibold">{t("Review deployment")}</h4>
+          <p>{reviewServingPrefix}<span className="break-all font-mono">{publicUrl}</span>{reviewServingSuffix}</p>
+          <p>{listenerMode === "create" ? t("Upstream: new HTTP listener on 127.0.0.1:{port}.", { port: String(numericPort) }) : t("Upstream: existing {kind} listener #{id} on 127.0.0.1:{port}.", { kind: chosenListener?.kind.toUpperCase() ?? "", id: listenerJobId, port: String(chosenListener?.port ?? "") })}</p>
           {domains.length ? <>
-            {existingDomains.length ? <p>Before deploying, point {existingDomains.join(", ")} to this server and allow public ports 80 and 443. Certificate issuance requires working DNS.</p> : <p>Allow public ports 80 and 443. Certificate issuance requires working DNS.</p>}
-            {plannedDomains.length ? <><p>Cloud DNS will create missing A records for {plannedDomains.join(", ")} pointing to {publicIp} (TTL 300 seconds), then wait up to 2 minutes for DNS propagation.</p><p>Records created during deployment stay in Cloud DNS if installation fails or this redirector is removed.</p></> : null}
-          </> : <p>Public HTTP uses port 80.</p>}
-          <div className="flex gap-2"><Button isDisabled={pending !== null} size="sm" variant="tertiary" onPress={() => setReviewing(false)}>Edit</Button><Button isPending={pending === "install"} size="sm" variant="primary" onPress={() => void install()}>Install {recipeName(recipeId)}</Button></div>
-        </div> : <div className="flex justify-end gap-2"><Button isDisabled={pending !== null} size="sm" variant="tertiary" onPress={() => { setShowForm(false); setFormError(null); }}>Cancel</Button><Button isDisabled={loading || !state || pending !== null || !serverRunning} size="sm" type="submit" variant="primary">Review deployment</Button></div>}
+            {existingDomains.length ? <p>{t("Before deploying, point {domains} to this server and allow public ports 80 and 443. Certificate issuance requires working DNS.", { domains: existingDomains.join(", ") })}</p> : <p>{t("Allow public ports 80 and 443. Certificate issuance requires working DNS.")}</p>}
+            {plannedDomains.length ? <><p>{t("Cloud DNS will create missing A records for {domains} pointing to {ip} (TTL 300 seconds), then wait up to 2 minutes for DNS propagation.", { domains: plannedDomains.join(", "), ip: publicIp ?? "" })}</p><p>{t("Records created during deployment stay in Cloud DNS if installation fails or this redirector is removed.")}</p></> : null}
+          </> : <p>{t("Public HTTP uses port 80.")}</p>}
+          <div className="flex gap-2"><Button isDisabled={pending !== null} size="sm" variant="tertiary" onPress={() => setReviewing(false)}>{t("Edit")}</Button><Button isPending={pending === "install"} size="sm" variant="primary" onPress={() => void install()}>{t("Install {name}", { name: recipeName(recipeId) })}</Button></div>
+        </div> : <div className="flex justify-end gap-2"><Button isDisabled={pending !== null} size="sm" variant="tertiary" onPress={() => { setShowForm(false); setFormError(null); }}>{t("Cancel")}</Button><Button isDisabled={loading || !state || pending !== null || !serverRunning} size="sm" type="submit" variant="primary">{t("Review deployment")}</Button></div>}
       </form> : null}
     </Card.Content>
   </Card>;

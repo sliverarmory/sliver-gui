@@ -9,6 +9,7 @@ import type { BofCatalog, BofDirectorySelection, BofExecutionRecord } from "../.
 import type { OperationResult, SliverDesktopAPI } from "../../../shared/contracts";
 import type { SessionSummary, TargetRef } from "../../../shared/target-contracts";
 import { renderWithApplicationContextMenu as render, type ApplicationContextMenuTestRender } from "../application-context-menu-test-utils";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { BofExecutionView } from "./BofExecutionView";
 
 vi.mock("../components/ExecutionOutputTerminal", () => ({
@@ -164,6 +165,16 @@ async function historyContextMenu(view: ApplicationContextMenuTestRender, comman
 }
 
 describe("BOF execution view", () => {
+  it("switches BOF composer copy between German and Brazilian Portuguese", async () => {
+    installApi();
+    const view = <BofExecutionView isRefreshing={false} target={target} targetRef={targetRef} />;
+    const { rerender } = render(<ApplicationLocaleProvider language="de">{view}</ApplicationLocaleProvider>);
+    expect(await screen.findByRole("region", { name: "Armory-BOF ausführen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "BOFs aktualisieren" })).toBeInTheDocument();
+    rerender(<ApplicationLocaleProvider language="pt-BR">{view}</ApplicationLocaleProvider>);
+    expect(screen.getByRole("region", { name: "Executar um BOF do Armory" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Atualizar BOFs" })).toBeInTheDocument();
+  });
   it("keeps the composer title and actions outside the scroll-shadow content", async () => {
     installApi();
     renderView();

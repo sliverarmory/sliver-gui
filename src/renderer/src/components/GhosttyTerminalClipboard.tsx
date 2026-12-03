@@ -3,6 +3,8 @@ import { faCopy, faPaste } from "@fortawesome/free-solid-svg-icons";
 import { toast } from "@heroui/react";
 import type { Terminal } from "ghostty-web";
 
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { terminalCommonCopy } from "../i18n/terminal-common-copy";
 import { useApplicationContextMenuScope } from "./ApplicationContextMenu";
 
 interface GhosttyTerminalClipboardProps {
@@ -25,6 +27,7 @@ export function GhosttyTerminalClipboard({
   onPasteText,
   paste,
 }: GhosttyTerminalClipboardProps): React.JSX.Element {
+  const copy = useLocalizedCopy(terminalCommonCopy);
   const [hasSelection, setHasSelection] = useState(false);
   const menuSelection = useRef("");
   const mounted = useRef(false);
@@ -45,8 +48,8 @@ export function GhosttyTerminalClipboard({
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(text);
     } catch {
-      toast.danger("Could not copy terminal selection", {
-        description: "Clipboard access failed. Select the text and try Copy again.",
+      toast.danger(copy.copyFailed, {
+        description: copy.copyFailedDescription,
       });
     }
   };
@@ -69,8 +72,8 @@ export function GhosttyTerminalClipboard({
       directPaste(text);
       expected?.focus();
     } catch {
-      toast.danger("Could not paste into terminal", {
-        description: "Use clipboard text of at most 64 KiB without NUL bytes and try Paste again.",
+      toast.danger(copy.pasteFailed, {
+        description: copy.pasteFailedDescription,
       });
     }
   };
@@ -80,7 +83,7 @@ export function GhosttyTerminalClipboard({
     actions: [
       {
         id: "terminal-copy",
-        label: "Copy",
+        label: copy.copy,
         icon: faCopy,
         isDisabled: !terminal || !hasSelection,
         shortcut: isMac ? "⌘C" : "Ctrl+Shift+C",
@@ -89,7 +92,7 @@ export function GhosttyTerminalClipboard({
       },
       {
         id: "terminal-paste",
-        label: "Paste",
+        label: copy.paste,
         icon: faPaste,
         isDisabled: !terminal || !canPaste,
         shortcut: isMac ? "⌘V" : "Ctrl+Shift+V",

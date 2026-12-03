@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RdpConnectInput, RdpPendingConnection, RdpProfile, RdpSaveProfileInput, RdpSocks5Proxy, RdpTab, RdpWindowAPI } from "../../../../shared/rdp-contracts";
 import { DEFAULT_APPLICATION_SETTINGS_STATE, type ApplicationSettingsState, type ApplicationSettingsUpdateInput } from "../../../../shared/application-settings-contracts";
 import { ApplicationSettingsProvider, type ApplicationSettingsAPI } from "../ApplicationSettingsProvider";
+import { ApplicationLocaleProvider } from "../../i18n/ApplicationLocaleProvider";
 import { RdpConnectDialog } from "./RdpConnectDialog";
 
 const profile: RdpProfile = {
@@ -52,6 +53,19 @@ function mount(initial?: RdpProfile): void {
   render(<RdpConnectDialog api={api} initial={initial} securePersistenceAvailable
     onClose={vi.fn()} onConnected={onConnected} onProfileSaved={onProfileSaved} />);
 }
+
+it.each([
+  ["de", "Neuer Remotedesktop", "Verbinden", "Geben Sie einen Hostnamen oder eine IP-Adresse ein."],
+  ["pt-BR", "Nova Área de Trabalho Remota", "Conectar", "Informe um nome de host ou endereço IP."],
+] as const)("localizes the RDP form and validation in %s", async (language, heading, action, hostError) => {
+  const user = userEvent.setup();
+  render(<ApplicationLocaleProvider language={language}>
+    <RdpConnectDialog api={api} securePersistenceAvailable onClose={vi.fn()} onConnected={onConnected} onProfileSaved={onProfileSaved} />
+  </ApplicationLocaleProvider>);
+  expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: action }));
+  expect(screen.getByText(hostError)).toBeInTheDocument();
+});
 
 function change(label: string, value: string): HTMLElement {
   const field = screen.getByLabelText(label);

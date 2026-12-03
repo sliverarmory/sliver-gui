@@ -23,6 +23,8 @@ import type {
   ExecutionRiskClass,
 } from "../../../shared/execution-contracts";
 import type { TargetSummary } from "../../../shared/target-contracts";
+import type { ApplicationLanguage } from "../../../shared/application-settings-contracts";
+import { executionText } from "../i18n/target-execution-copy";
 
 export type ExecutionCategoryId = "process" | "bofs" | "dotnet" | "payloads" | "remote" | "identity";
 
@@ -196,12 +198,22 @@ const ACTION_PRESENTATION = Object.freeze({
   },
 } satisfies Readonly<Record<ExecutionOperationId, ExecutionActionPresentation>>);
 
-export function executionActionPresentation(operationId: ExecutionOperationId): ExecutionActionPresentation {
-  return ACTION_PRESENTATION[operationId];
+export function executionActionPresentation(operationId: ExecutionOperationId, language: ApplicationLanguage = "en"): ExecutionActionPresentation {
+  const presentation = ACTION_PRESENTATION[operationId];
+  return language === "en" ? presentation : {
+    ...presentation,
+    label: executionText(language, presentation.label),
+    description: executionText(language, presentation.description),
+  };
 }
 
-export function executionCategoryPresentation(category: ExecutionCategoryId): ExecutionCategoryPresentation {
-  return EXECUTION_CATEGORIES.find((candidate) => candidate.id === category) ?? EXECUTION_CATEGORIES[0]!;
+export function executionCategoryPresentation(category: ExecutionCategoryId, language: ApplicationLanguage = "en"): ExecutionCategoryPresentation {
+  const presentation = EXECUTION_CATEGORIES.find((candidate) => candidate.id === category) ?? EXECUTION_CATEGORIES[0]!;
+  return language === "en" ? presentation : {
+    ...presentation,
+    label: executionText(language, presentation.label),
+    description: executionText(language, presentation.description),
+  };
 }
 
 /** The main-issued mode/platform arrays are authoritative. This renderer check
@@ -214,18 +226,18 @@ export function executionCapabilitySupportsTarget(
   return capability.modes.includes(target.mode) && capability.platforms.includes(platform);
 }
 
-export function executionRiskLabel(risk: ExecutionRiskClass): string {
+export function executionRiskLabel(risk: ExecutionRiskClass, language: ApplicationLanguage = "en"): string {
   switch (risk) {
     case "read-only":
-      return "Read only";
+      return executionText(language, "Read only");
     case "mutating":
-      return "Mutating";
+      return executionText(language, "Mutating");
     case "destructive":
-      return "Destructive";
+      return executionText(language, "Destructive");
     case "credential-bearing":
-      return "Credentials";
+      return executionText(language, "Credentials");
     case "high-opsec":
-      return "High OPSEC";
+      return executionText(language, "High OPSEC");
   }
 }
 

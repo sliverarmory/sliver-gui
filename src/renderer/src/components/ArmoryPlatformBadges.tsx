@@ -6,6 +6,8 @@ import { Chip } from "@heroui/react";
 
 import type { ArmoryPackageTarget } from "../../../shared/armory-contracts";
 import { armoryArchitectureLabel, armoryOperatingSystemLabel, compareArmoryArchitectures, compareArmoryOperatingSystems } from "../armory-platforms";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { terminalCommonCopy } from "../i18n/terminal-common-copy";
 
 const operatingSystemIcons = new Map<string, IconDefinition>([
   ["windows", faWindows],
@@ -14,6 +16,7 @@ const operatingSystemIcons = new Map<string, IconDefinition>([
 ]);
 
 export function ArmoryPlatformBadges({ targets }: { targets: readonly ArmoryPackageTarget[] | undefined }): React.JSX.Element {
+  const copy = useLocalizedCopy(terminalCommonCopy);
   const platforms = new Map<string, Set<string>>();
   for (const { os, arch } of targets ?? []) {
     const architectures = platforms.get(os) ?? new Set<string>();
@@ -21,7 +24,7 @@ export function ArmoryPlatformBadges({ targets }: { targets: readonly ArmoryPack
     platforms.set(os, architectures);
   }
 
-  return <span role="group" aria-label="Supported platforms" className="flex min-w-0 flex-wrap items-center gap-1.5">
+  return <span role="group" aria-label={copy.supportedPlatforms} className="flex min-w-0 flex-wrap items-center gap-1.5">
     {platforms.size ? [...platforms].sort(([left], [right]) =>
       compareArmoryOperatingSystems(left, right),
     ).map(([os, architectures]) => {
@@ -32,6 +35,6 @@ export function ArmoryPlatformBadges({ targets }: { targets: readonly ArmoryPack
           {armoryOperatingSystemLabel(os)}<span className="text-muted"> · {sortedArchitectures.map(armoryArchitectureLabel).join(", ")}</span>
         </Chip.Label>
       </Chip>;
-    }) : <Chip size="sm" variant="soft" className="text-muted">OS/Arch unknown</Chip>}
+    }) : <Chip size="sm" variant="soft" className="text-muted">{copy.unknownPlatform}</Chip>}
   </span>;
 }

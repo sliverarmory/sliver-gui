@@ -17,6 +17,10 @@ import { isTargetOperationId } from "../../../shared/operation-contracts";
 import { isExecutionOperationId } from "../../../shared/execution-contracts";
 import type { SessionWorkbenchOperationId } from "../../../shared/session-contracts";
 import { executionActionPresentation } from "./target-execution-model";
+import { TARGETS_COPY, type TargetsCopy } from "../i18n/targets-copy";
+import type { ApplicationLanguage } from "../../../shared/application-settings-contracts";
+import { translateTargetOperationLabel } from "../i18n/target-operation-copy";
+import { formatMessage } from "../i18n/messages";
 
 export type TargetModeFilter = "all" | TargetMode;
 
@@ -130,33 +134,33 @@ export interface BeaconCheckinTiming {
   countdown: string;
 }
 
-export function targetStatus(target: TargetSummary, nowMs?: number): TargetStatus {
+export function targetStatus(target: TargetSummary, nowMs?: number, copy: TargetsCopy = TARGETS_COPY.en): TargetStatus {
   if (target.mode === "session") {
     return target.liveness === "active"
-      ? { label: "Active", color: "success" }
-      : { label: "Dead", color: "danger" };
+      ? { label: copy.active, color: "success" }
+      : { label: copy.dead, color: "danger" };
   }
-  if (nowMs !== undefined) return beaconCheckinTiming(target, nowMs).status;
-  if (target.checkinStatus === "on-time") return { label: "On time", color: "success" };
-  if (target.checkinStatus === "overdue") return { label: "Overdue", color: "warning" };
-  return { label: "Unknown", color: "default" };
+  if (nowMs !== undefined) return beaconCheckinTiming(target, nowMs, copy).status;
+  if (target.checkinStatus === "on-time") return { label: copy.onTime, color: "success" };
+  if (target.checkinStatus === "overdue") return { label: copy.overdue, color: "warning" };
+  return { label: copy.unknown, color: "default" };
 }
 
-export function beaconCheckinTiming(beacon: BeaconSummary, nowMs: number): BeaconCheckinTiming {
+export function beaconCheckinTiming(beacon: BeaconSummary, nowMs: number, copy: TargetsCopy = TARGETS_COPY.en): BeaconCheckinTiming {
   const nextCheckinMs = beacon.nextCheckinAt ? Date.parse(beacon.nextCheckinAt) : Number.NaN;
   if (!Number.isFinite(nextCheckinMs) || !Number.isFinite(nowMs) || Number.isNaN(new Date(nowMs).valueOf())) {
-    return { status: { label: "Unknown", color: "default" }, countdown: "Not reported" };
+    return { status: { label: copy.unknown, color: "default" }, countdown: copy.notReported };
   }
   const remainingMs = nextCheckinMs - nowMs;
   if (remainingMs < 0) {
     return {
-      status: { label: "Overdue", color: "warning" },
-      countdown: `Overdue by ${formatCountdownDuration(-remainingMs)}`,
+      status: { label: copy.overdue, color: "warning" },
+      countdown: formatMessage(copy.overdueBy, { duration: formatCountdownDuration(-remainingMs) }),
     };
   }
   return {
-    status: { label: "On time", color: "success" },
-    countdown: remainingMs === 0 ? "Due now" : `In ${formatCountdownDuration(remainingMs)}`,
+    status: { label: copy.onTime, color: "success" },
+    countdown: remainingMs === 0 ? copy.dueNow : formatMessage(copy.inDuration, { duration: formatCountdownDuration(remainingMs) }),
   };
 }
 
@@ -173,28 +177,47 @@ function formatCountdownDuration(milliseconds: number): string {
   return `${seconds}s`;
 }
 
-export function targetTimingLabel(target: TargetSummary): string {
+export function targetTimingLabel(target: TargetSummary, language?: string, copy: TargetsCopy = TARGETS_COPY.en): string {
   if (target.mode === "beacon" && target.nextCheckinAt) {
-    return `Next ${formatTimestamp(target.nextCheckinAt)}`;
+    return formatMessage(copy.nextTime, { time: formatTimestamp(target.nextCheckinAt, language, copy.notReported) });
   }
-  if (target.lastCheckinAt) return `Seen ${formatTimestamp(target.lastCheckinAt)}`;
-  return "No check-in reported";
+  if (target.lastCheckinAt) return formatMessage(copy.seenTime, { time: formatTimestamp(target.lastCheckinAt, language, copy.notReported) });
+  return copy.noCheckin;
 }
 
-export function beaconTaskCountLabel(beacon: BeaconSummary): string {
+export function beaconTaskCountLabel(beacon: BeaconSummary, language?: string, copy: TargetsCopy = TARGETS_COPY.en): string {
   const total = beacon.taskCount ?? 0;
   const nonCompleted = beacon.nonCompletedTaskCount ?? 0;
-  return nonCompleted > 0 ? `${nonCompleted} non-completed / ${total} total` : `${total} total`;
+  const number = new Intl.NumberFormat(language);
+  return nonCompleted > 0
+    ? formatMessage(copy.pendingTaskCount, { pending: number.format(nonCompleted), total: number.format(total) })
+    : formatMessage(copy.taskCount, { total: number.format(total) });
 }
 
-export function operationLabel(operationId: OperationRecordId): string {
-  if (isTargetOperationId(operationId)) return OPERATION_LABELS[operationId];
-  if (isExecutionOperationId(operationId)) return executionActionPresentation(operationId).label;
-  return SESSION_OPERATION_LABELS[operationId];
+export function operationLabel(operationId: OperationRecordId, language: ApplicationLanguage = "en"): string {
+  const english = isTargetOperationId(operationId)
+    ? OPERATION_LABELS[operationId]
+    : isExecutionOperationId(operationId)
+      ? executionActionPresentation(operationId).label
+      : SESSION_OPERATION_LABELS[operationId];
+  return translateTargetOperationLabel(english, language);
 }
 
-export function operationStateLabel(state: TargetOperationState): string {
-  return state.split("-").map(capitalize).join(" ");
+export function operationStateLabel(state: TargetOperationState, copy: TargetsCopy = TARGETS_COPY.en): string {
+  const labels: Record<TargetOperationState, string> = {
+    queued: copy.queued,
+    submitting: copy.submitting,
+    submitted: copy.submitted,
+    running: copy.running,
+    completed: copy.completedState,
+    failed: copy.failed,
+    partial: copy.partial,
+    canceled: copy.canceled,
+    "cancel-requested": copy.cancelRequested,
+    "target-disappeared": copy.targetDisappeared,
+    "outcome-unknown": copy.outcomeUnknown,
+  };
+  return labels[state];
 }
 
 export function operationStateColor(
@@ -234,25 +257,21 @@ export function capabilityFor(
   return capabilities.find((capability) => capability.id === id);
 }
 
-export function formatTimestamp(value?: string): string {
-  if (!value) return "Not reported";
+export function formatTimestamp(value?: string, language?: string, missing = "Not reported"): string {
+  if (!value) return missing;
   const timestamp = new Date(value);
   if (Number.isNaN(timestamp.valueOf())) return value;
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(language, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(timestamp);
 }
 
-export function formatDuration(milliseconds?: number): string {
-  if (milliseconds === undefined) return "Not reported";
+export function formatDuration(milliseconds?: number, missing = "Not reported"): string {
+  if (milliseconds === undefined) return missing;
   if (milliseconds < 1_000) return `${milliseconds} ms`;
   const seconds = milliseconds / 1_000;
   if (seconds < 60) return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)} s`;
   const minutes = seconds / 60;
   return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)} min`;
-}
-
-function capitalize(value: string): string {
-  return value.length === 0 ? value : `${value[0]?.toUpperCase()}${value.slice(1)}`;
 }

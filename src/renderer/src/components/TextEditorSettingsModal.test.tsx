@@ -9,6 +9,7 @@ import {
   type TextEditorSettingsValues,
 } from "../../../shared/text-editor-settings-contracts";
 import { TextEditorSettingsModal } from "./TextEditorSettingsModal";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class ResizeObserver {
@@ -30,6 +31,13 @@ afterAll(() => {
 afterEach(cleanup);
 
 describe("TextEditorSettingsModal", () => {
+  it("localizes editor controls in German", () => {
+    render(<ApplicationLocaleProvider language="de"><ControlledSettingsModal /></ApplicationLocaleProvider>);
+    const dialog = screen.getByRole("dialog", { name: "Editoreinstellungen" });
+    expect(within(dialog).getByRole("switch", { name: "Zeilenumbruch" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
   it("presents every editor setting and all bundled fonts", async () => {
     const user = userEvent.setup();
     render(<ControlledSettingsModal />);

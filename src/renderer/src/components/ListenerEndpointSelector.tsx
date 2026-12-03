@@ -39,6 +39,9 @@ import {
   type ListenerInterfaceEndpointOption,
   type ListenerEndpointProtocol,
 } from "../pages/generate-listener-endpoint";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { LISTENER_ENDPOINT_COPY, type ListenerEndpointCopy } from "../i18n/listener-endpoint-copy";
+import { formatMessage } from "../i18n/messages";
 
 export interface ListenerEndpointSelectorProps {
   isOpen: boolean;
@@ -73,6 +76,9 @@ export function ListenerEndpointSelector({
   onOpenChange,
   onAddEndpoint,
 }: ListenerEndpointSelectorProps): React.JSX.Element {
+  const copy = useLocalizedCopy(LISTENER_ENDPOINT_COPY);
+  const language = useApplicationLanguage();
+  const number = new Intl.NumberFormat(language);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedInterfaceId, setSelectedInterfaceId] = useState<string | null>(null);
   const [interfaceInventory, setInterfaceInventory] = useState<InterfaceInventoryState>({
@@ -81,8 +87,8 @@ export function ListenerEndpointSelector({
   const interfaceRequest = useRef(0);
   const jobsReady = jobs.status === "ready" || jobs.status === "empty";
   const options = useMemo(
-    () => (jobs.status === "ready" ? listenerEndpointOptions(jobs.items) : []),
-    [jobs.items, jobs.status],
+    () => (jobs.status === "ready" ? listenerEndpointOptions(jobs.items, copy) : []),
+    [copy, jobs.items, jobs.status],
   );
   const hasWildcardListener = useMemo(
     () => options.some((option) => option.wildcardBinding !== undefined),
@@ -123,7 +129,7 @@ export function ListenerEndpointSelector({
         if (!result.ok || !result.value) {
           setInterfaceInventory({
             status: "error",
-            error: result.error ?? "Unable to read this machine's network interfaces.",
+            error: result.error ?? copy.interfacesLoadFailed,
           });
           return;
         }
@@ -132,7 +138,7 @@ export function ListenerEndpointSelector({
         if (request !== interfaceRequest.current) return;
         setInterfaceInventory({
           status: "error",
-          error: error instanceof Error ? error.message : "Unable to read this machine's network interfaces.",
+          error: error instanceof Error ? error.message : copy.interfacesLoadFailed,
         });
       }
     })();
@@ -140,7 +146,7 @@ export function ListenerEndpointSelector({
     return () => {
       if (request === interfaceRequest.current) interfaceRequest.current += 1;
     };
-  }, [connectionIncarnation, hasWildcardListener, isOpen, jobs.revision, managedServer]);
+  }, [connectionIncarnation, copy, hasWildcardListener, isOpen, jobs.revision, managedServer]);
 
   const selectedOption = useMemo(
     () => options.find((option) => option.id === selectedId),
@@ -153,13 +159,14 @@ export function ListenerEndpointSelector({
         return resolveManagedWildcardListenerEndpoint(
           selectedOption,
           managedServer.overview?.publicIpAddress,
+          copy,
         );
       }
       return interfaceInventory.status === "ready"
-        ? resolveWildcardListenerEndpoints(selectedOption, interfaceInventory.value, connectionServer)
+        ? resolveWildcardListenerEndpoints(selectedOption, interfaceInventory.value, connectionServer, copy)
         : undefined;
     },
-    [connectionServer, interfaceInventory, managedServer, selectedOption],
+    [connectionServer, copy, interfaceInventory, managedServer, selectedOption],
   );
   const interfaceOptions = interfaceResolution?.options ?? EMPTY_INTERFACE_OPTIONS;
 
@@ -210,11 +217,12 @@ export function ListenerEndpointSelector({
   }, [currentC2, onAddEndpoint, onOpenChange, selectedEndpoint, targetOs]);
 
   const addressSections = useMemo(
-    () => ADDRESS_SECTIONS.map((section) => ({
-      ...section,
-      options: interfaceOptions.filter((option) => option.scope === section.scope),
+    () => ADDRESS_SECTIONS.map((scope) => ({
+      scope,
+      label: addressSectionLabel(scope, copy),
+      options: interfaceOptions.filter((option) => option.scope === scope),
     })).filter((section) => section.options.length > 0),
-    [interfaceOptions],
+    [copy, interfaceOptions],
   );
 
   return (
@@ -231,10 +239,9 @@ export function ListenerEndpointSelector({
               <FontAwesomeIcon aria-hidden icon={faTowerBroadcast} className="size-4" />
             </Modal.Icon>
             <div className="min-w-0 flex-1">
-              <Modal.Heading>Add listener endpoint</Modal.Heading>
+              <Modal.Heading>{copy.addListenerEndpoint}</Modal.Heading>
               <p className="mt-0.5 text-xs font-normal leading-relaxed text-muted">
-                Choose an endpoint advertised by a running C2 listener. Untouched default content is replaced;
-                edited or selected endpoints are kept.
+                {copy.chooserDescription}
               </p>
             </div>
           </Modal.Header>
@@ -242,28 +249,28 @@ export function ListenerEndpointSelector({
           <Modal.Body className="gap-3">
             {jobs.status === "loading" ? (
               <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-center" role="status">
-                <Spinner aria-label="Loading running listeners" />
+                <Spinner aria-label={copy.loadingListeners} />
                 <div>
-                  <p className="text-sm font-medium text-foreground">Loading running listeners</p>
-                  <p className="mt-1 text-xs text-muted">Waiting for the connected server inventory.</p>
+                  <p className="text-sm font-medium text-foreground">{copy.loadingListeners}</p>
+                  <p className="mt-1 text-xs text-muted">{copy.waitingInventory}</p>
                 </div>
               </div>
             ) : jobs.status === "error" ? (
               <InventoryMessage
                 error
-                title="Listeners could not be loaded"
-                description={jobs.error ?? "Wait for the listener inventory to synchronize or reconnect before selecting an endpoint."}
+                title={copy.listenersLoadFailed}
+                description={jobs.error ?? copy.waitInventory}
               />
             ) : jobs.status === "unsupported" ? (
               <InventoryMessage
                 error
-                title="Listener inventory unavailable"
-                description={jobs.error ?? "The connected server does not expose a compatible listener inventory."}
+                title={copy.inventoryUnavailable}
+                description={jobs.error ?? copy.inventoryUnsupported}
               />
             ) : jobs.status === "idle" ? (
               <InventoryMessage
-                title="Listeners are not loaded"
-                description="Wait for the listener inventory to synchronize or reconnect before selecting an endpoint."
+                title={copy.listenersNotLoaded}
+                description={copy.waitInventory}
               />
             ) : options.length === 0 ? (
               <EmptyState size="sm" className="min-h-64">
@@ -271,9 +278,9 @@ export function ListenerEndpointSelector({
                   <EmptyState.Media variant="icon">
                     <FontAwesomeIcon aria-hidden icon={faTowerBroadcast} className="size-4" />
                   </EmptyState.Media>
-                  <EmptyState.Title>No compatible C2 listeners</EmptyState.Title>
+                  <EmptyState.Title>{copy.noCompatibleListeners}</EmptyState.Title>
                   <EmptyState.Description className="max-w-sm">
-                    Start a DNS, HTTP(S), or mTLS listener that advertises a usable callback address.
+                    {copy.startListener}
                   </EmptyState.Description>
                 </EmptyState.Header>
               </EmptyState>
@@ -282,12 +289,12 @@ export function ListenerEndpointSelector({
                 {jobs.page.truncated ? (
                   <div className="flex items-start gap-2.5 rounded-xl bg-warning-soft px-3 py-2.5 text-xs text-warning-soft-foreground" role="status">
                     <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} className="mt-0.5 size-3.5 shrink-0" />
-                    <p>Showing the first {jobs.page.limit} running jobs; additional listeners are not included.</p>
+                    <p>{formatMessage(copy.truncatedJobs, { limit: number.format(jobs.page.limit) })}</p>
                   </div>
                 ) : null}
                 <ScrollShadow hideScrollBar className="max-h-[22rem] overflow-y-auto rounded-2xl bg-surface-secondary p-1">
                   <ListBox
-                    aria-label="Running C2 listeners"
+                    aria-label={copy.runningListeners}
                     className="w-full"
                     selectedKeys={selectedId ? new Set([selectedId]) : new Set()}
                     selectionMode="single"
@@ -307,11 +314,11 @@ export function ListenerEndpointSelector({
                           id={option.id}
                           isDisabled={unavailable || alreadyAdded}
                           key={option.id}
-                          textValue={`${listenerProtocolLabel(option.protocol)} job ${option.jobId} ${
+                          textValue={`${listenerProtocolLabel(option.protocol)} ${formatMessage(copy.jobNumber, { id: number.format(option.jobId) })} ${
                             option.endpoint ??
                             (option.wildcardBinding
-                              ? `wildcard ${option.wildcardBinding.family}`
-                              : option.unavailableReason ?? "unavailable")
+                              ? formatMessage(copy.wildcardFamily, { family: option.wildcardBinding.family })
+                              : option.unavailableReason ?? copy.unavailable)
                           }`}
                         >
                           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-soft-foreground">
@@ -320,24 +327,24 @@ export function ListenerEndpointSelector({
                           <div className="min-w-0 flex-1">
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <Label className="text-sm font-semibold text-foreground">
-                                Job #{option.jobId}
+                                {formatMessage(copy.jobNumber, { id: number.format(option.jobId) })}
                               </Label>
                               <Chip size="sm" variant="soft">
                                 <Chip.Label>{listenerProtocolLabel(option.protocol)}</Chip.Label>
                               </Chip>
                               {alreadyAdded ? (
                                 <Chip color="success" size="sm" variant="soft">
-                                  <Chip.Label>Added</Chip.Label>
+                                  <Chip.Label>{copy.added}</Chip.Label>
                                 </Chip>
                               ) : null}
                               {unavailable ? (
                                 <Chip color="warning" size="sm" variant="soft">
-                                  <Chip.Label>Unavailable</Chip.Label>
+                                  <Chip.Label>{copy.unavailable}</Chip.Label>
                                 </Chip>
                               ) : null}
                               {wildcard ? (
                                 <Chip size="sm" variant="soft">
-                                  <Chip.Label>Wildcard</Chip.Label>
+                                  <Chip.Label>{copy.wildcard}</Chip.Label>
                                 </Chip>
                               ) : null}
                             </div>
@@ -348,7 +355,7 @@ export function ListenerEndpointSelector({
                             ) : null}
                             <p className="mt-1 text-[11px] leading-relaxed text-muted">
                               {wildcard
-                                ? `Bound to all ${option.wildcardBinding?.family} interfaces · choose a callback address below.`
+                                ? formatMessage(copy.wildcardDescription, { family: option.wildcardBinding?.family ?? "" })
                                 : option.unavailableReason ?? option.description}
                             </p>
                           </div>
@@ -366,19 +373,19 @@ export function ListenerEndpointSelector({
                   <section aria-labelledby="listener-callback-address-heading" className="space-y-2 pt-1">
                     <div>
                       <h3 className="text-sm font-semibold text-foreground" id="listener-callback-address-heading">
-                        Callback address
+                        {copy.callbackAddress}
                       </h3>
                       <p className="mt-0.5 text-xs text-muted">
                         {managedServer
-                          ? `Public IP reported for ${managedServer.name}.`
-                          : "Addresses configured on the machine running this GUI, ordered by routability."}
+                          ? formatMessage(copy.managedPublicIp, { name: managedServer.name })
+                          : copy.configuredAddresses}
                       </p>
                     </div>
 
                     {!managedServer && (interfaceInventory.status === "idle" || interfaceInventory.status === "loading") ? (
                       <div className="flex items-center gap-2.5 rounded-xl bg-default px-3 py-3 text-xs text-muted" role="status">
-                        <Spinner aria-label="Loading configured network interfaces" size="sm" />
-                        <p>Loading configured network interfaces…</p>
+                        <Spinner aria-label={copy.loadingInterfaces} size="sm" />
+                        <p>{copy.loadingInterfaces}</p>
                       </div>
                     ) : !managedServer && interfaceInventory.status === "error" ? (
                       <InterfaceMessage error message={interfaceInventory.error} />
@@ -387,7 +394,7 @@ export function ListenerEndpointSelector({
                     ) : (
                       <ScrollShadow hideScrollBar className="max-h-64 overflow-y-auto rounded-2xl bg-surface-secondary p-1">
                         <ListBox
-                          aria-label="Callback address"
+                          aria-label={copy.callbackAddress}
                           className="w-full"
                           selectedKeys={selectedInterfaceId ? new Set([selectedInterfaceId]) : new Set()}
                           selectionMode="single"
@@ -420,10 +427,10 @@ export function ListenerEndpointSelector({
 
           <Modal.Footer>
             <Button variant="tertiary" onPress={() => onOpenChange(false)}>
-              Cancel
+              {copy.cancel}
             </Button>
             <Button isDisabled={!canAdd} onPress={addSelectedEndpoint}>
-              Add endpoint
+              {copy.addEndpoint}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>
@@ -437,14 +444,13 @@ type InterfaceInventoryState =
   | { status: "ready"; value: LocalNetworkInterfaceInventory }
   | { status: "error"; error: string };
 
-const ADDRESS_SECTIONS: ReadonlyArray<{
-  scope: NetworkInterfaceAddressScope;
-  label: string;
-}> = [
-  { scope: "global", label: "Globally routable" },
-  { scope: "private", label: "Private" },
-  { scope: "loopback", label: "Localhost" },
-];
+const ADDRESS_SECTIONS: readonly NetworkInterfaceAddressScope[] = ["global", "private", "loopback"];
+
+function addressSectionLabel(scope: NetworkInterfaceAddressScope, copy: ListenerEndpointCopy): string {
+  if (scope === "global") return copy.globallyRoutable;
+  if (scope === "private") return copy.private;
+  return copy.localhost;
+}
 
 function InterfaceEndpointItem({
   option,
@@ -455,13 +461,14 @@ function InterfaceEndpointItem({
   currentC2: string;
   targetOs: string;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(LISTENER_ENDPOINT_COPY);
   const alreadyAdded = listenerEndpointAlreadyAdded(currentC2, option.endpoint, targetOs);
   return (
     <ListBox.Item
       className="rounded-xl px-3 py-2.5 data-[selected=true]:bg-surface"
       id={option.id}
       isDisabled={alreadyAdded}
-      textValue={`${option.endpoint} ${option.interfaceName} ${interfaceScopeLabel(option.scope)} ${option.family}`}
+      textValue={`${option.endpoint} ${option.interfaceName} ${interfaceScopeLabel(option.scope, copy)} ${option.family}`}
     >
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-default text-muted">
         <FontAwesomeIcon aria-hidden icon={faNetworkWired} className="size-3.5" />
@@ -469,12 +476,12 @@ function InterfaceEndpointItem({
       <div className="min-w-0 flex-1">
         <Label className="break-all font-mono text-xs text-foreground">{option.endpoint}</Label>
         <p className="mt-1 text-[11px] text-muted">
-          {option.interfaceName} · {interfaceScopeLabel(option.scope)} {option.family}
+          {option.interfaceName} · {interfaceScopeLabel(option.scope, copy)} {option.family}
         </p>
       </div>
       {alreadyAdded ? (
         <Chip color="success" size="sm" variant="soft">
-          <Chip.Label>Added</Chip.Label>
+          <Chip.Label>{copy.added}</Chip.Label>
         </Chip>
       ) : null}
       <ListBox.ItemIndicator className="shrink-0 text-accent">
@@ -506,10 +513,10 @@ function InterfaceMessage({ message, error = false }: { message: string; error?:
   );
 }
 
-function interfaceScopeLabel(scope: NetworkInterfaceAddressScope): string {
-  if (scope === "global") return "Public";
-  if (scope === "private") return "Private";
-  return "Loopback";
+function interfaceScopeLabel(scope: NetworkInterfaceAddressScope, copy: ListenerEndpointCopy): string {
+  if (scope === "global") return copy.public;
+  if (scope === "private") return copy.private;
+  return copy.loopback;
 }
 
 function InventoryMessage({

@@ -45,7 +45,7 @@ const mocked = vi.hoisted(() => {
   })];
   let change: (() => void) | undefined;
   let cursorChange: ((event: { position: { lineNumber: number; column: number } }) => void) | undefined;
-  type Action = { id: string; run: () => void; keybindings?: number[] };
+  type Action = { id: string; label: string; run: () => void; keybindings?: number[] };
   const actions = new Map<string, Action>();
   const actionDispose = vi.fn();
   const listenerDispose = vi.fn();
@@ -155,6 +155,7 @@ vi.mock("../editor/monaco-runtime", () => ({
 }));
 
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const disconnect = vi.fn();
 const observe = vi.fn();
@@ -205,6 +206,16 @@ afterEach(() => {
 });
 
 describe("CodeEditor", () => {
+  it("updates the Monaco save action on a locale change without replacing the editor", async () => {
+    const editor = <CodeEditor value="text" modelKey="document" onChange={vi.fn()} />;
+    const { rerender } = render(<ApplicationLocaleProvider language="en">{editor}</ApplicationLocaleProvider>);
+    await waitFor(() => expect(mocked.instance.addAction).toHaveBeenCalledWith(expect.objectContaining({ label: "Save" })));
+    rerender(<ApplicationLocaleProvider language="de">{editor}</ApplicationLocaleProvider>);
+    expect(mocked.instance.addAction).toHaveBeenLastCalledWith(expect.objectContaining({ label: "Speichern" }));
+    expect(mocked.create).toHaveBeenCalledOnce();
+    expect(mocked.actionDispose).toHaveBeenCalledOnce();
+  });
+
   it("reuses cached models and restores their view state across document switches", async () => {
     const onChange = vi.fn();
     const { rerender } = render(<CodeEditor value="one" modelKey="a" onChange={onChange} />);

@@ -4,7 +4,7 @@ import { lstat, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { BrowserWindow, dialog, ipcMain, nativeTheme, type IpcMainInvokeEvent, type WebContents } from "electron";
 
-import type { ApplicationSettingsState } from "../shared/application-settings-contracts.js";
+import { resolveApplicationLanguage, type ApplicationSettingsState } from "../shared/application-settings-contracts.js";
 import type { OperationResult } from "../shared/contracts.js";
 import {
   parseTextEditorSettingsUpdateInput,
@@ -19,6 +19,7 @@ import { SESSION_EDITOR_MAX_BYTES, type SessionDestructiveActionPlan } from "../
 import { WEBSITE_LIMITS, type OpenWebsiteTextEditorInput } from "../shared/website-contracts.js";
 import { hardenWindow, isSameRendererDocument } from "./security.js";
 import { textEditorWindowOptions } from "./window-options.js";
+import { formatNativeMessage, nativeMessagesForLanguage } from "./native-messages.js";
 
 interface TextEditorWindowsOptions {
   readonly rendererUrl: string;
@@ -136,6 +137,16 @@ export class TextEditorWindows {
         }
       });
     }
+  }
+
+  refreshLanguage(): void {
+    for (const state of this.#states.values()) {
+      if (!state.window.isDestroyed()) this.#setTitle(state);
+    }
+  }
+
+  #copy() {
+    return nativeMessagesForLanguage(resolveApplicationLanguage(this.#options.getApplicationSettings()));
   }
 
   async open(initial: InitialTextEditorDocument = {}): Promise<void> {
@@ -282,19 +293,21 @@ export class TextEditorWindows {
 
   #canDiscard(state: EditorState, forcePrompt = false): boolean {
     if (state.busy) {
-      dialog.showMessageBoxSync(state.window, { type: "info", title: "Text Editor", message: "Wait for the file operation to finish before closing.", buttons: ["OK"] });
+      const copy = this.#copy();
+      dialog.showMessageBoxSync(state.window, { type: "info", title: copy.textEditorTitle, message: copy.waitForFileOperation, buttons: [copy.ok] });
       return false;
     }
     if (!state.dirty && !forcePrompt) return true;
+    const copy = this.#copy();
     return dialog.showMessageBoxSync(state.window, {
-      type: "warning", title: "Unsaved changes", message: `Discard changes to ${state.document.title}?`,
-      detail: "Your unsaved changes will be lost.", buttons: ["Cancel", "Discard Changes"],
+      type: "warning", title: copy.unsavedChanges, message: formatNativeMessage(copy.discardChangesTo, { title: state.document.title }),
+      detail: copy.unsavedChangesLost, buttons: [copy.cancel, copy.discardChanges],
       defaultId: 0, cancelId: 0, noLink: true,
     }) === 1;
   }
 
   #setTitle(state: EditorState): void {
-    state.window.setTitle(`${state.dirty ? "● " : ""}${state.document.title} — Text Editor`);
+    state.window.setTitle(`${state.dirty ? "● " : ""}${state.document.title} — ${this.#copy().textEditorTitle}`);
     state.window.setDocumentEdited(state.dirty);
   }
 
@@ -379,7 +392,7 @@ export class TextEditorWindows {
     state.allowClose = false;
     const revision = state.dirtyRevision;
     try {
-      const result = await dialog.showOpenDialog(state.window, { title: "Open text file", properties: ["openFile"] });
+      const result = await dialog.showOpenDialog(state.window, { title: this.#copy().openTextFile, properties: ["openFile"] });
       this.#requireSender(event);
       const path = result.filePaths[0];
       if (result.canceled || !path) return { ok: true, value: null };
@@ -423,9 +436,9 @@ export class TextEditorWindows {
         const saved = await this.#options.website.save(state.website.binding, text, async () => {
           this.#requireSender(event);
           const result = await dialog.showMessageBox(state.window, {
-            type: "warning", title: "Replace hosted content?", message: `Replace ${state.document.title}?`,
-            detail: "The existing website content will be overwritten on the connected server.",
-            buttons: ["Cancel", "Replace content"], defaultId: 0, cancelId: 0, noLink: true,
+            type: "warning", title: this.#copy().replaceHostedContent, message: formatNativeMessage(this.#copy().replaceDocument, { title: state.document.title }),
+            detail: this.#copy().replaceHostedContentDetail,
+            buttons: [this.#copy().cancel, this.#copy().replaceContent], defaultId: 0, cancelId: 0, noLink: true,
           });
           this.#requireSender(event);
           return result.response === 1;
@@ -465,7 +478,7 @@ export class TextEditorWindows {
     try {
       let path = state.filePath;
       if (!path || input.saveAs) {
-        const result = await dialog.showSaveDialog(state.window, { title: "Save text file", defaultPath: path ?? state.document.title });
+        const result = await dialog.showSaveDialog(state.window, { title: this.#copy().saveTextFile, defaultPath: path ?? state.document.title });
         this.#requireSender(event);
         if (result.canceled || !result.filePath) return { ok: true, value: null };
         path = result.filePath;

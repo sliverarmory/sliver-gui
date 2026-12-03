@@ -21,6 +21,9 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import type { BuildSummary, ProfileSummary, SliverSnapshot } from "../../../shared/contracts";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { BUILDS_COPY, type BuildsCopy } from "../i18n/builds-copy";
+import { formatMessage } from "../i18n/messages";
 
 interface BuildsPageProps {
   snapshot: SliverSnapshot;
@@ -34,6 +37,8 @@ type DeleteTarget =
   | undefined;
 
 export function BuildsPage({ snapshot }: BuildsPageProps) {
+  const copy = useLocalizedCopy(BUILDS_COPY);
+  const language = useApplicationLanguage();
   const buildInventory = snapshot.domains.builds;
   const stagingAuthoritative =
     (buildInventory.status === "ready" || buildInventory.status === "empty") && !buildInventory.page.truncated;
@@ -88,19 +93,19 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
   async function downloadBuild(name: string) {
     const result = await window.sliver.downloadBuild(name);
     if (!result.ok || !result.value) {
-      toast.danger("Download failed", { description: result.error });
+      toast.danger(copy.downloadFailed, { description: result.error });
       return;
     }
     if (result.value.saved) {
-      toast.success("Archived build saved", { description: result.value.fileName });
+      toast.success(copy.archiveSaved, { description: result.value.fileName });
     } else {
-      toast.info("Save cancelled", { description: "The archived build remains on the server." });
+      toast.info(copy.saveCancelled, { description: copy.archiveRemains });
     }
   }
 
   async function generateFromProfile(name: string) {
-    const loadingToastId = toast("Generating implant", {
-      description: `Building from ${name}. This can take several minutes.`,
+    const loadingToastId = toast(copy.generating, {
+      description: formatMessage(copy.buildingFrom, { name }),
       isLoading: true,
       timeout: 0,
     });
@@ -108,20 +113,20 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
       const result = await window.sliver.generateFromProfile({ profileName: name, name: "" });
       toast.close(loadingToastId);
       if (!result.ok || !result.value) {
-        toast.danger("Profile generation failed", {
-          description: result.error ?? "The server rejected the request.",
+        toast.danger(copy.generationFailed, {
+          description: result.error ?? copy.serverRejected,
         });
         return;
       }
       if (result.value.saved) {
-        toast.success("Artifact generated", { description: result.value.fileName });
+        toast.success(copy.artifactGenerated, { description: result.value.fileName });
       } else {
-        toast.info("Artifact generated", { description: "Saving was cancelled." });
+        toast.info(copy.artifactGenerated, { description: copy.savingCancelled });
       }
     } catch (error) {
       toast.close(loadingToastId);
-      toast.danger("Profile generation failed", {
-        description: error instanceof Error ? error.message : "The generation request could not be completed.",
+      toast.danger(copy.generationFailed, {
+        description: error instanceof Error ? error.message : copy.generationIncomplete,
       });
     }
   }
@@ -134,10 +139,10 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
         ? await window.sliver.deleteBuild(deleteTarget.name)
         : await window.sliver.deleteProfile(deleteTarget.name);
       if (!result.ok) {
-        toast.danger(`Could not delete ${deleteTarget.kind}`, { description: result.error });
+        toast.danger(deleteTarget.kind === "build" ? copy.deleteBuildFailed : copy.deleteProfileFailed, { description: result.error });
         return;
       }
-      toast.success(`${deleteTarget.kind === "build" ? "Build" : "Profile"} deleted`, {
+      toast.success(deleteTarget.kind === "build" ? copy.buildDeleted : copy.profileDeleted, {
         description: deleteTarget.name,
       });
       setDeleteTarget(undefined);
@@ -148,8 +153,8 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
 
   async function applyStagedBuilds() {
     if (!stagingAuthoritative) {
-      toast.danger("Build inventory incomplete", {
-        description: "Wait for the complete build inventory to synchronize before replacing the HTTP staging allowlist.",
+      toast.danger(copy.inventoryIncomplete, {
+        description: copy.waitForInventory,
       });
       return;
     }
@@ -157,11 +162,14 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
     try {
       const result = await window.sliver.setStagedBuilds([...draftStaged]);
       if (!result.ok) {
-        toast.danger("Could not update staged builds", { description: result.error });
+        toast.danger(copy.stageUpdateFailed, { description: result.error });
         return;
       }
-      toast.success("HTTP stage selection updated", {
-        description: `${draftStaged.size} ${draftStaged.size === 1 ? "build" : "builds"} available to staging endpoints.`,
+      toast.success(copy.stageUpdated, {
+        description: formatMessage(copy.stageAvailable, {
+          count: new Intl.NumberFormat(language).format(draftStaged.size),
+          builds: draftStaged.size === 1 ? copy.build : copy.builds,
+        }),
       });
     } finally {
       setIsUpdatingStage(false);
@@ -171,7 +179,7 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
   const buildColumns: DataGridColumn<BuildSummary>[] = [
     {
       id: "name",
-      header: "Build",
+      header: capitalizeFirst(copy.build, language),
       accessorKey: "name",
       isRowHeader: true,
       allowsSorting: true,
@@ -179,13 +187,13 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
       cell: (build) => (
         <div className="min-w-0 py-1">
           <p className="truncate font-medium text-foreground">{build.name}</p>
-          <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{build.configId || "ad hoc"}</p>
+          <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{build.configId || copy.adHoc}</p>
         </div>
       ),
     },
     {
       id: "target",
-      header: "Target",
+      header: copy.target,
       accessorKey: "target",
       allowsSorting: true,
       minWidth: 140,
@@ -193,32 +201,32 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
     },
     {
       id: "format",
-      header: "Format",
+      header: copy.format,
       accessorKey: "format",
       minWidth: 120,
       cell: (build) => <Chip size="sm" variant="soft">{build.format}</Chip>,
     },
     {
       id: "type",
-      header: "Mode",
+      header: copy.mode,
       accessorKey: "implantType",
       minWidth: 110,
       cell: (build) => <span className="capitalize text-sm text-muted">{build.implantType}</span>,
     },
     {
       id: "staged",
-      header: "HTTP stage",
+      header: copy.httpStage,
       accessorKey: "staged",
       minWidth: 120,
       cell: (build) => (
         <Chip size="sm" color={build.staged ? "success" : "default"} variant="soft">
-          {build.staged ? "Staged" : "Not staged"}
+          {build.staged ? copy.staged : copy.notStaged}
         </Chip>
       ),
     },
     {
       id: "c2",
-      header: "C2",
+      header: copy.c2,
       minWidth: 180,
       cell: (build) => <span className="line-clamp-2 font-mono text-[11px] text-muted">{build.c2.join(", ") || "—"}</span>,
     },
@@ -229,8 +237,8 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
       width: 100,
       cell: (build) => (
         <div className="flex justify-end gap-1">
-          <IconAction label="Download archived build" icon={faDownload} onPress={() => void downloadBuild(build.name)} />
-          <IconAction label="Delete build" icon={faTrash} danger onPress={() => setDeleteTarget({ kind: "build", name: build.name })} />
+          <IconAction label={copy.downloadArchive} icon={faDownload} onPress={() => void downloadBuild(build.name)} />
+          <IconAction label={copy.deleteBuild} icon={faTrash} danger onPress={() => setDeleteTarget({ kind: "build", name: build.name })} />
         </div>
       ),
     },
@@ -239,7 +247,7 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
   const profileColumns: DataGridColumn<ProfileSummary>[] = [
     {
       id: "name",
-      header: "Profile",
+      header: capitalizeFirst(copy.profile, language),
       accessorKey: "name",
       isRowHeader: true,
       allowsSorting: true,
@@ -251,10 +259,10 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
         </div>
       ),
     },
-    { id: "target", header: "Target", accessorKey: "target", minWidth: 150, cell: (profile) => <span className="font-mono text-xs text-muted">{profile.target}</span> },
-    { id: "format", header: "Format", accessorKey: "format", minWidth: 120, cell: (profile) => <Chip size="sm" variant="soft">{profile.format}</Chip> },
-    { id: "type", header: "Mode", accessorKey: "implantType", minWidth: 110, cell: (profile) => <span className="capitalize text-sm text-muted">{profile.implantType}</span> },
-    { id: "c2", header: "C2", minWidth: 200, cell: (profile) => <span className="line-clamp-2 font-mono text-[11px] text-muted">{profile.c2.join(", ") || "—"}</span> },
+    { id: "target", header: copy.target, accessorKey: "target", minWidth: 150, cell: (profile) => <span className="font-mono text-xs text-muted">{profile.target}</span> },
+    { id: "format", header: copy.format, accessorKey: "format", minWidth: 120, cell: (profile) => <Chip size="sm" variant="soft">{profile.format}</Chip> },
+    { id: "type", header: copy.mode, accessorKey: "implantType", minWidth: 110, cell: (profile) => <span className="capitalize text-sm text-muted">{profile.implantType}</span> },
+    { id: "c2", header: copy.c2, minWidth: 200, cell: (profile) => <span className="line-clamp-2 font-mono text-[11px] text-muted">{profile.c2.join(", ") || "—"}</span> },
     {
       id: "actions",
       header: "",
@@ -262,8 +270,8 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
       width: 100,
       cell: (profile) => (
         <div className="flex justify-end gap-1">
-          <IconAction label="Generate from profile" icon={faPlay} onPress={() => void generateFromProfile(profile.name)} />
-          <IconAction label="Delete profile" icon={faTrash} danger onPress={() => setDeleteTarget({ kind: "profile", name: profile.name })} />
+          <IconAction label={copy.generateFromProfile} icon={faPlay} onPress={() => void generateFromProfile(profile.name)} />
+          <IconAction label={copy.deleteProfile} icon={faTrash} danger onPress={() => setDeleteTarget({ kind: "profile", name: profile.name })} />
         </div>
       ),
     },
@@ -273,25 +281,25 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
     <div className="page-stack">
       <section className="page-heading">
         <div>
-          <div className="eyebrow"><FontAwesomeIcon icon={faBoxesStacked} /> Artifact library</div>
-          <h1>Builds and profiles</h1>
-          <p>Download archived artifacts, choose HTTP staging candidates, and reuse server-side configurations.</p>
+          <div className="eyebrow"><FontAwesomeIcon icon={faBoxesStacked} /> {copy.artifactLibrary}</div>
+          <h1>{copy.heading}</h1>
+          <p>{copy.description}</p>
         </div>
         <div className="flex gap-2">
-          <Chip size="sm" variant="soft">{inventoryCountLabel(snapshot.builds.length, buildInventory.page.total, "build")}</Chip>
-          <Chip size="sm" variant="soft">{inventoryCountLabel(snapshot.profiles.length, snapshot.domains.profiles.page.total, "profile")}</Chip>
+          <Chip size="sm" variant="soft">{inventoryCountLabel(snapshot.builds.length, buildInventory.page.total, "build", copy, language)}</Chip>
+          <Chip size="sm" variant="soft">{inventoryCountLabel(snapshot.profiles.length, snapshot.domains.profiles.page.total, "profile", copy, language)}</Chip>
         </div>
       </section>
 
       <Tabs defaultSelectedKey="builds" variant="secondary">
         <Tabs.ListContainer className="w-fit max-w-full">
-          <Tabs.List aria-label="Builds and profiles tables">
+          <Tabs.List aria-label={copy.tables}>
             <Tabs.Tab id="builds">
-              Builds
+              {capitalizeFirst(copy.builds, language)}
               <Tabs.Indicator />
             </Tabs.Tab>
             <Tabs.Tab id="profiles">
-              Profiles
+              {capitalizeFirst(copy.profiles, language)}
               <Tabs.Indicator />
             </Tabs.Tab>
           </Tabs.List>
@@ -302,18 +310,18 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
             <Card.Header className="flex-row items-center gap-3">
               <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faBoxArchive} /></span>
               <div className="min-w-0 flex-1">
-                <Card.Title>Archived builds</Card.Title>
+                <Card.Title>{copy.archivedBuilds}</Card.Title>
                 <Card.Description>
                   {stagingAuthoritative
-                    ? "Selection controls the server's complete HTTP staging allowlist."
-                    : "HTTP staging changes are unavailable until the complete build inventory is loaded."}
+                    ? copy.selectionControls
+                    : copy.stagingUnavailable}
                 </Card.Description>
               </div>
-              {isStageDirty ? <Chip size="sm" color="warning" variant="soft">Unsaved staging changes</Chip> : null}
+              {isStageDirty ? <Chip size="sm" color="warning" variant="soft">{copy.unsavedStaging}</Chip> : null}
             </Card.Header>
             <Card.Content className="p-0">
               <DataGrid
-                aria-label="Archived Sliver builds"
+                aria-label={copy.archivedSliverBuilds}
                 data={visibleBuilds}
                 columns={buildColumns}
                 getRowId={(build) => build.name}
@@ -341,6 +349,8 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
               />
               <TablePagination
                 itemName="build"
+                copy={copy}
+                language={language}
                 page={currentBuildPage}
                 totalItems={snapshot.builds.length}
                 onPageChange={setBuildPage}
@@ -349,19 +359,21 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
             {!stagingAuthoritative ? (
               <Card.Footer className="border-t border-warning/30 bg-warning/10 px-5 py-4" role="status">
                 <p className="text-xs text-warning">
-                  Showing {snapshot.builds.length} of {buildInventory.page.total} builds. Staging selection is read-only because
-                  a replace-all update could remove unseen server builds.
+                  {formatMessage(copy.showingTruncated, {
+                    visible: new Intl.NumberFormat(language).format(snapshot.builds.length),
+                    total: new Intl.NumberFormat(language).format(buildInventory.page.total),
+                  })}
                 </p>
               </Card.Footer>
             ) : isStageDirty ? (
               <Card.Footer className="flex items-center justify-between border-t border-border px-5 py-4">
-                <p className="text-xs text-muted">This is a replace-all operation; unchecked builds stop being stageable.</p>
+                <p className="text-xs text-muted">{copy.replaceAllWarning}</p>
                 <div className="flex gap-2">
                   <Button size="sm" variant="tertiary" onPress={() => setDraftStaged(new Set(serverStaged))}>
-                    <FontAwesomeIcon icon={faXmark} /> Discard
+                    <FontAwesomeIcon icon={faXmark} /> {copy.discard}
                   </Button>
                   <Button size="sm" isPending={isUpdatingStage} onPress={() => void applyStagedBuilds()}>
-                    <FontAwesomeIcon icon={faLayerGroup} /> Apply staging set
+                    <FontAwesomeIcon icon={faLayerGroup} /> {copy.applyStaging}
                   </Button>
                 </div>
               </Card.Footer>
@@ -374,13 +386,13 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
             <Card.Header className="flex-row items-center gap-3">
               <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faFileShield} /></span>
               <div className="min-w-0 flex-1">
-                <Card.Title>Generation profiles</Card.Title>
-                <Card.Description>Reusable configurations stored on the connected server.</Card.Description>
+                <Card.Title>{copy.generationProfiles}</Card.Title>
+                <Card.Description>{copy.profileDescription}</Card.Description>
               </div>
             </Card.Header>
             <Card.Content className="p-0">
               <DataGrid
-                aria-label="Sliver generation profiles"
+                aria-label={copy.sliverProfiles}
                 data={visibleProfiles}
                 columns={profileColumns}
                 getRowId={(profile) => profile.name}
@@ -395,6 +407,8 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
               />
               <TablePagination
                 itemName="profile"
+                copy={copy}
+                language={language}
                 page={currentProfilePage}
                 totalItems={snapshot.profiles.length}
                 onPageChange={setProfilePage}
@@ -407,11 +421,11 @@ export function BuildsPage({ snapshot }: BuildsPageProps) {
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         onOpenChange={(open) => { if (!open) setDeleteTarget(undefined); }}
-        title={deleteTarget ? `Delete ${deleteTarget.name}?` : "Delete item?"}
+        title={deleteTarget ? formatMessage(copy.deleteNamed, { name: deleteTarget.name }) : copy.deleteItem}
         description={deleteTarget?.kind === "profile"
-          ? "Deleting this server-side profile also deletes every build associated with it. This cannot be undone."
-          : "The archived artifact will be removed from the server. Any copies already saved to disk are not affected."}
-        confirmLabel={deleteTarget?.kind === "profile" ? "Delete profile and builds" : "Delete build"}
+          ? copy.deleteProfileDescription
+          : copy.deleteBuildDescription}
+        confirmLabel={deleteTarget?.kind === "profile" ? copy.deleteProfileAndBuilds : copy.deleteBuild}
         isPending={isDeleting}
         onConfirm={confirmDelete}
       />
@@ -450,24 +464,26 @@ function IconAction({
 }
 
 function BuildEmptyState() {
+  const copy = useLocalizedCopy(BUILDS_COPY);
   return (
     <EmptyState size="sm" className="py-14">
       <EmptyState.Media><FontAwesomeIcon icon={faServer} /></EmptyState.Media>
       <EmptyState.Content>
-        <EmptyState.Title>No archived builds</EmptyState.Title>
-        <EmptyState.Description>Generate an implant to create the first server-side archive.</EmptyState.Description>
+        <EmptyState.Title>{copy.noBuilds}</EmptyState.Title>
+        <EmptyState.Description>{copy.noBuildsDescription}</EmptyState.Description>
       </EmptyState.Content>
     </EmptyState>
   );
 }
 
 function ProfileEmptyState() {
+  const copy = useLocalizedCopy(BUILDS_COPY);
   return (
     <EmptyState size="sm" className="py-14">
       <EmptyState.Media><FontAwesomeIcon icon={faFileShield} /></EmptyState.Media>
       <EmptyState.Content>
-        <EmptyState.Title>No saved profiles</EmptyState.Title>
-        <EmptyState.Description>Save the current Generate form as a reusable profile.</EmptyState.Description>
+        <EmptyState.Title>{copy.noProfiles}</EmptyState.Title>
+        <EmptyState.Description>{copy.noProfilesDescription}</EmptyState.Description>
       </EmptyState.Content>
     </EmptyState>
   );
@@ -475,11 +491,15 @@ function ProfileEmptyState() {
 
 function TablePagination({
   itemName,
+  copy,
+  language,
   page,
   totalItems,
   onPageChange,
 }: {
   itemName: "build" | "profile";
+  copy: BuildsCopy;
+  language: string;
   page: number;
   totalItems: number;
   onPageChange: (page: number) => void;
@@ -489,26 +509,28 @@ function TablePagination({
   const totalPages = pageCount(totalItems);
   const firstItem = (page - 1) * TABLE_PAGE_SIZE + 1;
   const lastItem = Math.min(page * TABLE_PAGE_SIZE, totalItems);
-  const pluralName = `${itemName}s`;
+  const singularName = itemName === "build" ? copy.build : copy.profile;
+  const pluralName = itemName === "build" ? copy.builds : copy.profiles;
+  const number = new Intl.NumberFormat(language);
 
   return (
     <Pagination
-      aria-label={`${pluralName} table pages`}
+      aria-label={formatMessage(copy.tablePages, { items: pluralName })}
       className="border-t border-separator px-5 py-3"
       size="sm"
     >
       <Pagination.Summary>
-        <span className="tabular-nums">{firstItem}–{lastItem}</span> of {totalItems} {pluralName}
+        <span className="tabular-nums">{number.format(firstItem)}–{number.format(lastItem)}</span> {copy.of} {number.format(totalItems)} {pluralName}
       </Pagination.Summary>
       <Pagination.Content>
         <Pagination.Item>
           <Pagination.Previous
-            aria-label={`Previous ${itemName} page`}
+            aria-label={formatMessage(copy.previousPage, { item: singularName })}
             isDisabled={page === 1}
             onPress={() => onPageChange(page - 1)}
           >
             <Pagination.PreviousIcon />
-            <span>Previous</span>
+            <span>{copy.previous}</span>
           </Pagination.Previous>
         </Pagination.Item>
         {paginationTokens(page, totalPages).map((token) => (
@@ -519,7 +541,7 @@ function TablePagination({
           ) : (
             <Pagination.Item key={token}>
               <Pagination.Link
-                aria-label={`${pluralName} page ${token}`}
+                aria-label={formatMessage(copy.numberedPage, { items: pluralName, page: number.format(token) })}
                 isActive={token === page}
                 onPress={() => onPageChange(token)}
               >
@@ -530,11 +552,11 @@ function TablePagination({
         ))}
         <Pagination.Item>
           <Pagination.Next
-            aria-label={`Next ${itemName} page`}
+            aria-label={formatMessage(copy.nextPage, { item: singularName })}
             isDisabled={page === totalPages}
             onPress={() => onPageChange(page + 1)}
           >
-            <span>Next</span>
+            <span>{copy.next}</span>
             <Pagination.NextIcon />
           </Pagination.Next>
         </Pagination.Item>
@@ -601,7 +623,13 @@ function setKey(values: Set<string>): string {
   return [...values].sort().join("\u0000");
 }
 
-function inventoryCountLabel(visible: number, total: number, singular: string): string {
-  const count = total > visible ? `${visible} of ${total}` : String(total);
-  return `${count} ${total === 1 ? singular : `${singular}s`}`;
+function inventoryCountLabel(visible: number, total: number, item: "build" | "profile", copy: BuildsCopy, language: string): string {
+  const number = new Intl.NumberFormat(language);
+  const count = total > visible ? `${number.format(visible)} ${copy.of} ${number.format(total)}` : number.format(total);
+  const noun = item === "build" ? (total === 1 ? copy.build : copy.builds) : (total === 1 ? copy.profile : copy.profiles);
+  return `${count} ${noun}`;
+}
+
+function capitalizeFirst(value: string, language: string): string {
+  return value.charAt(0).toLocaleUpperCase(language) + value.slice(1);
 }

@@ -26,8 +26,10 @@ import type {
 } from "../../shared/cloud-deployment-ipc";
 import type { AwsAlbRedirectorOptions, AwsCrackstationOptions, AwsDeploymentOptions, AzureDeploymentOptions, DiscoverAwsOptionsInput } from "../../shared/cloud-provider-inventory";
 import type { OperationResult } from "../../shared/contracts";
+import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../shared/application-settings-contracts";
 import type { SshHostKeyReview, SshOpenTabResult } from "../../shared/ssh-contracts";
 import { CloudDeploymentWindowApp } from "./CloudDeploymentWindowApp";
+import { ApplicationLocaleProvider } from "./i18n/ApplicationLocaleProvider";
 
 vi.mock("./components/CloudProvisioningTerminal", () => ({
   CloudProvisioningTerminal: ({ transcript }: {
@@ -54,7 +56,6 @@ const AZURE_LOGIN_TOKEN = "c9b06d16-8a57-427f-a9de-c762c3f45f8c";
 const SSH_REVIEW_TOKEN = "r".repeat(43);
 
 let currentSnapshot: CloudDeploymentSnapshot;
-let themeListener: ((dark: boolean) => void) | undefined;
 let changedListener: ((scope: CloudDeploymentChangeScope) => void) | undefined;
 let navigationListener: ((request: CloudDeploymentNavigationRequest) => void) | undefined;
 let capturedCredential: CreateCloudCredentialInput | undefined;
@@ -447,6 +448,8 @@ const detectCurrentEgressIpv4 = vi.fn(async (): Promise<OperationResult<CurrentE
 }));
 
 const api: CloudDeploymentAPI = {
+  getApplicationSettings: vi.fn(async () => DEFAULT_APPLICATION_SETTINGS_STATE),
+  onApplicationSettingsChanged: vi.fn(() => () => undefined),
   getSnapshot: vi.fn(async () => ({ ok: true as const, value: currentSnapshot })),
   refreshDeployments: vi.fn(async () => ({ ok: true as const, value: { state: currentSnapshot.state, refreshErrors: currentSnapshot.refreshErrors } })),
   getProvisioningTranscripts: vi.fn(async () => ({
@@ -578,10 +581,7 @@ const api: CloudDeploymentAPI = {
     navigationListener = listener;
     return unsubscribeNavigation;
   }),
-  onThemeChanged: vi.fn((listener) => {
-    themeListener = listener;
-    return unsubscribeTheme;
-  }),
+  onThemeChanged: vi.fn(() => unsubscribeTheme),
 };
 
 beforeAll(() => {
@@ -619,7 +619,6 @@ afterAll(() => {
 beforeEach(() => {
   toast.clear();
   currentSnapshot = emptySnapshot;
-  themeListener = undefined;
   changedListener = undefined;
   navigationListener = undefined;
   capturedCredential = undefined;
@@ -713,6 +712,20 @@ async function openServerActions(
 }
 
 describe("CloudDeploymentWindowApp", () => {
+  it("switches credential setup from German to Brazilian Portuguese without remounting", async () => {
+    const user = userEvent.setup();
+    const view = render(
+      <ApplicationLocaleProvider language="de"><CloudDeploymentWindowApp /></ApplicationLocaleProvider>,
+    );
+    await user.click(await screen.findByRole("tab", { name: /Anmeldedaten/u }));
+    expect(screen.getByRole("heading", { name: "Anbieter-Anmeldeinformationen" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Anbieter-Anmeldeinformationen hinzufügen" })).toBeInTheDocument();
+
+    view.rerender(<ApplicationLocaleProvider language="pt-BR"><CloudDeploymentWindowApp /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Credenciais do provedor" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Adicionar credencial do provedor" })).toBeInTheDocument();
+  });
+
   it("keeps the main deployment action on Sliver Server and explains dependent prerequisites", async () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
@@ -966,7 +979,7 @@ describe("CloudDeploymentWindowApp", () => {
     expect(screen.queryByRole("button", { name: "Server actions for gpu-worker" })).not.toBeInTheDocument();
   });
 
-  it("loads an accessible standalone dashboard and responds to bounded native events", async () => {
+  it("loads an accessible standalone dashboard and responds to bounded change events", async () => {
     const view = renderCloudDeploymentApp();
 
     expect(await screen.findByRole("heading", { name: "Cloud Deployment" })).toBeInTheDocument();
@@ -978,16 +991,12 @@ describe("CloudDeploymentWindowApp", () => {
     expect(screen.queryByText("Encrypted credentials")).not.toBeInTheDocument();
     expect(document.title).toBe("Cloud Deployment");
 
-    act(() => themeListener?.(false));
-    expect(document.documentElement).toHaveClass("light");
-    act(() => themeListener?.(true));
-    expect(document.documentElement).toHaveClass("dark");
-
     act(() => changedListener?.("snapshot"));
     await waitFor(() => expect(api.getSnapshot).toHaveBeenCalledTimes(2));
 
     view.unmount();
-    expect(unsubscribeTheme).toHaveBeenCalledOnce();
+    expect(api.onThemeChanged).not.toHaveBeenCalled();
+    expect(unsubscribeTheme).not.toHaveBeenCalled();
     expect(unsubscribeChanged).toHaveBeenCalledOnce();
     expect(unsubscribeNavigation).toHaveBeenCalledOnce();
   });

@@ -6,6 +6,7 @@ import type { CloudDeploymentAPI } from "../../../shared/cloud-deployment-ipc";
 import type { CloudDnsRecord, CloudDnsZone } from "../../../shared/cloud-dns-contracts";
 import type { OperationResult } from "../../../shared/contracts";
 import { CloudDnsPanel } from "./CloudDnsPanel";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const credentials: readonly CloudCredentialSummary[] = [
   { id: "aws-account", provider: "aws", label: "Production AWS", persistence: "secure", createdAt: "2026-09-21T00:00:00Z", defaultRegion: "us-east-1", sshUsername: "ubuntu" },
@@ -56,6 +57,15 @@ function setup(): ReturnType<typeof userEvent.setup> {
 }
 
 describe("Cloud DNS management", () => {
+  it("switches DNS management copy between German and Brazilian Portuguese", async () => {
+    const { rerender } = render(<ApplicationLocaleProvider language="de"><CloudDnsPanel api={api} credentials={credentials} onShowCredentials={onShowCredentials} /></ApplicationLocaleProvider>);
+    expect(await screen.findByRole("grid", { name: "DNS-Zonen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alle Einträge" })).toBeInTheDocument();
+
+    rerender(<ApplicationLocaleProvider language="pt-BR"><CloudDnsPanel api={api} credentials={credentials} onShowCredentials={onShowCredentials} /></ApplicationLocaleProvider>);
+    expect(await screen.findByRole("grid", { name: "Zonas DNS" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Todos os registros" })).toBeInTheDocument();
+  });
   it("starts with zones, drills into a zone, and searches records across all zones", async () => {
     const user = setup();
     await screen.findByRole("grid", { name: "DNS zones" });

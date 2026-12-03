@@ -56,6 +56,29 @@ describe("ApplicationSettingsProvider", () => {
     expect(document.documentElement.style.colorScheme).toBe("light");
   });
 
+  it("uses native theme events for an isolated window when its media query differs", async () => {
+    media.setMatches(false);
+    installSettingsAPI();
+    let publishNativeTheme!: (dark: boolean) => void;
+    const api: ApplicationSettingsAPI = {
+      getApplicationSettings: vi.fn().mockResolvedValue(applicationSettings({ theme: "system" })),
+      onApplicationSettingsChanged: vi.fn(() => vi.fn()),
+      onThemeChanged: vi.fn((listener) => {
+        publishNativeTheme = listener;
+        listener(true);
+        return vi.fn();
+      }),
+    };
+    renderProvider(api);
+
+    expect(await screen.findByTestId("revision")).toHaveTextContent("0");
+    await waitFor(() => expect(document.documentElement).toHaveClass("dark"));
+    act(() => media.setMatches(false));
+    expect(document.documentElement).toHaveClass("dark");
+    act(() => publishNativeTheme(false));
+    expect(document.documentElement).toHaveClass("light");
+  });
+
   it("applies an explicit theme and application reduced-motion override", async () => {
     installSettingsAPI({
       getApplicationSettings: vi.fn().mockResolvedValue(applicationSettings({

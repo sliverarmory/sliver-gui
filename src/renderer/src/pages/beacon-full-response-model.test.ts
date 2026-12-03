@@ -15,6 +15,15 @@ function build(description: string, value: unknown): BeaconFullResponseModel {
 function textBytes(data: string) { return { encoding: "utf-8", bytes: data.length, data }; }
 
 describe("complete beacon response presentation", () => {
+  it("localizes German and Brazilian Portuguese labels while preserving target data", () => {
+    const response = { format: "json" as const, text: JSON.stringify({ Files: [{ Name: "Original Name", IsDir: true, Size: "17" }] }) };
+    const german = buildBeaconFullResponse(task("LsReq"), response, "de");
+    const portuguese = buildBeaconFullResponse(task("LsReq"), response, "pt-BR");
+    expect(german.sections[0]).toMatchObject({ kind: "table", title: "Dateien", columns: ["Name", "Typ", "Größe"], rows: [["Original Name", "Verzeichnis", "17 B"]] });
+    expect(portuguese.sections[0]).toMatchObject({ kind: "table", title: "Arquivos", columns: ["Nome", "Tipo", "Tamanho"], rows: [["Original Name", "Diretório", "17 B"]] });
+    const service = buildBeaconFullResponse(task("ServicesReq"), { format: "json", text: JSON.stringify({ Details: [{ Name: "Do Not Translate", Status: 4, StartupType: 2 }] }) }, "pt-BR");
+    expect(service.sections[0]).toMatchObject({ title: "Serviços", columns: ["Nome", "Status", "Inicialização"], rows: [["Do Not Translate", "Em execução", "Automático"]] });
+  });
   it("renders every directory row as a table with full names and readable metadata", () => {
     const longName = "full-name".repeat(1_000);
     const model = build("LsReq", {

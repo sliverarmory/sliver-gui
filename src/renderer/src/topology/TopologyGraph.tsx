@@ -10,6 +10,8 @@ import type { TopologyDocument, TopologyEdge, TopologyNode } from "../../../shar
 import { createElkGraph, extractTopologyLayout, topologyLayoutInput, type LayoutNode, type TopologyLayoutInput } from "./topology-layout-input";
 import { spreadLocalRedirectors } from "./spread-local-redirectors";
 import { TopologyIcon } from "./TopologyIcon";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { TOPOLOGY_COPY, type TopologyCopy } from "../i18n/topology-copy";
 
 type NodeDecorator = (node: TopologyNode, content: ReactNode) => ReactNode;
 type GraphNode = Node<{ resource: TopologyNode; decorateNode?: NodeDecorator; connectionHandles?: string[] }, "resource" | "enclosure">;
@@ -23,6 +25,31 @@ interface CachedViewport {
 interface GeometryCache { layouts: Map<string, LayoutNode[]>; viewport?: CachedViewport }
 // Window-local display state only. No infrastructure data is written to disk.
 const geometryCache = new Map<string, GeometryCache>();
+
+function topologyKindLabel(kind: string, copy: TopologyCopy): string {
+  if (copy === TOPOLOGY_COPY.en) return kind.replace(/[-_]/gu, " ");
+  const labels: Record<string, string> = {
+    client: copy.client,
+    server: copy.server,
+    cloud: copy.cloud,
+    session: copy.session,
+    beacon: copy.beacon,
+    operator: copy.operator,
+    egress: copy.egress,
+    crackstation: copy.crackstation,
+    "external-builder": copy.externalBuilder,
+    "http-redirector": copy.httpRedirector,
+    relay: copy.pivotRelay,
+    "aws-gpu": copy.gpu,
+    "alb-redirector": copy.loadBalancer,
+  };
+  return labels[kind] ?? kind.replace(/[-_]/gu, " ");
+}
+
+function topologyFreshnessLabel(freshness: TopologyNode["freshness"], copy: TopologyCopy): string {
+  if (copy === TOPOLOGY_COPY.en) return freshness;
+  return freshness === "current" ? copy.current : freshness === "stale" ? copy.stale : copy.unknown;
+}
 
 // React Flow interpolates identifiers into DOM selectors. Keep its identifiers
 // selector-safe while preserving arbitrary JSON identities in resource data.
@@ -47,6 +74,7 @@ function cacheGeometry(scopeId: string, key: string, nodes: LayoutNode[]): Geome
 
 const ResourceNode = memo(function ResourceNode({ id, data, selected }: NodeProps<GraphNode>) {
   const node = data.resource;
+  const copy = useLocalizedCopy(TOPOLOGY_COPY);
   const compact = useStore((state) => state.transform[2] < 0.55);
   const updateNodeInternals = useUpdateNodeInternals();
   const handlesKey = JSON.stringify(data.connectionHandles);
@@ -68,14 +96,14 @@ const ResourceNode = memo(function ResourceNode({ id, data, selected }: NodeProp
           <span className="topology-node__kind">
             {node.kind === "session" || node.kind === "beacon"
               ? <TopologyIcon name={node.kind} className="topology-node__kind-icon" /> : null}
-            {node.kind.replace(/[-_]/gu, " ")}
+            {topologyKindLabel(node.kind, copy)}
           </span>
           <strong title={node.label}>{node.label}</strong>
         </div>
       </div>
       <p className="topology-node__subtitle" title={node.subtitle}>{node.subtitle || node.statusLabel}</p>
       <div className="topology-node__status"><span className="topology-status-dot" />
-        {node.freshness === "current" ? node.statusLabel : `${node.statusLabel} · ${node.freshness}`}
+        {node.freshness === "current" ? node.statusLabel : `${node.statusLabel} · ${topologyFreshnessLabel(node.freshness, copy)}`}
       </div>
       <Handle type="source" position={Position.Right} isConnectable={false} />
       {data.connectionHandles?.map((id, index, handles) => <Handle key={id} id={id} type="source"
@@ -138,6 +166,7 @@ export function TopologyGraph(props: TopologyGraphProps) {
 }
 
 function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpen = false }: TopologyGraphProps) {
+  const copy = useLocalizedCopy(TOPOLOGY_COPY);
   const flow = useReactFlow<GraphNode, GraphEdge>();
   const canvasRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef(selection);
@@ -237,7 +266,7 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
       settled = true;
       terminate();
       setBusy(false);
-      setLayoutError("Layout took too long. Filter the graph or use the List view.");
+      setLayoutError(copy.layoutTimeout);
     }, 20_000);
     const failed = () => {
       if (settled) return;
@@ -245,7 +274,7 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
       window.clearTimeout(timeout);
       terminate();
       setBusy(false);
-      setLayoutError("Automatic layout is unavailable. The List view remains available.");
+      setLayoutError(copy.layoutUnavailable);
     };
     try {
       engine = new ELK({
@@ -277,7 +306,7 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
       failed();
     }
     return () => { settled = true; window.clearTimeout(timeout); terminate(); };
-  }, [scopeId, structureKey, reset, flow]);
+  }, [scopeId, structureKey, reset, flow, copy]);
 
   useEffect(() => () => {
     const cache = cacheForScope(scopeId);
@@ -311,14 +340,14 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
         style: { width: position.width, height: position.height },
         ...(resource.parentId && positions.has(resource.parentId) && resources.has(resource.parentId) ? { parentId: flowElementId(resource.parentId), extent: "parent" as const } : {}),
         selected: selection?.type === "node" && selection.id === resource.id,
-        ariaLabel: [resource.label, resource.kind,
+        ariaLabel: [resource.label, topologyKindLabel(resource.kind, copy),
           ...(resource.kind === "http-redirector" ? [resource.subtitle] : []),
-          resource.statusLabel, resource.freshness].filter(Boolean).join(", "),
+          resource.statusLabel, topologyFreshnessLabel(resource.freshness, copy)].filter(Boolean).join(", "),
       }];
     });
     nodesRef.current = next;
     setNodes(next);
-  }, [document.nodes, document.edges, geometry, selection, decorateNode]);
+  }, [document.nodes, document.edges, geometry, selection, decorateNode, copy]);
 
   const edges = useMemo((): GraphEdge[] => document.edges.filter((edge) => edge.role !== "containment").map((relationship) => ({
     id: flowElementId(relationship.id), source: flowElementId(relationship.source), target: flowElementId(relationship.target),
@@ -357,7 +386,7 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
     }
   }, [document.edges, select]);
 
-  return <div ref={canvasRef} className="topology-graph" data-testid="topology-graph" aria-label="Infrastructure topology" aria-busy={busy}>
+  return <div ref={canvasRef} className="topology-graph" data-testid="topology-graph" aria-label={copy.infrastructureTopology} aria-busy={busy}>
     <ReactFlow<GraphNode, GraphEdge>
       nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
       onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
@@ -380,8 +409,8 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
       nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
       minZoom={0.15} maxZoom={1.8} fitView={false} multiSelectionKeyCode={null}
       ariaLabelConfig={{
-        "node.a11yDescription.default": "Press Enter to inspect. Use arrow keys to adjust its display position. Press Escape to deselect.",
-        "edge.a11yDescription.default": "Press Enter to inspect this relationship. Press Escape to deselect.",
+        "node.a11yDescription.default": copy.nodeInstructions,
+        "edge.a11yDescription.default": copy.edgeInstructions,
       }}
     >
       <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
@@ -390,28 +419,28 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
         fit={fitAvailableSpace} onFitted={rememberAutomaticViewport} />
     </ReactFlow>
     <div className="topology-graph__controls">
-      <Button isIconOnly size="sm" variant="secondary" aria-label="Zoom out" onPress={() => {
+      <Button isIconOnly size="sm" variant="secondary" aria-label={copy.zoomOut} onPress={() => {
         rememberViewport();
         void flow.zoomOut().then(() => rememberViewport());
       }}><span aria-hidden="true">−</span></Button>
-      <Button isIconOnly size="sm" variant="secondary" aria-label="Zoom in" onPress={() => {
+      <Button isIconOnly size="sm" variant="secondary" aria-label={copy.zoomIn} onPress={() => {
         rememberViewport();
         void flow.zoomIn().then(() => rememberViewport());
       }}><span aria-hidden="true">+</span></Button>
       <Button size="sm" variant="secondary" onPress={() => {
         rememberViewport();
         void fitAvailableSpace().then(() => rememberViewport());
-      }}>Fit view</Button>
+      }}>{copy.fitView}</Button>
       <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => {
         setUserViewport(false);
         const cache = cacheForScope(scopeId);
         if (cache.viewport) cache.viewport = { ...cache.viewport, source: "automatic" };
         setReset((value) => value + 1);
-      }}>Reset layout</Button>
+      }}>{copy.resetLayout}</Button>
     </div>
-    {busy ? <div className="topology-graph__message" role="status">Arranging infrastructure…</div> : null}
+    {busy ? <div className="topology-graph__message" role="status">{copy.arranging}</div> : null}
     {layoutError ? <div className="topology-graph__message" role="alert">{layoutError}</div> : null}
-    {!busy && !layoutError && !document.nodes.length ? <div className="topology-graph__message">No matching infrastructure.</div> : null}
+    {!busy && !layoutError && !document.nodes.length ? <div className="topology-graph__message">{copy.noMatch}</div> : null}
   </div>;
 }
 

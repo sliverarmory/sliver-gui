@@ -36,6 +36,9 @@ import { formatCommandPaletteShortcut, isApplePlatform } from "./CommandPaletteS
 import { CodeEditor, type CodeEditorHandle, type CodeEditorKeybindings } from "./CodeEditor";
 import { useApplicationContextMenuScope } from "./ApplicationContextMenu";
 import { TextEditorLanguageSelector } from "./TextEditorLanguageSelector";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { editorWorkspaceCopy } from "../i18n/editor-workspace-copy";
+import { formatMessage } from "../i18n/messages";
 
 export interface TextEditorWorkspaceProps {
   /** Mount with key={document.id} when replacing a document. */
@@ -83,6 +86,8 @@ export function TextEditorWorkspace({
   onEditorSettingsChange,
   onOpenSettings,
 }: TextEditorWorkspaceProps): React.JSX.Element {
+  const copy = useLocalizedCopy(editorWorkspaceCopy);
+  const applicationLanguage = useApplicationLanguage();
   const [text, setText] = useState(document.text);
   const [savedText, setSavedText] = useState(document.text);
   const [title, setTitle] = useState(document.title);
@@ -143,8 +148,8 @@ export function TextEditorWorkspace({
         editingContext.current.documentId === document.id && !editingContext.current.readOnly
       ) handle.deleteSelection(selection.state);
     } catch {
-      toast.danger(cut ? "Could not cut the editor selection" : "Could not copy the editor selection", {
-        description: "Clipboard access failed. Keep the selection active and try again.",
+      toast.danger(cut ? copy.cutFailed : copy.copyFailed, {
+        description: copy.clipboardWriteFailed,
       });
     }
   };
@@ -163,8 +168,8 @@ export function TextEditorWorkspace({
       ) return;
       handle.pasteText(clipboardText, selection.state);
     } catch {
-      toast.danger("Could not paste into the editor", {
-        description: "Clipboard access failed. Copy text and try Paste again.",
+      toast.danger(copy.pasteFailed, {
+        description: copy.clipboardReadFailed,
       });
     }
   };
@@ -173,21 +178,21 @@ export function TextEditorWorkspace({
     signalBuiltInPolicyToMain: false,
     actions: [{
       id: "text-editor-undo",
-      label: "Undo",
+      label: copy.undo,
       icon: faArrowRotateLeft,
       isDisabled: !ready || readOnly || !editorMenu.canUndo,
       shortcut: shortcutLabel("textEditorUndo"),
       onAction: () => editor.current?.undo(),
     }, {
       id: "text-editor-redo",
-      label: "Redo",
+      label: copy.redo,
       icon: faArrowRotateRight,
       isDisabled: !ready || readOnly || !editorMenu.canRedo,
       shortcut: shortcutLabel("textEditorRedo"),
       onAction: () => editor.current?.redo(),
     }, {
       id: "text-editor-cut",
-      label: "Cut",
+      label: copy.cut,
       icon: faScissors,
       isDisabled: !ready || readOnly || !editorMenu.hasSelection,
       separatorBefore: true,
@@ -195,27 +200,27 @@ export function TextEditorWorkspace({
       onAction: () => copySelection(true),
     }, {
       id: "text-editor-copy",
-      label: "Copy",
+      label: copy.copy,
       icon: faCopy,
       isDisabled: !ready || !editorMenu.hasSelection,
       shortcut: standardShortcut("C"),
       onAction: () => copySelection(false),
     }, {
       id: "text-editor-paste",
-      label: "Paste",
+      label: copy.paste,
       icon: faPaste,
       isDisabled: !ready || readOnly,
       shortcut: standardShortcut("V"),
       onAction: pasteClipboard,
     }, {
       id: "text-editor-delete",
-      label: "Delete",
+      label: copy.delete,
       icon: faTrashCan,
       isDisabled: !ready || readOnly || !editorMenu.hasSelection,
       onAction: () => editor.current?.deleteSelection(),
     }, {
       id: "text-editor-select-all",
-      label: "Select All",
+      label: copy.selectAll,
       icon: faArrowPointer,
       isDisabled: !ready || !editorMenu.hasText,
       separatorBefore: true,
@@ -284,12 +289,12 @@ export function TextEditorWorkspace({
         setTitle(result.title);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The document could not be saved.");
+      setError(cause instanceof Error ? cause.message : copy.saveFailed);
     } finally {
       pendingRef.current = false;
       setPending(null);
     }
-  }, [dirty, document.readOnly, document.remote, document.website, onSave, ready, text]);
+  }, [copy, dirty, document.readOnly, document.remote, document.website, onSave, ready, text]);
 
   const open = useCallback(async (): Promise<void> => {
     if (!onOpen || document.remote || document.website || pendingRef.current) return;
@@ -297,9 +302,9 @@ export function TextEditorWorkspace({
     setPending("open");
     setError(undefined);
     try { await onOpen(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "The document could not be opened."); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : copy.openFailed); }
     finally { pendingRef.current = false; setPending(null); }
-  }, [document.remote, document.website, onOpen]);
+  }, [copy, document.remote, document.website, onOpen]);
 
   useEffect(() => {
     const run = (action: TextEditorShortcutAction): void => {
@@ -347,66 +352,66 @@ export function TextEditorWorkspace({
   }, [activeEditorSettings, apple, onOpenSettings, open, save, shortcuts, updateEditorSettings]);
   const eol = useMemo(() => {
     const endings = new Set(text.match(/\r\n|\r|\n/gu));
-    if (endings.size > 1) return "Mixed EOL";
+    if (endings.size > 1) return copy.mixedEol;
     return endings.has("\r\n") ? "CRLF" : endings.has("\r") ? "CR" : "LF";
-  }, [text]);
+  }, [copy, text]);
 
-  return <div className="text-editor-window flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-label="Text editor workspace">
+  return <div className="text-editor-window flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-label={copy.workspace}>
     <header className="text-editor-header flex shrink-0 flex-wrap items-center justify-between gap-2 pe-4 ps-[var(--text-editor-header-start,1rem)] py-2">
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
         <h1 className="truncate text-base font-semibold" title={title}>{title}</h1>
-        <p className="shrink-0 text-xs text-muted" role="status">{document.readOnly ? "Read only" : pending === "save" ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</p>
+        <p className="shrink-0 text-xs text-muted" role="status">{document.readOnly ? copy.readOnly : pending === "save" ? copy.saving : dirty ? copy.unsavedChanges : copy.saved}</p>
       </div>
       <div className="flex items-center gap-2">
         {onOpen && !document.remote && !document.website && <Tooltip delay={250}>
           <Button size="sm" variant="tertiary" onPress={() => void open()} isDisabled={pending !== null}
-            render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorOpen")} />}>Open…</Button>
-          <Tooltip.Content>{`Open · ${shortcutLabel("textEditorOpen")}`}</Tooltip.Content>
+            render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorOpen")} />}>{copy.open}</Button>
+          <Tooltip.Content>{`${copy.open} · ${shortcutLabel("textEditorOpen")}`}</Tooltip.Content>
         </Tooltip>}
         {!document.remote && !document.website && <Tooltip delay={250}>
           <Button size="sm" variant="tertiary" onPress={() => void save(true)} isDisabled={!ready || document.readOnly || pending !== null}
-            render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorSaveAs")} />}>Save As…</Button>
-          <Tooltip.Content>{`Save As · ${shortcutLabel("textEditorSaveAs")}`}</Tooltip.Content>
+            render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorSaveAs")} />}>{copy.saveAs}</Button>
+          <Tooltip.Content>{`${copy.saveAs} · ${shortcutLabel("textEditorSaveAs")}`}</Tooltip.Content>
         </Tooltip>}
         <Tooltip delay={250}>
           <Button size="sm" onPress={() => void save()} isPending={pending === "save"}
             isDisabled={!ready || !dirty || document.readOnly || pending !== null}
-            render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorSave")} />}>Save</Button>
-          <Tooltip.Content>{`Save · ${shortcutLabel("textEditorSave")}`}</Tooltip.Content>
+            render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorSave")} />}>{copy.save}</Button>
+          <Tooltip.Content>{`${copy.save} · ${shortcutLabel("textEditorSave")}`}</Tooltip.Content>
         </Tooltip>
       </div>
     </header>
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-separator px-4 py-2" role="group" aria-label="Editor controls">
-      <Tooltip delay={250}><Button isIconOnly size="sm" variant="ghost" aria-label="Undo" isDisabled={!ready || readOnly}
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-separator px-4 py-2" role="group" aria-label={copy.controls}>
+      <Tooltip delay={250}><Button isIconOnly size="sm" variant="ghost" aria-label={copy.undo} isDisabled={!ready || readOnly}
         render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorUndo")} />}
         onPress={() => editor.current?.undo()}><FontAwesomeIcon icon={faArrowRotateLeft} /></Button>
-        <Tooltip.Content>{`Undo · ${shortcutLabel("textEditorUndo")}`}</Tooltip.Content></Tooltip>
-      <Tooltip delay={250}><Button isIconOnly size="sm" variant="ghost" aria-label="Redo" isDisabled={!ready || readOnly}
+        <Tooltip.Content>{`${copy.undo} · ${shortcutLabel("textEditorUndo")}`}</Tooltip.Content></Tooltip>
+      <Tooltip delay={250}><Button isIconOnly size="sm" variant="ghost" aria-label={copy.redo} isDisabled={!ready || readOnly}
         render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorRedo")} />}
         onPress={() => editor.current?.redo()}><FontAwesomeIcon icon={faArrowRotateRight} /></Button>
-        <Tooltip.Content>{`Redo · ${shortcutLabel("textEditorRedo")}`}</Tooltip.Content></Tooltip>
+        <Tooltip.Content>{`${copy.redo} · ${shortcutLabel("textEditorRedo")}`}</Tooltip.Content></Tooltip>
       <Tooltip delay={250}><Button size="sm" variant="ghost" isDisabled={!ready}
         render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorFind")} />}
-        onPress={() => editor.current?.find()}>Find</Button>
-        <Tooltip.Content>{`Find · ${shortcutLabel("textEditorFind")}`}</Tooltip.Content></Tooltip>
+        onPress={() => editor.current?.find()}>{copy.find}</Button>
+        <Tooltip.Content>{`${copy.find} · ${shortcutLabel("textEditorFind")}`}</Tooltip.Content></Tooltip>
       <Tooltip delay={250}><Button size="sm" variant="ghost" isDisabled={!ready || readOnly}
         render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorReplace")} />}
-        onPress={() => editor.current?.replace()}>Replace</Button>
-        <Tooltip.Content>{`Replace · ${shortcutLabel("textEditorReplace")}`}</Tooltip.Content></Tooltip>
+        onPress={() => editor.current?.replace()}>{copy.replace}</Button>
+        <Tooltip.Content>{`${copy.replace} · ${shortcutLabel("textEditorReplace")}`}</Tooltip.Content></Tooltip>
       <Tooltip delay={250}><Button size="sm" variant={activeEditorSettings.wordWrap ? "secondary" : "ghost"} aria-pressed={activeEditorSettings.wordWrap}
         render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorWordWrap")} />}
-        onPress={() => updateEditorSettings({ ...activeEditorSettings, wordWrap: !activeEditorSettings.wordWrap })}>Word Wrap</Button>
-        <Tooltip.Content>{`Word Wrap · ${shortcutLabel("textEditorWordWrap")}`}</Tooltip.Content></Tooltip>
+        onPress={() => updateEditorSettings({ ...activeEditorSettings, wordWrap: !activeEditorSettings.wordWrap })}>{copy.wordWrap}</Button>
+        <Tooltip.Content>{`${copy.wordWrap} · ${shortcutLabel("textEditorWordWrap")}`}</Tooltip.Content></Tooltip>
       <Tooltip delay={250}><Button size="sm" variant="ghost" isDisabled={!ready}
         render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorCommandPalette")} />}
-        onPress={() => editor.current?.commandPalette()}>Commands</Button>
-        <Tooltip.Content>{`Command Palette · ${shortcutLabel("textEditorCommandPalette")}`}</Tooltip.Content></Tooltip>
+        onPress={() => editor.current?.commandPalette()}>{copy.commands}</Button>
+        <Tooltip.Content>{`${copy.commandPalette} · ${shortcutLabel("textEditorCommandPalette")}`}</Tooltip.Content></Tooltip>
       <div className="ml-auto flex items-center gap-2">
         <TextEditorLanguageSelector language={language} languages={languages} onChange={setLanguage} />
-        <Tooltip delay={250}><Button isIconOnly size="sm" variant="ghost" aria-label="Editor settings"
+        <Tooltip delay={250}><Button isIconOnly size="sm" variant="ghost" aria-label={copy.editorSettings}
           render={(props) => <button {...props} aria-keyshortcuts={shortcutAria("textEditorSettings")} />}
           onPress={() => onOpenSettings?.()}><FontAwesomeIcon icon={faGear} /></Button>
-          <Tooltip.Content>{`Editor settings · ${shortcutLabel("textEditorSettings")}`}</Tooltip.Content></Tooltip>
+          <Tooltip.Content>{`${copy.editorSettings} · ${shortcutLabel("textEditorSettings")}`}</Tooltip.Content></Tooltip>
       </div>
     </div>
     {error && <p role="alert" className="shrink-0 px-6 py-3 text-sm text-danger">{error}</p>}
@@ -415,7 +420,7 @@ export function TextEditorWorkspace({
       onPointerDownCapture={(event) => updateEditorMenu(event.target)}
       onContextMenu={(event) => updateEditorMenu(event.target)}>
       <CodeEditor modelKey={document.id} value={text} language={language} theme={theme} readOnly={readOnly}
-        ariaLabel="Document text" editorHandleRef={editor} wordWrap={activeEditorSettings.wordWrap}
+        ariaLabel={copy.documentText} editorHandleRef={editor} wordWrap={activeEditorSettings.wordWrap}
         minimap={activeEditorSettings.minimap} fontSize={activeEditorSettings.fontSize}
         fontFamily={`"${fontFamily}", monospace`} tabSize={activeEditorSettings.tabSize}
         insertSpaces={activeEditorSettings.insertSpaces} lineNumbers={activeEditorSettings.lineNumbers}
@@ -430,9 +435,9 @@ export function TextEditorWorkspace({
           setText(value);
         }} />
     </div>
-    <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-separator px-6 py-2 text-xs tabular-nums text-muted" aria-label="Editor status">
-      <span>Ln {cursor.lineNumber}, Col {cursor.column}</span>
-      <span>{text.length.toLocaleString()} characters</span>
+    <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-separator px-6 py-2 text-xs tabular-nums text-muted" aria-label={copy.status}>
+      <span>{formatMessage(copy.lineColumn, { line: cursor.lineNumber.toLocaleString(applicationLanguage), column: cursor.column.toLocaleString(applicationLanguage) })}</span>
+      <span>{formatMessage(copy.characters, { count: text.length.toLocaleString(applicationLanguage) })}</span>
       <span className="ml-auto">UTF-8</span><span>{eol}</span>
     </footer>
   </div>;

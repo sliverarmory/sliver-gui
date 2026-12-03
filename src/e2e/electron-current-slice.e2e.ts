@@ -1126,6 +1126,7 @@ async function assertCloudDeploymentSurface(
     frozen: true,
     keys: [
       ...Object.keys(CLOUD_DEPLOYMENT_IPC_INVOKE),
+      "onApplicationSettingsChanged",
       "onAwsLoginProgress",
       "onChanged",
       "onNavigationRequested",

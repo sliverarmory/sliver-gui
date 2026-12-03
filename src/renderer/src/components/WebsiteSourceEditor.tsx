@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 
 import type { WebsitePreviewLanguage } from "../editor/website-preview-languages";
 import { useApplicationSettings } from "./ApplicationSettingsProvider";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { editorAuxCopy } from "../i18n/editor-aux-copy";
 
 export interface WebsiteSourceEditorProps {
   text: string;
@@ -14,6 +16,7 @@ let sourceSequence = 0;
 
 /** A disposable syntax viewer. No application actions or editable model handles are exposed. */
 export function WebsiteSourceEditor({ text, language, ariaLabel }: WebsiteSourceEditorProps): React.JSX.Element {
+  const copy = useLocalizedCopy(editorAuxCopy);
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
@@ -82,8 +85,8 @@ export function WebsiteSourceEditor({ text, language, ariaLabel }: WebsiteSource
   return (
     <div className="relative h-[min(420px,52vh)] min-h-48 min-w-0 overflow-hidden rounded-xl border border-separator" data-website-source-editor={language}>
       <div className="absolute inset-0" ref={container} />
-      {!ready && !error ? <p className="p-4 text-sm text-muted" role="status">Loading source editor…</p> : null}
-      {error ? <div className="absolute inset-0 overflow-auto p-4"><p className="mb-2 text-xs text-warning" role="status">Syntax highlighting is unavailable. Showing source as plain text.</p><pre aria-label={ariaLabel} className="whitespace-pre font-mono text-xs">{text}</pre></div> : null}
+      {!ready && !error ? <p className="p-4 text-sm text-muted" role="status">{copy.sourceLoading}</p> : null}
+      {error ? <div className="absolute inset-0 overflow-auto p-4"><p className="mb-2 text-xs text-warning" role="status">{copy.sourceUnavailable}</p><pre aria-label={ariaLabel} className="whitespace-pre font-mono text-xs">{text}</pre></div> : null}
     </div>
   );
 }

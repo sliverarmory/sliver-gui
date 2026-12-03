@@ -14,8 +14,13 @@ import { AuxiliaryWindowFrame } from "./components/AuxiliaryWindowFrame";
 import { RemoteOverwriteDialog } from "./components/RemoteOverwriteDialog";
 import { TextEditorWorkspace } from "./components/TextEditorWorkspace";
 import { TextEditorSettingsModal } from "./components/TextEditorSettingsModal";
+import { useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
+import { editorWindowCopy } from "./i18n/editor-window-copy";
 
 export function TextEditorWindowApp(): React.JSX.Element {
+  const copy = useLocalizedCopy(editorWindowCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const api = window.textEditor;
   const settings = useApplicationSettings();
   const [document, setDocument] = useState<TextEditorDocument>();
@@ -37,13 +42,13 @@ export function TextEditorWindowApp(): React.JSX.Element {
   editorSettingsRef.current = editorSettings;
 
   useEffect(() => {
-    if (!api) { setError("The text editor is unavailable in this window."); return; }
+    if (!api) { setError(copyRef.current.editorUnavailable); return; }
     let active = true;
     void api.getDocument().then((result) => {
       if (!active) return;
       if (result.ok && result.value) setDocument(result.value);
-      else setError(result.ok ? "The document is unavailable." : result.error);
-    }).catch(() => { if (active) setError("The document could not be loaded."); });
+      else setError(result.ok ? copyRef.current.documentUnavailable : result.error);
+    }).catch(() => { if (active) setError(copyRef.current.documentLoadFailed); });
     return () => { active = false; };
   }, [api]);
 
@@ -57,7 +62,7 @@ export function TextEditorWindowApp(): React.JSX.Element {
     };
     const unsubscribe = api.onEditorSettingsChanged(apply);
     void api.getEditorSettings().then(apply).catch(() => {
-      if (active) setError("Editor settings could not be loaded. Defaults are active for this window.");
+      if (active) setError(copyRef.current.settingsLoadFailed);
     });
     return () => { active = false; unsubscribe(); };
   }, [api]);
@@ -77,7 +82,7 @@ export function TextEditorWindowApp(): React.JSX.Element {
   const dirtyChanged = useCallback((dirty: boolean): void => {
     void api?.setDirty(dirty).then((result) => {
       if (!result.ok) setError(result.error);
-    }).catch(() => setError("The window could not track unsaved changes. Keep this window open until your work is saved."));
+    }).catch(() => setError(copyRef.current.unsavedTrackingFailed));
   }, [api]);
 
   const clearOverwriteRequest = useCallback((requestId?: string): void => {
@@ -102,7 +107,7 @@ export function TextEditorWindowApp(): React.JSX.Element {
       }
       clearOverwriteRequest(request.requestId);
     }).catch(() => {
-      setOverwriteResponseError("The overwrite decision could not be sent. Try again while this window remains open.");
+      setOverwriteResponseError(copyRef.current.overwriteDecisionFailed);
     }).finally(() => {
       if (respondingRequestIdRef.current === request.requestId) {
         respondingRequestIdRef.current = undefined;
@@ -127,7 +132,7 @@ export function TextEditorWindowApp(): React.JSX.Element {
         settings: next,
       });
       if (!result.ok || !result.value) {
-        let message = result.ok ? "Editor settings could not be saved." : result.error;
+        let message = result.ok ? copy.settingsSaveFailed : result.error;
         try {
           const latest = await api.getEditorSettings();
           if (latest.revision !== submittedRevision) {
@@ -135,7 +140,7 @@ export function TextEditorWindowApp(): React.JSX.Element {
             setEditorSettings(latest);
             setSettingsDraft(settingsValues(latest));
             setSettingsDraftRevision(latest.revision);
-            message = `${message} The latest settings are loaded for review.`;
+            message = `${message} ${copy.latestSettingsLoaded}`;
           }
         } catch {
           // Keep the submitted draft when the latest revision cannot be read.
@@ -150,14 +155,14 @@ export function TextEditorWindowApp(): React.JSX.Element {
       setSettingsDraftRevision(result.value.revision);
       if (closeOnSuccess) setSettingsOpen(false);
     } catch {
-      const message = "Editor settings could not be saved.";
+      const message = copy.settingsSaveFailed;
       setSettingsError(message);
       if (!settingsOpen) setError(message);
     } finally {
       settingsSavingRef.current = false;
       setSettingsSaving(false);
     }
-  }, [api, settingsOpen]);
+  }, [api, copy, settingsOpen]);
 
   const openSettings = useCallback((): void => {
     setSettingsDraft(settingsValues(editorSettingsRef.current));
@@ -167,7 +172,7 @@ export function TextEditorWindowApp(): React.JSX.Element {
   }, []);
 
   return <>
-    <AuxiliaryWindowFrame ariaLabel="Text Editor" className="text-editor-window-surface flex min-w-0 flex-col">
+    <AuxiliaryWindowFrame ariaLabel={copy.editorWindow} className="text-editor-window-surface flex min-w-0 flex-col">
       {error && <p role="alert" className="px-6 py-4 text-sm text-danger">{error}</p>}
       {document && api ? <TextEditorWorkspace key={document.id} document={document}
         theme={settings?.resolvedTheme ?? "dark"} {...(settings ? { shortcuts: settings.settings } : {})} onDirtyChange={dirtyChanged}
@@ -187,7 +192,7 @@ export function TextEditorWindowApp(): React.JSX.Element {
           const result = await api.openFile();
           if (!result.ok) throw new Error(result.error);
           if (result.value) setDocument(result.value);
-        } })} /> : !error && <p role="status" className="p-6 text-sm text-muted">Loading document…</p>}
+        } })} /> : !error && <p role="status" className="p-6 text-sm text-muted">{copy.loadingDocument}</p>}
     </AuxiliaryWindowFrame>
     <RemoteOverwriteDialog
       request={overwriteRequest}

@@ -3,6 +3,7 @@ import { Spinner } from "@heroui/react";
 import { DropZone } from "@heroui-pro/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFileImport } from "@fortawesome/free-solid-svg-icons";
+import { useRdpWindowText } from "../../i18n/rdp-window-copy";
 
 interface Props {
   readonly disabled: boolean;
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function RdpProfileDropZone({ disabled, pending, onDropFiles, children }: Props): React.JSX.Element {
+  const t = useRdpWindowText();
   const nativeFiles = useRef(false);
   const droppedFiles = useRef<File[]>([]);
   return <DropZone className="min-h-0 w-full min-w-0" aria-busy={pending}
@@ -21,7 +23,7 @@ export function RdpProfileDropZone({ disabled, pending, onDropFiles, children }:
       // Preload resolves native File objects; the renderer never reads their paths or contents.
       event.preventDefault(); droppedFiles.current = disabled ? [] : Array.from(event.dataTransfer.files);
     }}>
-    <DropZone.Area aria-label="Import RDP profiles" isDisabled={disabled}
+    <DropZone.Area aria-label={t("importProfilesArea")} isDisabled={disabled}
       className="relative min-h-32 w-full items-stretch justify-start gap-0 rounded-xl border-0 p-0 text-start data-[disabled=true]:opacity-100"
       getDropOperation={() => nativeFiles.current ? "copy" : "cancel"}
       onDrop={() => {
@@ -31,7 +33,7 @@ export function RdpProfileDropZone({ disabled, pending, onDropFiles, children }:
       {({ isDropTarget }) => <>{children}{isDropTarget || pending ? <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-xl border border-accent bg-accent-soft">
         <div className="flex items-center gap-2 rounded-xl bg-overlay px-5 py-4 text-sm font-medium shadow-overlay" role="status">
           {pending ? <Spinner aria-hidden size="sm" /> : <FontAwesomeIcon aria-hidden icon={faFileImport} />}
-          {pending ? "Importing RDP profiles…" : "Drop .rdp files to import profiles"}
+          {pending ? t("importingProfiles") : t("dropRdpFiles")}
         </div>
       </div> : null}</>}
     </DropZone.Area>

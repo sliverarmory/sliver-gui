@@ -18,6 +18,16 @@ import { createOverviewTopology, overviewTopologyScopeId } from "../topology/ove
 import { OFFLINE_OPERATOR_FILTER_KIND, projectTopology, type TopologyFilters } from "../topology/topology-projection";
 import { TopologyGraph, type TopologySelection } from "../topology/TopologyGraph";
 import { TopologyIcon } from "../topology/TopologyIcon";
+import {
+  localizeTopologyDocument,
+  topologyEdgeStateLabel,
+  topologyFreshnessLabel,
+  topologyKindLabel,
+} from "../topology/topology-localization";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { OVERVIEW_COPY, type OverviewCopy } from "../i18n/overview-copy";
+import { TOPOLOGY_COPY } from "../i18n/topology-copy";
+import { formatMessage } from "../i18n/messages";
 
 interface OverviewPageProps {
   snapshot: SliverSnapshot;
@@ -28,6 +38,8 @@ interface OverviewPageProps {
 }
 
 export function OverviewPage({ snapshot, onSnapshot, onNavigate, onOpenSession, onOpenBeacon }: OverviewPageProps) {
+  const copy = useLocalizedCopy(OVERVIEW_COPY);
+  const language = useApplicationLanguage();
   const latestSnapshot = useRef(snapshot);
   latestSnapshot.current = snapshot;
   const openingRdp = useRef(false);
@@ -56,14 +68,14 @@ export function OverviewPage({ snapshot, onSnapshot, onNavigate, onOpenSession, 
     if (node.kind === "cloud" && node.role === "group") {
       return <ApplicationContextMenuScope builtInPolicy="inspect-only" actions={[{
         id: "cloud.deployments",
-        label: "Deployments",
+        label: copy.deployments,
         icon: faCloudArrowUp,
         onAction: async () => {
           try {
             const result = await window.sliver.openCloudDeploymentWindow();
-            if (!result.ok) toast.danger("Could not open Cloud Deployments", { description: result.error });
+            if (!result.ok) toast.danger(copy.openDeploymentsFailed, { description: result.error });
           } catch (error) {
-            toast.danger("Could not open Cloud Deployments", {
+            toast.danger(copy.openDeploymentsFailed, {
               description: error instanceof Error ? error.message : String(error),
             });
           }
@@ -75,6 +87,7 @@ export function OverviewPage({ snapshot, onSnapshot, onNavigate, onOpenSession, 
         managed: currentScope ? snapshot.connection.managedServer : null,
         canViewJobs: currentScope && isUsableConnection(snapshot.connection.status),
         onViewJobs: () => onNavigate("operations"),
+        copy,
       })}>{content}</ApplicationContextMenuScope>;
     }
     // Resolve display identities against the current main-issued inventory. The
@@ -90,13 +103,13 @@ export function OverviewPage({ snapshot, onSnapshot, onNavigate, onOpenSession, 
     const targetActions = target ? actionsForTarget(target) : [];
     const actions = targetActions.length ? [...targetActions] : sessionContextMenuActions({
       target: undefined, mode, activeTarget: null, capabilities: [], disabled: true,
-      showUnavailable: true, onAction: () => undefined,
+      showUnavailable: true, onAction: () => undefined, language,
     });
     const summary = (mode === "session" ? source.domains.sessions.items : source.domains.beacons.items)
       .find((item) => item.id === node.resource?.id);
     if (summary?.os.toLowerCase().startsWith("windows")) {
       actions.splice(2, 0, {
-        id: "target.rdp", label: mode === "beacon" ? "RDP (requires live session)" : "RDP", icon: faDesktop,
+        id: "target.rdp", label: mode === "beacon" ? copy.rdpLiveSession : copy.rdp, icon: faDesktop,
         isDisabled: rdpPending || !target || !currentRdpSession(snapshot, target),
         onAction: async () => {
           if (!target || openingRdp.current) return;
@@ -107,15 +120,15 @@ export function OverviewPage({ snapshot, onSnapshot, onNavigate, onOpenSession, 
           openingRdp.current = true; setRdpPending(true);
           try {
             const result = await window.sliver.openTargetRdpWindow(ref);
-            if (!result.ok) toast.danger("Could not open Remote Desktop", { description: result.error });
+            if (!result.ok) toast.danger(copy.openRdpFailed, { description: result.error });
           } catch (error) {
-            toast.danger("Could not open Remote Desktop", { description: error instanceof Error ? error.message : String(error) });
+            toast.danger(copy.openRdpFailed, { description: error instanceof Error ? error.message : String(error) });
           } finally { openingRdp.current = false; setRdpPending(false); }
         },
       });
     }
     return <ApplicationContextMenuScope actions={actions}>{content}</ApplicationContextMenuScope>;
-  }, [actionsForTarget, onNavigate, rdpPending, snapshot, source, topology.scope.id]);
+  }, [actionsForTarget, copy, language, onNavigate, rdpPending, snapshot, source, topology.scope.id]);
   return <>
     <OverviewDocument key={topology.scope.id} document={topology} onNavigate={onNavigate} decorateNode={decorateNode} />
     {dialogs}
@@ -128,10 +141,11 @@ function currentRdpSession(snapshot: SliverSnapshot, target: TargetRef): boolean
   return session?.liveness === "active" && session.os.toLowerCase().startsWith("windows");
 }
 
-function serverContextMenuActions({ managed, canViewJobs, onViewJobs }: {
+function serverContextMenuActions({ managed, canViewJobs, onViewJobs, copy }: {
   managed: ManagedServerReference | null;
   canViewJobs: boolean;
   onViewJobs: () => void;
+  copy: OverviewCopy;
 }): ApplicationContextMenuAction[] {
   const state = managed?.overview?.instanceState;
   const running = state === "running";
@@ -157,9 +171,9 @@ function serverContextMenuActions({ managed, canViewJobs, onViewJobs }: {
         : { view: "deployments", deploymentId: managed.deploymentId, action };
       try {
         const result = await window.sliver.openCloudDeploymentWindow(request);
-        if (!result.ok) toast.danger("Could not open server action", { description: result.error });
+        if (!result.ok) toast.danger(copy.serverActionFailed, { description: result.error });
       } catch (error) {
-        toast.danger("Could not open server action", {
+        toast.danger(copy.serverActionFailed, {
           description: error instanceof Error ? error.message : String(error),
         });
       }
@@ -167,64 +181,69 @@ function serverContextMenuActions({ managed, canViewJobs, onViewJobs }: {
   });
   return [{
     id: "server.jobs",
-    label: "View Jobs/Listeners",
+    label: copy.viewJobs,
     icon: faList,
     isDisabled: !canViewJobs,
     onAction: () => { if (canViewJobs) onViewJobs(); },
   },
-  cloudAction("ssh", "SSH", faTerminal, sshUnavailable),
+  cloudAction("ssh", copy.ssh, faTerminal, sshUnavailable),
   {
     id: "server.copy-ssh-command",
-    label: "Copy SSH Command",
+    label: copy.copySsh,
     icon: faCopy,
     isDisabled: !managed || sshUnavailable,
     onAction: async () => {
       if (!managed || sshUnavailable) return;
       try {
         const result = await window.sliver.copyManagedServerSshCommand({ deploymentId: managed.deploymentId });
-        if (result.ok) toast.success("SSH command copied to clipboard");
-        else toast.danger("Could not copy SSH command", { description: result.error });
+        if (result.ok) toast.success(copy.sshCopied);
+        else toast.danger(copy.copySshFailed, { description: result.error });
       } catch (error) {
-        toast.danger("Could not copy SSH command", {
+        toast.danger(copy.copySshFailed, {
           description: error instanceof Error ? error.message : String(error),
         });
       }
     },
   },
-  cloudAction("firewall", "Firewall", faShieldHalved),
-  cloudAction("software", "Deploy Redirector (Local)", faServer, !running || !canCopyPublicIp),
-  cloudAction("operator", "Add Operator", faUserPlus, state !== undefined && !running),
-  { ...cloudAction("rename", "Rename", faPen), separatorBefore: true },
+  cloudAction("firewall", copy.firewall, faShieldHalved),
+  cloudAction("software", copy.deployRedirector, faServer, !running || !canCopyPublicIp),
+  cloudAction("operator", copy.addOperator, faUserPlus, state !== undefined && !running),
+  { ...cloudAction("rename", copy.rename, faPen), separatorBefore: true },
   {
     id: "server.copy-public-ip",
-    label: "Copy Public IP",
+    label: copy.copyPublicIp,
     icon: faCopy,
     isDisabled: !managed || !canCopyPublicIp,
     onAction: async () => {
       if (!managed || !canCopyPublicIp) return;
       try {
         const result = await window.sliver.copyManagedServerPublicIp({ deploymentId: managed.deploymentId });
-        if (result.ok) toast.success("Public IP copied to clipboard");
-        else toast.danger("Could not copy public IP", { description: result.error });
+        if (result.ok) toast.success(copy.publicIpCopied);
+        else toast.danger(copy.copyPublicIpFailed, { description: result.error });
       } catch (error) {
-        toast.danger("Could not copy public IP", {
+        toast.danger(copy.copyPublicIpFailed, {
           description: error instanceof Error ? error.message : String(error),
         });
       }
     },
   },
-  { ...cloudAction(lifecycleAction, running ? "Stop" : "Start", running ? faStop : faPlay, !running && !stopped), separatorBefore: true },
-  cloudAction("reboot", "Reboot", faRotate, !running),
-  { ...cloudAction("terminate", "Terminate", faTrashCan), variant: "danger" },
+  { ...cloudAction(lifecycleAction, running ? copy.stop : copy.start, running ? faStop : faPlay, !running && !stopped), separatorBefore: true },
+  cloudAction("reboot", copy.reboot, faRotate, !running),
+  { ...cloudAction("terminate", copy.terminate, faTrashCan), variant: "danger" },
   ];
 }
 
 /** The view consumes the JSON document only; it knows nothing about RPCs or providers. */
-export function OverviewDocument({ document, onNavigate, decorateNode }: {
+export function OverviewDocument({ document: sourceDocument, onNavigate, decorateNode }: {
   document: TopologyDocument;
   onNavigate?: OverviewPageProps["onNavigate"];
   decorateNode?: (node: TopologyNode, content: ReactNode) => ReactNode;
 }) {
+  const copy = useLocalizedCopy(OVERVIEW_COPY);
+  const language = useApplicationLanguage();
+  const document = sourceDocument;
+  const searchDocument = useMemo(() => localizeTopologyDocument(document, language), [document, language]);
+  const number = new Intl.NumberFormat(language);
   const [query, setQuery] = useState("");
   const [overview, setOverview] = useOverviewSettings();
   const selectedKinds = useMemo<TopologyFilters["kinds"]>(() =>
@@ -240,8 +259,10 @@ export function OverviewDocument({ document, onNavigate, decorateNode }: {
     setOverview("statuses", value === "all" ? value : [...value] as ApplicationOverviewSettings["statuses"]);
   const [selection, setSelection] = useState<TopologySelection>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  const projection = useMemo(() => projectTopology(document, { query, kinds: selectedKinds, statuses: selectedStatuses, expanded }),
-    [document, query, selectedKinds, selectedStatuses, expanded]);
+  const projection = useMemo(() => {
+    const projected = projectTopology(document, { query, kinds: selectedKinds, statuses: selectedStatuses, expanded }, searchDocument);
+    return { ...projected, document: localizeTopologyDocument(projected.document, language) };
+  }, [document, query, selectedKinds, selectedStatuses, expanded, language, searchDocument]);
   const kinds = useMemo(() => [...new Set(document.nodes.flatMap((node) =>
     node.kind === "operator" ? ["operator", OFFLINE_OPERATOR_FILTER_KIND] : [node.filterKind ?? node.kind]))].sort(), [document.nodes]);
   const kindValue = selectedKinds === "default"
@@ -256,52 +277,52 @@ export function OverviewDocument({ document, onNavigate, decorateNode }: {
   }, [selection, selectedNode, selectedEdge]);
 
   const filtering = Boolean(query || selectedKinds !== "default" || selectedStatuses !== "all");
-  const visibleNotices = document.notices.filter((notice) => notice.severity === "warning");
+  const visibleNotices = searchDocument.notices.filter((notice) => notice.severity === "warning");
   const resourceCount = document.nodes.filter((node) => node.role === "resource").length;
   const updated = document.updatedAt ? new Date(document.updatedAt) : null;
-  const updatedLabel = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleTimeString() : "Not yet observed";
+  const updatedLabel = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleTimeString(language) : copy.notObserved;
 
-  return <section className="overview-page" aria-label="Overview" data-animate-sessions={animateSessions}>
+  return <section className="overview-page" aria-label={copy.overview} data-animate-sessions={animateSessions}>
     <div className="overview-page__heading">
-      <div><h1>Overview</h1><p>Infrastructure and reported connections</p></div>
-      <div className="overview-page__summary"><span>{resourceCount} resources</span>
+      <div><h1>{copy.overview}</h1><p>{copy.subtitle}</p></div>
+      <div className="overview-page__summary"><span>{formatMessage(copy.resourceCount, { count: number.format(resourceCount) })}</span>
         <Chip size="sm" color={document.scope.connected ? "success" : "default"} variant="soft">
-          {document.scope.connected ? "Connected" : "Last known state"}
+          {document.scope.connected ? copy.connected : copy.lastKnown}
         </Chip>
       </div>
     </div>
     <div className="overview-toolbar">
-      <SearchField aria-label="Search infrastructure" value={query} onChange={setQuery} className="overview-search" variant="secondary">
-        <SearchField.Group><SearchField.SearchIcon /><SearchField.Input placeholder="Search infrastructure…" /><SearchField.ClearButton /></SearchField.Group>
+      <SearchField aria-label={copy.search} value={query} onChange={setQuery} className="overview-search" variant="secondary">
+        <SearchField.Group><SearchField.SearchIcon /><SearchField.Input placeholder={copy.searchPlaceholder} /><SearchField.ClearButton /></SearchField.Group>
       </SearchField>
-      <OverviewFilter label="Infrastructure type" noun="types" value={kindValue} onChange={setSelectedKinds}
-        options={kinds.map((value): [string, string] => [value, value === OFFLINE_OPERATOR_FILTER_KIND ? "Operator (Offline)" : titleCase(value)])} />
-      <OverviewFilter label="Status" noun="states" value={selectedStatuses} onChange={setSelectedStatuses}
-        options={[["healthy", "Healthy"], ["warning", "Needs attention"], ["inactive", "Inactive"], ["unknown", "Unknown"]]} />
+      <OverviewFilter label={copy.infrastructureType} noun="types" value={kindValue} onChange={setSelectedKinds}
+        options={kinds.map((value): [string, string] => [value, value === OFFLINE_OPERATOR_FILTER_KIND ? copy.operatorOffline : topologyKindLabel(value, language)])} />
+      <OverviewFilter label={copy.status} noun="states" value={selectedStatuses} onChange={setSelectedStatuses}
+        options={[["healthy", copy.healthy], ["warning", copy.needsAttention], ["inactive", copy.inactive], ["unknown", copy.unknown]]} />
       <Switch size="sm" className="overview-animation-toggle" isSelected={animateSessions} onChange={(value) => setOverview("lightning", value)}
         isDisabled={presentation !== "graph"}>
         <Switch.Content>
-          <Label>Lightning</Label>
+          <Label>{copy.lightning}</Label>
           <Switch.Control><Switch.Thumb /></Switch.Control>
         </Switch.Content>
       </Switch>
       <Switch size="sm" className="overview-animation-toggle" isSelected={sidebarDisabled} onChange={(value) => setOverview("sidebarDisabled", value)}
         isDisabled={presentation !== "graph"}>
         <Switch.Content>
-          <Label>Disable sidebar</Label>
+          <Label>{copy.disableSidebar}</Label>
           <Switch.Control><Switch.Thumb /></Switch.Control>
         </Switch.Content>
       </Switch>
-      <div className="overview-view-controls" role="group" aria-label="Overview presentation">
-        <Button size="sm" variant={presentation === "graph" ? "secondary" : "ghost"} aria-pressed={presentation === "graph"} onPress={() => setOverview("presentation", "graph")}>Graph</Button>
-        <Button size="sm" variant={presentation === "list" ? "secondary" : "ghost"} aria-pressed={presentation === "list"} onPress={() => setOverview("presentation", "list")}>List</Button>
+      <div className="overview-view-controls" role="group" aria-label={copy.presentation}>
+        <Button size="sm" variant={presentation === "graph" ? "secondary" : "ghost"} aria-pressed={presentation === "graph"} onPress={() => setOverview("presentation", "graph")}>{copy.graph}</Button>
+        <Button size="sm" variant={presentation === "list" ? "secondary" : "ghost"} aria-pressed={presentation === "list"} onPress={() => setOverview("presentation", "list")}>{copy.list}</Button>
       </div>
     </div>
     {filtering ? <div className="overview-filter-summary" role="status">
-      <span>{projection.matchCount} matches{query.trim() ? " · connection context included" : ""}</span>
-      <Button size="sm" variant="ghost" onPress={() => { setQuery(""); setSelectedKinds("default"); setSelectedStatuses("all"); }}>Clear filters</Button>
+      <span>{formatMessage(copy.matchCount, { count: number.format(projection.matchCount) })}{query.trim() ? copy.contextIncluded : ""}</span>
+      <Button size="sm" variant="ghost" onPress={() => { setQuery(""); setSelectedKinds("default"); setSelectedStatuses("all"); }}>{copy.clearFilters}</Button>
     </div> : null}
-    {visibleNotices.length ? <div className="overview-notices" aria-label="Topology data status">
+    {visibleNotices.length ? <div className="overview-notices" aria-label={copy.topologyStatus}>
       {visibleNotices.map((notice) => <p key={notice.id} data-severity={notice.severity}>{notice.message}</p>)}
     </div> : null}
     <div className="overview-workspace">
@@ -311,36 +332,36 @@ export function OverviewDocument({ document, onNavigate, decorateNode }: {
               {...(decorateNode ? { decorateNode } : {})} />
           : <TopologyList document={projection.document} selection={selection} onSelect={setSelection} />}
       </div>
-      {inspectorOpen ? <aside className="overview-inspector" aria-label="Infrastructure details">
-        <div className="overview-inspector__heading"><h2>{selectedNode ? "Resource details" : "Connection details"}</h2>
-          <Button size="sm" variant="ghost" onPress={() => setSelection(null)}>Close</Button>
+      {inspectorOpen ? <aside className="overview-inspector" aria-label={copy.infrastructureDetails}>
+        <div className="overview-inspector__heading"><h2>{selectedNode ? copy.resourceDetails : copy.connectionDetails}</h2>
+          <Button size="sm" variant="ghost" onPress={() => setSelection(null)}>{copy.close}</Button>
         </div>
         {selectedNode ? <>
           <div className="overview-inspector__identity"><span><TopologyIcon name={selectedNode.icon} /></span>
-            <div><p>{titleCase(selectedNode.kind)}</p><h3>{selectedNode.label}</h3></div>
+            <div><p>{topologyKindLabel(selectedNode.kind, language)}</p><h3>{selectedNode.label}</h3></div>
           </div>
           {selectedNode.subtitle ? <p className="overview-inspector__description">{selectedNode.subtitle}</p> : null}
           <PropertyList properties={[
-            { label: "Status", value: selectedNode.statusLabel },
-            { label: "Data", value: selectedNode.freshness },
+            { label: copy.status, value: selectedNode.statusLabel },
+            { label: copy.data, value: topologyFreshnessLabel(selectedNode.freshness, language) },
             ...selectedNode.properties,
           ]} />
           {members ? <Button variant="secondary" onPress={() => {
             setExpanded((current) => new Set([...current, selectedNode.id])); setSelection(null);
-          }}>Expand {members.length} resources</Button> : null}
-          {onNavigate && selectedNode.resource?.kind === "session" ? <Button variant="secondary" onPress={() => onNavigate("sessions")}>Browse sessions</Button> : null}
-          {onNavigate && selectedNode.resource?.kind === "beacon" ? <Button variant="secondary" onPress={() => onNavigate("beacons")}>Browse beacons</Button> : null}
-          {onNavigate && selectedNode.resource?.kind === "server" ? <Button variant="secondary" onPress={() => onNavigate("operations")}>View jobs & listeners</Button> : null}
+          }}>{formatMessage(copy.expandResources, { count: number.format(members.length) })}</Button> : null}
+          {onNavigate && selectedNode.resource?.kind === "session" ? <Button variant="secondary" onPress={() => onNavigate("sessions")}>{copy.browseSessions}</Button> : null}
+          {onNavigate && selectedNode.resource?.kind === "beacon" ? <Button variant="secondary" onPress={() => onNavigate("beacons")}>{copy.browseBeacons}</Button> : null}
+          {onNavigate && selectedNode.resource?.kind === "server" ? <Button variant="secondary" onPress={() => onNavigate("operations")}>{copy.viewJobsListeners}</Button> : null}
         </> : null}
         {selectedEdge ? <ConnectionDetails edge={selectedEdge} document={projection.document} /> : null}
       </aside> : null}
     </div>
     <div className="overview-footer">
-      <div className="overview-legend"><span><i className="overview-legend__line" />Live connection</span><span><i className="overview-legend__line overview-legend__line--periodic" />Periodic check-in</span>
-        {projection.document.edges.some((edge) => edge.role === "relationship") ? <span><i className="overview-legend__line overview-legend__line--association" />Association</span> : null}
-        <span>Pulse = observed activity</span></div>
-      {expanded.size ? <Button size="sm" variant="ghost" onPress={() => { setExpanded(new Set()); setSelection(null); }}>Collapse collections</Button> : null}
-      <span title={document.updatedAt ?? undefined}>Updated {updatedLabel}</span>
+      <div className="overview-legend"><span><i className="overview-legend__line" />{copy.liveConnection}</span><span><i className="overview-legend__line overview-legend__line--periodic" />{copy.periodicCheckin}</span>
+        {projection.document.edges.some((edge) => edge.role === "relationship") ? <span><i className="overview-legend__line overview-legend__line--association" />{copy.association}</span> : null}
+        <span>{copy.pulse}</span></div>
+      {expanded.size ? <Button size="sm" variant="ghost" onPress={() => { setExpanded(new Set()); setSelection(null); }}>{copy.collapseCollections}</Button> : null}
+      <span title={document.updatedAt ?? undefined}>{formatMessage(copy.updated, { time: updatedLabel })}</span>
     </div>
   </section>;
 }
@@ -404,11 +425,15 @@ function OverviewFilter({ label, noun, value, onChange, options }: {
   onChange: (value: "all" | ReadonlySet<string>) => void;
   options: [string, string][];
 }) {
+  const copy = useLocalizedCopy(OVERVIEW_COPY);
+  const language = useApplicationLanguage();
   const allKey = "__all__";
-  const allLabel = `All ${noun}`;
+  const allLabel = noun === "types" ? copy.allTypes : copy.allStates;
   const selectedOptions = value === "all" ? options : options.filter(([id]) => value.has(id));
-  const summary = value === "all" ? allLabel : selectedOptions.length === 0 ? `No ${noun}`
-    : selectedOptions.length === 1 ? selectedOptions[0]![1] : `${selectedOptions.length} ${noun} selected`;
+  const summary = value === "all" ? allLabel : selectedOptions.length === 0 ? (noun === "types" ? copy.noTypes : copy.noStates)
+    : selectedOptions.length === 1 ? selectedOptions[0]![1] : formatMessage(noun === "types" ? copy.typesSelected : copy.statesSelected, {
+      count: new Intl.NumberFormat(language).format(selectedOptions.length),
+    });
   return <Select aria-label={label} className="overview-filter" selectionMode="multiple" shouldCloseOnSelect={false}
     value={value === "all" ? [allKey, ...options.map(([id]) => id)] : options.filter(([id]) => value.has(id)).map(([id]) => id)}
     onChange={(keys) => {
@@ -434,35 +459,43 @@ function OverviewFilter({ label, noun, value, onChange, options }: {
 function TopologyList({ document, selection, onSelect }: {
   document: TopologyDocument; selection: TopologySelection; onSelect: (selection: TopologySelection) => void;
 }) {
-  return <div className="overview-list"><table aria-label="Infrastructure resources">
-    <thead><tr><th>Resource</th><th>Type</th><th>Status</th><th>Data</th></tr></thead>
+  const copy = useLocalizedCopy(OVERVIEW_COPY);
+  const language = useApplicationLanguage();
+  return <div className="overview-list"><table aria-label={copy.infrastructureResources}>
+    <thead><tr><th>{copy.resource}</th><th>{copy.type}</th><th>{copy.status}</th><th>{copy.data}</th></tr></thead>
     <tbody>{document.nodes.map((node) => <tr key={node.id} data-selected={selection?.type === "node" && selection.id === node.id}>
       <td><Button variant="ghost" onPress={() => onSelect({ type: "node", id: node.id })}><TopologyIcon name={node.icon} /><span>{node.label}</span></Button></td>
-      <td>{titleCase(node.kind)}</td><td>{node.statusLabel}</td><td>{node.freshness}</td>
+      <td>{topologyKindLabel(node.kind, language)}</td><td>{node.statusLabel}</td><td>{topologyFreshnessLabel(node.freshness, language)}</td>
     </tr>)}</tbody>
   </table>
-    {!document.nodes.length ? <p className="overview-list__empty">No matching infrastructure.</p> : null}
-    {document.edges.length ? <div className="overview-list__connections"><h2>Connections</h2>{document.edges.filter((edge) => edge.role !== "containment").map((edge) => <Button key={edge.id} variant="ghost" onPress={() => onSelect({ type: "edge", id: edge.id })}>
+    {!document.nodes.length ? <p className="overview-list__empty">{copy.noMatching}</p> : null}
+    {document.edges.length ? <div className="overview-list__connections"><h2>{copy.connections}</h2>{document.edges.filter((edge) => edge.role !== "containment").map((edge) => <Button key={edge.id} variant="ghost" onPress={() => onSelect({ type: "edge", id: edge.id })}>
       {document.nodes.find((node) => node.id === edge.source)?.label} — {edge.label} — {document.nodes.find((node) => node.id === edge.target)?.label}
     </Button>)}</div> : null}
   </div>;
 }
 
 function ConnectionDetails({ edge, document }: { edge: TopologyEdge; document: TopologyDocument }) {
+  const copy = useLocalizedCopy(OVERVIEW_COPY);
+  const language = useApplicationLanguage();
   return <><h3>{edge.label}</h3><p className="overview-inspector__description">{edge.description}</p>
     <PropertyList properties={[
-      { label: "From", value: document.nodes.find((node) => node.id === edge.source)?.label ?? edge.source },
-      { label: "To", value: document.nodes.find((node) => node.id === edge.target)?.label ?? edge.target },
-      { label: "State", value: edge.state }, { label: "Data", value: edge.freshness },
-      ...(edge.activityAt ? [{ label: "Last observed activity", value: edge.activityAt }] : []), ...edge.properties,
+      { label: copy.from, value: document.nodes.find((node) => node.id === edge.source)?.label ?? edge.source },
+      { label: copy.to, value: document.nodes.find((node) => node.id === edge.target)?.label ?? edge.target },
+      { label: copy.state, value: topologyEdgeStateLabel(edge.state, language) }, { label: copy.data, value: topologyFreshnessLabel(edge.freshness, language) },
+      ...(edge.activityAt ? [{ label: copy.lastObserved, value: edge.activityAt }] : []), ...edge.properties,
     ]} />
   </>;
 }
 
 function PropertyList({ properties }: { properties: readonly TopologyProperty[] }) {
+  const copy = useLocalizedCopy(OVERVIEW_COPY);
+  const topologyCopy = useLocalizedCopy(TOPOLOGY_COPY);
+  const language = useApplicationLanguage();
   return <dl className="overview-properties">{properties.map((property, index) => <div key={`${index}:${property.label}`}>
-    <dt>{property.label}</dt><dd>{property.value === null ? "Not reported" : String(property.value)}</dd>
+    <dt>{property.label}</dt><dd>{property.value === null ? copy.notReported
+      : language !== "en" && typeof property.value === "number" ? new Intl.NumberFormat(language).format(property.value)
+        : language !== "en" && typeof property.value === "boolean" ? property.value ? topologyCopy.yes : topologyCopy.no
+          : String(property.value)}</dd>
   </div>)}</dl>;
 }
-
-function titleCase(value: string): string { return value.replace(/(^|[-_\s])\S/g, (text) => text.replace(/[-_]/g, " ").toUpperCase()); }

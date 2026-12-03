@@ -9,6 +9,8 @@ import {
   splitList,
 } from "../../../shared/generate-validation";
 import { nonBlankJobDomains, normalizedJobProtocol } from "./operations-job";
+import { LISTENER_ENDPOINT_COPY, type ListenerEndpointCopy } from "../i18n/listener-endpoint-copy";
+import { formatMessage } from "../i18n/messages";
 
 export type ListenerEndpointProtocol = "dns" | "http" | "https" | "mtls" | "wireguard";
 
@@ -52,10 +54,10 @@ const WILDCARD_HOSTS = new Set([
   "0:0:0:0:0:0:0:0",
 ]);
 
-export function listenerEndpointOptions(jobs: readonly JobSummary[]): ListenerEndpointOption[] {
+export function listenerEndpointOptions(jobs: readonly JobSummary[], copy: ListenerEndpointCopy = LISTENER_ENDPOINT_COPY.en): ListenerEndpointOption[] {
   return [...jobs]
     .sort((left, right) => left.id - right.id)
-    .flatMap((job) => optionsForJob(job));
+    .flatMap((job) => optionsForJob(job, copy));
 }
 
 export function listenerEndpointAlreadyAdded(
@@ -73,6 +75,7 @@ export function resolveWildcardListenerEndpoints(
   option: ListenerEndpointOption,
   inventory: LocalNetworkInterfaceInventory,
   connectionServer: string | undefined,
+  copy: ListenerEndpointCopy = LISTENER_ENDPOINT_COPY.en,
 ): ListenerInterfaceEndpointResolution {
   const binding = option.wildcardBinding;
   const protocol = option.protocol;
@@ -80,8 +83,7 @@ export function resolveWildcardListenerEndpoints(
   if (!serverIsOnLocalMachine(connectionServer, inventory)) {
     return {
       options: [],
-      unavailableReason:
-        "This Sliver server is remote, and this server version does not expose its network interfaces. Enter the callback endpoint manually.",
+      unavailableReason: copy.remoteServer,
     };
   }
 
@@ -106,13 +108,14 @@ export function resolveWildcardListenerEndpoints(
     ? { options }
     : {
         options,
-        unavailableReason: `This machine has no usable configured ${binding.family} addresses.`,
+        unavailableReason: formatMessage(copy.noUsableAddresses, { family: binding.family }),
       };
 }
 
 export function resolveManagedWildcardListenerEndpoint(
   option: ListenerEndpointOption,
   publicIpAddress: string | null | undefined,
+  copy: ListenerEndpointCopy = LISTENER_ENDPOINT_COPY.en,
 ): ListenerInterfaceEndpointResolution {
   const binding = option.wildcardBinding;
   const protocol = option.protocol;
@@ -122,15 +125,13 @@ export function resolveManagedWildcardListenerEndpoint(
   if (!address) {
     return {
       options: [],
-      unavailableReason:
-        "This managed server does not have an available public IP address. Enter the callback endpoint manually.",
+      unavailableReason: copy.noManagedPublicIp,
     };
   }
   if (address.family !== binding.family) {
     return {
       options: [],
-      unavailableReason:
-        `This ${binding.family} listener cannot use the managed server's ${address.family} public IP address. Enter the callback endpoint manually.`,
+      unavailableReason: formatMessage(copy.familyMismatch, { listenerFamily: binding.family, addressFamily: address.family }),
     };
   }
 
@@ -138,7 +139,7 @@ export function resolveManagedWildcardListenerEndpoint(
     options: [{
       id: `${option.id}:managed-public:${address.value}`,
       endpoint: endpointUrl(protocol, address.value, binding.port),
-      interfaceName: "Managed server",
+      interfaceName: copy.managedServer,
       family: address.family,
       scope: "global",
     }],
@@ -164,18 +165,18 @@ export function appendListenerEndpoint(
   };
 }
 
-function optionsForJob(job: JobSummary): ListenerEndpointOption[] {
+function optionsForJob(job: JobSummary, copy: ListenerEndpointCopy): ListenerEndpointOption[] {
   const protocol = normalizedJobProtocol(job);
   if (protocol === "stage" || !isListenerEndpointProtocol(protocol)) return [];
 
-  const description = job.description.trim() || `${protocolLabel(protocol)} listener`;
+  const description = job.description.trim() || formatMessage(copy.listenerFallback, { protocol: protocolLabel(protocol) });
   if (protocol === "wireguard") {
     return [
       unavailableOption(
         job,
         protocol,
         description,
-        "Running job metadata does not expose the callback host or WireGuard auxiliary ports.",
+        copy.wireguardMetadataMissing,
       ),
     ];
   }
@@ -188,7 +189,7 @@ function optionsForJob(job: JobSummary): ListenerEndpointOption[] {
           job,
           protocol,
           description,
-          "This listener does not advertise a usable callback domain.",
+          copy.callbackDomainMissing,
         ),
       ];
     }
@@ -201,7 +202,7 @@ function optionsForJob(job: JobSummary): ListenerEndpointOption[] {
         job,
         protocol,
         description,
-        "The listener reports an invalid callback port.",
+        copy.invalidCallbackPort,
       ),
     ];
   }
@@ -214,7 +215,7 @@ function optionsForJob(job: JobSummary): ListenerEndpointOption[] {
           job,
           protocol,
           description,
-          "This listener does not advertise a usable callback domain.",
+          copy.callbackDomainMissing,
         ),
       ];
     }
@@ -237,7 +238,7 @@ function optionsForJob(job: JobSummary): ListenerEndpointOption[] {
         job,
         protocol,
         description,
-        "Running job metadata does not expose a concrete mTLS callback host.",
+        copy.mtlsHostMissing,
       ),
     ];
   }
@@ -258,7 +259,7 @@ function optionsForJob(job: JobSummary): ListenerEndpointOption[] {
         job,
         protocol,
         description,
-        "Running job metadata does not expose a concrete mTLS callback host.",
+        copy.mtlsHostMissing,
       ),
     ];
   }

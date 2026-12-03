@@ -9,6 +9,9 @@ import {
   type RenameCloudDeploymentInput,
 } from "../../../shared/cloud-deployment-contracts";
 import type { CloudDeploymentAPI } from "../../../shared/cloud-deployment-ipc";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { auxiliaryCopy } from "../i18n/auxiliary-copy";
+import { formatMessage } from "../i18n/messages";
 
 export function RenameCloudDeploymentModal({ api, initial, onCancel, onRenamed }: {
   readonly api: Pick<CloudDeploymentAPI, "renameDeployment">;
@@ -16,6 +19,9 @@ export function RenameCloudDeploymentModal({ api, initial, onCancel, onRenamed }
   readonly onCancel: () => void;
   readonly onRenamed: (deployment: CloudDeploymentRecord) => Promise<void>;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(auxiliaryCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const [name, setName] = useState(initial.name);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +30,7 @@ export function RenameCloudDeploymentModal({ api, initial, onCancel, onRenamed }
   const formId = `rename-instance-${useId()}`;
   let parsed: RenameCloudDeploymentInput | undefined;
   try { parsed = parseRenameCloudDeploymentInput({ ...initial, name }); } catch { /* Display validation below. */ }
-  const validationError = parsed ? null : `Use 1–${CLOUD_DEPLOYMENT_NAME_MAX_LENGTH} characters without control characters.`;
+  const validationError = parsed ? null : formatMessage(copy.instanceNameInvalid, { max: String(CLOUD_DEPLOYMENT_NAME_MAX_LENGTH) });
   const canSave = parsed !== undefined && parsed.name !== initial.name && !isSaving;
 
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
@@ -36,12 +42,12 @@ export function RenameCloudDeploymentModal({ api, initial, onCancel, onRenamed }
     try {
       const result = await api.renameDeployment(parsed);
       if (!result.ok) {
-        setError(result.error ?? "The instance could not be renamed.");
+        setError(result.error ?? copyRef.current.instanceRenameUnavailable);
         return;
       }
       await onRenamed(result.value);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The instance could not be renamed.");
+      setError(caught instanceof Error ? caught.message : copyRef.current.instanceRenameUnavailable);
     } finally {
       saving.current = false;
       setIsSaving(false);
@@ -63,8 +69,8 @@ export function RenameCloudDeploymentModal({ api, initial, onCancel, onRenamed }
             <FontAwesomeIcon aria-hidden className="size-4" icon={faPen} />
           </Modal.Icon>
           <div className="min-w-0">
-            <Modal.Heading>Rename Instance</Modal.Heading>
-            <p className="mt-1 text-sm text-muted">Update the instance’s Name tag.</p>
+            <Modal.Heading>{copy.renameInstance}</Modal.Heading>
+            <p className="mt-1 text-sm text-muted">{copy.renameInstanceHint}</p>
           </div>
         </Modal.Header>
         <Modal.Body>
@@ -72,7 +78,7 @@ export function RenameCloudDeploymentModal({ api, initial, onCancel, onRenamed }
             {error ? <Alert role="alert" status="danger">
               <Alert.Indicator />
               <Alert.Content>
-                <Alert.Title>Could not rename instance</Alert.Title>
+                <Alert.Title>{copy.renameInstanceFailed}</Alert.Title>
                 <Alert.Description>{error}</Alert.Description>
               </Alert.Content>
             </Alert> : null}
@@ -85,7 +91,7 @@ export function RenameCloudDeploymentModal({ api, initial, onCancel, onRenamed }
               variant="secondary"
               onChange={(value) => { setName(value); setError(null); }}
             >
-              <Label>Name</Label>
+              <Label>{copy.instanceName}</Label>
               <Input
                 autoComplete="off"
                 autoFocus
@@ -98,13 +104,13 @@ export function RenameCloudDeploymentModal({ api, initial, onCancel, onRenamed }
               />
               {validationError
                 ? <FieldError>{validationError}</FieldError>
-                : <Description>Up to {CLOUD_DEPLOYMENT_NAME_MAX_LENGTH} characters.</Description>}
+                : <Description>{formatMessage(copy.instanceNameMax, { max: String(CLOUD_DEPLOYMENT_NAME_MAX_LENGTH) })}</Description>}
             </TextField>
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <Button isDisabled={isSaving} variant="tertiary" onPress={onCancel}>Cancel</Button>
-          <Button form={formId} isDisabled={!canSave} isPending={isSaving} type="submit" variant="primary">Save</Button>
+          <Button isDisabled={isSaving} variant="tertiary" onPress={onCancel}>{copy.cancel}</Button>
+          <Button form={formId} isDisabled={!canSave} isPending={isSaving} type="submit" variant="primary">{copy.save}</Button>
         </Modal.Footer>
       </Modal.Dialog>
     </Modal.Container>

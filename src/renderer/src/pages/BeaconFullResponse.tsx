@@ -1,5 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, SearchField } from "@heroui/react";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { beaconOutputCopy } from "../i18n/beacon-output-copy";
+import { formatMessage } from "../i18n/messages";
 
 import type { BeaconFullResponseModel, BeaconFullResponseSection } from "./beacon-full-response-model";
 
@@ -11,9 +14,10 @@ export function BeaconFullResponse({ model, hideTaskTitle = false }: {
   model: BeaconFullResponseModel;
   hideTaskTitle?: boolean;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(beaconOutputCopy);
   return (
-    <div aria-label="Full task output" className="min-w-0 space-y-6" role="region">
-      {model.sections.length === 0 ? <p className="py-8 text-center text-sm text-muted">No output was returned.</p> : null}
+    <div aria-label={copy.fullTaskOutput} className="min-w-0 space-y-6" role="region">
+      {model.sections.length === 0 ? <p className="py-8 text-center text-sm text-muted">{copy.noOutput}</p> : null}
       {model.sections.map((section, index) => (
         <ResponseSection hideTitle={hideTaskTitle && section.title === model.title} key={`${section.kind}:${section.title}:${index}`} section={section} />
       ))}
@@ -41,6 +45,8 @@ function ResponseSection({ section, hideTitle }: { section: BeaconFullResponseSe
 }
 
 function ResponseTable({ section, hideTitle }: { section: Extract<BeaconFullResponseSection, { kind: "table" }>; hideTitle: boolean }): React.JSX.Element {
+  const copy = useLocalizedCopy(beaconOutputCopy);
+  const language = useApplicationLanguage();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -65,7 +71,7 @@ function ResponseTable({ section, hideTitle }: { section: Extract<BeaconFullResp
         {!hideTitle ? <h3 className="text-sm font-semibold text-foreground">{section.title}</h3> : null}
         {section.rows.length > 0 ? (
           <SearchField
-            aria-label={`Filter ${section.title}`}
+            aria-label={formatMessage(copy.filterSection, { section: section.title })}
             className="w-full sm:max-w-72"
             value={query}
             variant="secondary"
@@ -73,14 +79,14 @@ function ResponseTable({ section, hideTitle }: { section: Extract<BeaconFullResp
           >
             <SearchField.Group>
               <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Filter all rows…" />
+              <SearchField.Input placeholder={copy.filterAllRows} />
               <SearchField.ClearButton />
             </SearchField.Group>
           </SearchField>
         ) : null}
       </div>
       {rows.length > 0 ? (
-        <div aria-label={`${section.title} rows`} className="max-h-[52vh] min-w-0 overflow-auto rounded-xl border border-separator" ref={viewportRef} role="region" tabIndex={0}>
+        <div aria-label={formatMessage(copy.sectionRows, { section: section.title })} className="max-h-[52vh] min-w-0 overflow-auto rounded-xl border border-separator" ref={viewportRef} role="region" tabIndex={0}>
           <table aria-describedby={statusId} aria-label={section.title} className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10 bg-surface-secondary">
               <tr>
@@ -104,19 +110,19 @@ function ResponseTable({ section, hideTitle }: { section: Extract<BeaconFullResp
         </div>
       ) : (
         <p className="rounded-xl bg-surface-secondary px-4 py-8 text-center text-sm text-muted">
-          {filtered ? "No rows match this filter." : "No entries were returned."}
+          {filtered ? copy.noMatchingRows : copy.noEntries}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs tabular-nums text-muted" id={statusId} role="status">
-          {rows.length > 0 ? `${(first + 1).toLocaleString()}–${last.toLocaleString()} of ${rows.length.toLocaleString()} rows` : "0 rows"}
-          {filtered ? ` · ${section.rows.length.toLocaleString()} total` : ""}
+          {rows.length > 0 ? formatMessage(copy.rowRange, { first: (first + 1).toLocaleString(language), last: last.toLocaleString(language), total: rows.length.toLocaleString(language) }) : copy.zeroRows}
+          {filtered ? ` · ${formatMessage(copy.totalRows, { total: section.rows.length.toLocaleString(language) })}` : ""}
         </p>
         {pages > 1 ? (
           <div className="flex items-center gap-2">
-            <Button isDisabled={activePage === 0} size="sm" variant="tertiary" onPress={() => setPage(activePage - 1)}>Previous</Button>
+            <Button isDisabled={activePage === 0} size="sm" variant="tertiary" onPress={() => setPage(activePage - 1)}>{copy.previous}</Button>
             <span className="min-w-16 text-center text-xs tabular-nums text-muted">{activePage + 1} / {pages}</span>
-            <Button isDisabled={activePage === pages - 1} size="sm" variant="tertiary" onPress={() => setPage(activePage + 1)}>Next</Button>
+            <Button isDisabled={activePage === pages - 1} size="sm" variant="tertiary" onPress={() => setPage(activePage + 1)}>{copy.next}</Button>
           </div>
         ) : null}
       </div>
@@ -125,6 +131,7 @@ function ResponseTable({ section, hideTitle }: { section: Extract<BeaconFullResp
 }
 
 function ResponseText({ section, hideTitle }: { section: Extract<BeaconFullResponseSection, { kind: "text" }>; hideTitle: boolean }): React.JSX.Element {
+  const messages = useLocalizedCopy(beaconOutputCopy);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -133,7 +140,7 @@ function ResponseText({ section, hideTitle }: { section: Extract<BeaconFullRespo
   }, []);
   useEffect(() => { setCopyState("idle"); }, [section.text]);
 
-  const copy = async (): Promise<void> => {
+  const copyText = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(section.text);
       if (mountedRef.current) setCopyState("copied");
@@ -146,7 +153,7 @@ function ResponseText({ section, hideTitle }: { section: Extract<BeaconFullRespo
     <section aria-label={section.title} className="min-w-0 space-y-3">
       <div className="flex items-center justify-between gap-3">
         {!hideTitle ? <h3 className="text-sm font-semibold text-foreground">{section.title}</h3> : null}
-        {section.text ? <Button aria-label={`Copy ${section.title}`} size="sm" variant="ghost" onPress={() => void copy()}>{copyState === "copied" ? "Copied" : "Copy"}</Button> : null}
+        {section.text ? <Button aria-label={formatMessage(messages.copySection, { section: section.title })} size="sm" variant="ghost" onPress={() => void copyText()}>{copyState === "copied" ? messages.copied : messages.copy}</Button> : null}
       </div>
       {section.text ? (
         <pre
@@ -154,14 +161,16 @@ function ResponseText({ section, hideTitle }: { section: Extract<BeaconFullRespo
           className="max-h-[58vh] overflow-auto whitespace-pre-wrap break-words rounded-xl bg-surface-secondary p-4 font-mono text-xs leading-6 text-foreground [overflow-wrap:anywhere]"
           tabIndex={0}
         >{section.text}</pre>
-      ) : <p className="rounded-xl bg-surface-secondary px-4 py-8 text-center text-sm text-muted">No output was returned.</p>}
-      {copyState === "copied" ? <p className="sr-only" role="status">{section.title} copied.</p> : null}
-      {copyState === "error" ? <p className="text-xs text-danger" role="alert">Could not copy the output. Select the text to copy it manually.</p> : null}
+      ) : <p className="rounded-xl bg-surface-secondary px-4 py-8 text-center text-sm text-muted">{messages.noOutput}</p>}
+      {copyState === "copied" ? <p className="sr-only" role="status">{formatMessage(messages.sectionCopied, { section: section.title })}</p> : null}
+      {copyState === "error" ? <p className="text-xs text-danger" role="alert">{messages.copyFailedHint}</p> : null}
     </section>
   );
 }
 
 function ResponseBytes({ section, hideTitle }: { section: Extract<BeaconFullResponseSection, { kind: "bytes" }>; hideTitle: boolean }): React.JSX.Element {
+  const copy = useLocalizedCopy(beaconOutputCopy);
+  const language = useApplicationLanguage();
   const [page, setPage] = useState(0);
   const viewportRef = useRef<HTMLPreElement>(null);
   const byteCount = Math.floor(section.hex.length / 2);
@@ -186,18 +195,18 @@ function ResponseBytes({ section, hideTitle }: { section: Extract<BeaconFullResp
     <section aria-label={section.title} className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {!hideTitle ? <h3 className="text-sm font-semibold text-foreground">{section.title}</h3> : null}
-        <p className="text-xs tabular-nums text-muted">{byteCount.toLocaleString()} bytes</p>
+        <p className="text-xs tabular-nums text-muted">{formatMessage(copy.byteCount, { count: byteCount.toLocaleString(language) })}</p>
       </div>
-      <pre aria-label={`${section.title} hex view`} className="max-h-[52vh] overflow-auto rounded-xl bg-surface-secondary p-4 font-mono text-xs leading-6 text-foreground" ref={viewportRef} tabIndex={0}>
-        <span className="text-muted">{"Offset    Hexadecimal                                       Text\n"}</span>
-        {rows.join("\n") || "No data was returned."}
+      <pre aria-label={formatMessage(copy.hexView, { section: section.title })} className="max-h-[52vh] overflow-auto rounded-xl bg-surface-secondary p-4 font-mono text-xs leading-6 text-foreground" ref={viewportRef} tabIndex={0}>
+        <span className="text-muted">{copy.hexHeading}</span>
+        {rows.join("\n") || copy.noData}
       </pre>
       {pages > 1 ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs tabular-nums text-muted" role="status">Bytes {(start + 1).toLocaleString()}–{end.toLocaleString()} of {byteCount.toLocaleString()}</p>
+          <p className="text-xs tabular-nums text-muted" role="status">{formatMessage(copy.byteRange, { first: (start + 1).toLocaleString(language), last: end.toLocaleString(language), total: byteCount.toLocaleString(language) })}</p>
           <div className="flex items-center gap-2">
-            <Button isDisabled={activePage === 0} size="sm" variant="tertiary" onPress={() => setPage(activePage - 1)}>Previous</Button>
-            <Button isDisabled={activePage === pages - 1} size="sm" variant="tertiary" onPress={() => setPage(activePage + 1)}>Next</Button>
+            <Button isDisabled={activePage === 0} size="sm" variant="tertiary" onPress={() => setPage(activePage - 1)}>{copy.previous}</Button>
+            <Button isDisabled={activePage === pages - 1} size="sm" variant="tertiary" onPress={() => setPage(activePage + 1)}>{copy.next}</Button>
           </div>
         </div>
       ) : null}

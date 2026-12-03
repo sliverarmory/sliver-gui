@@ -14,6 +14,7 @@ import {
 import { renderWithApplicationContextMenu } from "../application-context-menu-test-utils";
 import { ApplicationSettingsProvider, type ApplicationSettingsAPI } from "../components/ApplicationSettingsProvider";
 import { OverviewDocument, OverviewPage } from "./OverviewPage";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 vi.mock("../topology/TopologyGraph", () => ({
   TopologyGraph: ({ document, selection, inspectorOpen, onSelect, decorateNode }: {
@@ -31,6 +32,27 @@ vi.mock("../topology/TopologyGraph", () => ({
 }));
 
 afterEach(cleanup);
+
+it.each([
+  ["de", "Übersicht", "Infrastruktur suchen"],
+  ["pt-BR", "Visão geral", "Pesquisar infraestrutura"],
+] as const)("localizes the overview controls in %s", (language, heading, search) => {
+  render(<ApplicationLocaleProvider language={language}><OverviewDocument document={topology()} /></ApplicationLocaleProvider>);
+  expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+  expect(screen.getByRole("searchbox", { name: search })).toBeInTheDocument();
+});
+
+it("localizes generated topology document content before graph presentation", () => {
+  const source = topology();
+  const document = {
+    ...source,
+    nodes: [{ ...source.nodes[0]!, kind: "client", label: "This client", subtitle: "Operator console", statusLabel: "Connected" }],
+    notices: [{ id: "connection:stale", severity: "warning" as const, message: "Server connection is unavailable. Displayed infrastructure is last known; remote state is not confirmed." }],
+  };
+  render(<ApplicationLocaleProvider language="de"><OverviewDocument document={document} /></ApplicationLocaleProvider>);
+  expect(screen.getByRole("button", { name: "Dieser Client" })).toBeInTheDocument();
+  expect(screen.getByText(/Die Serververbindung ist nicht verfügbar/u)).toBeInTheDocument();
+});
 
 function sessionSnapshot(): SliverSnapshot {
   const snapshot = disconnectedSnapshot();

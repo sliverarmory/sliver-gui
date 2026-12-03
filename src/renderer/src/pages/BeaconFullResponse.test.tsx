@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import type { BeaconFullResponseModel } from "./beacon-full-response-model";
 import { BeaconFullResponse } from "./BeaconFullResponse";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class ResizeObserver {
@@ -24,6 +25,15 @@ function show(sections: BeaconFullResponseModel["sections"]) {
 }
 
 describe("BeaconFullResponse", () => {
+  it("switches viewer controls between German and Brazilian Portuguese", () => {
+    const model: BeaconFullResponseModel = { title: "Data", sections: [{ kind: "table", title: "Data", columns: ["ID"], rows: [["value"]] }] };
+    const { rerender } = render(<ApplicationLocaleProvider language="de"><BeaconFullResponse model={model} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("region", { name: "Vollständige Aufgabenausgabe" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Data filtern" })).toHaveAttribute("placeholder", "Alle Zeilen filtern…");
+    rerender(<ApplicationLocaleProvider language="pt-BR"><BeaconFullResponse model={model} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("region", { name: "Saída completa da tarefa" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Filtrar Data" })).toHaveAttribute("placeholder", "Filtrar todas as linhas…");
+  });
   it("omits repeated task headings while retaining distinct sections and accessible output labels", () => {
     render(<BeaconFullResponse hideTaskTitle model={{ title: "File contents", sections: [
       { kind: "text", title: "File contents", text: "complete file" },

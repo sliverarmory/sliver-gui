@@ -8,6 +8,7 @@ import { deferred, useRendererTestEnvironment } from "../../../tests/renderer-te
 import { disconnectedSnapshot } from "../../../shared/contracts";
 import type { JobStopPlan, OperationResult, SliverDesktopAPI, SliverSnapshot } from "../../../shared/contracts";
 import type { WebsiteCatalogPage } from "../../../shared/website-contracts";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { OperationsPage } from "./OperationsPage";
 
 useRendererTestEnvironment({ animations: false });
@@ -62,6 +63,15 @@ async function chooseProtocol(user: ReturnType<typeof userEvent.setup>, protocol
 }
 
 describe("OperationsPage listener modal", () => {
+  it("updates operations copy when switching between German and Brazilian Portuguese", () => {
+    const snapshot = disconnectedSnapshot();
+    const { rerender } = render(<ApplicationLocaleProvider language="de"><OperationsPage snapshot={snapshot} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Jobs und Listener" })).toBeInTheDocument();
+    expect(screen.getByText("Keine aktiven Jobs")).toBeInTheDocument();
+    rerender(<ApplicationLocaleProvider language="pt-BR"><OperationsPage snapshot={snapshot} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Tarefas e listeners" })).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma tarefa ativa")).toBeInTheDocument();
+  });
   it("keeps stop actions pinned and accessible in a compact fixed column", () => {
     const snapshot = disconnectedSnapshot();
     snapshot.connection = { managedServer: null, status: "connected" };

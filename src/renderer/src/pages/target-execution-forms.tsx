@@ -23,7 +23,7 @@ import {
   faSliders,
 } from "@fortawesome/free-solid-svg-icons";
 
-import { DEFAULT_APPLICATION_TERMINAL_SETTINGS } from "../../../shared/application-settings-contracts";
+import { DEFAULT_APPLICATION_TERMINAL_SETTINGS, type ApplicationLanguage } from "../../../shared/application-settings-contracts";
 import {
   EXECUTION_LIMITS,
   parseExecutionActionDraft,
@@ -34,6 +34,8 @@ import {
 import type { TargetSummary } from "../../../shared/target-contracts";
 import { useApplicationSettings } from "../components/ApplicationSettingsProvider";
 import { consoleTerminalFontFamily } from "../components/console-terminal-settings";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { executionText, useExecutionText } from "../i18n/target-execution-copy";
 import {
   defaultExecutionTimeout,
   defaultHostProcess,
@@ -63,6 +65,8 @@ export function ExecutionActionForm({
   target,
   onPrepare,
 }: ExecutionActionFormProps): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
   const passwordRef = useRef<HTMLInputElement>(null);
   const [validationError, setValidationError] = useState<string>();
   const [credentialConsumed, setCredentialConsumed] = useState(false);
@@ -77,10 +81,10 @@ export function ExecutionActionForm({
     if (nativeSecretInput) passwordRef.current = nativeSecretInput;
     let draft: ExecutionActionDraft;
     try {
-      draft = buildExecutionDraft(operationId, new FormData(event.currentTarget), passwordRef, useCompactProcess, target.os);
+      draft = buildExecutionDraft(operationId, new FormData(event.currentTarget), passwordRef, useCompactProcess, target.os, language);
       setValidationError(undefined);
     } catch (draftError) {
-      setValidationError(errorMessage(draftError));
+      setValidationError(draftError instanceof TypeError ? localizeDraftError(draftError.message, language) : errorMessage(draftError));
       return;
     }
 
@@ -102,10 +106,10 @@ export function ExecutionActionForm({
           {useCompactProcess ? (
             <>
               <div className="grid items-start gap-3 md:grid-cols-2">
-                <TextInput defaultValue={defaultProcessExecutable(target.os)} fontFamily={processFontFamily} label="Executable path" maxLength={EXECUTION_LIMITS.path} name="path" required />
+                <TextInput defaultValue={defaultProcessExecutable(target.os)} fontFamily={processFontFamily} label={t("Executable path")} maxLength={EXECUTION_LIMITS.path} name="path" required />
                 <TextInput
                   fontFamily={processFontFamily}
-                  label="Arguments"
+                  label={t("Arguments")}
                   name="args"
                   placeholder={target.os.trim().toLocaleLowerCase() === "windows" ? "/d /c dir" : "--flag 'value with spaces'"}
                 />
@@ -169,14 +173,15 @@ function ProcessOptionsFields({
   platform: string;
   setOptions: React.Dispatch<React.SetStateAction<ProcessOptions>>;
 }): React.JSX.Element {
+  const t = useExecutionText();
   const isWindows = platform.trim().toLocaleLowerCase() === "windows";
   return (
-    <section aria-label="Execution options" className="mt-4 flex flex-col gap-6">
-      <h4 className="text-sm font-semibold text-foreground">Options</h4>
+    <section aria-label={t("Execution options")} className="mt-4 flex flex-col gap-6">
+      <h4 className="text-sm font-semibold text-foreground">{t("Options")}</h4>
       <div className="grid gap-3 sm:grid-cols-2">
         <ProcessBooleanInput
-          description="Run without waiting for process output."
-          label="Run in background"
+          description={t("Run without waiting for process output.")}
+          label={t("Run in background")}
           name="background"
           selected={options.background}
           onChange={(background) => setOptions((current) => ({
@@ -186,8 +191,8 @@ function ProcessOptionsFields({
           }))}
         />
         <ProcessBooleanInput
-          description="Return bounded stdout and stderr after execution."
-          label="Capture output"
+          description={t("Return bounded stdout and stderr after execution.")}
+          label={t("Capture output")}
           name="captureOutput"
           selected={options.captureOutput}
           onChange={(captureOutput) => setOptions((current) => ({
@@ -199,17 +204,17 @@ function ProcessOptionsFields({
       </div>
 
       <section className="flex flex-col gap-3">
-        <h5 className="text-sm font-semibold text-foreground">Environment</h5>
+        <h5 className="text-sm font-semibold text-foreground">{t("Environment")}</h5>
         <ProcessBooleanInput
-          description="Start with the implant process environment before applying overrides."
-          label="Inherit environment"
+          description={t("Start with the implant process environment before applying overrides.")}
+          label={t("Inherit environment")}
           name="inheritEnvironment"
           selected={options.inheritEnvironment}
           onChange={(inheritEnvironment) => setOptions((current) => ({ ...current, inheritEnvironment }))}
         />
         <LinesInput
-          description="One NAME=value pair per line. Duplicate names are rejected."
-          label="Environment overrides"
+          description={t("One NAME=value pair per line. Duplicate names are rejected.")}
+          label={t("Environment overrides")}
           name="environment"
           rows={3}
           value={options.environment}
@@ -219,18 +224,18 @@ function ProcessOptionsFields({
 
       {isWindows ? (
         <section className="flex flex-col gap-3">
-          <h5 className="text-sm font-semibold text-foreground">Windows</h5>
+          <h5 className="text-sm font-semibold text-foreground">{t("Windows")}</h5>
           <div className="grid gap-3 sm:grid-cols-2">
             <ProcessBooleanInput
-              description="Execute using the implant's current token."
-              label="Use current token"
+              description={t("Execute using the implant's current token.")}
+              label={t("Use current token")}
               name="useToken"
               selected={options.useToken}
               onChange={(useToken) => setOptions((current) => ({ ...current, useToken }))}
             />
             <ProcessBooleanInput
-              description="Request a hidden process window."
-              label="Hide window"
+              description={t("Request a hidden process window.")}
+              label={t("Hide window")}
               name="hideWindow"
               selected={options.hideWindow}
               onChange={(hideWindow) => setOptions((current) => ({ ...current, hideWindow }))}
@@ -240,10 +245,10 @@ function ProcessOptionsFields({
       ) : null}
 
       <section className="flex flex-col gap-3">
-        <h5 className="text-sm font-semibold text-foreground">Advanced</h5>
+        <h5 className="text-sm font-semibold text-foreground">{t("Advanced")}</h5>
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput
-            label="Timeout seconds"
+            label={t("Timeout seconds")}
             max={EXECUTION_LIMITS.timeoutSeconds}
             min={1}
             name="timeoutSeconds"
@@ -254,7 +259,7 @@ function ProcessOptionsFields({
           />
           {isWindows ? (
             <TextInput
-              label="Parent process ID"
+              label={t("Parent process ID")}
               max={EXECUTION_LIMITS.pid}
               min={0}
               name="parentPid"
@@ -264,18 +269,18 @@ function ProcessOptionsFields({
             />
           ) : null}
           <TextInput
-            label="Remote stdout path"
+            label={t("Remote stdout path")}
             maxLength={EXECUTION_LIMITS.path}
             name="stdoutPath"
-            placeholder="Optional"
+            placeholder={t("Optional")}
             value={options.stdoutPath}
             onChange={(stdoutPath) => setOptions((current) => ({ ...current, stdoutPath }))}
           />
           <TextInput
-            label="Remote stderr path"
+            label={t("Remote stderr path")}
             maxLength={EXECUTION_LIMITS.path}
             name="stderrPath"
-            placeholder="Optional"
+            placeholder={t("Optional")}
             value={options.stderrPath}
             onChange={(stderrPath) => setOptions((current) => ({ ...current, stderrPath }))}
           />
@@ -331,6 +336,7 @@ function ActionFields({
   passwordRef: RefObject<HTMLInputElement | null>;
   target: TargetSummary;
 }): React.JSX.Element {
+  const t = useExecutionText();
   const platform = target.os.trim().toLocaleLowerCase();
   const hostProcess = defaultHostProcess(platform);
   const [background, setBackground] = useState(false);
@@ -346,17 +352,17 @@ function ActionFields({
     case "execution.process":
       return (
         <>
-          <TextInput defaultValue={defaultProcessExecutable(platform)} label="Executable path" maxLength={EXECUTION_LIMITS.path} name="path" required />
+          <TextInput defaultValue={defaultProcessExecutable(platform)} label={t("Executable path")} maxLength={EXECUTION_LIMITS.path} name="path" required />
           <LinesInput
-            description="One argument per line. Values are sent as an explicit array, never as a shell command."
-            label="Arguments"
+            description={t("One argument per line. Values are sent as an explicit array, never as a shell command.")}
+            label={t("Arguments")}
             name="args"
             rows={4}
           />
           <div className="grid gap-3">
             <BooleanInput
-              description="Track the child without capturing its output."
-              label="Run in background"
+              description={t("Track the child without capturing its output.")}
+              label={t("Run in background")}
               name="background"
               selected={background}
               stackContent
@@ -366,8 +372,8 @@ function ActionFields({
               }}
             />
             <BooleanInput
-              description="Return bounded output through the operation result."
-              label="Capture output"
+              description={t("Return bounded output through the operation result.")}
+              label={t("Capture output")}
               name="captureOutput"
               selected={captureOutput}
               stackContent
@@ -379,14 +385,14 @@ function ActionFields({
           </div>
           <BooleanInput
             defaultSelected={false}
-            description="Start with the implant process environment before applying overrides."
-            label="Inherit environment"
+            description={t("Start with the implant process environment before applying overrides.")}
+            label={t("Inherit environment")}
             name="inheritEnvironment"
             stackContent
           />
           <LinesInput
-            description="One NAME=value pair per line. Duplicate names are rejected."
-            label="Environment overrides"
+            description={t("One NAME=value pair per line. Duplicate names are rejected.")}
+            label={t("Environment overrides")}
             name="environment"
             rows={4}
           />
@@ -394,15 +400,15 @@ function ActionFields({
             <div className="grid gap-3">
               <BooleanInput
                 defaultSelected={false}
-                description="Execute using the implant's current Windows token."
-                label="Use current token"
+                description={t("Execute using the implant's current Windows token.")}
+                label={t("Use current token")}
                 name="useToken"
                 stackContent
               />
               <BooleanInput
                 defaultSelected={false}
-                description="Request a hidden Windows process window."
-                label="Hide window"
+                description={t("Request a hidden Windows process window.")}
+                label={t("Hide window")}
                 name="hideWindow"
                 stackContent
               />
@@ -418,46 +424,46 @@ function ActionFields({
     case "execution.assembly":
       return (
         <>
-          <LinesInput label="Assembly arguments" name="args" rows={4} />
+          <LinesInput label={t("Assembly arguments")} name="args" rows={4} />
           <div className="grid gap-3 sm:grid-cols-2">
             <ChoiceInput
               defaultValue="x84"
-              label="Assembly architecture"
+              label={t("Assembly architecture")}
               name="architecture"
               options={[
                 { value: "x86", label: "x86" },
                 { value: "x64", label: "x64" },
-                { value: "x84", label: "AnyCPU (x84)" },
+                { value: "x84", label: t("AnyCPU (x84)") },
               ]}
             />
-            <TextInput defaultValue={hostProcess} label="Host process" maxLength={EXECUTION_LIMITS.path} name="process" required />
+            <TextInput defaultValue={hostProcess} label={t("Host process")} maxLength={EXECUTION_LIMITS.path} name="process" required />
           </div>
           <BooleanInput
-            description="DLL assemblies require both class and method names."
-            label="Assembly is a DLL"
+            description={t("DLL assemblies require both class and method names.")}
+            label={t("Assembly is a DLL")}
             name="isDll"
             selected={assemblyIsDll}
             onChange={setAssemblyIsDll}
           />
           {assemblyIsDll ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Class name" maxLength={EXECUTION_LIMITS.string} name="className" required />
-              <TextInput label="Method name" maxLength={EXECUTION_LIMITS.string} name="method" required />
+              <TextInput label={t("Class name")} maxLength={EXECUTION_LIMITS.string} name="className" required />
+              <TextInput label={t("Method name")} maxLength={EXECUTION_LIMITS.string} name="method" required />
             </div>
           ) : null}
           <BooleanInput
-            description="Run inside the current implant process instead of a child host."
-            label="Run in process"
+            description={t("Run inside the current implant process instead of a child host.")}
+            label={t("Run in process")}
             name="inProcess"
             selected={assemblyInProcess}
             onChange={setAssemblyInProcess}
           />
           {assemblyInProcess ? (
             <>
-              <TextInput label=".NET runtime" maxLength={EXECUTION_LIMITS.string} name="runtime" placeholder="Optional runtime" />
+              <TextInput label={t(".NET runtime")} maxLength={EXECUTION_LIMITS.string} name="runtime" placeholder={t("Optional runtime")} />
               <div className="grid gap-3 sm:grid-cols-2">
-                <BooleanInput defaultSelected={false} description="Request the supported AMSI bypass." label="AMSI bypass" name="amsiBypass" />
-                <BooleanInput defaultSelected={false} description="Request the supported ETW bypass." label="ETW bypass" name="etwBypass" />
+                <BooleanInput defaultSelected={false} description={t("Request the supported AMSI bypass.")} label={t("AMSI bypass")} name="amsiBypass" />
+                <BooleanInput defaultSelected={false} description={t("Request the supported ETW bypass.")} label={t("ETW bypass")} name="etwBypass" />
               </div>
             </>
           ) : (
@@ -466,8 +472,8 @@ function ActionFields({
               <HiddenValue name="etwBypass" value="false" />
             </>
           )}
-          <TextInput label="AppDomain" maxLength={EXECUTION_LIMITS.string} name="appDomain" placeholder="Generated when omitted" />
-          <LinesInput label="Host process arguments" name="processArgs" rows={3} />
+          <TextInput label={t("AppDomain")} maxLength={EXECUTION_LIMITS.string} name="appDomain" placeholder={t("Generated when omitted")} />
+          <LinesInput label={t("Host process arguments")} name="processArgs" rows={3} />
         </>
       );
     case "execution.shellcode":
@@ -475,7 +481,7 @@ function ActionFields({
         <>
           <ChoiceInput
             defaultValue={defaultShellcodeArchitecture(target.arch)}
-            label="Declared shellcode architecture"
+            label={t("Declared shellcode architecture")}
             name="declaredArchitecture"
             options={[
               { value: "386", label: "386" },
@@ -483,11 +489,11 @@ function ActionFields({
               { value: "arm64", label: "arm64" },
             ]}
           />
-          <TextInput defaultValue="0" label="Target process ID" max={EXECUTION_LIMITS.pid} min={0} name="pid" required type="number" />
+          <TextInput defaultValue="0" label={t("Target process ID")} max={EXECUTION_LIMITS.pid} min={0} name="pid" required type="number" />
           <BooleanInput
             defaultSelected={false}
-            description="Request writable and executable memory pages. This increases detection risk."
-            label="Use RWX pages"
+            description={t("Request writable and executable memory pages. This increases detection risk.")}
+            label={t("Use RWX pages")}
             name="rwxPages"
           />
         </>
@@ -495,23 +501,23 @@ function ActionFields({
     case "execution.sideload":
       return (
         <>
-          <TextInput defaultValue={hostProcess} label="Host process" maxLength={EXECUTION_LIMITS.path} name="process" required />
-          <LinesInput label="Library arguments" name="args" rows={4} />
-          <TextInput label="Entry point" maxLength={EXECUTION_LIMITS.shortString} name="entryPoint" placeholder="Optional on non-Windows targets" />
-          <LinesInput label="Host process arguments" name="processArgs" rows={3} />
+          <TextInput defaultValue={hostProcess} label={t("Host process")} maxLength={EXECUTION_LIMITS.path} name="process" required />
+          <LinesInput label={t("Library arguments")} name="args" rows={4} />
+          <TextInput label={t("Entry point")} maxLength={EXECUTION_LIMITS.shortString} name="entryPoint" placeholder={t("Optional on non-Windows targets")} />
+          <LinesInput label={t("Host process arguments")} name="processArgs" rows={3} />
           <div className="grid gap-3 sm:grid-cols-2">
-            <BooleanInput defaultSelected={false} description="Pass an unmanaged Windows command line as Unicode." label="Unicode arguments" name="unicode" />
-            <BooleanInput defaultSelected={false} description="Keep the host process alive after execution." label="Keep host alive" name="keepAlive" />
+            <BooleanInput defaultSelected={false} description={t("Pass an unmanaged Windows command line as Unicode.")} label={t("Unicode arguments")} name="unicode" />
+            <BooleanInput defaultSelected={false} description={t("Keep the host process alive after execution.")} label={t("Keep host alive")} name="keepAlive" />
           </div>
         </>
       );
     case "execution.spawn-dll":
       return (
         <>
-          <TextInput defaultValue={hostProcess} label="Host process" maxLength={EXECUTION_LIMITS.path} name="process" required />
-          <TextInput defaultValue="ReflectiveLoader" label="Exported loader" maxLength={EXECUTION_LIMITS.shortString} name="entryPoint" required />
-          <LinesInput label="DLL arguments" name="args" rows={4} />
-          <BooleanInput defaultSelected={false} description="Keep the host process alive after execution." label="Keep host alive" name="keepAlive" />
+          <TextInput defaultValue={hostProcess} label={t("Host process")} maxLength={EXECUTION_LIMITS.path} name="process" required />
+          <TextInput defaultValue="ReflectiveLoader" label={t("Exported loader")} maxLength={EXECUTION_LIMITS.shortString} name="entryPoint" required />
+          <LinesInput label={t("DLL arguments")} name="args" rows={4} />
+          <BooleanInput defaultSelected={false} description={t("Keep the host process alive after execution.")} label={t("Keep host alive")} name="keepAlive" />
         </>
       );
     case "execution.migrate":
@@ -519,20 +525,20 @@ function ActionFields({
         <>
           <ChoiceInput
             defaultValue="pid"
-            label="Process selector"
+            label={t("Process selector")}
             name="migrateSelector"
             options={[
-              { value: "pid", label: "Process ID" },
-              { value: "name", label: "Process name" },
+              { value: "pid", label: t("Process ID") },
+              { value: "name", label: t("Process name") },
             ]}
             onValueChange={setMigrateSelector}
           />
           {migrateSelector === "pid" ? (
-            <TextInput label="Process ID" max={EXECUTION_LIMITS.pid} min={2} name="pid" required type="number" />
+            <TextInput label={t("Process ID")} max={EXECUTION_LIMITS.pid} min={2} name="pid" required type="number" />
           ) : (
-            <TextInput label="Process name" maxLength={EXECUTION_LIMITS.path} name="processName" required />
+            <TextInput label={t("Process name")} maxLength={EXECUTION_LIMITS.path} name="processName" required />
           )}
-          <TextInput label="Shellcode encoder" maxLength={EXECUTION_LIMITS.shortString} name="encoder" placeholder="Optional" />
+          <TextInput label={t("Shellcode encoder")} maxLength={EXECUTION_LIMITS.shortString} name="encoder" placeholder={t("Optional")} />
         </>
       );
     case "execution.msf":
@@ -540,40 +546,40 @@ function ActionFields({
       return (
         <>
           {operationId === "execution.msf-inject" ? (
-            <TextInput label="Process ID" max={EXECUTION_LIMITS.pid} min={2} name="pid" required type="number" />
+            <TextInput label={t("Process ID")} max={EXECUTION_LIMITS.pid} min={2} name="pid" required type="number" />
           ) : null}
-          <TextInput defaultValue="meterpreter_reverse_https" label="Payload" maxLength={EXECUTION_LIMITS.shortString} name="payload" required />
+          <TextInput defaultValue="meterpreter_reverse_https" label={t("Payload")} maxLength={EXECUTION_LIMITS.shortString} name="payload" required />
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput label="Listen host" maxLength={EXECUTION_LIMITS.shortString} name="lhost" required />
-            <TextInput defaultValue="4444" label="Listen port" max={EXECUTION_LIMITS.port} min={1} name="lport" required type="number" />
+            <TextInput label={t("Listen host")} maxLength={EXECUTION_LIMITS.shortString} name="lhost" required />
+            <TextInput defaultValue="4444" label={t("Listen port")} max={EXECUTION_LIMITS.port} min={1} name="lport" required type="number" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput label="Encoder" maxLength={EXECUTION_LIMITS.shortString} name="encoder" placeholder="Optional" />
-            <TextInput defaultValue="1" label="Encoder iterations" max={EXECUTION_LIMITS.iterations} min={0} name="iterations" required type="number" />
+            <TextInput label={t("Encoder")} maxLength={EXECUTION_LIMITS.shortString} name="encoder" placeholder={t("Optional")} />
+            <TextInput defaultValue="1" label={t("Encoder iterations")} max={EXECUTION_LIMITS.iterations} min={0} name="iterations" required type="number" />
           </div>
         </>
       );
     case "execution.psexec":
       return (
         <>
-          <TextInput label="Remote hostname" maxLength={EXECUTION_LIMITS.shortString} name="hostname" required />
+          <TextInput label={t("Remote hostname")} maxLength={EXECUTION_LIMITS.shortString} name="hostname" required />
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput defaultValue="Sliver" label="Service name" maxLength={EXECUTION_LIMITS.shortString} name="serviceName" required />
-            <TextInput defaultValue="Sliver implant" label="Service description" maxLength={EXECUTION_LIMITS.string} name="serviceDescription" />
+            <TextInput defaultValue="Sliver" label={t("Service name")} maxLength={EXECUTION_LIMITS.shortString} name="serviceName" required />
+            <TextInput defaultValue="Sliver implant" label={t("Service description")} maxLength={EXECUTION_LIMITS.string} name="serviceDescription" />
           </div>
-          <TextInput defaultValue="C:\\Windows\\Temp" label="Remote upload directory" maxLength={EXECUTION_LIMITS.path} name="remotePath" required />
+          <TextInput defaultValue="C:\\Windows\\Temp" label={t("Remote upload directory")} maxLength={EXECUTION_LIMITS.path} name="remotePath" required />
           <ChoiceInput
             defaultValue="profile"
-            label="Service executable source"
+            label={t("Service executable source")}
             name="sourceKind"
             options={[
-              { value: "profile", label: "Implant profile" },
-              { value: "native-file", label: "Choose local executable during Review" },
+              { value: "profile", label: t("Implant profile") },
+              { value: "native-file", label: t("Choose local executable during Review") },
             ]}
             onValueChange={setPsexecSource}
           />
           {psexecSource === "profile" ? (
-            <TextInput label="Profile name" maxLength={EXECUTION_LIMITS.shortString} name="profileName" required />
+            <TextInput label={t("Profile name")} maxLength={EXECUTION_LIMITS.shortString} name="profileName" required />
           ) : null}
         </>
       );
@@ -581,37 +587,37 @@ function ActionFields({
       return (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput label="Remote hostname" maxLength={EXECUTION_LIMITS.shortString} name="hostname" required />
-            <TextInput defaultValue="22" label="Port" max={EXECUTION_LIMITS.port} min={1} name="port" required type="number" />
+            <TextInput label={t("Remote hostname")} maxLength={EXECUTION_LIMITS.shortString} name="hostname" required />
+            <TextInput defaultValue="22" label={t("Port")} max={EXECUTION_LIMITS.port} min={1} name="port" required type="number" />
           </div>
-          <TextInput label="Username" maxLength={EXECUTION_LIMITS.shortString} name="username" required />
+          <TextInput label={t("Username")} maxLength={EXECUTION_LIMITS.shortString} name="username" required />
           <LinesInput
-            description="The first line is the executable; every following line is a separate argument."
-            label="Remote command"
+            description={t("The first line is the executable; every following line is a separate argument.")}
+            label={t("Remote command")}
             name="command"
             required
             rows={4}
           />
           <ChoiceInput
             defaultValue="password"
-            label="Authentication"
+            label={t("Authentication")}
             name="authenticationKind"
             options={[
-              { value: "password", label: "Password" },
-              { value: "private-key", label: "Private key chosen during Review" },
-              { value: "kerberos", label: "Kerberos" },
+              { value: "password", label: t("Password") },
+              { value: "private-key", label: t("Private key chosen during Review") },
+              { value: "kerberos", label: t("Kerberos") },
             ]}
             onValueChange={setSshAuthentication}
           />
           {sshAuthentication === "password" ? (
             credentialConsumed
               ? <CredentialConsumedNotice />
-              : <SecretInput inputRef={passwordRef} label="Password" />
+              : <SecretInput inputRef={passwordRef} label={t("Password")} />
           ) : null}
           {sshAuthentication === "kerberos" ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Kerberos realm" maxLength={EXECUTION_LIMITS.shortString} name="realm" required />
-              <TextInput defaultValue="/etc/krb5.conf" label="Remote Kerberos config" maxLength={EXECUTION_LIMITS.path} name="configPath" required />
+              <TextInput label={t("Kerberos realm")} maxLength={EXECUTION_LIMITS.shortString} name="realm" required />
+              <TextInput defaultValue="/etc/krb5.conf" label={t("Remote Kerberos config")} maxLength={EXECUTION_LIMITS.path} name="configPath" required />
             </div>
           ) : null}
         </>
@@ -619,36 +625,36 @@ function ActionFields({
     case "execution.backdoor":
       return (
         <>
-          <TextInput label="Remote executable path" maxLength={EXECUTION_LIMITS.path} name="remotePath" required />
+          <TextInput label={t("Remote executable path")} maxLength={EXECUTION_LIMITS.path} name="remotePath" required />
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput label="Implant profile" maxLength={EXECUTION_LIMITS.shortString} name="profileName" required />
-            <TextInput label="Implant name" maxLength={EXECUTION_LIMITS.shortString} name="name" required />
+            <TextInput label={t("Implant profile")} maxLength={EXECUTION_LIMITS.shortString} name="profileName" required />
+            <TextInput label={t("Implant name")} maxLength={EXECUTION_LIMITS.shortString} name="name" required />
           </div>
         </>
       );
     case "execution.dll-hijack":
       return (
         <>
-          <TextInput label="Reference DLL path" maxLength={EXECUTION_LIMITS.path} name="referenceDllPath" required />
-          <TextInput label="Target location" maxLength={EXECUTION_LIMITS.path} name="targetLocation" required />
+          <TextInput label={t("Reference DLL path")} maxLength={EXECUTION_LIMITS.path} name="referenceDllPath" required />
+          <TextInput label={t("Target location")} maxLength={EXECUTION_LIMITS.path} name="targetLocation" required />
           <ChoiceInput
             defaultValue="profile"
-            label="Target DLL source"
+            label={t("Target DLL source")}
             name="sourceKind"
             options={[
-              { value: "profile", label: "Implant profile" },
-              { value: "native-file", label: "Choose local DLL during Review" },
+              { value: "profile", label: t("Implant profile") },
+              { value: "native-file", label: t("Choose local DLL during Review") },
             ]}
             onValueChange={setHijackSource}
           />
           {hijackSource === "profile" ? (
-            <TextInput label="Profile name" maxLength={EXECUTION_LIMITS.shortString} name="profileName" required />
+            <TextInput label={t("Profile name")} maxLength={EXECUTION_LIMITS.shortString} name="profileName" required />
           ) : null}
-          <TextInput label="Implant name" maxLength={EXECUTION_LIMITS.shortString} name="name" required />
+          <TextInput label={t("Implant name")} maxLength={EXECUTION_LIMITS.shortString} name="name" required />
           <BooleanInput
             defaultSelected={false}
-            description="Choose and include a local copy of the reference DLL during Review."
-            label="Include reference DLL"
+            description={t("Choose and include a local copy of the reference DLL during Review.")}
+            label={t("Include reference DLL")}
             name="includeReferenceDll"
           />
         </>
@@ -657,11 +663,11 @@ function ActionFields({
       return (
         <>
           <IdentityCredentialFields credentialConsumed={credentialConsumed} passwordRef={passwordRef} />
-          <TextInput label="Process" maxLength={EXECUTION_LIMITS.path} name="process" required />
-          <TextInput label="Process arguments" maxLength={EXECUTION_LIMITS.string} name="args" />
+          <TextInput label={t("Process")} maxLength={EXECUTION_LIMITS.path} name="process" required />
+          <TextInput label={t("Process arguments")} maxLength={EXECUTION_LIMITS.string} name="args" />
           <div className="grid gap-3 sm:grid-cols-2">
-            <BooleanInput defaultSelected={false} description="Display the new process window." label="Show window" name="showWindow" />
-            <BooleanInput defaultSelected={false} description="Use credentials only for remote network access." label="Network only" name="netOnly" />
+            <BooleanInput defaultSelected={false} description={t("Display the new process window.")} label={t("Show window")} name="showWindow" />
+            <BooleanInput defaultSelected={false} description={t("Use credentials only for remote network access.")} label={t("Network only")} name="netOnly" />
           </div>
         </>
       );
@@ -671,31 +677,29 @@ function ActionFields({
           <IdentityCredentialFields credentialConsumed={credentialConsumed} passwordRef={passwordRef} />
           <ChoiceInput
             defaultValue="new-credentials"
-            label="Logon type"
+            label={t("Logon type")}
             name="logonType"
             options={[
-              { value: "new-credentials", label: "New credentials" },
-              { value: "interactive", label: "Interactive" },
-              { value: "network", label: "Network" },
-              { value: "batch", label: "Batch" },
-              { value: "service", label: "Service" },
-              { value: "unlock", label: "Unlock" },
-              { value: "network-cleartext", label: "Network cleartext" },
+              { value: "new-credentials", label: t("New credentials") },
+              { value: "interactive", label: t("Interactive") },
+              { value: "network", label: t("Network") },
+              { value: "batch", label: t("Batch") },
+              { value: "service", label: t("Service") },
+              { value: "unlock", label: t("Unlock") },
+              { value: "network-cleartext", label: t("Network cleartext") },
             ]}
           />
         </>
       );
     case "privilege.impersonate":
-      return <TextInput label="Logged-in username" maxLength={EXECUTION_LIMITS.shortString} name="username" required />;
+      return <TextInput label={t("Logged-in username")} maxLength={EXECUTION_LIMITS.shortString} name="username" required />;
     case "privilege.revert":
       return (
-        <p className="rounded-xl bg-surface-secondary px-4 py-3 text-sm leading-6 text-muted">
-          Review will show the current identity and the implant process identity that will be restored.
-        </p>
+        <p className="rounded-xl bg-surface-secondary px-4 py-3 text-sm leading-6 text-muted">{t("Review will show the current identity and the implant process identity that will be restored.")}</p>
       );
     case "privilege.get-system":
       return (
-        <TextInput defaultValue="spoolsv.exe" label="SYSTEM host process" maxLength={EXECUTION_LIMITS.path} name="hostingProcess" required />
+        <TextInput defaultValue="spoolsv.exe" label={t("SYSTEM host process")} maxLength={EXECUTION_LIMITS.path} name="hostingProcess" required />
       );
   }
 }
@@ -707,41 +711,41 @@ function IdentityCredentialFields({
   credentialConsumed: boolean;
   passwordRef: RefObject<HTMLInputElement | null>;
 }): React.JSX.Element {
+  const t = useExecutionText();
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextInput label="Username" maxLength={EXECUTION_LIMITS.shortString} name="username" required />
-        <TextInput label="Domain" maxLength={EXECUTION_LIMITS.shortString} name="domain" placeholder="Optional" />
+        <TextInput label={t("Username")} maxLength={EXECUTION_LIMITS.shortString} name="username" required />
+        <TextInput label={t("Domain")} maxLength={EXECUTION_LIMITS.shortString} name="domain" placeholder={t("Optional")} />
       </div>
-      {credentialConsumed ? <CredentialConsumedNotice /> : <SecretInput inputRef={passwordRef} label="Password" />}
+      {credentialConsumed ? <CredentialConsumedNotice /> : <SecretInput inputRef={passwordRef} label={t("Password")} />}
     </>
   );
 }
 
 function CredentialConsumedNotice(): React.JSX.Element {
+  const t = useExecutionText();
   return (
-    <p className="rounded-xl bg-surface-secondary px-4 py-3 text-sm leading-6 text-muted" role="status">
-      Credentials were transferred for this preparation and cleared from the form.
-    </p>
+    <p className="rounded-xl bg-surface-secondary px-4 py-3 text-sm leading-6 text-muted" role="status">{t("Credentials were transferred for this preparation and cleared from the form.")}</p>
   );
 }
 
 function ArtifactReviewNotice({ capability }: { capability: ExecutionCapability }): React.JSX.Element | null {
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
   if (capability.artifacts.length === 0) return null;
   return (
-    <section className="rounded-xl bg-surface-secondary px-4 py-3" aria-label="Native file selection">
+    <section className="rounded-xl bg-surface-secondary px-4 py-3" aria-label={t("Native file selection")}>
       <div className="flex items-start gap-3">
         <FontAwesomeIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-accent" icon={faFileArrowUp} />
         <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">Native files are chosen during Review</p>
-          <p className="mt-1 text-xs leading-5 text-muted">
-            File contents and paths stay in the main process. This form receives only sanitized review metadata.
-          </p>
+          <p className="text-sm font-medium text-foreground">{t("Native files are chosen during Review")}</p>
+          <p className="mt-1 text-xs leading-5 text-muted">{t("File contents and paths stay in the main process. This form receives only sanitized review metadata.")}</p>
           <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
             {capability.artifacts.map((artifact) => (
               <li key={artifact.role}>
-                <span className="font-medium text-foreground">{artifact.label}</span>
-                {artifact.required ? " · required" : " · optional"}
+                <span className="font-medium text-foreground">{executionText(language, artifact.label)}</span>
+                {` · ${artifact.required ? t("required") : t("optional")}`}
                 {artifact.acceptedExtensions.length > 0 ? ` · ${artifact.acceptedExtensions.join(", ")}` : ""}
               </li>
             ))}
@@ -759,6 +763,7 @@ function AdvancedFields({
   operationId: ExecutionActionFormProps["operationId"];
   platform: string;
 }): React.JSX.Element {
+  const t = useExecutionText();
   const normalizedPlatform = platform.trim().toLocaleLowerCase();
   const supportsParentPid = operationId === "execution.assembly" ||
     operationId === "execution.sideload" ||
@@ -768,9 +773,7 @@ function AdvancedFields({
       <Disclosure.Heading>
         <Disclosure.Trigger className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-foreground">
           <span className="flex items-center gap-2">
-            <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faSliders} />
-            Advanced
-          </span>
+            <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faSliders} />{t("Advanced")}</span>
           <Disclosure.Indicator>
             <FontAwesomeIcon aria-hidden className="size-3 text-muted" icon={faChevronDown} />
           </Disclosure.Indicator>
@@ -780,7 +783,7 @@ function AdvancedFields({
         <Disclosure.Body className="grid gap-3 px-4 pb-4 sm:grid-cols-2">
           <TextInput
             defaultValue={String(defaultExecutionTimeout(operationId))}
-            label="Timeout seconds"
+            label={t("Timeout seconds")}
             max={EXECUTION_LIMITS.timeoutSeconds}
             min={1}
             name="timeoutSeconds"
@@ -788,12 +791,12 @@ function AdvancedFields({
             type="number"
           />
           {supportsParentPid ? (
-            <TextInput label="Parent process ID" max={EXECUTION_LIMITS.pid} min={0} name="parentPid" type="number" />
+            <TextInput label={t("Parent process ID")} max={EXECUTION_LIMITS.pid} min={0} name="parentPid" type="number" />
           ) : null}
           {operationId === "execution.process" ? (
             <>
-              <TextInput label="Remote stdout path" maxLength={EXECUTION_LIMITS.path} name="stdoutPath" placeholder="Optional" />
-              <TextInput label="Remote stderr path" maxLength={EXECUTION_LIMITS.path} name="stderrPath" placeholder="Optional" />
+              <TextInput label={t("Remote stdout path")} maxLength={EXECUTION_LIMITS.path} name="stdoutPath" placeholder={t("Optional")} />
+              <TextInput label={t("Remote stderr path")} maxLength={EXECUTION_LIMITS.path} name="stderrPath" placeholder={t("Optional")} />
             </>
           ) : null}
         </Disclosure.Body>
@@ -855,6 +858,7 @@ function TextInput({
 }
 
 function SecretInput({ inputRef, label }: { inputRef: RefObject<HTMLInputElement | null>; label: string }): React.JSX.Element {
+  const t = useExecutionText();
   return (
     <TextField fullWidth isRequired type="password" variant="secondary">
       <Label>{label}</Label>
@@ -869,7 +873,7 @@ function SecretInput({ inputRef, label }: { inputRef: RefObject<HTMLInputElement
           inputRef.current = event.currentTarget;
         }}
       />
-      <Description>Used only for this reviewed operation and cleared immediately after preparation.</Description>
+      <Description>{t("Used only for this reviewed operation and cleared immediately after preparation.")}</Description>
     </TextField>
   );
 }
@@ -1002,6 +1006,7 @@ function buildExecutionDraft(
   passwordRef: RefObject<HTMLInputElement | null>,
   compactProcess: boolean,
   platform: string,
+  language: ApplicationLanguage,
 ): ExecutionActionDraft {
   const timeoutSeconds = integerField(form, "timeoutSeconds", 1, EXECUTION_LIMITS.timeoutSeconds);
   let draft: ExecutionActionDraft;
@@ -1010,7 +1015,7 @@ function buildExecutionDraft(
       draft = {
         operationId,
         path: executablePathField(form, platform),
-        args: compactProcess ? parseProcessArgv(optionalField(form, "args")) : lineFields(form, "args"),
+        args: compactProcess ? parseProcessArgv(optionalField(form, "args"), language) : lineFields(form, "args"),
         captureOutput: booleanField(form, "captureOutput"),
         background: booleanField(form, "background"),
         inheritEnvironment: booleanField(form, "inheritEnvironment"),
@@ -1313,6 +1318,49 @@ function zeroCredentialDraft(draft: ExecutionActionDraft): void {
 
 function fieldLabel(name: string): string {
   return name.replace(/([a-z])([A-Z])/gu, "$1 $2").replace(/^./u, (value) => value.toLocaleUpperCase());
+}
+
+const DRAFT_FIELD_LABELS: Readonly<Record<string, string>> = {
+  args: "Arguments", appDomain: "AppDomain", architecture: "Assembly architecture",
+  authenticationKind: "Authentication", className: "Class name", command: "Remote command",
+  configPath: "Remote Kerberos config", declaredArchitecture: "Declared shellcode architecture",
+  domain: "Domain", encoder: "Encoder", entryPoint: "Entry point", environment: "Environment overrides",
+  hostname: "Remote hostname", hostingProcess: "SYSTEM host process", iterations: "Encoder iterations",
+  lhost: "Listen host", logonType: "Logon type", lport: "Listen port", method: "Method name",
+  name: "Implant name", parentPid: "Parent process ID", password: "Password", path: "Executable path",
+  payload: "Payload", pid: "Process ID", port: "Port", process: "Host process",
+  processArgs: "Host process arguments", processName: "Process name", profileName: "Profile name",
+  realm: "Kerberos realm", referenceDllPath: "Reference DLL path", remotePath: "Remote executable path",
+  serviceDescription: "Service description", serviceName: "Service name", sourceKind: "Service executable source",
+  stderrPath: "Remote stderr path", stdoutPath: "Remote stdout path", targetLocation: "Target location",
+  timeoutSeconds: "Timeout seconds", username: "Username",
+};
+
+function localizedField(name: string, language: ApplicationLanguage): string {
+  const key = name.replace(/\s+/gu, "");
+  const normalized = key.charAt(0).toLocaleLowerCase() + key.slice(1);
+  return executionText(language, DRAFT_FIELD_LABELS[normalized] ?? fieldLabel(name));
+}
+
+function localizeDraftError(message: string, language: ApplicationLanguage): string {
+  if (language === "en") return message;
+  const exact = executionText(language, message);
+  if (exact !== message) return exact;
+  let match = /^(.+) is required$/u.exec(message);
+  if (match) return executionText(language, "{field} is required", { field: localizedField(match[1]!, language) });
+  match = /^(.+) must be an integer between (\d+) and (\d+)$/u.exec(message);
+  if (match) return executionText(language, "{field} must be an integer between {minimum} and {maximum}", {
+    field: localizedField(match[1]!, language), minimum: match[2]!, maximum: match[3]!,
+  });
+  match = /^(.+) is invalid$/u.exec(message);
+  if (match) return executionText(language, "{field} is invalid", { field: localizedField(match[1]!, language) });
+  match = /^Environment line (\d+) must use NAME=value$/u.exec(message);
+  if (match) return executionText(language, "Environment line {line} must use NAME=value", { line: match[1]! });
+  match = /^duplicate environment name: (.+)$/u.exec(message);
+  if (match) return executionText(language, "duplicate environment name: {name}", { name: match[1]! });
+  match = /^environment must contain at most (\d+) entries$/u.exec(message);
+  if (match) return executionText(language, "environment must contain at most {count} entries", { count: match[1]! });
+  return executionText(language, "Check the execution settings and try again.");
 }
 
 function errorMessage(error: unknown): string {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Spinner } from "@heroui/react";
 import { EmptyState } from "@heroui-pro/react/empty-state";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -17,10 +17,15 @@ import {
 import { TargetsPage } from "./pages/TargetsPage";
 import { AuxiliaryWindowFrame } from "./components/AuxiliaryWindowFrame";
 import { ConnectionProvider } from "./components/ConnectionProvider";
+import { useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
+import { dedicatedWindowCopy } from "./i18n/dedicated-window-copy";
 
 let pendingInteractionLaunchContext: Promise<OperationResult<WindowLaunchContext>> | undefined;
 
 export function InteractionWindowApp(): React.JSX.Element {
+  const copy = useLocalizedCopy(dedicatedWindowCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const [snapshot, setSnapshot] = useState<SliverSnapshot>();
   const [launchTarget, setLaunchTarget] = useState<InteractionLaunchTarget>();
   const [error, setError] = useState<string>();
@@ -35,19 +40,19 @@ export function InteractionWindowApp(): React.JSX.Element {
     void claimInteractionLaunchContext().then((result) => {
       if (!mounted) return;
       if (!result.ok || !result.value || result.value.kind !== "interaction") {
-        setError(result.error ?? "This window is not authorized to host an interaction workspace");
+        setError(result.error ?? copyRef.current.interactionUnauthorized);
         return;
       }
       const target = interactionLaunchTarget(result.value);
       if (!target) {
-        setError("The dedicated interaction context did not match its main-owned target");
+        setError(copyRef.current.interactionContextMismatch);
         return;
       }
       setLaunchTarget(target);
       if (!receivedEvent) setSnapshot(result.value.snapshot);
       setError(undefined);
     }).catch(() => {
-      if (mounted) setError("The dedicated interaction context could not be loaded");
+      if (mounted) setError(copyRef.current.interactionLoadFailed);
     });
     return () => {
       mounted = false;
@@ -59,18 +64,18 @@ export function InteractionWindowApp(): React.JSX.Element {
     const summary = snapshot?.targetContext.activeTargetSummary;
     const active = snapshot?.targetContext.activeTarget;
     if (!summary || !active || !launchTargetMatches(launchTarget, active, summary.mode, summary.id)) return;
-    document.title = `Interact — ${summary.name || summary.hostname || summary.id}`;
-  }, [launchTarget, snapshot?.targetContext.activeTarget, snapshot?.targetContext.activeTargetSummary]);
+    document.title = `${copy.interactTitle} — ${summary.name || summary.hostname || summary.id}`;
+  }, [launchTarget, snapshot?.targetContext.activeTarget, snapshot?.targetContext.activeTargetSummary, copy]);
 
   let content: React.JSX.Element;
   if (error) {
-    content = <InteractionWindowState title="Interaction unavailable" description={error} />;
+    content = <InteractionWindowState title={copy.interactionUnavailable} description={error} danger />;
   } else if (!snapshot) {
     content = (
       <div className="grid min-h-72 place-items-center" aria-busy="true">
         <div className="flex items-center gap-3 text-sm text-muted" role="status">
           <Spinner size="sm" />
-          <span>Opening interaction workspace…</span>
+          <span>{copy.openingInteraction}</span>
         </div>
       </div>
     );
@@ -106,15 +111,15 @@ export function InteractionWindowApp(): React.JSX.Element {
   } else {
     content = (
       <InteractionWindowState
-        title="Target no longer available"
-        description="The exact session or beacon is no longer selected on this backend. Open a new interaction window from a live target."
+        title={copy.targetUnavailable}
+        description={copy.interactionTargetChanged}
       />
     );
   }
 
   return (
     <ConnectionProvider connection={snapshot?.connection}>
-      <AuxiliaryWindowFrame className="app-main interaction-window" ariaLabel="Dedicated interaction window">
+      <AuxiliaryWindowFrame className="app-main interaction-window" ariaLabel={copy.dedicatedInteractionWindow}>
         <div className="interaction-window__content">{content}</div>
       </AuxiliaryWindowFrame>
     </ConnectionProvider>
@@ -193,9 +198,11 @@ export function routeFromSnapshot(snapshot: SliverSnapshot): SessionWorkspaceRou
 function InteractionWindowState({
   title,
   description,
+  danger = false,
 }: {
   readonly title: string;
   readonly description: string;
+  readonly danger?: boolean;
 }): React.JSX.Element {
   return (
     <section className="grid min-h-[calc(100vh-4rem)] place-items-center" aria-label={title}>
@@ -203,7 +210,7 @@ function InteractionWindowState({
         <EmptyState>
           <EmptyState.Header>
             <EmptyState.Media variant="icon">
-              <FontAwesomeIcon aria-hidden icon={title.includes("unavailable") ? faTriangleExclamation : faArrowUpRightFromSquare} />
+              <FontAwesomeIcon aria-hidden icon={danger ? faTriangleExclamation : faArrowUpRightFromSquare} />
             </EmptyState.Media>
             <EmptyState.Title>{title}</EmptyState.Title>
             <EmptyState.Description className="max-w-md text-pretty">{description}</EmptyState.Description>

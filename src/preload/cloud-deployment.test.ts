@@ -8,6 +8,7 @@ import {
   type CloudDeploymentAPI,
   type CloudDeploymentInvokeMethod,
 } from "../shared/cloud-deployment-ipc.js";
+import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../shared/application-settings-contracts.js";
 
 type InvokeArgumentCases = {
   [Method in CloudDeploymentInvokeMethod]: readonly Parameters<CloudDeploymentAPI[Method]>[];
@@ -25,6 +26,7 @@ const dnsExisting = { ...dnsIdentity, recordId: "www.example.test.|A", expectedV
 const dnsRecord = { name: "www", type: "A" as const, ttl: 300, values: ["203.0.113.10"] };
 // Exhaustiveness and argument shapes are checked independently against the shared API.
 const invokeArguments = {
+  getApplicationSettings: [[]],
   getSnapshot: [[]],
   refreshDeployments: [[]],
   copyInstanceId: [[{ deploymentId }]],
@@ -130,6 +132,24 @@ vi.mock("electron", () => ({
 await import("./cloud-deployment.js");
 
 describe("Cloud Deployment preload bridge", () => {
+  it("forwards only valid application settings changes and replays the latest state", async () => {
+    const api = exposedApi();
+    const first = vi.fn();
+    const unsubscribe = api.onApplicationSettingsChanged(first);
+    const handler = eventRegistration(CLOUD_DEPLOYMENT_IPC_EVENTS.applicationSettingsChanged)[1] as
+      (_event: unknown, ...payload: unknown[]) => void;
+    handler({}, { ...DEFAULT_APPLICATION_SETTINGS_STATE, language: "unsupported" });
+    expect(first).not.toHaveBeenCalled();
+    const updated = { ...DEFAULT_APPLICATION_SETTINGS_STATE, language: "de", revision: 3 };
+    handler({}, updated);
+    expect(first).toHaveBeenCalledWith(expect.objectContaining(updated));
+    unsubscribe();
+    const second = vi.fn();
+    api.onApplicationSettingsChanged(second);
+    await Promise.resolve();
+    expect(second).toHaveBeenCalledWith(expect.objectContaining(updated));
+  });
+
   it.each(invokeCases)("preserves $method arguments, replies, and rejections (case $variant)", async ({ method, args }) => {
     const api = exposedApi();
     const channel = CLOUD_DEPLOYMENT_IPC_INVOKE[method];
@@ -197,6 +217,8 @@ describe("Cloud Deployment preload bridge", () => {
   it("exposes only the narrow frozen cloud API", () => {
     const api = exposedApi();
     expect(Object.keys(api)).toEqual([
+      "getApplicationSettings",
+      "onApplicationSettingsChanged",
       "getSnapshot",
       "refreshDeployments",
       "copyInstanceId",

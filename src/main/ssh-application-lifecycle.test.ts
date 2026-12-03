@@ -166,7 +166,7 @@ vi.mock("electron", () => {
       harness.focusedWindow = this;
     });
     readonly restore = vi.fn();
-    readonly setTitle = vi.fn();
+    readonly setTitle = vi.fn((title: string) => { this.title = title; });
     readonly setIcon = vi.fn();
     readonly setBackgroundColor = vi.fn();
     readonly setVibrancy = vi.fn();
@@ -175,12 +175,16 @@ vi.mock("electron", () => {
     readonly setTitleBarOverlay = vi.fn();
     destroyed = false;
     visible = false;
+    title = "";
 
     constructor(options: Record<string, unknown>) {
       super();
       this.options = options;
+      this.title = typeof options["title"] === "string" ? options["title"] : "";
       harness.windows.push(this);
     }
+
+    getTitle(): string { return this.title; }
 
     async loadURL(url: string): Promise<void> {
       this.webContents.url = url;
@@ -1632,6 +1636,7 @@ function failingAttachmentPort() {
 
 function fakeConnectionRegistry() {
   return {
+    setNativeLanguageResolver: vi.fn(),
     setManagedServerResolver: vi.fn((_resolve: (digest: string) => ManagedServerReference | null) => undefined),
     setManagedListenerFirewallController: vi.fn(),
     setWebsitePreviewController: vi.fn(),

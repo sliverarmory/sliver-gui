@@ -1,6 +1,8 @@
 import type { BeaconTaskSummary } from "../../../shared/operation-contracts.js";
 import { escapeTerminalOutput } from "../../../shared/terminal-output.js";
 import { getBeaconTaskPresentation } from "./beacon-task-presentation.js";
+import type { ApplicationLanguage } from "../../../shared/application-settings-contracts.js";
+import { beaconResponseMessage, localizeBeaconResponseLabel } from "../i18n/beacon-response-model-copy.js";
 
 export type BeaconFullResponseSection =
   | { kind: "text"; title: string; text: string }
@@ -30,21 +32,23 @@ const SERVICE_COLUMNS: readonly Column[] = [
 export function buildBeaconFullResponse(
   task: BeaconTaskSummary,
   response: { format: "text" | "json" | "hex"; text: string },
+  language: ApplicationLanguage = "en",
 ): BeaconFullResponseModel {
-  const title = getBeaconTaskPresentation(task).label;
-  const builder = new ResponseBuilder(title);
+  const title = getBeaconTaskPresentation(task, language).label;
+  const builder = new ResponseBuilder(title, language);
+  const finish = (): BeaconFullResponseModel => localizeModel(builder.model, language);
   if (response.format === "text") {
     builder.text(title, response.text);
-    return builder.model;
+    return finish();
   }
   if (response.format === "hex") {
     builder.bytes(title, response.text);
-    return builder.model;
+    return finish();
   }
   const decoded: unknown = JSON.parse(response.text);
   if (!isRecord(decoded)) {
     builder.value(title, decoded);
-    return builder.model;
+    return finish();
   }
   const source = { ...decoded };
   const take = (key: string): unknown => {
@@ -196,14 +200,48 @@ export function buildBeaconFullResponse(
       break;
   }
   builder.value(builder.model.sections.length ? "Response details" : title, source);
-  if (builder.model.sections.length === 0) builder.text("Result", "The target returned a completed response without additional output.");
-  return builder.model;
+  if (builder.model.sections.length === 0) builder.text("Result", beaconResponseMessage(language, "noAdditionalOutput"));
+  return finish();
+}
+
+function localizeModel(model: BeaconFullResponseModel, language: ApplicationLanguage): BeaconFullResponseModel {
+  if (language === "en") return model;
+  return {
+    title: localizeBeaconResponseLabel(model.title, language),
+    sections: model.sections.map((section): BeaconFullResponseSection => {
+      const title = localizeBeaconResponseLabel(section.title, language);
+      if (section.kind === "table") {
+        const columns = section.columns.map((column) => localizeBeaconResponseLabel(column, language));
+        const semanticColumns = section.columns.map((column) => (section.title === "Services" && (column === "Status" || column === "Startup")) ||
+          (section.title === "Files" && column === "Type") || column === "Enabled" || column === "Enabled by default" || column === "Binary");
+        return { ...section, title, columns, rows: section.rows.map((row) => row.map((value, index) => {
+          if (semanticColumns[index]) return localizeBeaconResponseLabel(value, language);
+          if (section.columns[index] === "Size" && /^(?:\d{1,3},)*\d+ B$/u.test(value)) {
+            return `${BigInt(value.slice(0, -2).replaceAll(",", "")).toLocaleString(language)} B`;
+          }
+          if (section.columns[index] === "Modified" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/u.test(value)) {
+            return `${new Date(value.replace(" ", "T").replace(" UTC", "Z")).toLocaleString(language, { timeZone: "UTC" })} UTC`;
+          }
+          return value;
+        })) };
+      }
+      if (section.kind === "fields") return { ...section, title, fields: section.fields.map((field) => ({
+        label: localizeBeaconResponseLabel(field.label, language),
+        value: (section.title === "Service details" && (field.label === "Status" || field.label === "Startup")) ||
+          (section.title === "Registry value details" && field.label === "Type") ||
+          field.label === "Enabled" || field.label === "Enabled by default" || field.label === "Binary"
+          ? localizeBeaconResponseLabel(field.value, language) : field.value,
+      })) };
+      return { ...section, title };
+    }),
+  };
 }
 
 class ResponseBuilder {
   readonly model: BeaconFullResponseModel;
+  readonly language: ApplicationLanguage;
 
-  constructor(title: string) { this.model = { title, sections: [] }; }
+  constructor(title: string, language: ApplicationLanguage) { this.model = { title, sections: [] }; this.language = language; }
 
   text(title: string, text: string): void { this.model.sections.push({ kind: "text", title, text }); }
   bytes(title: string, hex: string): void { this.model.sections.push({ kind: "bytes", title, hex }); }
@@ -265,13 +303,13 @@ class ResponseBuilder {
         if (byteValue(value)) {
           if (value.encoding === "utf-8") result.set(path, value.data);
           else {
-            result.set(path, "Binary output");
+            result.set(path, localizeBeaconResponseLabel("Binary output", this.language));
             additional.push(() => this.bytes(`${title} ${rowIndex + 1} · ${pathLabel(path)}`, value.data));
           }
         } else if (Array.isArray(value)) {
           if (value.every((child) => child === null || typeof child !== "object")) result.set(path, value.map(scalar).join("\n"));
           else {
-            result.set(path, `${value.length} entries`);
+            result.set(path, beaconResponseMessage(this.language, "entryCount", { count: String(value.length) }));
             additional.push(() => this.value(`${title} ${rowIndex + 1} · ${pathLabel(path)}`, value));
           }
         } else if (isRecord(value)) {

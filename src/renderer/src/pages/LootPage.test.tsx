@@ -6,6 +6,7 @@ import { disconnectedSnapshot } from "../../../shared/contracts";
 import type { SliverDesktopAPI, SliverSnapshot } from "../../../shared/contracts";
 import { OPERATOR_DATA_LIMITS, type LootCatalogPage, type LootDetail, type LootSummary } from "../../../shared/operator-data-contracts";
 import { LootPage } from "./LootPage";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
 const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
@@ -118,6 +119,18 @@ function dropFiles(target: HTMLElement, files: readonly File[]): void {
 }
 
 describe("LootPage", () => {
+  it.each([
+    ["de", "Loot", "Serverbestand", "Lokale Datei hinzufügen"],
+    ["pt-BR", "Arquivos coletados", "Inventário do servidor", "Adicionar arquivo local"],
+  ] as const)("localizes inventory controls in %s", async (language, heading, inventory, add) => {
+    installAPI();
+    render(<ApplicationLocaleProvider language={language}><LootPage snapshot={connectedSnapshot()} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: inventory })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: add })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("operator-notes")).toBeInTheDocument());
+  });
+
   it("reports the unfiltered server total after the first page and a successful add refresh", async () => {
     const onInventoryTotal = vi.fn();
     const firstPage = { ...lootPage(), page: { limit: 100, total: 125, truncated: true, nextCursor: "1" } };

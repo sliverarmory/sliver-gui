@@ -17,6 +17,8 @@ import type { CloudDeploymentStatus, CloudProvider } from "../shared/cloud-deplo
 import type { CloudDeploymentNavigationRequest } from "../shared/cloud-deployment-ipc.js";
 import type { SliverReleaseTarget } from "../shared/release-contracts.js";
 import type { NetworkTabId } from "../shared/network-forwarding-contracts.js";
+import { formatNativeMessage, nativeMessagesForLanguage, type NativeMessages } from "./native-messages.js";
+import type { ApplicationLanguage } from "../shared/application-settings-contracts.js";
 
 export type ReleaseMenuCatalog =
   | { readonly status: "loading" }
@@ -160,11 +162,13 @@ export function buildApplicationMenuTemplate(
   networkEnabled = false,
   crackstationReleaseCatalog: ReleaseMenuCatalog = { status: "loading" },
   settings: ApplicationSettingsValues = DEFAULT_APPLICATION_SETTINGS_VALUES,
+  language: ApplicationLanguage = "en",
 ): MenuItemConstructorOptions[] {
+  const copy = nativeMessagesForLanguage(language);
   const accelerator = (action: KeyboardShortcutAction): string =>
     keyboardShortcutToAccelerator(resolveKeyboardShortcut(action, settings, platform === "darwin"));
   const updateItems = applicationUpdateState
-    ? buildApplicationUpdateMenuItems(applicationUpdateState, actions)
+    ? buildApplicationUpdateMenuItems(applicationUpdateState, actions, copy)
     : [];
   return [
     ...(platform === "darwin"
@@ -172,83 +176,83 @@ export function buildApplicationMenuTemplate(
           {
             label: applicationName,
             submenu: [
-              { label: `About ${applicationName}`, role: "about" as const },
+              { label: formatNativeMessage(copy.about, { app: applicationName }), role: "about" as const },
               ...updateItems,
               { type: "separator" as const },
-              { role: "services" as const },
+              { role: "services" as const, label: copy.services },
               { type: "separator" as const },
-              { role: "hide" as const },
-              { role: "hideOthers" as const },
-              { role: "unhide" as const },
+              { role: "hide" as const, label: formatNativeMessage(copy.hide, { app: applicationName }) },
+              { role: "hideOthers" as const, label: copy.hideOthers },
+              { role: "unhide" as const, label: copy.showAll },
               { type: "separator" as const },
-              { role: "quit" as const },
+              { role: "quit" as const, label: formatNativeMessage(copy.quit, { app: applicationName }) },
             ],
           },
         ]
       : []),
     {
-      label: "File",
+      label: copy.file,
       submenu: [
         {
-          label: "New Window",
+          label: copy.newWindow,
           accelerator: accelerator("newWindow"),
           click: actions.newWindow,
         },
         {
-          label: "Duplicate Connected Window",
+          label: copy.duplicateWindow,
           accelerator: accelerator("duplicateWindow"),
           click: actions.duplicateConnectedWindow,
         },
         ...(actions.openTextEditor ? [{
           id: "text-editor.new",
-          label: "New Text Editor",
+          label: copy.newTextEditor,
           click: actions.openTextEditor,
         }] : []),
-        ...(actions.openRdp ? [{ id: "rdp.open", label: "Remote Desktop", click: actions.openRdp }] : []),
+        ...(actions.openRdp ? [{ id: "rdp.open", label: copy.remoteDesktop, click: actions.openRdp }] : []),
         { type: "separator" },
         platform === "darwin"
           ? consoleActions
             ? {
-                label: "Close Window",
+                label: copy.closeWindow,
                 accelerator: accelerator("terminalCloseWindow"),
                 click: consoleActions.closeWindow,
               }
-            : { role: "close" }
-          : { role: "quit" },
+            : { role: "close", label: copy.closeWindow }
+          : { role: "quit", label: formatNativeMessage(copy.quit, { app: applicationName }) },
       ],
     },
     {
-      label: "Edit",
+      label: copy.edit,
       submenu: [
-        { role: "undo" },
-        { role: "redo" },
+        { role: "undo", label: copy.undo },
+        { role: "redo", label: copy.redo },
         { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "pasteAndMatchStyle" },
-        { role: "delete" },
+        { role: "cut", label: copy.cut },
+        { role: "copy", label: copy.copy },
+        { role: "paste", label: copy.paste },
+        { role: "pasteAndMatchStyle", label: copy.pasteMatchStyle },
+        { role: "delete", label: copy.delete },
         { type: "separator" },
-        { role: "selectAll" },
+        { role: "selectAll", label: copy.selectAll },
       ],
     },
     {
-      label: "View",
+      label: copy.view,
       submenu: [
-        { role: "reload" },
-        { role: "forceReload" },
+        { role: "reload", label: copy.reload },
+        { role: "forceReload", label: copy.forceReload },
         { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
+        { role: "resetZoom", label: copy.resetZoom },
+        { role: "zoomIn", label: copy.zoomIn },
+        { role: "zoomOut", label: copy.zoomOut },
         { type: "separator" },
-        { role: "togglefullscreen" },
-        { role: "toggleDevTools" },
+        { role: "togglefullscreen", label: copy.fullscreen },
+        { role: "toggleDevTools", label: copy.devTools },
         ...(actions.reportScreenshot ? [
           { type: "separator" as const },
           {
             id: "view.report-screenshot",
-            label: "Report Screenshot",
+            label: copy.reportScreenshot,
             accelerator: accelerator("reportScreenshot"),
             click: actions.reportScreenshot,
           },
@@ -256,20 +260,20 @@ export function buildApplicationMenuTemplate(
       ],
     },
     {
-      label: "Armory",
+      label: copy.armory,
       submenu: [
-        { id: "armory.manage", label: "Manage", click: () => actions.openArmory("manage") },
-        { id: "armory.install", label: "Install…", click: () => actions.openArmory("install") },
+        { id: "armory.manage", label: copy.manage, click: () => actions.openArmory("manage") },
+        { id: "armory.install", label: copy.install, click: () => actions.openArmory("install") },
         { type: "separator" },
-        { id: "armory.sources", label: "Sources…", click: () => actions.openArmory("sources") },
+        { id: "armory.sources", label: copy.sources, click: () => actions.openArmory("sources") },
       ],
     },
     {
-      label: "Cloud",
+      label: copy.cloud,
       submenu: [
         {
           id: "cloud.deployment",
-          label: "Deployment",
+          label: copy.deployment,
           click: () => actions.openCloudDeployment(),
         },
         ...(cloudDeployments.length > 0
@@ -281,7 +285,7 @@ export function buildApplicationMenuTemplate(
                   id: `cloud.${provider}`,
                   label: provider === "aws" ? "AWS" : "Azure",
                   submenu: deployments.map((deployment) =>
-                    buildCloudDeploymentMenu(deployment, actions.openCloudDeployment)
+                    buildCloudDeploymentMenu(deployment, actions.openCloudDeployment, copy)
                   ),
                 }];
               }),
@@ -290,45 +294,45 @@ export function buildApplicationMenuTemplate(
       ],
     },
     {
-      label: "Network",
+      label: copy.network,
       submenu: [
         {
           id: "network.port-forward",
-          label: "Port Forward",
+          label: copy.portForward,
           enabled: networkEnabled,
           click: (_item, sourceWindow) => actions.openNetwork("port-forward", sourceWindow),
         },
         {
           id: "network.reverse-port-forward",
-          label: "Reverse Port Forward",
+          label: copy.reversePortForward,
           enabled: networkEnabled,
           click: (_item, sourceWindow) => actions.openNetwork("reverse-port-forward", sourceWindow),
         },
         {
           id: "network.socks5",
-          label: "SOCKS5 Proxy",
+          label: copy.socks5,
           enabled: networkEnabled,
           click: (_item, sourceWindow) => actions.openNetwork("socks5", sourceWindow),
         },
         ...(actions.openRdp ? [
           { type: "separator" as const },
-          { id: "network.rdp", label: "Remote Desktop", click: actions.openRdp },
+          { id: "network.rdp", label: copy.remoteDesktop, click: actions.openRdp },
         ] : []),
       ],
     },
     ...(consoleActions
       ? [{
-          label: "Terminal",
+          label: copy.terminal,
           submenu: [
             {
               id: "console.new-tab",
-              label: "New Tab",
+              label: copy.newTab,
               accelerator: accelerator("terminalNewTab"),
               click: consoleActions.newTab,
             },
             {
               id: "console.close-tab",
-              label: "Close Tab",
+              label: copy.closeTab,
               accelerator: accelerator("terminalCloseTab"),
               click: consoleActions.closeTab,
             },
@@ -337,7 +341,7 @@ export function buildApplicationMenuTemplate(
               const digit = index === 9 ? 0 : index + 1;
               return {
                 id: `console.select-tab-${digit}`,
-                label: `Select Tab ${index + 1}`,
+                label: formatNativeMessage(copy.selectTab, { number: index + 1 }),
                 accelerator: accelerator(`terminalTab${index + 1}` as KeyboardShortcutAction),
                 click: () => consoleActions.selectTab(index),
               };
@@ -345,7 +349,7 @@ export function buildApplicationMenuTemplate(
             { type: "separator" as const },
             {
               id: "console.settings",
-              label: "Terminal Settings…",
+              label: copy.terminalSettings,
               accelerator: accelerator("terminalSettings"),
               click: consoleActions.showSettings,
             },
@@ -353,24 +357,24 @@ export function buildApplicationMenuTemplate(
         }]
       : []),
     {
-      label: "Window",
+      label: copy.window,
       submenu: [
-        { role: "minimize" },
-        ...(platform === "darwin" ? [{ role: "zoom" as const }] : []),
+        { role: "minimize", label: copy.minimize },
+        ...(platform === "darwin" ? [{ role: "zoom" as const, label: copy.zoom }] : []),
         { type: "separator" },
         ...(platform === "darwin"
-          ? [{ role: "front" as const }]
+          ? [{ role: "front" as const, label: copy.bringAllToFront }]
           : consoleActions
             ? [{
-                label: "Close Window",
+                label: copy.closeWindow,
                 accelerator: accelerator("terminalCloseWindow"),
                 click: consoleActions.closeWindow,
               }]
-            : [{ role: "close" as const }]),
+            : [{ role: "close" as const, label: copy.closeWindow }]),
       ],
     },
     {
-      label: "Help",
+      label: copy.help,
       role: "help",
       submenu: [
         ...(platform === "darwin" ? [] : updateItems),
@@ -378,24 +382,25 @@ export function buildApplicationMenuTemplate(
           ? [{ type: "separator" as const }]
           : []),
         {
-          label: "Sliver Documentation",
+          label: copy.sliverDocumentation,
           click: actions.openDocumentation,
         },
         { type: "separator" },
         {
-          label: "Download Server",
-          submenu: buildReleaseDownloadSubmenu("server", releaseCatalog, actions.downloadRelease),
+          label: copy.downloadServer,
+          submenu: buildReleaseDownloadSubmenu("server", releaseCatalog, actions.downloadRelease, copy),
         },
         {
-          label: "Download Console Client",
-          submenu: buildReleaseDownloadSubmenu("client", releaseCatalog, actions.downloadRelease),
+          label: copy.downloadConsole,
+          submenu: buildReleaseDownloadSubmenu("client", releaseCatalog, actions.downloadRelease, copy),
         },
         {
-          label: "Download Crackstation",
+          label: copy.downloadCrackstation,
           submenu: buildReleaseDownloadSubmenu(
             "crackstation",
             crackstationReleaseCatalog,
             actions.downloadRelease,
+            copy,
           ),
         },
         ...(platform === "darwin"
@@ -403,7 +408,7 @@ export function buildApplicationMenuTemplate(
           : [
               { type: "separator" as const },
               {
-                label: `About ${applicationName}`,
+                label: formatNativeMessage(copy.about, { app: applicationName }),
                 click: actions.showAboutPanel,
               },
             ]),
@@ -415,6 +420,7 @@ export function buildApplicationMenuTemplate(
 function buildCloudDeploymentMenu(
   deployment: CloudMenuDeployment,
   openCloudDeployment: ApplicationMenuActions["openCloudDeployment"],
+  copy: NativeMessages,
 ): MenuItemConstructorOptions {
   const busy = deployment.status === "provisioning" || deployment.status === "deleting";
   const requestLifecycle = (action: "start" | "stop" | "terminate"): void => {
@@ -426,19 +432,19 @@ function buildCloudDeploymentMenu(
     submenu: [
       {
         id: `cloud.${deployment.provider}.${deployment.id}.start`,
-        label: "Start",
+        label: copy.start,
         enabled: deployment.status === "stopped",
         click: () => requestLifecycle("start"),
       },
       {
         id: `cloud.${deployment.provider}.${deployment.id}.stop`,
-        label: "Stop",
+        label: copy.stop,
         enabled: deployment.status === "running",
         click: () => requestLifecycle("stop"),
       },
       {
         id: `cloud.${deployment.provider}.${deployment.id}.terminate`,
-        label: "Terminate",
+        label: copy.terminate,
         enabled: !busy,
         click: () => requestLifecycle("terminate"),
       },
@@ -455,7 +461,7 @@ function buildCloudDeploymentMenu(
       },
       {
         id: `cloud.${deployment.provider}.${deployment.id}.firewall`,
-        label: "Firewall",
+        label: copy.firewall,
         enabled: !busy && deployment.hasFirewall,
         click: () => openCloudDeployment({
           view: "firewall",
@@ -464,7 +470,7 @@ function buildCloudDeploymentMenu(
       },
       {
         id: `cloud.${deployment.provider}.${deployment.id}.operator`,
-        label: "Add Operator",
+        label: copy.addOperator,
         enabled: deployment.status === "running" && deployment.hasSsh,
         click: () => openCloudDeployment({
           view: "deployments",
@@ -479,25 +485,26 @@ function buildCloudDeploymentMenu(
 function buildApplicationUpdateMenuItems(
   state: ApplicationUpdateState,
   actions: ApplicationMenuActions,
+  copy: NativeMessages,
 ): MenuItemConstructorOptions[] {
   switch (state.status) {
     case "disabled":
       return [{
-        label: "Check for Updates…",
+        label: copy.checkUpdates,
         click: actions.checkForApplicationUpdates,
       }];
     case "checking":
-      return [{ label: "Checking for Updates…", enabled: false }];
+      return [{ label: copy.checkingUpdates, enabled: false }];
     case "available":
-      return [{ label: `Downloading Update ${state.availableVersion}…`, enabled: false }];
+      return [{ label: formatNativeMessage(copy.downloadingUpdate, { version: state.availableVersion }), enabled: false }];
     case "downloading":
       return [{
-        label: `Downloading Update ${state.availableVersion}… ${Math.round(state.progressPercent)}%`,
+        label: formatNativeMessage(copy.downloadingUpdateProgress, { version: state.availableVersion, percent: Math.round(state.progressPercent) }),
         enabled: false,
       }];
     case "ready":
       return [{
-        label: `Restart to Update to ${state.availableVersion}…`,
+        label: formatNativeMessage(copy.restartToUpdate, { version: state.availableVersion }),
         click: actions.restartToApplyApplicationUpdate,
       }];
     case "idle":
@@ -505,7 +512,7 @@ function buildApplicationUpdateMenuItems(
     case "trust-required":
     case "error":
       return [{
-        label: "Check for Updates…",
+        label: copy.checkUpdates,
         click: actions.checkForApplicationUpdates,
       }];
   }
@@ -515,11 +522,12 @@ function buildReleaseDownloadSubmenu(
   artifact: SliverReleaseTarget["artifact"],
   catalog: ReleaseMenuCatalog,
   onDownload: (target: SliverReleaseTarget) => void,
+  copy: NativeMessages,
 ): MenuItemConstructorOptions[] {
-  if (catalog.status === "loading") return [{ label: "Checking latest release…", enabled: false }];
-  if (catalog.status === "unavailable") return [{ label: "Latest release unavailable", enabled: false }];
+  if (catalog.status === "loading") return [{ label: copy.checkingRelease, enabled: false }];
+  if (catalog.status === "unavailable") return [{ label: copy.releaseUnavailable, enabled: false }];
   const targets = catalog.targets.filter((target) => target.artifact === artifact);
-  if (targets.length === 0) return [{ label: "No binaries in latest release", enabled: false }];
+  if (targets.length === 0) return [{ label: copy.noBinaries, enabled: false }];
   const byOperatingSystem = new Map<string, SliverReleaseTarget[]>();
   for (const target of targets) {
     const existing = byOperatingSystem.get(target.os) ?? [];
@@ -527,7 +535,7 @@ function buildReleaseDownloadSubmenu(
     byOperatingSystem.set(target.os, existing);
   }
   return [
-    { label: `Latest release: ${catalog.version}`, enabled: false },
+    { label: formatNativeMessage(copy.latestRelease, { version: catalog.version }), enabled: false },
     { type: "separator" },
     ...[...byOperatingSystem.entries()]
       .sort(([left], [right]) => operatingSystemOrder(left) - operatingSystemOrder(right) || left.localeCompare(right))

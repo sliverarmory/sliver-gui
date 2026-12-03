@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RdpProfile, RdpTab } from "../../../../shared/rdp-contracts";
 import { renderWithApplicationContextMenu } from "../../application-context-menu-test-utils";
 import { RdpProfileGrid } from "./RdpProfileGrid";
+import { ApplicationLocaleProvider } from "../../i18n/ApplicationLocaleProvider";
 
 const profile: RdpProfile = {
   id: "office", label: "Office", host: "office.test", port: 3389, username: "operator", domain: "LAB",
@@ -28,6 +29,18 @@ function mount(disabled = false) {
 }
 
 describe("saved RDP connection card actions", () => {
+  it("localizes profile controls while preserving saved profile names", () => {
+    const callbacks = { onConnect: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn() };
+    const grid = <RdpProfileGrid profiles={[profile]} tabs={[]} disabled={false} {...callbacks} />;
+    const view = renderWithApplicationContextMenu(<ApplicationLocaleProvider language="de">{grid}</ApplicationLocaleProvider>);
+    expect(screen.getByRole("button", { name: "Mit Office verbinden" })).toBeInTheDocument();
+    expect(screen.getByText("PC-Verbindung")).toBeInTheDocument();
+    view.rerender(<ApplicationLocaleProvider language="pt-BR">{grid}</ApplicationLocaleProvider>);
+    expect(screen.getByRole("button", { name: "Conectar a Office" })).toBeInTheDocument();
+    expect(screen.getByText("Conexão com PC")).toBeInTheDocument();
+    expect(screen.getByText("Office")).toBeInTheDocument();
+  });
+
   it.each([
     { host: "different.test", port: 1080, username: "proxy-user" },
     { host: "proxy.test", port: 1081, username: "proxy-user" },

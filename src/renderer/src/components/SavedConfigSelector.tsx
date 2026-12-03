@@ -31,7 +31,10 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { SavedConfigSummary } from "../../../shared/contracts";
-import { configEndpoint, formatConfigModifiedAt, safeConfigFilename } from "./saved-config-metadata";
+import { configEndpoint, safeConfigFilename } from "./saved-config-metadata";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { formatMessage } from "../i18n/messages";
+import { useShellText } from "../i18n/shell-copy";
 
 export interface SavedConfigSelectorProps {
   isOpen: boolean;
@@ -62,6 +65,22 @@ export function SavedConfigSelector({
   onOpenCloudDeployment,
   onRemove,
 }: SavedConfigSelectorProps): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useShellText();
+  const modifiedTime = useMemo(() => new Intl.DateTimeFormat(language, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }), [language]);
+  const filename = (value: string): string => {
+    const name = safeConfigFilename(value);
+    return name === "Unnamed configuration" ? t("unnamedConfiguration") : name;
+  };
+  const endpoint = (host: string, port: number): string =>
+    host.trim() ? configEndpoint(host, port) : `${t("unknownHost")}:${port}`;
+  const modifiedAt = (value: string): string => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? t("modifiedUnavailable") : modifiedTime.format(date);
+  };
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -134,7 +153,7 @@ export function SavedConfigSelector({
   const importConfig = useCallback(async () => {
     const displayName = importName.trim();
     if (!displayName) {
-      setImportError("Enter a local name for the imported configuration.");
+      setImportError(t("importNameRequired"));
       return;
     }
     if (isBusy) return;
@@ -149,7 +168,7 @@ export function SavedConfigSelector({
     } finally {
       setIsImporting(false);
     }
-  }, [importName, isBusy, onImport]);
+  }, [importName, isBusy, onImport, t]);
 
   const removeConfig = useCallback(async () => {
     if (!removalCandidate || isBusy || isCatalogRefreshing) return;
@@ -184,15 +203,15 @@ export function SavedConfigSelector({
               <FontAwesomeIcon aria-hidden icon={faSatelliteDish} className="size-4" />
             </Modal.Icon>
             <div className="min-w-0 flex-1">
-              <Modal.Heading>Saved configurations</Modal.Heading>
+              <Modal.Heading>{t("savedConfigs")}</Modal.Heading>
               <p className="mt-0.5 text-xs font-normal leading-relaxed text-muted">
-                Saved mTLS configurations; WireGuard operator transport is deferred
+                {t("savedConfigsDescription")}
               </p>
             </div>
             <Tooltip delay={300}>
               <Tooltip.Trigger>
                 <Button
-                  aria-label="Refresh saved configurations"
+                  aria-label={t("refreshConfigs")}
                   isDisabled={isBusy}
                   isIconOnly
                   isPending={isLoading || isRefreshing}
@@ -203,7 +222,7 @@ export function SavedConfigSelector({
                   <FontAwesomeIcon aria-hidden icon={faRotate} className="size-3.5" />
                 </Button>
               </Tooltip.Trigger>
-              <Tooltip.Content placement="bottom">Refresh saved configurations</Tooltip.Content>
+              <Tooltip.Content placement="bottom">{t("refreshConfigs")}</Tooltip.Content>
             </Tooltip>
           </Modal.Header>
 
@@ -235,9 +254,9 @@ export function SavedConfigSelector({
                         setImportError(undefined);
                       }}
                     >
-                      <Label>Local configuration name</Label>
-                      <Input autoComplete="off" placeholder="Production team" />
-                      <Description>The GUI saves a reference to the selected private file under this local name.</Description>
+                      <Label>{t("localConfigName")}</Label>
+                      <Input autoComplete="off" placeholder={t("productionTeam")} />
+                      <Description>{t("importNameDescription")}</Description>
                     </TextField>
                     {importError ? <p className="mt-1 text-xs text-danger" role="alert">{importError}</p> : null}
                     <div className="mt-3 flex justify-end gap-2">
@@ -250,10 +269,10 @@ export function SavedConfigSelector({
                           setImportError(undefined);
                         }}
                       >
-                        Cancel import
+                        {t("cancelImport")}
                       </Button>
                       <Button isPending={isImporting} size="sm" onPress={() => void importConfig()}>
-                        Choose file and import
+                        {t("chooseAndImport")}
                       </Button>
                     </div>
                   </div>
@@ -263,10 +282,10 @@ export function SavedConfigSelector({
 
             {isLoading && configs.length === 0 ? (
               <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-center" role="status">
-                <Spinner aria-label="Loading saved configurations" />
+                <Spinner aria-label={t("loadingConfigs")} />
                 <div>
-                  <p className="text-sm font-medium text-foreground">Finding configurations</p>
-                  <p className="mt-1 text-xs text-muted">Scanning your Sliver client directory…</p>
+                  <p className="text-sm font-medium text-foreground">{t("findingConfigs")}</p>
+                  <p className="mt-1 text-xs text-muted">{t("scanningDirectory")}</p>
                 </div>
               </div>
             ) : error && configs.length === 0 ? (
@@ -274,9 +293,9 @@ export function SavedConfigSelector({
                 <span className="grid size-10 place-items-center rounded-xl bg-danger-soft text-danger-soft-foreground">
                   <FontAwesomeIcon aria-hidden icon={faCircleExclamation} className="size-4" />
                 </span>
-                <p className="mt-3 text-sm font-medium text-foreground">Couldn&apos;t load configurations</p>
+                <p className="mt-3 text-sm font-medium text-foreground">{t("configsLoadFailed")}</p>
                 <p className="mt-1 max-w-sm break-words text-xs leading-relaxed text-muted">{error}</p>
-                <p className="mt-2 text-[11px] text-muted">Refresh the directory or choose a configuration file.</p>
+                <p className="mt-2 text-[11px] text-muted">{t("refreshOrChoose")}</p>
               </div>
             ) : configs.length === 0 ? (
               <EmptyState size="sm" className="min-h-64">
@@ -284,16 +303,16 @@ export function SavedConfigSelector({
                   <EmptyState.Media variant="icon">
                     <FontAwesomeIcon aria-hidden icon={faFolderOpen} className="size-4" />
                   </EmptyState.Media>
-                  <EmptyState.Title>No saved configurations</EmptyState.Title>
+                  <EmptyState.Title>{t("noSavedConfigs")}</EmptyState.Title>
                   <EmptyState.Description className="max-w-sm">
-                    Save an operator configuration to ~/.sliver-client/configs to see it here automatically, or choose one from another location.
+                    {t("noSavedConfigsDescription")}
                   </EmptyState.Description>
                 </EmptyState.Header>
               </EmptyState>
             ) : (
               <ScrollShadow hideScrollBar className="max-h-[22rem] overflow-y-auto rounded-2xl bg-surface-secondary p-1">
                 <ListBox
-                  aria-label="Saved Sliver configurations"
+                  aria-label={t("savedSliverConfigs")}
                   className="w-full"
                   selectedKeys={selectedId ? new Set([selectedId]) : new Set()}
                   selectionMode="single"
@@ -306,12 +325,12 @@ export function SavedConfigSelector({
                       id={config.id}
                       isDisabled={isCatalogRefreshing || config.availability !== "available"}
                       key={config.id}
-                      textValue={`${config.operator} ${config.displayName} ${safeConfigFilename(config.fileName)} ${configEndpoint(config.lhost, config.lport)}`}
+                      textValue={`${config.operator} ${config.displayName} ${filename(config.fileName)} ${endpoint(config.lhost, config.lport)}`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex min-w-0 items-center gap-2">
                           <Label className="truncate text-sm font-semibold text-foreground">
-                            {config.operator || "Unknown operator"}
+                            {config.operator || t("unknownOperator")}
                           </Label>
                           <Chip size="sm" variant="soft" className="shrink-0">
                             <Chip.Label>{config.transport === "wireguard" ? "WireGuard" : "mTLS"}</Chip.Label>
@@ -324,25 +343,25 @@ export function SavedConfigSelector({
                           >
                             <Chip.Label>
                               {config.availability === "available"
-                                ? config.origin === "imported" ? "Imported" : "Existing"
-                                : "Deferred"}
+                                ? config.origin === "imported" ? t("imported") : t("existing")
+                                : t("deferred")}
                             </Chip.Label>
                           </Chip>
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
                           <span className="flex min-w-0 items-center gap-1.5">
                             <FontAwesomeIcon aria-hidden icon={faFileCode} className="size-3 shrink-0" />
-                            <span className="max-w-48 truncate" title={safeConfigFilename(config.fileName)}>
-                              {safeConfigFilename(config.fileName)}
+                            <span className="max-w-48 truncate" title={filename(config.fileName)}>
+                              {filename(config.fileName)}
                             </span>
                           </span>
                           <span className="flex items-center gap-1.5 font-mono tabular-nums">
                             <FontAwesomeIcon aria-hidden icon={faServer} className="size-3 shrink-0" />
-                            {configEndpoint(config.lhost, config.lport)}
+                            {endpoint(config.lhost, config.lport)}
                           </span>
                           <span className="flex items-center gap-1.5">
                             <FontAwesomeIcon aria-hidden icon={faClock} className="size-3 shrink-0" />
-                            <time dateTime={config.modifiedAt}>{formatConfigModifiedAt(config.modifiedAt)}</time>
+                            <time dateTime={config.modifiedAt}>{modifiedAt(config.modifiedAt)}</time>
                           </span>
                         </div>
                         {config.unavailableReason ? (
@@ -364,7 +383,7 @@ export function SavedConfigSelector({
           </Modal.Body>
 
           <Modal.Footer className="flex-col items-stretch gap-2">
-            <div aria-label="Configuration actions" className="flex w-full items-center gap-2" role="group">
+            <div aria-label={t("configurationActions")} className="flex w-full items-center gap-2" role="group">
               {selectedConfig ? (
                 <Button
                   isDisabled={isBusy || isCatalogRefreshing}
@@ -380,7 +399,7 @@ export function SavedConfigSelector({
                     icon={faUnlink}
                     className="size-3.5"
                   />
-                  Forget
+                  {t("forget")}
                 </Button>
               ) : null}
               <div className="ml-auto flex items-center gap-2">
@@ -391,7 +410,7 @@ export function SavedConfigSelector({
                   onPress={() => setIsImportFormOpen(true)}
                 >
                   <FontAwesomeIcon aria-hidden icon={faFileImport} className="size-3.5" />
-                  Import file
+                  {t("importFile")}
                 </Button>
                 <Button
                   isDisabled={isBusy}
@@ -401,11 +420,11 @@ export function SavedConfigSelector({
                   onPress={() => void chooseFile()}
                 >
                   <FontAwesomeIcon aria-hidden icon={faFolderOpen} className="size-3.5" />
-                  Open file
+                  {t("openFile")}
                 </Button>
               </div>
             </div>
-            <div aria-label="Dialog actions" className="flex w-full items-center gap-2" role="group">
+            <div aria-label={t("dialogActions")} className="flex w-full items-center gap-2" role="group">
               <Button
                 isDisabled={isBusy}
                 size="sm"
@@ -413,11 +432,11 @@ export function SavedConfigSelector({
                 onPress={() => void onOpenCloudDeployment()}
               >
                 <FontAwesomeIcon aria-hidden icon={faCloudArrowUp} className="size-3.5" />
-                Cloud Deployment
+                {t("cloudDeployment")}
               </Button>
               <div className="ml-auto flex items-center gap-2">
                 <Button isDisabled={isBusy} size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>
-                  Cancel
+                  {t("cancel")}
                 </Button>
                 <Button
                   isDisabled={
@@ -431,7 +450,7 @@ export function SavedConfigSelector({
                   variant="primary"
                   onPress={() => void connect()}
                 >
-                  Connect
+                  {t("connect")}
                 </Button>
               </div>
             </div>
@@ -460,12 +479,14 @@ export function SavedConfigSelector({
                 />
               </AlertDialog.Icon>
               <AlertDialog.Heading>
-                Forget this configuration?
+                {t("forgetQuestion")}
               </AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               <p className="text-sm leading-relaxed text-muted">
-                {`Forget “${removalCandidate?.displayName ?? "this configuration"}” in the GUI catalog? Its source file remains on disk.`}
+                {formatMessage(t("forgetDescription"), {
+                  name: removalCandidate?.displayName ?? t("thisConfiguration"),
+                })}
               </p>
               {removeError ? <p className="mt-3 text-sm text-danger" role="alert">{removeError}</p> : null}
             </AlertDialog.Body>
@@ -476,7 +497,7 @@ export function SavedConfigSelector({
                 variant="tertiary"
                 onPress={() => setRemovalCandidate(null)}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button
                 isDisabled={isRemoving}
@@ -485,7 +506,7 @@ export function SavedConfigSelector({
                 variant="danger"
                 onPress={() => void removeConfig()}
               >
-                Forget only
+                {t("forgetOnly")}
               </Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>

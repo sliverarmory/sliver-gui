@@ -30,6 +30,10 @@ import type { TargetRef, TargetSummary } from "../../../shared/target-contracts"
 import { ExecutionHistorySidebar } from "../components/ExecutionHistorySidebar";
 import { ExecutionOutputTerminal } from "../components/ExecutionOutputTerminal";
 import type { ExecutionComposerState } from "./execution-composer-state";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { beaconOutputCopy } from "../i18n/beacon-output-copy";
+import { executionViewCopy } from "../i18n/execution-view-copy";
+import { formatMessage } from "../i18n/messages";
 
 type OutputStream = "stdout" | "stderr";
 type CatalogState =
@@ -57,6 +61,9 @@ interface BofExecutionViewProps {
 
 /** Armory BOFs execute through the main-owned catalog, file tokens, and history. */
 export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onComposerStateChange, onQueuedTask, isRefreshing, target, targetRef }: BofExecutionViewProps): React.JSX.Element {
+  const copy = useLocalizedCopy(executionViewCopy);
+  const outputCopy = useLocalizedCopy(beaconOutputCopy);
+  const language = useApplicationLanguage();
   const targetKey = JSON.stringify([targetRef.mode, targetRef.id, targetRef.backendEpoch, targetRef.domainRevision, targetRef.fingerprint]);
   const identityKey = JSON.stringify([targetRef.mode, targetRef.id, targetRef.backendEpoch, targetRef.fingerprint]);
   const [catalogState, setCatalogState] = useState<CatalogState>({ status: "loading" });
@@ -119,9 +126,9 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     try {
       const response = await window.sliver.listInstalledBofs();
       if (sequence !== catalogSequence.current || identityKey !== identityRef.current) return;
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Installed BOFs are unavailable.");
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.installedBofsUnavailable);
       if (!sameTargetIdentity(response.value.target, targetRef)) {
-        throw new Error("The Armory BOF catalog no longer matches this target. Reselect the target and try again.");
+        throw new Error(copy.bofCatalogMismatch);
       }
       const previousCommand = commandRef.current;
       const nextCommand = response.value.commands.find((item) => item.id === previousCommand?.id);
@@ -129,22 +136,22 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
           JSON.stringify(previousCommand.arguments) !== JSON.stringify(nextCommand.arguments))) {
         setCommandId("");
         setArgumentValues([]);
-        const reason = !nextCommand ? "The selected BOF is no longer installed."
-          : !nextCommand.platformSupported ? "The selected BOF no longer supports this target's OS and architecture."
-            : "The selected BOF's arguments changed.";
-        setFormError(`${reason} Select a BOF again.`);
+        const reason = !nextCommand ? copy.selectedBofMissing
+          : !nextCommand.platformSupported ? copy.selectedBofUnsupported
+            : copy.selectedBofArgumentsChanged;
+        setFormError(`${reason} ${copy.selectBofAgain}`);
         fileSequence.current += 1;
       }
       setCatalogState({ status: "ready", value: response.value });
     } catch (error) {
       if (sequence === catalogSequence.current && identityKey === identityRef.current) {
-        const message = errorMessage(error);
+        const message = errorMessage(error, copy.bofRequestFailed);
         setCatalogState((current) => preserveCurrent && current.status === "ready" && sameTargetIdentity(current.value.target, targetRef)
           ? { ...current, refreshing: false, error: message }
           : { status: "error", message });
       }
     }
-  }, [identityKey, targetKey]);
+  }, [identityKey, targetKey, copy]);
 
   const loadHistory = useCallback(async (): Promise<void> => {
     if (composerOnly) return;
@@ -155,7 +162,7 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
         if (response.ok && response.value) clearOutput(response.value.records);
         return;
       }
-      if (!response.ok || !response.value) throw new Error(response.error ?? "BOF execution history is unavailable.");
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.bofHistoryUnavailable);
       const snapshot: BofExecutionHistorySnapshot = response.value;
       if (!sameTargetIdentity(snapshot.target, targetRef)) {
         clearOutput(snapshot.records);
@@ -178,11 +185,11 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
       if (sequence === historySequence.current && identityKey === identityRef.current) {
         setHistoryState((current) => ({
           ...(current.identityKey === identityKey ? current : { identityKey, revision: -1, records: EMPTY_HISTORY }),
-          error: errorMessage(error),
+          error: errorMessage(error, copy.bofRequestFailed),
         }));
       }
     }
-  }, [composerOnly, identityKey, targetKey]);
+  }, [composerOnly, identityKey, targetKey, copy]);
 
   useEffect(() => {
     void loadCatalog(true);
@@ -242,15 +249,15 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     try {
       const response = await window.sliver.chooseBofDirectory();
       if (sequence !== directorySequence.current || expectedIdentity !== identityRef.current || !mountedRef.current) return;
-      if (!response.ok) throw new Error(response.error ?? "Could not open the BOF directory.");
+      if (!response.ok) throw new Error(response.error ?? copy.couldNotOpenBofDirectory);
       if (!response.value) return;
       const { catalog: selectedCatalog, selectedCommandId } = response.value;
       if (!sameTargetIdentity(selectedCatalog.target, targetRef) ||
           !selectedCatalog.commands.some((item) => item.id === selectedCommandId)) {
-        throw new Error("The selected BOF no longer matches this target. Reselect the target and try again.");
+        throw new Error(copy.selectedBofMismatch);
       }
       if (!selectedCatalog.commands.some((item) => item.id === selectedCommandId && item.platformSupported)) {
-        throw new Error(`The selected BOF has no object for ${target.os}/${target.arch}.`);
+        throw new Error(formatMessage(copy.noBofObject, { target: `${target.os}/${target.arch}` }));
       }
       // A pending Armory refresh must not replace the newly opened directory.
       catalogSequence.current += 1;
@@ -258,7 +265,7 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
       selectCommand(selectedCommandId, selectedCatalog);
     } catch (error) {
       if (sequence === directorySequence.current && expectedIdentity === identityRef.current && mountedRef.current) {
-        toast.danger("Could not open BOF directory", { description: errorMessage(error) });
+        toast.danger(copy.couldNotOpenBofDirectory, { description: errorMessage(error, copy.bofRequestFailed) });
       }
     } finally {
       if (sequence === directorySequence.current && mountedRef.current) setIsChoosingDirectory(false);
@@ -274,12 +281,12 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     try {
       const response = await window.sliver.chooseBofArgumentFile({ commandId: command.id, index });
       if (sequence !== fileSequence.current || expectedCommandId !== commandId) return;
-      if (!response.ok) throw new Error(response.error ?? "Could not select the argument file.");
+      if (!response.ok) throw new Error(response.error ?? copy.argumentFileUnavailable);
       if (!response.value) return;
       const selection = response.value;
       setArgumentValues((current) => current.map((value, currentIndex) => currentIndex === index ? selection : value));
     } catch (error) {
-      if (sequence === fileSequence.current) setFormError(errorMessage(error));
+      if (sequence === fileSequence.current) setFormError(errorMessage(error, copy.bofRequestFailed));
     } finally {
       if (sequence === fileSequence.current) setChoosingFileIndex(undefined);
     }
@@ -291,12 +298,12 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     let args: (string | number | null)[];
     let timeout: number;
     try {
-      args = command.arguments.map((definition, index) => parseArgumentValue(definition, argumentValues[index]));
+      args = command.arguments.map((definition, index) => parseArgumentValue(definition, argumentValues[index], copy));
       timeout = Number(timeoutSeconds);
-      if (!Number.isInteger(timeout) || timeout < 1 || timeout > 3_600) throw new Error("Timeout must be between 1 and 3600 seconds.");
+      if (!Number.isInteger(timeout) || timeout < 1 || timeout > 3_600) throw new Error(copy.timeoutRange);
       setFormError(undefined);
     } catch (error) {
-      setFormError(errorMessage(error));
+      setFormError(errorMessage(error, copy.bofRequestFailed));
       return;
     }
     const sequence = ++executionSequence.current;
@@ -308,7 +315,7 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
         if (response.ok && response.value) clearOutput([response.value]);
         return;
       }
-      if (!response.ok || !response.value) throw new Error(response.error ?? "BOF execution failed.");
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.bofExecutionFailed);
       const record = response.value;
       try {
         if (record.taskId && expectedIdentity === identityRef.current) onQueuedTask?.(record.taskId);
@@ -316,18 +323,18 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
         setArgumentValues(command.arguments.map((argument) => argument.default === undefined ? undefined : String(argument.default)));
         void loadHistory();
         if (record.state === "failed" || record.state === "request-failed") {
-          toast.danger("BOF execution failed", { description: record.error });
+          toast.danger(copy.bofExecutionFailed, { description: record.error });
         } else if (record.state === "outcome-unknown") {
-          toast.warning("BOF outcome unknown", { description: record.error });
+          toast.warning(copy.bofOutcomeUnknown, { description: record.error });
         } else {
-          toast.success("BOF execution started", { description: command.commandName });
+          toast.success(copy.bofExecutionStarted, { description: command.commandName });
         }
       } finally {
         clearOutput([record]);
       }
     } catch (error) {
       if (sequence === executionSequence.current && expectedIdentity === identityRef.current) {
-        setFormError(errorMessage(error));
+        setFormError(errorMessage(error, copy.bofRequestFailed));
         void loadHistory();
       }
     } finally {
@@ -338,11 +345,11 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
   const clearHistory = async (id?: string): Promise<void> => {
     try {
       const response = await window.sliver.clearBofExecutionHistory(id ? { id } : {});
-      if (!response.ok) throw new Error(response.error ?? "Could not clear BOF execution history.");
+      if (!response.ok) throw new Error(response.error ?? copy.couldNotClearBofHistory);
       if (id === selectedId || !id) setSelectedId(undefined);
       await loadHistory();
     } catch (error) {
-      toast.danger("Could not clear BOF history", { description: errorMessage(error) });
+      toast.danger(copy.couldNotClearBofHistory, { description: errorMessage(error, copy.bofRequestFailed) });
     }
   };
 
@@ -353,22 +360,22 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     try {
       const response = await window.sliver.getBofExecutionResult({ id });
       if (!response.ok || !response.value) {
-        throw new Error(response.error ?? "Could not refresh this BOF result.");
+        throw new Error(response.error ?? copy.couldNotRefreshBof);
       }
       const refreshed = response.value;
       const matches = refreshed.id === id;
       const needsHistory = refreshed.state !== "submitted" || Boolean(refreshed.stdout?.data.byteLength || refreshed.stderr?.data.byteLength);
       clearOutput([refreshed]);
-      if (!matches) throw new Error("The returned BOF result did not match this invocation.");
+      if (!matches) throw new Error(copy.bofResultMismatch);
       if (mountedRef.current && expectedTargetKey === targetKeyRef.current && needsHistory) await loadHistory();
     } catch (error) {
       if (reportFailure && mountedRef.current && expectedTargetKey === targetKeyRef.current) {
-        toast.danger("Could not refresh BOF result", { description: errorMessage(error) });
+        toast.danger(copy.couldNotRefreshBof, { description: errorMessage(error, copy.bofRequestFailed) });
       }
     } finally {
       if (resultRefreshInFlight.current === id) resultRefreshInFlight.current = undefined;
     }
-  }, [loadHistory, targetKey]);
+  }, [loadHistory, targetKey, copy]);
 
   const pendingId = selected?.state === "submitted" ? selected.id : undefined;
   useEffect(() => {
@@ -423,9 +430,9 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     if (!bytes?.byteLength) return;
     try {
       await navigator.clipboard.writeText(new TextDecoder().decode(bytes));
-      toast.success("Output copied");
+      toast.success(outputCopy.outputCopied);
     } catch {
-      toast.danger("Could not copy output", { description: "Select text in the terminal and use Copy instead." });
+      toast.danger(outputCopy.couldNotCopyOutput, { description: outputCopy.terminalCopyHint });
     }
   };
 
@@ -438,10 +445,10 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     setSavingStream(selectedStream);
     try {
       const response = await window.sliver.saveBofOutput({ id: record.id, stream: selectedStream });
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Could not save BOF output.");
-      if (response.value.saved) toast.success("Output saved", { description: response.value.fileName });
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.couldNotSaveBof);
+      if (response.value.saved) toast.success(copy.outputSaved, { description: response.value.fileName });
     } catch (error) {
-      toast.danger("Could not save BOF output", { description: errorMessage(error) });
+      toast.danger(copy.couldNotSaveBof, { description: errorMessage(error, copy.bofRequestFailed) });
     } finally {
       setSavingStream(undefined);
     }
@@ -451,10 +458,10 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     setAddingToLoot(true);
     try {
       const response = await window.sliver.addBofOutputToLoot({ id: record.id, stream: selectedStream, name: "" });
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Could not add BOF output to Loot.");
-      toast.success("Output added to Loot", { description: response.value.name });
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.couldNotAddBofLoot);
+      toast.success(copy.outputAddedLoot, { description: response.value.name });
     } catch (error) {
-      toast.danger("Could not add BOF output to Loot", { description: errorMessage(error) });
+      toast.danger(copy.couldNotAddBofLoot, { description: errorMessage(error, copy.bofRequestFailed) });
     } finally {
       setAddingToLoot(false);
     }
@@ -462,11 +469,11 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
 
   return (
     <section
-      aria-label="BOF execution history and output"
+      aria-label={copy.bofHistoryOutput}
       className={composerOnly ? "min-w-0" : "mt-4 grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(20rem,1fr)] overflow-y-auto rounded-2xl border border-separator bg-surface sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:grid-rows-1 sm:overflow-hidden"}
     >
       {!composerOnly ? <ExecutionHistorySidebar
-        label="BOF execution history"
+        label={copy.bofHistory}
         newExecutionKey="new-bof-execution"
         executionKeyPrefix="bof-execution:"
         items={historyRecords.map((record) => {
@@ -475,18 +482,18 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
             id: record.id,
             title: record.commandName,
             startedAt: record.startedAt,
-            stateLabel: stateLabel(record),
+            stateLabel: stateLabel(record, copy),
             statusIcon: status.icon,
             statusColor: status.color,
             contextActions: [{
               id: "copy-output",
-              label: "Copy output",
+              label: outputCopy.copyOutput,
               icon: faCopy,
               isDisabled: !record.stdout?.data.byteLength,
               onAction: () => copyOutputBytes(historyRecordForAction(record.id, identityKey)?.stdout?.data),
             }, {
               id: "add-stdout-to-loot",
-              label: "Add stdout to Loot",
+              label: copy.addStdoutLoot,
               icon: faBoxOpen,
               isDisabled: !record.stdout?.data.byteLength || addingToLoot,
               onAction: () => {
@@ -504,37 +511,37 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
 
       <div className="flex min-h-0 min-w-0 flex-col">
         {showingNew ? (
-          <section aria-label="Execute an Armory BOF" className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <section aria-label={copy.executeArmoryBof} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className={composerOnly ? "mb-3 flex justify-end" : "sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 bg-surface px-4 pb-4 pt-4 sm:px-5 sm:pt-5"}>
-              {!composerOnly ? <h3 className="text-base font-semibold text-foreground">Execute an Armory BOF</h3> : null}
+              {!composerOnly ? <h3 className="text-base font-semibold text-foreground">{copy.executeArmoryBof}</h3> : null}
               <div className="flex items-center gap-2">
                 <Tooltip delay={250}>
-                  <Button aria-label="Refresh BOFs" isDisabled={isCatalogLoading || isChoosingDirectory || isExecuting} isIconOnly size="sm" variant="ghost" onPress={() => { selectCommand(""); void loadCatalog(); }}>
+                  <Button aria-label={copy.refreshBofs} isDisabled={isCatalogLoading || isChoosingDirectory || isExecuting} isIconOnly size="sm" variant="ghost" onPress={() => { selectCommand(""); void loadCatalog(); }}>
                     <FontAwesomeIcon aria-hidden className="size-3" icon={faRotate} />
                   </Button>
-                  <Tooltip.Content>Refresh BOFs</Tooltip.Content>
+                  <Tooltip.Content>{copy.refreshBofs}</Tooltip.Content>
                 </Tooltip>
                 <Tooltip delay={250}>
-                  <Button aria-label="Open BOF directory" isDisabled={isChoosingDirectory || isExecuting} isIconOnly isPending={isChoosingDirectory} size="sm" variant="ghost" onPress={() => void chooseDirectory()}>
+                  <Button aria-label={copy.openBofDirectory} isDisabled={isChoosingDirectory || isExecuting} isIconOnly isPending={isChoosingDirectory} size="sm" variant="ghost" onPress={() => void chooseDirectory()}>
                     <FontAwesomeIcon aria-hidden className="size-3" icon={faFolderOpen} />
                   </Button>
-                  <Tooltip.Content>Open BOF directory</Tooltip.Content>
+                  <Tooltip.Content>{copy.openBofDirectory}</Tooltip.Content>
                 </Tooltip>
                 {!composerOnly ? <Button form={formId} isDisabled={!command?.available || isRefreshing || isCatalogLoading || isChoosingDirectory || catalogError !== undefined || isExecuting || choosingFileIndex !== undefined} isPending={isExecuting} type="submit" variant="primary">
-                  <FontAwesomeIcon aria-hidden className="size-3.5" icon={faPlay} />Execute
+                  <FontAwesomeIcon aria-hidden className="size-3.5" icon={faPlay} />{copy.execute}
                 </Button> : null}
               </div>
             </div>
             <BofExecutionScrollBody compact={composerOnly}>
               {historyError ? <p className="mb-3 text-xs text-danger" role="alert">{historyError}</p> : null}
-              {catalogState.status === "loading" ? <p className="text-sm text-muted" role="status">Loading BOFs…</p> : null}
+              {catalogState.status === "loading" ? <p className="text-sm text-muted" role="status">{copy.loadingBofs}</p> : null}
               {catalogError !== undefined ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger-soft-foreground" role="alert">{catalogError}</p> : null}
               {catalog ? (
                 <form className="flex flex-col gap-5" id={formId} onSubmit={(event) => void submit(event)}>
                   <Autocomplete
                     allowsEmptyCollection
                     fullWidth
-                    placeholder="Select a BOF"
+                    placeholder={copy.selectBof}
                     selectionMode="single"
                     value={commandId || null}
                     variant="secondary"
@@ -552,17 +559,17 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
                     </Autocomplete.Trigger>
                     <Description>{command
                       ? command.description || command.packageName
-                      : `${selectableCommands.length} BOFs for ${target.os}/${target.arch}. Type to search or browse.`}</Description>
+                      : formatMessage(copy.bofCount, { count: String(selectableCommands.length), target: `${target.os}/${target.arch}` })}</Description>
                     <Autocomplete.Popover>
                       <Autocomplete.Filter filter={contains}>
-                        <SearchField autoFocus aria-label="Search BOFs" variant="secondary">
+                        <SearchField autoFocus aria-label={copy.searchBofs} variant="secondary">
                           <SearchField.Group>
                             <SearchField.SearchIcon />
-                            <SearchField.Input placeholder="Search BOFs…" />
+                            <SearchField.Input placeholder={copy.searchBofsPlaceholder} />
                             <SearchField.ClearButton />
                           </SearchField.Group>
                         </SearchField>
-                        <ListBox renderEmptyState={() => <p className="px-3 py-6 text-center text-sm text-muted">No matching BOFs.</p>}>
+                        <ListBox renderEmptyState={() => <p className="px-3 py-6 text-center text-sm text-muted">{copy.noMatchingBofs}</p>}>
                           {selectableCommands.map((item) => (
                             <ListBox.Item
                               id={item.id}
@@ -571,7 +578,7 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
                             >
                               <span className="flex min-w-0 flex-1 flex-col">
                                 <span className="text-sm font-medium text-foreground">{item.commandName}</span>
-                                <span className="truncate text-xs text-muted">{item.packageName}{item.available ? "" : " · Unavailable"}</span>
+                                <span className="truncate text-xs text-muted">{item.packageName}{item.available ? "" : ` · ${copy.unavailable}`}</span>
                               </span>
                               <ListBox.ItemIndicator />
                             </ListBox.Item>
@@ -580,14 +587,14 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
                       </Autocomplete.Filter>
                     </Autocomplete.Popover>
                   </Autocomplete>
-                  {selectableCommands.length === 0 ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning-soft-foreground">No BOFs match {target.os}/{target.arch}. Refresh the Armory catalog or open a BOF directory.</p> : null}
+                  {selectableCommands.length === 0 ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning-soft-foreground">{formatMessage(copy.noBofsTarget, { target: `${target.os}/${target.arch}` })}</p> : null}
                   {catalog.warnings.map((warning) => <p className="text-xs text-warning" key={warning}>{warning}</p>)}
                   {command ? (
                     <>
-                      {!command.available ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning-soft-foreground" role="alert">{command.reason ?? "This BOF is unavailable for the selected target."}</p> : null}
+                      {!command.available ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning-soft-foreground" role="alert">{command.reason ?? copy.bofUnavailable}</p> : null}
                       {command.arguments.length ? (
-                        <section aria-label="BOF arguments" className="space-y-4">
-                          <h4 className="text-sm font-semibold text-foreground">Arguments</h4>
+                        <section aria-label={copy.bofArguments} className="space-y-4">
+                          <h4 className="text-sm font-semibold text-foreground">{copy.arguments}</h4>
                           <div className="grid gap-4 md:grid-cols-2">
                             {command.arguments.map((definition, index) => (
                               <BofArgumentField
@@ -602,10 +609,10 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
                             ))}
                           </div>
                         </section>
-                      ) : <p className="text-sm text-muted">This BOF takes no arguments.</p>}
+                      ) : <p className="text-sm text-muted">{copy.noBofArguments}</p>}
                       <TextField className="max-w-xs" fullWidth isRequired variant="secondary" value={timeoutSeconds} onChange={setTimeoutSeconds}>
-                        <Label>Timeout seconds</Label><Input max={3600} min={1} type="number" />
-                        <Description>Wait up to 3600 seconds for the BOF result.</Description>
+                        <Label>{copy.timeoutSeconds}</Label><Input max={3600} min={1} type="number" />
+                        <Description>{copy.waitBofResult}</Description>
                       </TextField>
                     </>
                   ) : null}
@@ -620,52 +627,52 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="break-all font-mono text-sm font-medium text-foreground">{selected.commandName}</h3>
-                  <Chip color={stateColor(selected)} size="sm" variant="soft">{stateLabel(selected)}</Chip>
+                  <Chip color={stateColor(selected)} size="sm" variant="soft">{stateLabel(selected, copy)}</Chip>
                 </div>
-                <p className="mt-0.5 text-xs text-muted">{new Date(selected.startedAt).toLocaleString()}</p>
+                <p className="mt-0.5 text-xs text-muted">{new Date(selected.startedAt).toLocaleString(language)}</p>
               </div>
               <Tooltip delay={250}>
-                <Button aria-label="Clear selected" isIconOnly size="sm" variant="danger-soft" onPress={() => void clearHistory(selected.id)}>
+                <Button aria-label={copy.clearSelected} isIconOnly size="sm" variant="danger-soft" onPress={() => void clearHistory(selected.id)}>
                   <FontAwesomeIcon aria-hidden className="size-3" icon={faTrashCan} />
                 </Button>
-                <Tooltip.Content>Clear selected</Tooltip.Content>
+                <Tooltip.Content>{copy.clearSelected}</Tooltip.Content>
               </Tooltip>
             </div>
             <BofExecutionScrollBody fillHeight>
               {historyError ? <p className="mb-3 text-xs text-danger" role="alert">{historyError}</p> : null}
-              <dl aria-label="Execution details" className="mt-3 grid gap-3 rounded-xl bg-surface-secondary p-3 text-xs sm:grid-cols-2">
+              <dl aria-label={copy.executionDetails} className="mt-3 grid gap-3 rounded-xl bg-surface-secondary p-3 text-xs sm:grid-cols-2">
                 <Detail label="BOF" value={selected.commandName} />
-                <Detail label="Task" value={selected.taskId ?? "Not reported"} />
+                <Detail label={copy.task} value={selected.taskId ?? copy.notReported} />
               </dl>
               {selected.error ? <p className="mt-3 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground" role="alert">{selected.error}</p> : null}
-              {autoRefreshPausedId === selected.id ? <p className="mt-2 text-xs text-muted">Automatic refresh paused. Use Refresh result to check again.</p> : null}
+              {autoRefreshPausedId === selected.id ? <p className="mt-2 text-xs text-muted">{copy.autoRefreshPaused}</p> : null}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <Segment aria-label="Captured output stream" selectedKey={stream} size="sm" variant="ghost" onSelectionChange={(key) => setStream(String(key) as OutputStream)}>
-                    <Segment.Item id="stdout">Stdout</Segment.Item>
-                    {!ignoreStderr ? <Segment.Item id="stderr">Stderr</Segment.Item> : null}
+                  <Segment aria-label={outputCopy.capturedStream} selectedKey={stream} size="sm" variant="ghost" onSelectionChange={(key) => setStream(String(key) as OutputStream)}>
+                    <Segment.Item id="stdout">{outputCopy.stdout}</Segment.Item>
+                    {!ignoreStderr ? <Segment.Item id="stderr">{outputCopy.stderr}</Segment.Item> : null}
                   </Segment>
-                  <div aria-label="Output actions" className="flex flex-wrap items-center gap-2" role="group">
+                  <div aria-label={copy.outputActions} className="flex flex-wrap items-center gap-2" role="group">
                     <Button className="h-7 px-2.5 text-xs" isDisabled={!output?.data.byteLength} size="sm" variant="tertiary" onPress={() => void copyOutput()}>
-                      <FontAwesomeIcon aria-hidden className="size-3.5" icon={faCopy} />Copy output
+                      <FontAwesomeIcon aria-hidden className="size-3.5" icon={faCopy} />{outputCopy.copyOutput}
                     </Button>
                     <Button className="h-7 px-2.5 text-xs" isDisabled={!output?.data.byteLength} isPending={savingStream === stream} size="sm" variant="tertiary" onPress={() => void saveOutput(selected, stream)}>
-                      <FontAwesomeIcon aria-hidden className="size-3.5" icon={faDownload} />Save {stream}
+                      <FontAwesomeIcon aria-hidden className="size-3.5" icon={faDownload} />{formatMessage(copy.saveStream, { stream: outputCopy[stream].toLocaleLowerCase(language) })}
                     </Button>
                     {output?.data.byteLength ? (
                       <Button className="h-7 px-2.5 text-xs" isPending={addingToLoot} size="sm" variant="outline" onPress={() => void addOutputToLoot(selected, stream)}>
-                        <FontAwesomeIcon aria-hidden className="size-3.5" icon={faBoxOpen} />Add {stream} to Loot
+                        <FontAwesomeIcon aria-hidden className="size-3.5" icon={faBoxOpen} />{formatMessage(copy.addStreamLoot, { stream: outputCopy[stream].toLocaleLowerCase(language) })}
                       </Button>
                     ) : null}
                     {selected.state === "submitted" || selected.state === "outcome-unknown" ? (
                       <Button className="h-7 px-2.5 text-xs" size="sm" variant="outline" onPress={() => void refreshResult(selected.id)}>
-                        <FontAwesomeIcon aria-hidden className="size-3.5" icon={faRotate} />Refresh result
+                        <FontAwesomeIcon aria-hidden className="size-3.5" icon={faRotate} />{copy.refreshResult}
                       </Button>
                     ) : null}
                   </div>
                 </div>
                 <Switch className="flex items-center gap-2" isSelected={ignoreStderr} style={{ flexDirection: "row" }} onChange={setIgnoreStderr}>
-                  <Switch.Content className="text-xs text-muted">Ignore stderr</Switch.Content>
+                  <Switch.Content className="text-xs text-muted">{copy.ignoreStderr}</Switch.Content>
                   <Switch.Control><Switch.Thumb /></Switch.Control>
                 </Switch>
               </div>
@@ -675,12 +682,12 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
                 ) : (
                   <div className="flex min-h-40 flex-1 items-center justify-center px-5 text-center text-sm text-muted">
                     {selected.state === "running" || selected.state === "submitted"
-                      ? "Waiting for the BOF result."
-                      : `No ${stream} was returned for this invocation.`}
+                      ? copy.waitingBofResult
+                      : formatMessage(copy.noStreamInvocation, { stream: outputCopy[stream].toLocaleLowerCase(language) })}
                   </div>
                 )}
               </div>
-              {output?.truncated ? <p className="mt-2 pb-4 text-xs text-warning sm:pb-5">The captured {stream} was truncated at the output limit.</p> : null}
+              {output?.truncated ? <p className="mt-2 pb-4 text-xs text-warning sm:pb-5">{formatMessage(outputCopy.outputTruncated, { stream: outputCopy[stream].toLocaleLowerCase(language) })}</p> : null}
             </BofExecutionScrollBody>
           </div>
         ) : null}
@@ -694,6 +701,7 @@ function BofExecutionScrollBody({ children, fillHeight = false, compact = false 
   fillHeight?: boolean;
   compact?: boolean;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(executionViewCopy);
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -710,7 +718,7 @@ function BofExecutionScrollBody({ children, fillHeight = false, compact = false 
   return (
     <ScrollShadow
       ref={viewportRef}
-      aria-label="BOF execution content"
+      aria-label={copy.bofContent}
       className={compact ? "min-w-0" : `min-h-0 flex-1 overflow-y-auto px-4 sm:px-5${fillHeight ? "" : " pb-4 sm:pb-5"}`}
       hideScrollBar={false}
       orientation="vertical"
@@ -738,18 +746,19 @@ function BofArgumentField({
   onChange: (value: ArgumentValue) => void;
   onChooseFile: () => void;
 }): React.JSX.Element {
-  const label = `${definition.name}${definition.optional ? " (optional)" : ""}`;
+  const copy = useLocalizedCopy(executionViewCopy);
+  const label = definition.optional ? formatMessage(copy.optionalSuffix, { name: definition.name }) : definition.name;
   if (definition.type === "file") {
     const selected = typeof value === "object" ? value : undefined;
     return (
       <div className="flex flex-col gap-1">
         <span className="text-sm font-medium text-foreground">{label}</span>
         <div className="flex flex-wrap items-center gap-2">
-          <Button aria-label={`Choose file for ${definition.name}`} isDisabled={disabled} isPending={isChoosingFile} size="sm" variant="secondary" onPress={onChooseFile}>
-            <FontAwesomeIcon aria-hidden className="size-3.5" icon={faFileArrowUp} />Choose file
+          <Button aria-label={formatMessage(copy.chooseFileFor, { name: definition.name })} isDisabled={disabled} isPending={isChoosingFile} size="sm" variant="secondary" onPress={onChooseFile}>
+            <FontAwesomeIcon aria-hidden className="size-3.5" icon={faFileArrowUp} />{copy.chooseFile}
           </Button>
-          {selected ? <span className="min-w-0 break-all text-xs text-foreground">{selected.fileName}</span> : <span className="text-xs text-muted">No file selected</span>}
-          {selected ? <Button isDisabled={disabled} size="sm" variant="ghost" onPress={() => onChange(undefined)}>Clear</Button> : null}
+          {selected ? <span className="min-w-0 break-all text-xs text-foreground">{selected.fileName}</span> : <span className="text-xs text-muted">{copy.noFileSelected}</span>}
+          {selected ? <Button isDisabled={disabled} size="sm" variant="ghost" onPress={() => onChange(undefined)}>{copy.clear}</Button> : null}
         </div>
         {definition.description ? <p className="text-xs leading-5 text-muted">{definition.description}</p> : null}
       </div>
@@ -761,7 +770,7 @@ function BofArgumentField({
       <div className="flex flex-col gap-1">
         <span className="text-sm font-medium text-foreground">{label}</span>
         <NativeSelect className="w-full"><NativeSelect.Trigger aria-label={definition.name} disabled={disabled} value={textValue} onChange={(event) => onChange(event.target.value)}>
-          <NativeSelect.Option value="">Select a value</NativeSelect.Option>
+          <NativeSelect.Option value="">{copy.selectValue}</NativeSelect.Option>
           {definition.choices.map((choice) => <NativeSelect.Option key={String(choice)} value={String(choice)}>{String(choice)}</NativeSelect.Option>)}
           <NativeSelect.Indicator />
         </NativeSelect.Trigger></NativeSelect>
@@ -782,24 +791,24 @@ function BofArgumentField({
   );
 }
 
-function parseArgumentValue(definition: BofArgumentDefinition, value: ArgumentValue): string | number | null {
+function parseArgumentValue(definition: BofArgumentDefinition, value: ArgumentValue, copy: (typeof executionViewCopy)["en"] = executionViewCopy.en): string | number | null {
   if (definition.type === "file") {
     if (value && typeof value === "object") return value.token;
     if (definition.optional) return null;
-    throw new Error(`${definition.name} requires a file.`);
+    throw new Error(formatMessage(copy.argumentRequiresFile, { name: definition.name }));
   }
   const raw = typeof value === "string" ? value : "";
   if (!raw && definition.optional) return null;
-  if (!raw) throw new Error(`${definition.name} is required.`);
+  if (!raw) throw new Error(formatMessage(copy.argumentRequired, { name: definition.name }));
   if (definition.choices?.length && !definition.choices.some((choice) => String(choice) === raw)) {
-    throw new Error(`${definition.name} must be one of its manifest choices.`);
+    throw new Error(formatMessage(copy.argumentChoices, { name: definition.name }));
   }
   if (definition.type === "string" || definition.type === "wstring") return raw;
   const number = Number(raw);
   const minimum = definition.type === "short" ? -32_768 : -2_147_483_648;
   const maximum = definition.type === "short" ? 65_535 : 4_294_967_295;
   if (!Number.isInteger(number) || number < minimum || number > maximum) {
-    throw new Error(`${definition.name} must be an integer from ${minimum} to ${maximum}.`);
+    throw new Error(formatMessage(copy.argumentIntegerRange, { name: definition.name, min: String(minimum), max: String(maximum) }));
   }
   return number;
 }
@@ -831,10 +840,11 @@ function historyStatusIcon(record: BofExecutionRecord): { icon: IconDefinition; 
   return { icon: faCircleExclamation, color: "text-danger" };
 }
 
-function stateLabel(record: BofExecutionRecord): string {
-  if (record.state === "request-failed") return "Request failed";
-  if (record.state === "outcome-unknown") return "Outcome unknown";
-  return record.state.charAt(0).toUpperCase() + record.state.slice(1);
+function stateLabel(record: BofExecutionRecord, copy: (typeof executionViewCopy)["en"]): string {
+  if (record.state === "request-failed") return copy.requestFailed;
+  if (record.state === "outcome-unknown") return copy.outcomeUnknown;
+  if (record.state === "running") return copy.running;
+  return record.state === "completed" ? copy.completed : copy.submitted;
 }
 
 function stateColor(record: BofExecutionRecord): "success" | "warning" | "danger" {
@@ -847,6 +857,6 @@ function Detail({ label, value }: { label: string; value: string }): React.JSX.E
   return <div className="min-w-0"><dt className="text-muted">{label}</dt><dd className="mt-1 break-all font-mono text-foreground">{value}</dd></div>;
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "The BOF request could not be completed.";
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
 }

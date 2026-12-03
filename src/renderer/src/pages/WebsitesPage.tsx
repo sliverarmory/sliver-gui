@@ -19,6 +19,8 @@ import { WebsiteContentPreview } from "../components/WebsiteContentPreview";
 import { WebsitePreviewSelect } from "../components/WebsitePreviewSelect";
 import { WebsiteUploadDropZone } from "../components/WebsiteUploadDropZone";
 import { decodeWebsiteEditableText } from "../components/website-content-preview";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { websiteCopy } from "../i18n/website-copy";
 
 interface WebsitesPageProps {
   snapshot: SliverSnapshot;
@@ -35,12 +37,10 @@ interface ContentForm {
 type DeleteTarget = { kind: "website"; name: string } | { kind: "content"; name: string; path: string };
 
 const EMPTY_CATALOG: WebsiteCatalogPage = { items: [], page: { limit: WEBSITE_LIMITS.pageSize, total: 0, truncated: false } };
-const FORM_TITLES: Record<FormKind, string> = {
-  create: "Create website", text: "Add text content", file: "Add local file", directory: "Import directory",
-  replace: "Replace content", mime: "Change content type",
-};
-
 export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element {
+  const copy = useLocalizedCopy(websiteCopy);
+  const format = (message: string, values: Record<string, string | number>): string =>
+    message.replace(/\{(\w+)\}/gu, (_, key: string) => String(values[key] ?? ""));
   const identity = websiteBackendIdentity(snapshot);
   const connected = ["connected", "degraded", "reconnecting"].includes(snapshot.connection.status);
   const [query, setQuery] = useState("");
@@ -93,7 +93,7 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
   const visibleDetail = detail?.context === context ? detail.value : undefined;
   const previewEntry = websitePreviewEntry(visibleDetail?.contents ?? []);
   const hostedPreview = snapshot.websitePreview;
-  const previewActionLabel = hostedPreview?.name === name ? "Open preview" : "Preview website";
+  const previewActionLabel = hostedPreview?.name === name ? copy.openPreview : copy.previewWebsite;
   const websiteEventId = snapshot.recentEvents.find((event) => event.type === "website")?.id;
 
   const closePreview = useCallback(() => {
@@ -285,13 +285,13 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
   const submitForm = async (confirmed = false): Promise<boolean> => {
     if (!form) return false;
     const { kind, path, contentType } = form;
-    if (kind === "create" && !form.name.trim()) { setFormError("Enter a website name."); return false; }
+    if (kind === "create" && !form.name.trim()) { setFormError(copy.websiteNameRequired); return false; }
     if (kind !== "create" && (!path.startsWith("/") || /[\r\n]/u.test(path))) {
-      setFormError("Enter an absolute URL path beginning with /."); return false;
+      setFormError(copy.absoluteUrlPathRequired); return false;
     }
-    if (["text", "mime"].includes(kind) && !contentType.trim()) { setFormError("Enter a content type."); return false; }
+    if (["text", "mime"].includes(kind) && !contentType.trim()) { setFormError(copy.contentTypeRequired); return false; }
     if (kind === "text") {
-      if (!isWebsiteTextContentType(contentType)) { setFormError("Choose a textual content type to open the editor."); return false; }
+      if (!isWebsiteTextContentType(contentType)) { setFormError(copy.textualContentTypeRequired); return false; }
       return runOperation(async () => {
         const result = await window.sliver.openWebsiteTextEditor({ name, path, mode: "create", contentType });
         return result.ok ? { ok: true, value: true } : result;
@@ -312,14 +312,14 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
       setSelection({ identity, name: value.site.name });
       setDetail({ context: `${identity}\0${value.site.name}`, value });
       setRevision((current) => current + 1);
-      setNotice(kind === "create" ? "Website created." : "Website content saved.");
+      setNotice(kind === "create" ? copy.websiteCreated : copy.websiteContentSaved);
     }, true);
   };
 
   const importDroppedFiles = async (files: File[]) => {
     if (!name || !connected || pendingRef.current || form || deleteTarget || previewTarget) return;
     if (files.length > WEBSITE_LIMITS.importFiles) {
-      setActionError("Website import exceeds the 500-file limit");
+      setActionError(copy.importFileLimit);
       return;
     }
     if (!files.length) return;
@@ -333,7 +333,7 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
         if (!value) return;
         setDetail({ context, value });
         setRevision((current) => current + 1);
-        setNotice("Website content uploaded.");
+        setNotice(copy.websiteContentUploaded);
       });
     } finally {
       if (mounted.current) setDropUpload((current) => current?.token === upload.token ? undefined : current);
@@ -353,7 +353,7 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
       closePreview();
       if (target.kind === "website" && target.name === name) setSelection({ identity, name: "" });
       setRevision((current) => current + 1);
-      setNotice(target.kind === "website" ? "Website deleted." : "Content deleted.");
+      setNotice(target.kind === "website" ? copy.websiteDeleted : copy.contentDeleted);
     });
     if (!deleted && contextRef.current === context) setDeleteTarget(undefined);
     return deleted;
@@ -361,7 +361,7 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
 
   const exportContent = async (item: WebsiteContentSummary) => runOperation(
     () => window.sliver.exportWebsiteContent({ name, path: item.path }),
-    (result) => { if (result.saved) setNotice(`Saved ${result.fileName}.`); },
+    (result) => { if (result.saved) setNotice(format(copy.savedFile, { name: result.fileName })); },
   );
 
   const runServerOperation = async (kind: "open" | "stop", operation: (isCurrent: () => boolean) => Promise<OperationResult>) => {
@@ -395,7 +395,7 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
       if (!isCurrent()) return { ok: true };
       if (!result.ok) return result;
       const entry = websitePreviewEntry(result.value.contents);
-      if (!entry) return { ok: false, error: "This website has no content to preview." };
+      if (!entry) return { ok: false, error: copy.noContentToPreview };
       return window.sliver.openWebsiteRenderedPreview({ name: website, path: entry.path });
     });
   };
@@ -419,23 +419,23 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
   };
 
   const columns: DataGridColumn<WebsiteContentSummary>[] = [
-    { id: "path", header: "URL path", accessorKey: "path", isRowHeader: true, allowsSorting: true, minWidth: 200, cell: (item) => (
-      <Button aria-label={`Inspect ${item.path}`} className="h-auto min-h-8 max-w-full justify-start whitespace-normal break-all px-0 text-start font-mono text-xs" variant="ghost" size="sm" isDisabled={pending} onPress={() => void openPreview(item)}>{item.path}</Button>
+    { id: "path", header: copy.urlPath, accessorKey: "path", isRowHeader: true, allowsSorting: true, minWidth: 200, cell: (item) => (
+      <Button aria-label={format(copy.inspectPath, { path: item.path })} className="h-auto min-h-8 max-w-full justify-start whitespace-normal break-all px-0 text-start font-mono text-xs" variant="ghost" size="sm" isDisabled={pending} onPress={() => void openPreview(item)}>{item.path}</Button>
     ) },
-    { id: "contentType", header: "Content type", accessorKey: "contentType", allowsSorting: true, minWidth: 180 },
-    { id: "sizeBytes", header: "Size", align: "end", minWidth: 90, cell: (item) => <span className="tabular-nums">{formatBytes(item.sizeBytes)}</span> },
-    { id: "actions", header: "Actions", align: "end", width: 112, cell: (item) => (
+    { id: "contentType", header: copy.contentType, accessorKey: "contentType", allowsSorting: true, minWidth: 180 },
+    { id: "sizeBytes", header: copy.size, align: "end", minWidth: 90, cell: (item) => <span className="tabular-nums">{formatBytes(item.sizeBytes)}</span> },
+    { id: "actions", header: copy.actions, align: "end", width: 112, cell: (item) => (
       <div className="flex justify-end gap-1">
-        <IconButton label={`Preview ${item.path}`} icon={faEye} disabled={pending || Boolean(serverPending)} onPress={() => void openRenderedPreview(item)} />
+        <IconButton label={format(copy.previewPath, { path: item.path })} icon={faEye} disabled={pending || Boolean(serverPending)} onPress={() => void openRenderedPreview(item)} />
         <Dropdown>
-          <Tooltip><Button aria-label={`Actions for ${item.path}`} isIconOnly isDisabled={pending} size="sm" variant="ghost"><FontAwesomeIcon aria-hidden icon={faEllipsisVertical} /></Button><Tooltip.Content>Content actions</Tooltip.Content></Tooltip>
+          <Tooltip><Button aria-label={format(copy.actionsForPath, { path: item.path })} isIconOnly isDisabled={pending} size="sm" variant="ghost"><FontAwesomeIcon aria-hidden icon={faEllipsisVertical} /></Button><Tooltip.Content>{copy.contentActions}</Tooltip.Content></Tooltip>
           <Dropdown.Popover placement="bottom end">
-            <Dropdown.Menu aria-label={`Actions for ${item.path}`} disabledKeys={isWebsiteTextContentType(item.contentType) && Number(item.sizeBytes) <= WEBSITE_LIMITS.previewBytes ? [] : ["edit"]} onAction={(key) => contentAction(String(key), item)}>
-              <Dropdown.Item id="edit" textValue="Edit"><FontAwesomeIcon aria-hidden icon={faPenToSquare} className="size-4 shrink-0 text-muted" /><Label>Edit</Label></Dropdown.Item>
-              <Dropdown.Item id="replace" textValue="Replace"><FontAwesomeIcon aria-hidden icon={faArrowRightArrowLeft} className="size-4 shrink-0 text-muted" /><Label>Replace</Label></Dropdown.Item>
-              <Dropdown.Item id="mime" textValue="Change content type"><FontAwesomeIcon aria-hidden icon={faTag} className="size-4 shrink-0 text-muted" /><Label>Change content type</Label></Dropdown.Item>
-              <Dropdown.Item id="copy" textValue="Save copy"><FontAwesomeIcon aria-hidden icon={faDownload} className="size-4 shrink-0 text-muted" /><Label>Save copy</Label></Dropdown.Item>
-              <Dropdown.Item id="delete" textValue="Delete" variant="danger"><FontAwesomeIcon aria-hidden icon={faTrash} className="size-4 shrink-0" /><Label>Delete</Label></Dropdown.Item>
+            <Dropdown.Menu aria-label={format(copy.actionsForPath, { path: item.path })} disabledKeys={isWebsiteTextContentType(item.contentType) && Number(item.sizeBytes) <= WEBSITE_LIMITS.previewBytes ? [] : ["edit"]} onAction={(key) => contentAction(String(key), item)}>
+              <Dropdown.Item id="edit" textValue={copy.edit}><FontAwesomeIcon aria-hidden icon={faPenToSquare} className="size-4 shrink-0 text-muted" /><Label>{copy.edit}</Label></Dropdown.Item>
+              <Dropdown.Item id="replace" textValue={copy.replace}><FontAwesomeIcon aria-hidden icon={faArrowRightArrowLeft} className="size-4 shrink-0 text-muted" /><Label>{copy.replace}</Label></Dropdown.Item>
+              <Dropdown.Item id="mime" textValue={copy.changeContentType}><FontAwesomeIcon aria-hidden icon={faTag} className="size-4 shrink-0 text-muted" /><Label>{copy.changeContentType}</Label></Dropdown.Item>
+              <Dropdown.Item id="copy" textValue={copy.saveCopy}><FontAwesomeIcon aria-hidden icon={faDownload} className="size-4 shrink-0 text-muted" /><Label>{copy.saveCopy}</Label></Dropdown.Item>
+              <Dropdown.Item id="delete" textValue={copy.delete} variant="danger"><FontAwesomeIcon aria-hidden icon={faTrash} className="size-4 shrink-0" /><Label>{copy.delete}</Label></Dropdown.Item>
             </Dropdown.Menu>
           </Dropdown.Popover>
         </Dropdown>
@@ -448,24 +448,24 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
     <section className="page-stack websites-page" aria-labelledby="websites-page-heading">
       <header className="page-heading websites-page__header">
         <div className="min-w-0">
-          <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={faGlobe} /> Hosted content</div>
-          <h1 id="websites-page-heading">Websites</h1>
-          <p>Manage content served by HTTP and HTTPS listeners.</p>
+          <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={faGlobe} /> {copy.hostedContent}</div>
+          <h1 id="websites-page-heading">{copy.websites}</h1>
+          <p>{copy.description}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Tooltip>
-            <Button aria-label="Local preview" aria-describedby={serverStatusId} aria-haspopup="dialog" size="sm" variant="secondary" onPress={() => setServerDialogOpen(true)}>
-              <FontAwesomeIcon aria-hidden icon={faServer} className={hostedPreview ? "text-success" : "text-muted"} /> Local preview
+            <Button aria-label={copy.localPreview} aria-describedby={serverStatusId} aria-haspopup="dialog" size="sm" variant="secondary" onPress={() => setServerDialogOpen(true)}>
+              <FontAwesomeIcon aria-hidden icon={faServer} className={hostedPreview ? "text-success" : "text-muted"} /> {copy.localPreview}
             </Button>
-            <Tooltip.Content>{hostedPreview ? `Hosting ${hostedPreview.name}` : "Preview server stopped"}</Tooltip.Content>
+            <Tooltip.Content>{hostedPreview ? format(copy.hostingName, { name: hostedPreview.name }) : copy.previewServerStopped}</Tooltip.Content>
           </Tooltip>
-          <span id={serverStatusId} className="sr-only">{hostedPreview ? `Hosting ${hostedPreview.name}` : "Preview server stopped"}</span>
-          <Button variant="secondary" isDisabled={!connected || pending} onPress={() => setRevision((current) => current + 1)}><FontAwesomeIcon aria-hidden icon={faRotate} /> Refresh</Button>
-          <Button isDisabled={!connected || pending} onPress={() => openForm("create")}><FontAwesomeIcon aria-hidden icon={faPlus} /> Create website</Button>
+          <span id={serverStatusId} className="sr-only">{hostedPreview ? format(copy.hostingName, { name: hostedPreview.name }) : copy.previewServerStopped}</span>
+          <Button variant="secondary" isDisabled={!connected || pending} onPress={() => setRevision((current) => current + 1)}><FontAwesomeIcon aria-hidden icon={faRotate} /> {copy.refresh}</Button>
+          <Button isDisabled={!connected || pending} onPress={() => openForm("create")}><FontAwesomeIcon aria-hidden icon={faPlus} /> {copy.createWebsite}</Button>
         </div>
       </header>
       <ScrollShadow
-        aria-label="Hosted website content"
+        aria-label={copy.hostedWebsiteContent}
         className="websites-page__viewport min-h-0 flex-1 overflow-y-auto overscroll-contain"
         hideScrollBar={false}
         orientation="vertical"
@@ -477,26 +477,26 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
           {actionError ? <InlineError message={actionError} /> : null}
           {serverError && !serverDialogOpen ? <InlineError message={serverError} /> : null}
           {notice ? <p role="status" className="text-sm text-success">{notice}</p> : null}
-          {!connected ? <WebsiteEmpty title="Connect to a server" description="Hosted websites are available after connecting to a Sliver server." /> : (
+          {!connected ? <WebsiteEmpty title={copy.connectToServer} description={copy.availableAfterConnection} /> : (
             <div className="websites-page__columns grid min-w-0">
               <Card className="websites-page__selector min-h-0 min-w-0 self-start xl:sticky xl:top-0 xl:max-h-[100cqh]" variant="secondary">
-                <Card.Header className="shrink-0"><Card.Title>Websites</Card.Title><Card.Description>{visibleCatalog.page.total} available</Card.Description></Card.Header>
+                <Card.Header className="shrink-0"><Card.Title>{copy.websites}</Card.Title><Card.Description>{format(copy.availableCount, { count: visibleCatalog.page.total })}</Card.Description></Card.Header>
                 <Card.Content className="flex min-h-0 flex-col gap-3">
-                  <SearchField aria-label="Search websites" className="shrink-0" value={query} onChange={setQuery} variant="secondary">
-                    <SearchField.Group><SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon><SearchField.Input maxLength={256} placeholder="Search websites" /><SearchField.ClearButton /></SearchField.Group>
+                  <SearchField aria-label={copy.searchWebsites} className="shrink-0" value={query} onChange={setQuery} variant="secondary">
+                    <SearchField.Group><SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon><SearchField.Input maxLength={256} placeholder={copy.searchWebsites} /><SearchField.ClearButton /></SearchField.Group>
                   </SearchField>
                   {catalogError ? <InlineError message={catalogError} /> : null}
-                  {loadingCatalog ? <WebsiteLoading label="Loading websites" className="shrink-0" /> : null}
-                  <ScrollShadow aria-label="Website selection" className="min-h-0 max-h-[520px] overflow-y-auto overscroll-contain" hideScrollBar={false} orientation="vertical" role="region" size={24} tabIndex={0}>
+                  {loadingCatalog ? <WebsiteLoading label={copy.loadingWebsites} className="shrink-0" /> : null}
+                  <ScrollShadow aria-label={copy.websiteSelection} className="min-h-0 max-h-[520px] overflow-y-auto overscroll-contain" hideScrollBar={false} orientation="vertical" role="region" size={24} tabIndex={0}>
                     <div className="flex flex-col gap-1">
                       {visibleCatalog.items.map((site) => <ApplicationContextMenuScope key={site.name} actions={[
                         {
-                          id: "preview-website", label: "Preview website", icon: faEye,
+                          id: "preview-website", label: copy.previewWebsite, icon: faEye,
                           isDisabled: pending || Boolean(serverPending) || site.contentCount === 0,
                           onAction: () => previewWebsite(site.name),
                         },
                         ...(hostedPreview?.name === site.name ? [{
-                          id: "stop-preview-server", label: "Stop preview server", icon: faStop,
+                          id: "stop-preview-server", label: copy.stopPreviewServer, icon: faStop,
                           isDisabled: serverPending === "stop",
                           onAction: () => {
                             if (mounted.current && identityRef.current === identity
@@ -507,7 +507,7 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
                           },
                         }] : []),
                         {
-                          id: "delete-website", label: "Delete website", icon: faTrash, variant: "danger",
+                          id: "delete-website", label: copy.deleteWebsite, icon: faTrash, variant: "danger",
                           isDisabled: pending,
                           onAction: () => {
                             if (mounted.current && identityRef.current === identity && !pendingRef.current) {
@@ -517,14 +517,14 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
                         },
                       ]}>
                         <Button className="h-auto min-h-12 w-full justify-start px-3 py-2 text-start" variant={name === site.name ? "secondary" : "ghost"} aria-pressed={name === site.name} onPress={() => setSelection({ identity, name: site.name })}>
-                          <span className="min-w-0 flex-1"><span className="block truncate">{site.name}</span><span className="block text-xs font-normal tabular-nums text-muted">{site.contentCount} {site.contentCount === 1 ? "file" : "files"} · {formatBytes(site.totalSizeBytes)}</span></span>
-                          {hostedPreview?.name === site.name ? <Chip size="sm" color="success" variant="soft" className="shrink-0">Previewing</Chip> : null}
+                          <span className="min-w-0 flex-1"><span className="block truncate">{site.name}</span><span className="block text-xs font-normal tabular-nums text-muted">{format(site.contentCount === 1 ? copy.fileCount : copy.filesCount, { count: site.contentCount })} · {formatBytes(site.totalSizeBytes)}</span></span>
+                          {hostedPreview?.name === site.name ? <Chip size="sm" color="success" variant="soft" className="shrink-0">{copy.previewing}</Chip> : null}
                         </Button>
                       </ApplicationContextMenuScope>)}
                     </div>
                   </ScrollShadow>
-                  {!loadingCatalog && visibleCatalog.items.length === 0 && !catalogError ? <p className="py-4 text-sm text-muted">{query ? "No matching websites." : "No websites yet. Create one to add content."}</p> : null}
-                  {visibleCatalog.page.nextCursor ? <Button className="shrink-0" variant="secondary" size="sm" isPending={loadingMore} onPress={() => void loadMore()}><FontAwesomeIcon aria-hidden icon={faChevronDown} /> Load more websites</Button> : null}
+                  {!loadingCatalog && visibleCatalog.items.length === 0 && !catalogError ? <p className="py-4 text-sm text-muted">{query ? copy.noMatchingWebsites : copy.noWebsitesYet}</p> : null}
+                  {visibleCatalog.page.nextCursor ? <Button className="shrink-0" variant="secondary" size="sm" isPending={loadingMore} onPress={() => void loadMore()}><FontAwesomeIcon aria-hidden icon={faChevronDown} /> {copy.loadMoreWebsites}</Button> : null}
                 </Card.Content>
               </Card>
               <WebsiteUploadDropZone key={context} name={name}
@@ -534,29 +534,29 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
                 onDropFiles={(files) => { void importDroppedFiles(files); }}>
                 <Card className="min-w-0" variant="secondary">
                   <Card.Header>
-                    <div className="min-w-0"><Card.Title className="break-all">{name || "Website content"}</Card.Title>{!name && !loadingCatalog ? <Card.Description>Select a website to manage its content.</Card.Description> : null}</div>
+                    <div className="min-w-0"><Card.Title className="break-all">{name || copy.websiteContent}</Card.Title>{!name && !loadingCatalog ? <Card.Description>{copy.selectWebsiteHint}</Card.Description> : null}</div>
                   </Card.Header>
                   <Card.Content className="min-w-0 p-0">
-                    {name ? <div role="group" aria-label="Website actions" className="flex items-center gap-2 overflow-x-auto px-4 pt-1 pb-4">
+                    {name ? <div role="group" aria-label={copy.websiteActions} className="flex items-center gap-2 overflow-x-auto px-4 pt-1 pb-4">
                       <Tooltip>
                         <Button aria-label={previewActionLabel} className="shrink-0" isIconOnly size="sm" variant="secondary" isDisabled={pending || Boolean(serverPending) || loadingDetail || !previewEntry} onPress={() => { if (previewEntry) void openRenderedPreview(previewEntry); }}><FontAwesomeIcon aria-hidden icon={faEye} /></Button>
                         <Tooltip.Content>{previewActionLabel}</Tooltip.Content>
                       </Tooltip>
-                      <Button className="shrink-0" size="sm" isDisabled={pending || loadingDetail} onPress={() => openForm("text")}><FontAwesomeIcon aria-hidden icon={faFileLines} /> Add text</Button>
-                      <Button className="shrink-0" size="sm" variant="secondary" isDisabled={pending || loadingDetail} onPress={() => openForm("file")}><FontAwesomeIcon aria-hidden icon={faFileArrowUp} /> Add local file</Button>
-                      <Button className="shrink-0" size="sm" variant="secondary" isDisabled={pending || loadingDetail} onPress={() => openForm("directory")}><FontAwesomeIcon aria-hidden icon={faFolderOpen} /> Import directory</Button>
+                      <Button className="shrink-0" size="sm" isDisabled={pending || loadingDetail} onPress={() => openForm("text")}><FontAwesomeIcon aria-hidden icon={faFileLines} /> {copy.addText}</Button>
+                      <Button className="shrink-0" size="sm" variant="secondary" isDisabled={pending || loadingDetail} onPress={() => openForm("file")}><FontAwesomeIcon aria-hidden icon={faFileArrowUp} /> {copy.addLocalFile}</Button>
+                      <Button className="shrink-0" size="sm" variant="secondary" isDisabled={pending || loadingDetail} onPress={() => openForm("directory")}><FontAwesomeIcon aria-hidden icon={faFolderOpen} /> {copy.importDirectory}</Button>
                       <Tooltip>
-                        <Button aria-label="Delete website" className="ml-auto shrink-0" isIconOnly size="sm" variant="danger-soft" isDisabled={pending} onPress={() => setDeleteTarget({ kind: "website", name })}><FontAwesomeIcon aria-hidden icon={faTrash} /></Button>
-                        <Tooltip.Content>Delete website</Tooltip.Content>
+                        <Button aria-label={copy.deleteWebsite} className="ml-auto shrink-0" isIconOnly size="sm" variant="danger-soft" isDisabled={pending} onPress={() => setDeleteTarget({ kind: "website", name })}><FontAwesomeIcon aria-hidden icon={faTrash} /></Button>
+                        <Tooltip.Content>{copy.deleteWebsite}</Tooltip.Content>
                       </Tooltip>
                     </div> : null}
                     {detailError ? <div className="px-4 pb-4"><InlineError message={detailError} /></div> : null}
-                    {loadingDetail && Boolean(visibleDetail?.contents.length) ? <WebsiteLoading label="Loading content" className="px-4 pb-3" /> : null}
-                    {name ? <DataGrid aria-label="Website content" columns={columns} contentClassName="min-w-[620px]" data={visibleDetail?.contents ?? []} getRowId={(item) => item.path} variant="secondary" onRowAction={(key) => { const item = visibleDetail?.contents.find((entry) => entry.path === key); if (item) void openPreview(item); }} renderEmptyState={() => loadingDetail
-                      ? <WebsiteLoading label="Loading content" />
-                      : <WebsiteEmpty title={detailError ? "Content unavailable" : "No content yet"} description={detailError ? "Refresh to try again." : "Add text, a local file, or a directory to this website."} />}
-                    /> : loadingCatalog ? <WebsiteLoading label="Loading content" /> : <WebsiteEmpty title="Select a website" description="Your website’s paths, content types, and sizes will appear here." />}
-                    {visibleDetail?.truncated ? <p role="status" className="px-4 py-3 text-sm text-warning">This website exceeds the content listing limit. Some paths are omitted.</p> : null}
+                    {loadingDetail && Boolean(visibleDetail?.contents.length) ? <WebsiteLoading label={copy.loadingContent} className="px-4 pb-3" /> : null}
+                    {name ? <DataGrid aria-label={copy.websiteContent} columns={columns} contentClassName="min-w-[620px]" data={visibleDetail?.contents ?? []} getRowId={(item) => item.path} variant="secondary" onRowAction={(key) => { const item = visibleDetail?.contents.find((entry) => entry.path === key); if (item) void openPreview(item); }} renderEmptyState={() => loadingDetail
+                      ? <WebsiteLoading label={copy.loadingContent} />
+                      : <WebsiteEmpty title={detailError ? copy.contentUnavailable : copy.noContentYet} description={detailError ? copy.refreshToRetry : copy.addContentHint} />}
+                    /> : loadingCatalog ? <WebsiteLoading label={copy.loadingContent} /> : <WebsiteEmpty title={copy.selectWebsite} description={copy.websiteDetailsHint} />}
+                    {visibleDetail?.truncated ? <p role="status" className="px-4 py-3 text-sm text-warning">{copy.listingLimit}</p> : null}
                   </Card.Content>
                 </Card>
               </WebsiteUploadDropZone>
@@ -570,26 +570,26 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
           <Modal.Dialog className="sm:max-w-[480px]">
             <Modal.CloseTrigger />
             <Modal.Header className="pr-10">
-              <Modal.Heading>Local preview</Modal.Heading>
-              <p className="text-sm text-muted">Manage the website preview running on this computer.</p>
+              <Modal.Heading>{copy.localPreview}</Modal.Heading>
+              <p className="text-sm text-muted">{copy.manageLocalPreview}</p>
             </Modal.Header>
             <Modal.Body className="flex flex-col gap-4">
               <div className="min-w-0" aria-live="polite">
-                <Chip size="sm" color={hostedPreview ? "success" : "default"} variant="soft">{hostedPreview ? "Running" : "Stopped"}</Chip>
+                <Chip size="sm" color={hostedPreview ? "success" : "default"} variant="soft">{hostedPreview ? copy.running : copy.stopped}</Chip>
                 {hostedPreview ? <>
-                  <p className="mt-3 break-all text-sm text-foreground">Hosting <strong>{hostedPreview.name}</strong></p>
+                  <p className="mt-3 break-all text-sm text-foreground">{copy.hosting} <strong>{hostedPreview.name}</strong></p>
                   <p className="mt-1 break-all font-mono text-xs text-muted">{hostedPreview.url}</p>
-                </> : <p className="mt-3 text-sm text-muted">No website is being previewed.</p>}
+                </> : <p className="mt-3 text-sm text-muted">{copy.noWebsitePreviewed}</p>}
               </div>
               <WebsitePreviewSelect identity={identity} connected={connected} websiteEventId={websiteEventId} currentName={hostedPreview?.name} disabled={pending || Boolean(serverPending)} onChange={selectPreviewWebsite} />
-              {serverPending === "open" ? <p role="status" className="text-xs text-muted">Opening browser preview…</p> : null}
+              {serverPending === "open" ? <p role="status" className="text-xs text-muted">{copy.openingBrowserPreview}</p> : null}
               {serverError ? <InlineError message={serverError} /> : null}
             </Modal.Body>
             <Modal.Footer className="flex-wrap">
-              <Button size="sm" variant="tertiary" onPress={() => setServerDialogOpen(false)}><FontAwesomeIcon aria-hidden icon={faXmark} /> Close</Button>
+              <Button size="sm" variant="tertiary" onPress={() => setServerDialogOpen(false)}><FontAwesomeIcon aria-hidden icon={faXmark} /> {copy.close}</Button>
               {hostedPreview ? <>
-                <Button size="sm" variant="secondary" isDisabled={!connected || pending || Boolean(serverPending)} onPress={() => void runServerOperation("open", () => window.sliver.openWebsiteRenderedPreview({ name: hostedPreview.name, path: hostedPreview.path }))}><FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} /> Open in browser</Button>
-                <Button size="sm" variant="danger-soft" isDisabled={serverPending === "stop"} isPending={serverPending === "stop"} onPress={() => void runServerOperation("stop", () => window.sliver.stopWebsiteRenderedPreview())}><FontAwesomeIcon aria-hidden icon={faStop} /> {serverPending === "stop" ? "Stopping…" : "Stop server"}</Button>
+                <Button size="sm" variant="secondary" isDisabled={!connected || pending || Boolean(serverPending)} onPress={() => void runServerOperation("open", () => window.sliver.openWebsiteRenderedPreview({ name: hostedPreview.name, path: hostedPreview.path }))}><FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} /> {copy.openInBrowser}</Button>
+                <Button size="sm" variant="danger-soft" isDisabled={serverPending === "stop"} isPending={serverPending === "stop"} onPress={() => void runServerOperation("stop", () => window.sliver.stopWebsiteRenderedPreview())}><FontAwesomeIcon aria-hidden icon={faStop} /> {serverPending === "stop" ? copy.stopping : copy.stopServer}</Button>
               </> : null}
             </Modal.Footer>
           </Modal.Dialog>
@@ -602,57 +602,62 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
         <Modal.Container placement="center" scroll="inside" size="lg">
           <Modal.Dialog className="sm:max-w-[900px]">
             <Modal.CloseTrigger isDisabled={pending} />
-            <Modal.Header className="pr-10"><Modal.Heading className="break-all">{previewTarget?.path ?? "Content preview"}</Modal.Heading><p className="text-xs text-muted">{previewTarget?.contentType} · {formatBytes(previewTarget?.sizeBytes ?? "0")}</p></Modal.Header>
+            <Modal.Header className="pr-10"><Modal.Heading className="break-all">{previewTarget?.path ?? copy.contentPreview}</Modal.Heading><p className="text-xs text-muted">{previewTarget?.contentType} · {formatBytes(previewTarget?.sizeBytes ?? "0")}</p></Modal.Header>
             <Modal.Body className="flex flex-col gap-4">
-              {loadingPreview ? <p role="status">Loading content preview…</p> : null}
+              {loadingPreview ? <p role="status">{copy.loadingContentPreview}</p> : null}
               {previewError ? <InlineError message={previewError} /> : null}
               {serverError ? <InlineError message={serverError} /> : null}
               {preview ? <WebsiteContentPreview content={preview} /> : null}
               {previewTarget?.sha256 ? <dl className="text-xs"><dt className="text-muted">SHA-256</dt><dd className="break-all font-mono">{previewTarget.sha256}</dd></dl> : null}
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" isDisabled={pending || Boolean(serverPending)} onPress={() => { if (previewTarget) void openRenderedPreview(previewTarget); }}><FontAwesomeIcon aria-hidden icon={faEye} /> Preview in browser</Button>
-                <Button size="sm" variant="secondary" isDisabled={pending || editableText === null} onPress={() => { if (previewTarget && editableText !== null) void editContent(previewTarget); }}><FontAwesomeIcon aria-hidden icon={faPenToSquare} /> Edit text</Button>
-                <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => { if (previewTarget) openForm("replace", previewTarget); }}><FontAwesomeIcon aria-hidden icon={faArrowRightArrowLeft} /> Replace from file</Button>
-                <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => { if (previewTarget) openForm("mime", previewTarget); }}><FontAwesomeIcon aria-hidden icon={faTag} /> Change content type</Button>
-                <Button size="sm" variant="secondary" isPending={pending} onPress={() => { if (previewTarget) void exportContent(previewTarget); }}><FontAwesomeIcon aria-hidden icon={faDownload} /> Save copy</Button>
-                <Button size="sm" variant="danger-soft" isDisabled={pending} onPress={() => { if (previewTarget) setDeleteTarget({ kind: "content", name, path: previewTarget.path }); }}><FontAwesomeIcon aria-hidden icon={faTrash} /> Delete</Button>
+                <Button size="sm" variant="secondary" isDisabled={pending || Boolean(serverPending)} onPress={() => { if (previewTarget) void openRenderedPreview(previewTarget); }}><FontAwesomeIcon aria-hidden icon={faEye} /> {copy.previewInBrowser}</Button>
+                <Button size="sm" variant="secondary" isDisabled={pending || editableText === null} onPress={() => { if (previewTarget && editableText !== null) void editContent(previewTarget); }}><FontAwesomeIcon aria-hidden icon={faPenToSquare} /> {copy.editText}</Button>
+                <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => { if (previewTarget) openForm("replace", previewTarget); }}><FontAwesomeIcon aria-hidden icon={faArrowRightArrowLeft} /> {copy.replaceFromFile}</Button>
+                <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => { if (previewTarget) openForm("mime", previewTarget); }}><FontAwesomeIcon aria-hidden icon={faTag} /> {copy.changeContentType}</Button>
+                <Button size="sm" variant="secondary" isPending={pending} onPress={() => { if (previewTarget) void exportContent(previewTarget); }}><FontAwesomeIcon aria-hidden icon={faDownload} /> {copy.saveCopy}</Button>
+                <Button size="sm" variant="danger-soft" isDisabled={pending} onPress={() => { if (previewTarget) setDeleteTarget({ kind: "content", name, path: previewTarget.path }); }}><FontAwesomeIcon aria-hidden icon={faTrash} /> {copy.delete}</Button>
               </div>
-              <p className="text-xs text-muted">Preview opens in your default browser. Refresh the browser after saving to see the latest hosted content.</p>
-              {preview && editableText === null ? <p className="text-xs text-muted">Text editing requires complete UTF-8 content within the editor limit. Use Replace from file for other content.</p> : null}
+              <p className="text-xs text-muted">{copy.browserPreviewHint}</p>
+              {preview && editableText === null ? <p className="text-xs text-muted">{copy.textEditorLimitHint}</p> : null}
               {actionError ? <InlineError message={actionError} /> : null}
             </Modal.Body>
-            <Modal.Footer><Button variant="tertiary" isDisabled={pending} onPress={closePreview}><FontAwesomeIcon aria-hidden icon={faXmark} /> Close</Button></Modal.Footer>
+            <Modal.Footer><Button variant="tertiary" isDisabled={pending} onPress={closePreview}><FontAwesomeIcon aria-hidden icon={faXmark} /> {copy.close}</Button></Modal.Footer>
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>
 
-      <ConfirmDialog isOpen={overwriteConfirmation} title="Replace hosted content?" description={`The existing content at ${form?.path ?? "this path"} will be overwritten on the connected server.`} confirmLabel="Replace content" isPending={pending} onOpenChange={(open) => { if (!pending) setOverwriteConfirmation(open); }} onConfirm={async () => { setOverwriteConfirmation(false); return submitForm(true); }} />
-      <ConfirmDialog isOpen={Boolean(deleteTarget)} title={deleteTarget?.kind === "website" ? "Delete website?" : "Delete hosted content?"} description={deleteTarget?.kind === "website" ? `Delete ${deleteTarget.name} and all its hosted content? Listeners using this website will no longer serve its content.` : `Delete ${deleteTarget?.kind === "content" ? deleteTarget.path : "this path"} from ${name}? This cannot be undone.`} confirmLabel={deleteTarget?.kind === "website" ? "Delete website" : "Delete content"} isPending={pending} onOpenChange={(open) => { if (!open && !pending) setDeleteTarget(undefined); }} onConfirm={deleteSelected} />
+      <ConfirmDialog isOpen={overwriteConfirmation} title={copy.replaceHostedContent} description={format(copy.replaceDescription, { path: form?.path ?? copy.thisPath })} confirmLabel={copy.replaceContent} isPending={pending} onOpenChange={(open) => { if (!pending) setOverwriteConfirmation(open); }} onConfirm={async () => { setOverwriteConfirmation(false); return submitForm(true); }} />
+      <ConfirmDialog isOpen={Boolean(deleteTarget)} title={deleteTarget?.kind === "website" ? copy.deleteWebsiteQuestion : copy.deleteHostedContentQuestion} description={deleteTarget?.kind === "website" ? format(copy.deleteWebsiteDescription, { name: deleteTarget.name }) : format(copy.deleteContentDescription, { path: deleteTarget?.kind === "content" ? deleteTarget.path : copy.thisPath, name })} confirmLabel={deleteTarget?.kind === "website" ? copy.deleteWebsite : copy.deleteContent} isPending={pending} onOpenChange={(open) => { if (!open && !pending) setDeleteTarget(undefined); }} onConfirm={deleteSelected} />
     </section>
   );
 }
 
 function EditorDialog({ form, error, pending, onChange, onClose, onSubmit }: { form: ContentForm | undefined; error: string | undefined; pending: boolean; onChange: (value: ContentForm) => void; onClose: () => void; onSubmit: () => void }): React.JSX.Element {
+  const copy = useLocalizedCopy(websiteCopy);
+  const formTitles: Record<FormKind, string> = {
+    create: copy.createWebsite, text: copy.addTextContent, file: copy.addLocalFile, directory: copy.importDirectory,
+    replace: copy.replaceContent, mime: copy.changeContentType,
+  };
   const kind = form?.kind;
   const update = <K extends keyof ContentForm,>(key: K, value: ContentForm[K]) => { if (form) onChange({ ...form, [key]: value }); };
   return <Modal.Backdrop isOpen={Boolean(form)} isDismissable={!pending} isKeyboardDismissDisabled={pending} variant="blur" onOpenChange={(open) => { if (!open) onClose(); }}>
     <Modal.Container placement="center" scroll="inside" size="sm">
       <Modal.Dialog>
         <Modal.CloseTrigger isDisabled={pending} />
-        <Modal.Header className="pr-10"><Modal.Heading>{kind ? FORM_TITLES[kind] : "Website content"}</Modal.Heading></Modal.Header>
+        <Modal.Header className="pr-10"><Modal.Heading>{kind ? formTitles[kind] : copy.websiteContent}</Modal.Heading></Modal.Header>
         <Modal.Body className="flex flex-col gap-4">
-          {kind === "create" ? <TextField fullWidth isDisabled={pending} value={form?.name ?? ""} variant="secondary" onChange={(value) => update("name", value)}><Label>Website name</Label><Input maxLength={256} autoFocus placeholder="public-site" /><Description>Use this name in the listener’s Website profile field.</Description></TextField> : <>
-            <TextField fullWidth isDisabled={pending || kind === "replace" || kind === "mime"} value={form?.path ?? ""} variant="secondary" onChange={(value) => update("path", value)}><Label>{kind === "directory" ? "Base URL path" : "URL path"}</Label><Input maxLength={2048} placeholder={kind === "directory" ? "/assets/" : "/index.html"} /><Description>{kind === "directory" ? "Files retain their relative paths. Existing paths are not overwritten." : "The exact path to serve, beginning with /."}</Description></TextField>
-            <TextField fullWidth isDisabled={pending} value={form?.contentType ?? ""} variant="secondary" onChange={(value) => update("contentType", value)}><Label>Content type</Label><Input maxLength={256} placeholder={kind === "text" ? "text/html; charset=utf-8" : "Detect from file"} /><Description>{kind === "file" || kind === "directory" ? "Optional. Leave blank to detect each file’s content type." : "The HTTP Content-Type sent to visitors."}</Description></TextField>
+          {kind === "create" ? <TextField fullWidth isDisabled={pending} value={form?.name ?? ""} variant="secondary" onChange={(value) => update("name", value)}><Label>{copy.websiteName}</Label><Input maxLength={256} autoFocus placeholder="public-site" /><Description>{copy.listenerProfileHint}</Description></TextField> : <>
+            <TextField fullWidth isDisabled={pending || kind === "replace" || kind === "mime"} value={form?.path ?? ""} variant="secondary" onChange={(value) => update("path", value)}><Label>{kind === "directory" ? copy.baseUrlPath : copy.urlPath}</Label><Input maxLength={2048} placeholder={kind === "directory" ? "/assets/" : "/index.html"} /><Description>{kind === "directory" ? copy.directoryPathHint : copy.exactPathHint}</Description></TextField>
+            <TextField fullWidth isDisabled={pending} value={form?.contentType ?? ""} variant="secondary" onChange={(value) => update("contentType", value)}><Label>{copy.contentType}</Label><Input maxLength={256} placeholder={kind === "text" ? "text/html; charset=utf-8" : copy.detectFromFile} /><Description>{kind === "file" || kind === "directory" ? copy.optionalContentTypeHint : copy.httpContentTypeHint}</Description></TextField>
             {kind === "directory" ? <Checkbox isDisabled={pending} isSelected={form?.includeHiddenDirectories ?? false} variant="secondary" onChange={(value) => update("includeHiddenDirectories", value)}>
-              <Checkbox.Content><Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>Include hidden directories</Checkbox.Content>
-              <Description>Include folders with a leading dot, such as .git.</Description>
+              <Checkbox.Content><Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>{copy.includeHiddenDirectories}</Checkbox.Content>
+              <Description>{copy.hiddenDirectoriesHint}</Description>
             </Checkbox> : null}
-            {kind === "text" ? <p className="text-sm text-muted">Write content in a separate editor window. Saving publishes it to this website.</p> : null}
+            {kind === "text" ? <p className="text-sm text-muted">{copy.separateEditorHint}</p> : null}
           </>}
           {error ? <InlineError message={error} /> : null}
         </Modal.Body>
-        <Modal.Footer><Button variant="tertiary" isDisabled={pending} onPress={onClose}><FontAwesomeIcon aria-hidden icon={faXmark} /> Cancel</Button><Button isPending={pending} onPress={onSubmit}><FontAwesomeIcon aria-hidden icon={kind === "create" ? faPlus : kind === "file" || kind === "replace" ? faFileArrowUp : kind === "directory" ? faFolderOpen : kind === "text" ? faPenToSquare : faFloppyDisk} />{kind === "create" ? "Create website" : kind === "file" || kind === "replace" ? "Choose file and upload" : kind === "directory" ? "Choose directory and upload" : kind === "text" ? "Open editor" : "Save content"}</Button></Modal.Footer>
+        <Modal.Footer><Button variant="tertiary" isDisabled={pending} onPress={onClose}><FontAwesomeIcon aria-hidden icon={faXmark} /> {copy.cancel}</Button><Button isPending={pending} onPress={onSubmit}><FontAwesomeIcon aria-hidden icon={kind === "create" ? faPlus : kind === "file" || kind === "replace" ? faFileArrowUp : kind === "directory" ? faFolderOpen : kind === "text" ? faPenToSquare : faFloppyDisk} />{kind === "create" ? copy.createWebsite : kind === "file" || kind === "replace" ? copy.chooseFileAndUpload : kind === "directory" ? copy.chooseDirectoryAndUpload : kind === "text" ? copy.openEditor : copy.saveContent}</Button></Modal.Footer>
       </Modal.Dialog>
     </Modal.Container>
   </Modal.Backdrop>;

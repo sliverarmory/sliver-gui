@@ -9,6 +9,7 @@ const { utils: sshUtils } = ssh2;
 import type { OperationResult } from "../../shared/contracts.js";
 import { isUuidV4 } from "../../shared/cloud-deployment-contracts.js";
 import { readBoundedRegularFile } from "../secure-file.js";
+import { nativeMessagesForLanguage } from "../native-messages.js";
 
 const MAX_PRIVATE_KEY_BYTES = 1024 * 1024;
 const CAPABILITY_TTL_MS = 10 * 60 * 1000;
@@ -27,6 +28,7 @@ interface PrivateKeyCapabilityOptions {
   readonly idFactory?: () => string;
   readonly now?: () => number;
   readonly selectFile?: (owner: BrowserWindow) => Promise<string | undefined>;
+  readonly getLanguage?: () => string;
 }
 
 interface PrivateKeyCapability {
@@ -46,7 +48,7 @@ export class PrivateKeyCapabilities {
   constructor(options: PrivateKeyCapabilityOptions = {}) {
     this.#idFactory = options.idFactory ?? randomUUID;
     this.#now = options.now ?? Date.now;
-    this.#selectFile = options.selectFile ?? selectPrivateKeyFile;
+    this.#selectFile = options.selectFile ?? ((owner) => selectPrivateKeyFile(owner, options.getLanguage?.() ?? "en"));
   }
 
   async choose(owner: BrowserWindow): Promise<OperationResult<PrivateKeySelection>> {
@@ -110,13 +112,14 @@ export class PrivateKeyCapabilities {
   }
 }
 
-async function selectPrivateKeyFile(owner: BrowserWindow): Promise<string | undefined> {
+async function selectPrivateKeyFile(owner: BrowserWindow, language: string): Promise<string | undefined> {
+  const copy = nativeMessagesForLanguage(language);
   const result = await dialog.showOpenDialog(owner, {
-    title: "Choose SSH Private Key",
+    title: copy.chooseSshPrivateKey,
     properties: ["openFile"],
     filters: [
-      { name: "SSH private keys", extensions: ["pem", "key", "ppk"] },
-      { name: "All files", extensions: ["*"] },
+      { name: copy.sshPrivateKeys, extensions: ["pem", "key", "ppk"] },
+      { name: copy.allFiles, extensions: ["*"] },
     ],
   });
   return result.canceled ? undefined : result.filePaths[0];

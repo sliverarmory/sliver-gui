@@ -17,6 +17,8 @@ import { ProcessExecutionView } from "./ProcessExecutionView";
 import type { ExecutionComposerState } from "./execution-composer-state";
 import { ExecutionActionForm } from "./target-execution-forms";
 import { executionCapabilitySupportsTarget } from "./target-execution-model";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { beaconOutputCopy } from "../i18n/beacon-output-copy";
 import {
   ExecutionReviewDialog,
   executionPlanMatchesTarget,
@@ -39,14 +41,14 @@ export interface BeaconExecutionCommandProps {
 }
 
 const EXECUTABLE_TYPES = [
-  { id: "execution.process", label: "Process" },
-  { id: "execution.assembly", label: ".NET" },
-  { id: "execution.shellcode", label: "Shellcode" },
-  { id: "execution.sideload", label: "Sideload" },
-  { id: "execution.spawn-dll", label: "Reflective DLL" },
-  { id: "execution.migrate", label: "Migrate" },
-  { id: "execution.msf", label: "MSF" },
-  { id: "execution.msf-inject", label: "MSF inject" },
+  { id: "execution.process" },
+  { id: "execution.assembly" },
+  { id: "execution.shellcode" },
+  { id: "execution.sideload" },
+  { id: "execution.spawn-dll" },
+  { id: "execution.migrate" },
+  { id: "execution.msf" },
+  { id: "execution.msf-inject" },
 ] as const;
 const EMPTY_COMPOSER: ExecutionComposerState = { isPending: false, isAvailable: false };
 const EMPTY_HISTORY = Object.freeze([]);
@@ -61,6 +63,7 @@ export function BeaconExecutionCommand({
   onQueuedTask,
   onStateChange,
 }: BeaconExecutionCommandProps): React.JSX.Element {
+  const copy = useLocalizedCopy(beaconOutputCopy);
   const exactIdentity = targetExecutionIdentity(targetIdentity, expectedTarget);
   const selectionIdentity = targetSelectionIdentity(targetIdentity, expectedTarget);
   const [catalog, setCatalog] = useState<ExecutionCatalog>();
@@ -114,24 +117,24 @@ export function BeaconExecutionCommand({
     try {
       const response = await window.sliver.listExecutionCatalog();
       if (!mounted.current || sequence !== catalogSequence.current || requestIdentity !== identityRef.current) return;
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Execution is unavailable for this beacon.");
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.executionUnavailable);
       const value = response.value;
       if (value.target.mode !== "beacon" || expectedRef.current.mode !== "beacon" ||
         !targetRefsEqual(value.targetRef, expectedRef.current) || value.target.id !== value.targetRef.id ||
         value.backend.epoch !== value.targetRef.backendEpoch) {
-        throw new Error("The execution catalog no longer matches this exact beacon. Reselect it and try again.");
+        throw new Error(copy.catalogMismatch);
       }
       setCatalog(value);
     } catch (failure) {
       if (mounted.current && sequence === catalogSequence.current && requestIdentity === identityRef.current) {
-        const message = errorMessage(failure);
+        const message = errorMessage(failure, copy.couldNotQueue);
         setCatalogError(message);
         setError(message);
       }
     } finally {
       if (mounted.current && sequence === catalogSequence.current && requestIdentity === identityRef.current) setIsRefreshing(false);
     }
-  }, [exactIdentity]);
+  }, [exactIdentity, copy]);
 
   useEffect(() => {
     mounted.current = true;
@@ -169,10 +172,11 @@ export function BeaconExecutionCommand({
   const capabilities = useMemo(() => catalog?.capabilities.filter((capability) =>
     executionCapabilitySupportsTarget(capability, catalog.target)) ?? [], [catalog]);
   const types = useMemo(() => {
-    const supported = EXECUTABLE_TYPES.filter((candidate) => capabilities.some((capability) => capability.operationId === candidate.id));
+    const supported = EXECUTABLE_TYPES.filter((candidate) => capabilities.some((capability) => capability.operationId === candidate.id))
+      .map((candidate) => ({ ...candidate, label: executionTypeLabel(candidate.id, copy) }));
     const hasBofs = catalog !== undefined && ["windows", "linux", "darwin"].includes(catalog.target.os.trim().toLowerCase());
     return hasBofs ? [...supported.slice(0, 1), { id: "bofs", label: "BOFs" }, ...supported.slice(1)] : supported;
-  }, [capabilities, catalog]);
+  }, [capabilities, catalog, copy]);
   const activeType = selection === "execution"
     ? (types.some((candidate) => candidate.id === type) ? type : types[0]?.id)
     : selection;
@@ -199,19 +203,19 @@ export function BeaconExecutionCommand({
     try {
       const response = await window.sliver.runExecutionRead({ operationId, limit: 100 });
       if (!mounted.current || sequence !== readSequence.current || requestIdentity !== identityRef.current) return;
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Could not queue execution read.");
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.couldNotQueueRead);
       if (response.value.operationId !== operationId || response.value.state !== "submitted" || !response.value.taskId) {
-        throw new Error("The execution read returned no exact beacon task ID.");
+        throw new Error(copy.noExactTaskId);
       }
       queuedCallback.current(response.value.taskId);
-      toast.success("Task queued", { description: "The read will complete after the beacon checks in." });
+      toast.success(copy.taskQueued, { description: copy.readAfterCheckin });
     } catch (failure) {
-      if (mounted.current && sequence === readSequence.current && requestIdentity === identityRef.current) setError(errorMessage(failure));
+      if (mounted.current && sequence === readSequence.current && requestIdentity === identityRef.current) setError(errorMessage(failure, copy.couldNotQueue));
     } finally {
       readingRef.current = false;
       if (mounted.current && sequence === readSequence.current && requestIdentity === identityRef.current) setIsReading(false);
     }
-  }, [capability?.available, catalogIsCurrent, exactIdentity]);
+  }, [capability?.available, catalogIsCurrent, exactIdentity, copy]);
 
   const execute = useCallback(async (directPlan?: ExecutionActionPlan): Promise<void> => {
     const current = directPlan ?? planRef.current;
@@ -226,18 +230,18 @@ export function BeaconExecutionCommand({
       if (!mounted.current || sequence !== executeSequence.current || requestIdentity !== selectionRef.current) return;
       planRef.current = undefined;
       setPlan(undefined);
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Could not queue execution.");
-      if (response.value.operationId !== current.operationId) throw new Error("The execution result did not match the reviewed operation.");
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.couldNotQueueExecution);
+      if (response.value.operationId !== current.operationId) throw new Error(copy.resultMismatch);
       setResult(response.value);
-      if (!response.value.taskId) throw new Error(response.value.message || "Execution finished without an exact beacon task ID.");
+      if (!response.value.taskId) throw new Error(response.value.message || copy.noTaskIdAfterExecution);
       queuedCallback.current(response.value.taskId);
-      toast.success("Task queued", { description: response.value.message });
+      toast.success(copy.taskQueued, { description: response.value.message });
     } catch (failure) {
       discardToken(current.token);
       if (mounted.current && sequence === executeSequence.current && requestIdentity === selectionRef.current) {
         planRef.current = undefined;
         setPlan(undefined);
-        setError(errorMessage(failure));
+        setError(errorMessage(failure, copy.couldNotQueue));
       }
     } finally {
       if (mounted.current && sequence === executeSequence.current && requestIdentity === selectionRef.current) {
@@ -245,7 +249,7 @@ export function BeaconExecutionCommand({
         setIsExecuting(false);
       }
     }
-  }, [catalogIsCurrent, discardToken, selectionIdentity]);
+  }, [catalogIsCurrent, discardToken, selectionIdentity, copy]);
 
   const prepare = useCallback(async (draft: ExecutionActionDraft, assemblySource?: AssemblySource): Promise<void> => {
     if (!catalogIsCurrent || preparingRef.current || executingRef.current) return;
@@ -261,11 +265,11 @@ export function BeaconExecutionCommand({
         if (response.ok && response.value) discardToken(response.value.token);
         return;
       }
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Could not prepare execution.");
+      if (!response.ok || !response.value) throw new Error(response.error ?? copy.couldNotPrepare);
       if (response.value.operationId !== draft.operationId ||
         !executionPlanMatchesTarget(response.value, expectedRef.current, catalog?.backend)) {
         discardToken(response.value.token);
-        throw new Error("The reviewed plan no longer matches this exact operation and beacon.");
+        throw new Error(copy.planMismatch);
       }
       // Assemblies retain the session command's direct prepare/execute flow.
       if (draft.operationId === "execution.assembly") await execute(response.value);
@@ -275,7 +279,7 @@ export function BeaconExecutionCommand({
       }
     } catch (failure) {
       if (!mounted.current || sequence !== prepareSequence.current || requestIdentity !== identityRef.current) return;
-      setError(errorMessage(failure));
+      setError(errorMessage(failure, copy.couldNotQueue));
       throw failure;
     } finally {
       if (mounted.current && sequence === prepareSequence.current && requestIdentity === identityRef.current) {
@@ -283,7 +287,7 @@ export function BeaconExecutionCommand({
         setIsPreparing(false);
       }
     }
-  }, [catalog?.backend, catalogIsCurrent, clearPlan, discardToken, exactIdentity, execute]);
+  }, [catalog?.backend, catalogIsCurrent, clearPlan, discardToken, exactIdentity, execute, copy]);
 
   const selectType = (nextType: string): void => {
     if (isPreparing || isExecuting || composerState.isPending || plan) return;
@@ -296,20 +300,20 @@ export function BeaconExecutionCommand({
   return (
     <div className="min-w-0">
       {!catalog ? (
-        error ? <div className="space-y-3"><p className="text-xs text-danger" role="alert">{error}</p><Button size="sm" variant="tertiary" onPress={() => void loadCatalog()}>Retry execution</Button></div>
-          : <p className="text-xs text-muted" role="status">Loading execution capabilities…</p>
+        error ? <div className="space-y-3"><p className="text-xs text-danger" role="alert">{error}</p><Button size="sm" variant="tertiary" onPress={() => void loadCatalog()}>{copy.retryExecution}</Button></div>
+          : <p className="text-xs text-muted" role="status">{copy.loadingCapabilities}</p>
       ) : (
         <>
           {isBeaconReadSelection(selection) ? (
             <form id={formId} onSubmit={(event) => { event.preventDefault(); void runRead(selection); }}>
-              <p className="text-xs leading-relaxed text-muted">Queue a bounded read for this beacon. Its result appears in Task output after check-in.</p>
+              <p className="text-xs leading-relaxed text-muted">{copy.boundedReadHint}</p>
             </form>
           ) : selection !== "execution" && capability ? (
             <ExecutionActionForm capability={capability} formId={formId} isPreparing={!catalogIsCurrent || isPreparing || isExecuting || !capability.available}
               operationId={selection} target={catalog.target} onPrepare={prepare} />
           ) : selection === "execution" && activeType ? <Tabs className="min-w-0 gap-3" selectedKey={activeType} onSelectionChange={(key) => selectType(String(key))}>
             <Tabs.ListContainer className="max-w-full overflow-x-auto">
-              <Tabs.List aria-label="Execution type" className="w-max p-0.5">
+              <Tabs.List aria-label={copy.executionType} className="w-max p-0.5">
                 {types.map((candidate) => <Tabs.Tab className="h-7 whitespace-nowrap px-2.5 text-xs" id={candidate.id} isDisabled={isPreparing || isExecuting || composerState.isPending || plan !== undefined} key={candidate.id}>{candidate.label}<Tabs.Indicator /></Tabs.Tab>)}
               </Tabs.List>
             </Tabs.ListContainer>
@@ -335,11 +339,11 @@ export function BeaconExecutionCommand({
               </Tabs.Panel>
             ))}
           </Tabs> : null}
-          {selection === "execution" && types.length === 0 ? <p className="text-xs text-muted" role="status">No execution types support this beacon.</p> : null}
-          {selection !== "execution" && !capability ? <p className="text-xs text-warning" role="status">This execution command is unavailable for the selected beacon.</p> : null}
-          {isRefreshing ? <p className="mt-3 text-xs text-muted" role="status">Refreshing execution capabilities…</p> : null}
+          {selection === "execution" && types.length === 0 ? <p className="text-xs text-muted" role="status">{copy.noExecutionTypes}</p> : null}
+          {selection !== "execution" && !capability ? <p className="text-xs text-warning" role="status">{copy.commandUnavailable}</p> : null}
+          {isRefreshing ? <p className="mt-3 text-xs text-muted" role="status">{copy.refreshingCapabilities}</p> : null}
           {error ? <p className="mt-3 text-xs text-danger" role="alert">{error}</p> : null}
-          {catalogError ? <Button className="mt-3" size="sm" variant="tertiary" onPress={() => void loadCatalog()}>Retry execution</Button> : null}
+          {catalogError ? <Button className="mt-3" size="sm" variant="tertiary" onPress={() => void loadCatalog()}>{copy.retryExecution}</Button> : null}
         </>
       )}
       <ExecutionReviewDialog isExecuting={isExecuting} plan={plan} onCancel={clearPlan} onConfirm={() => void execute()} />
@@ -347,8 +351,22 @@ export function BeaconExecutionCommand({
   );
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Execution could not be queued.";
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function executionTypeLabel(id: string, copy: (typeof beaconOutputCopy)["en"]): string {
+  switch (id) {
+    case "execution.process": return copy.processExecution;
+    case "execution.assembly": return ".NET";
+    case "execution.shellcode": return copy.shellcode;
+    case "execution.sideload": return copy.sideload;
+    case "execution.spawn-dll": return copy.reflectiveDll;
+    case "execution.migrate": return copy.migrate;
+    case "execution.msf": return "MSF";
+    case "execution.msf-inject": return copy.msfInject;
+    default: return id;
+  }
 }
 
 function isBeaconReadSelection(value: BeaconExecutionSelection): value is ExecutionReadOperationId {

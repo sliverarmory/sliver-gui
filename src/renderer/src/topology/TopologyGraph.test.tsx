@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TopologyDocument } from "../../../shared/topology-contracts";
 import { TopologyGraph } from "./TopologyGraph";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const mock = vi.hoisted(() => ({
   props: null as ReactFlowProps | null,
@@ -136,6 +137,17 @@ afterEach(() => {
 });
 
 describe("TopologyGraph display lifecycle", () => {
+  it("localizes graph controls for German and Brazilian Portuguese", () => {
+    const doc = { ...fixture(), nodes: [], edges: [] };
+    const view = render(<ApplicationLocaleProvider language="de"><TopologyGraph document={doc} selection={null} onSelect={vi.fn()} /></ApplicationLocaleProvider>);
+    expect(screen.getByLabelText("Infrastrukturtopologie")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Vergrößern" })).toBeInTheDocument();
+    expect(screen.getByText("Keine passende Infrastruktur.")).toBeInTheDocument();
+    view.rerender(<ApplicationLocaleProvider language="pt-BR"><TopologyGraph document={doc} selection={null} onSelect={vi.fn()} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("button", { name: "Ampliar zoom" })).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma infraestrutura correspondente.")).toBeInTheDocument();
+  });
+
   it("shows an honest List fallback when workers are unavailable and skips workers for empty graphs", () => {
     vi.stubGlobal("Worker", undefined);
     const doc = fixture();

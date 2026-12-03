@@ -6,6 +6,7 @@ import { deferred, useRendererTestEnvironment } from "../../../tests/renderer-te
 
 import { disconnectedSnapshot } from "../../../shared/contracts";
 import type { OperationResult, SavedArtifact, SliverDesktopAPI } from "../../../shared/contracts";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { GeneratePage, parseNumberInput } from "./GeneratePage";
 
 useRendererTestEnvironment({ animations: false });
@@ -122,6 +123,22 @@ function targetMatrixSnapshot() {
 }
 
 describe("GeneratePage action footer", () => {
+  it.each([
+    { language: "de" as const, heading: "Implantat generieren", c2: "C2-Endpunkte", add: "Listener hinzufügen", modal: "Listener-Endpunkt hinzufügen", unsupported: /Nicht unterstütztes C2-Protokoll.*ftp/u },
+    { language: "pt-BR" as const, heading: "Gerar implante", c2: "Endpoints C2", add: "Adicionar listener", modal: "Adicionar endpoint do listener", unsupported: /Protocolo C2 não compatível.*ftp/u },
+  ])("localizes generation and listener controls in $language", async ({ language, heading, c2, add, modal, unsupported }) => {
+    const user = userEvent.setup();
+    render(<ApplicationLocaleProvider language={language}><GeneratePage snapshot={readyGenerationSnapshot()} /></ApplicationLocaleProvider>);
+
+    expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeInTheDocument();
+    const field = screen.getByRole("textbox", { name: c2 });
+    await user.clear(field);
+    await user.type(field, "ftp://c2.example.test");
+    expect(screen.getByText(unsupported)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: add }));
+    expect(await screen.findByRole("dialog", { name: modal })).toBeInTheDocument();
+  });
+
   it("keeps the reusable profile form and build actions outside the scrolling form body", () => {
     render(<GeneratePage snapshot={disconnectedSnapshot()} />);
 

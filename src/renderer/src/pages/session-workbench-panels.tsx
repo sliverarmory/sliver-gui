@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -123,6 +124,23 @@ import {
 } from "./SessionFileTree";
 import { registryValueCacheKey, useRegistryValueCache } from "./useRegistryValueCache";
 import { RegistryContextMenu, type RegistryContextAction, type RegistryContextTarget } from "./RegistryContextMenu";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { sessionWorkbenchText, type SessionWorkbenchCopyKey } from "../i18n/session-workbench-copy";
+import { isApplicationLanguage, type ApplicationLanguage } from "../../../shared/application-settings-contracts";
+
+function activeWorkbenchLanguage(): ApplicationLanguage {
+  const language = document.documentElement.lang;
+  return isApplicationLanguage(language) ? language : "en";
+}
+
+function useWorkbenchText(): { language: ReturnType<typeof useApplicationLanguage>; text: (key: SessionWorkbenchCopyKey, values?: Record<string, string | number>) => string } {
+  const language = useApplicationLanguage();
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const text = useCallback((key: SessionWorkbenchCopyKey, values?: Record<string, string | number>) =>
+    sessionWorkbenchText(languageRef.current, key, values), []);
+  return { language, text };
+}
 
 type LoadState<T> =
   | { status: "loading" }
@@ -159,6 +177,7 @@ export const defaultSessionWorkspacePanels: SessionWorkspacePanels = {
 };
 
 export function SessionOverviewPanel({ route, session }: SessionWorkspacePanelContext): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const routeKey = workspaceRouteKey(route);
   const platform = normalizedPlatform(session.os);
   const [identity, setIdentity] = useState<LoadState<SessionIdentityDetail | undefined>>(
@@ -218,13 +237,13 @@ export function SessionOverviewPanel({ route, session }: SessionWorkspacePanelCo
       if (!isCurrent(expected)) return;
       setScreenshot(captured);
       setIsScreenshotSaved(false);
-      toast.success("Screenshot captured", { description: captured.artifact.suggestedBasename });
+      toast.success(text("screenshotCaptured"), { description: captured.artifact.suggestedBasename });
     } catch (error) {
-      if (isCurrent(expected)) toast.danger("Screenshot failed", { description: errorMessage(error) });
+      if (isCurrent(expected)) toast.danger(text("screenshotFailed"), { description: errorMessage(error) });
     } finally {
       if (isCurrent(expected)) setIsCapturing(false);
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   const saveScreenshot = useCallback(async () => {
     if (!screenshot) return;
@@ -237,87 +256,87 @@ export function SessionOverviewPanel({ route, session }: SessionWorkspacePanelCo
       });
       if (!isCurrent(expected)) return;
       if (result.status === "saved") {
-        toast.success("Screenshot saved", { description: result.suggestedBasename });
+        toast.success(text("screenshotSaved"), { description: result.suggestedBasename });
         setIsScreenshotSaved(true);
       } else {
-        toast.info("Save canceled");
+        toast.info(text("saveCanceled"));
       }
     } catch (error) {
-      if (isCurrent(expected)) toast.danger("Could not save screenshot", { description: errorMessage(error) });
+      if (isCurrent(expected)) toast.danger(text("screenshotSaveFailed"), { description: errorMessage(error) });
     } finally {
       if (isCurrent(expected)) setIsSavingScreenshot(false);
     }
-  }, [isCurrent, routeKey, screenshot]);
+  }, [isCurrent, routeKey, screenshot, text]);
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PanelShell
         icon={faShieldHalved}
-        title="Identity"
-        description="Read-only session identity reported by the active implant."
-        action={platform === "windows" ? <RefreshButton label="Refresh identity" pending={identity.status === "loading"} onPress={() => void loadIdentity()} /> : undefined}
+        title={text("identity")}
+        description={text("identityDescription")}
+        action={platform === "windows" ? <RefreshButton label={text("refreshIdentity")} pending={identity.status === "loading"} onPress={() => void loadIdentity()} /> : undefined}
       >
-        {identity.status === "loading" ? <p className="mb-4 text-xs text-muted" aria-live="polite">Loading enhanced Windows identity…</p> : null}
+        {identity.status === "loading" ? <p className="mb-4 text-xs text-muted" aria-live="polite">{text("loadingWindowsIdentity")}</p> : null}
         {identity.status === "error" ? <div className="mb-5"><PanelError message={identity.error} onRetry={() => void loadIdentity()} /></div> : null}
         <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
-          <Detail label="Session" value={session.name || "Unnamed session"} />
-          <Detail label="Session ID" value={session.id} mono />
-          <Detail label="Liveness" value={session.liveness === "active" ? "Active" : "Dead"} />
-          <Detail label="Host" value={identity.status === "ready" ? identity.value?.hostname || session.hostname || "Not reported" : session.hostname || "Not reported"} />
-          <Detail label="Host ID" value={session.hostId || "Not reported"} mono />
-          <Detail label="User" value={identity.status === "ready" ? identity.value?.username || session.username || "Not reported" : session.username || "Not reported"} />
+          <Detail label={text("session")} value={session.name || text("unnamedSession")} />
+          <Detail label={text("sessionId")} value={session.id} mono />
+          <Detail label={text("liveness")} value={text(session.liveness === "active" ? "active" : "dead")} />
+          <Detail label={text("host")} value={identity.status === "ready" ? identity.value?.hostname || session.hostname || text("notReported") : session.hostname || text("notReported")} />
+          <Detail label={text("hostId")} value={session.hostId || text("notReported")} mono />
+          <Detail label={text("user")} value={identity.status === "ready" ? identity.value?.username || session.username || text("notReported") : session.username || text("notReported")} />
           <Detail label="UID / GID" value={[
             identity.status === "ready" ? identity.value?.uid ?? session.uid : session.uid,
             identity.status === "ready" ? identity.value?.gid ?? session.gid : session.gid,
-          ].filter(Boolean).join(" / ") || "Not reported"} mono />
-          <Detail label="Token owner" value={identity.status === "ready" ? identity.value?.tokenOwner || (platform === "windows" ? "Not reported" : "Windows only") : platform === "windows" ? "Unavailable" : "Windows only"} />
-          <Detail label="Executable" value={identity.status === "ready" ? identity.value?.executable || session.executable || "Not reported" : session.executable || "Not reported"} mono />
-          <Detail label="PID" value={String(identity.status === "ready" ? identity.value?.pid ?? session.pid ?? "Not reported" : session.pid ?? "Not reported")} mono />
-          <Detail label="Platform" value={`${identity.status === "ready" ? identity.value?.os || session.os || "unknown" : session.os || "unknown"} / ${identity.status === "ready" ? identity.value?.arch || session.arch || "unknown" : session.arch || "unknown"}`} />
-          <Detail label="Version" value={session.version || "Not reported"} />
-          <Detail label="Locale" value={session.locale || "Not reported"} />
-          <Detail label="Integrity" value={session.integrity || "Not reported"} />
-          <Detail label="Transport" value={session.transport} />
-          <Detail label="Remote address" value={session.remoteAddress || "Not reported"} mono />
-          <Detail label="Active C2" value={session.activeC2 || "Not reported"} mono />
-          <Detail label="Burned" value={session.burned ? "Yes" : "No"} />
-          <Detail label="First contact" value={session.firstContactAt ? formatDate(session.firstContactAt) : "Not reported"} />
-          <Detail label="Last check-in" value={session.lastCheckinAt ? formatDate(session.lastCheckinAt) : "Not reported"} />
-          <Detail label="Reconnect interval" value={session.reconnectIntervalMs === undefined ? "Not reported" : formatDuration(session.reconnectIntervalMs)} />
+          ].filter(Boolean).join(" / ") || text("notReported")} mono />
+          <Detail label={text("tokenOwner")} value={identity.status === "ready" ? identity.value?.tokenOwner || (platform === "windows" ? text("notReported") : text("windowsOnly")) : platform === "windows" ? text("unavailable") : text("windowsOnly")} />
+          <Detail label={text("executable")} value={identity.status === "ready" ? identity.value?.executable || session.executable || text("notReported") : session.executable || text("notReported")} mono />
+          <Detail label="PID" value={String(identity.status === "ready" ? identity.value?.pid ?? session.pid ?? text("notReported") : session.pid ?? text("notReported"))} mono />
+          <Detail label={text("platform")} value={`${identity.status === "ready" ? identity.value?.os || session.os || text("unknown") : session.os || text("unknown")} / ${identity.status === "ready" ? identity.value?.arch || session.arch || text("unknown") : session.arch || text("unknown")}`} />
+          <Detail label={text("version")} value={session.version || text("notReported")} />
+          <Detail label={text("locale")} value={session.locale || text("notReported")} />
+          <Detail label={text("integrity")} value={session.integrity || text("notReported")} />
+          <Detail label={text("transport")} value={session.transport} />
+          <Detail label={text("remoteAddress")} value={session.remoteAddress || text("notReported")} mono />
+          <Detail label={text("activeC2")} value={session.activeC2 || text("notReported")} mono />
+          <Detail label={text("burned")} value={text(session.burned ? "yes" : "no")} />
+          <Detail label={text("firstContact")} value={session.firstContactAt ? formatDate(session.firstContactAt, language) : text("notReported")} />
+          <Detail label={text("lastCheckin")} value={session.lastCheckinAt ? formatDate(session.lastCheckinAt, language) : text("notReported")} />
+          <Detail label={text("reconnectInterval")} value={session.reconnectIntervalMs === undefined ? text("notReported") : formatDuration(session.reconnectIntervalMs)} />
         </dl>
       </PanelShell>
 
       <PanelShell
         icon={faCamera}
-        title="Screenshot"
-        description="Capture a bounded image preview, then explicitly save it with a native dialog."
+        title={text("screenshot")}
+        description={text("screenshotDescription")}
         action={sessionOperationSupportsPlatform("session.screenshot.capture", platform) ? (
           <Button isPending={isCapturing} size="sm" variant="secondary" onPress={() => void captureScreenshot()}>
-            <FontAwesomeIcon aria-hidden icon={faCamera} /> Capture
+            <FontAwesomeIcon aria-hidden icon={faCamera} /> {text("capture")}
           </Button>
         ) : null}
       >
         {!sessionOperationSupportsPlatform("session.screenshot.capture", platform) ? (
-          <PanelUnavailable title="Screenshot unavailable" description="Screenshot capture is supported for Windows and Linux sessions." />
+          <PanelUnavailable title={text("screenshotUnavailable")} description={text("screenshotPlatform")} />
         ) : screenshot ? (
           <div className="overflow-hidden rounded-xl border border-separator bg-default">
             <img
-              alt={`Screenshot from ${session.name || session.hostname || session.id}`}
+              alt={text("screenshotFrom", { name: session.name || session.hostname || session.id })}
               className="max-h-[420px] w-full object-contain"
               src={screenshot.preview.dataUrl}
             />
             <div className="flex flex-col gap-3 border-t border-separator px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{screenshot.artifact.suggestedBasename}</p>
-                <p className="text-xs text-muted">{formatBytes(screenshot.artifact.size)} · expires {formatTime(screenshot.artifact.expiresAt)}</p>
+                <p className="text-xs text-muted">{formatBytes(screenshot.artifact.size)} · {text("expires", { time: formatTime(screenshot.artifact.expiresAt, language) })}</p>
               </div>
               <Button isDisabled={isScreenshotSaved} isPending={isSavingScreenshot} size="sm" variant="secondary" onPress={() => void saveScreenshot()}>
-                <FontAwesomeIcon aria-hidden icon={faFloppyDisk} /> {isScreenshotSaved ? "Saved" : "Save as…"}
+                <FontAwesomeIcon aria-hidden icon={faFloppyDisk} /> {text(isScreenshotSaved ? "saved" : "saveAs")}
               </Button>
             </div>
           </div>
         ) : (
-          <PanelEmpty icon={faCamera} title="No screenshot captured" description="Capture is explicit and the preview remains bound to this window and session." />
+          <PanelEmpty icon={faCamera} title={text("noScreenshot")} description={text("noScreenshotDescription")} />
         )}
       </PanelShell>
     </div>
@@ -331,6 +350,7 @@ export function SessionNetworkPanel({
   onPopOutPanel,
   standalone = false,
 }: SessionWorkspacePanelContext & { standalone?: boolean }): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const routeKey = workspaceRouteKey(route);
   const [selectedTab, setSelectedTab] = useState("interfaces");
   const [connectionQuery, setConnectionQuery] = useState("");
@@ -353,11 +373,11 @@ export function SessionNetworkPanel({
     try {
       await onPopOutPanel("network");
     } catch (error) {
-      if (isCurrent(expected)) toast.danger("Could not pop out network", { description: errorMessage(error) });
+      if (isCurrent(expected)) toast.danger(text("popOutNetworkFailed"), { description: errorMessage(error) });
     } finally {
       if (isCurrent(expected)) setIsPoppingOut(false);
     }
-  }, [isCurrent, onPopOutPanel, routeKey]);
+  }, [isCurrent, onPopOutPanel, routeKey, text]);
   const isRefreshIntervalValid = Number.isInteger(refreshIntervalSeconds) &&
     refreshIntervalSeconds >= 1 && refreshIntervalSeconds <= 3_600;
 
@@ -374,12 +394,12 @@ export function SessionNetworkPanel({
         : { status: "ready", value: result });
     } catch (error) {
       if (!isCurrent(expected) || sequence !== interfaceRequestSequence.current) return;
-      if (cursor) toast.danger("Could not load more interfaces", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreInterfacesFailed"), { description: errorMessage(error) });
       else setInterfaces({ status: "error", error: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && sequence === interfaceRequestSequence.current) setIsLoadingMoreInterfaces(false);
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   const loadConnections = useCallback(async (cursor?: string) => {
     if (connectionRequestPending.current) return;
@@ -408,7 +428,7 @@ export function SessionNetworkPanel({
         : { status: "ready", value: result });
     } catch (error) {
       if (!isCurrent(expected) || sequence !== connectionRequestSequence.current) return;
-      if (cursor) toast.danger("Could not load more connections", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreConnectionsFailed"), { description: errorMessage(error) });
       else {
         setConnections({ status: "error", error: errorMessage(error) });
         setAutoRefresh(false);
@@ -420,7 +440,7 @@ export function SessionNetworkPanel({
         setIsRefreshingConnections(false);
       }
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   useEffect(() => {
     interfaceRequestSequence.current += 1;
@@ -458,51 +478,51 @@ export function SessionNetworkPanel({
   const connectionColumns = useMemo<DataGridColumn<(typeof connectionRows)[number]>[]>(() => [
     {
       id: "protocol",
-      header: "Protocol",
+      header: text("protocol"),
       isRowHeader: true,
       minWidth: 100,
       cell: ({ connection }) => <span className="font-mono text-xs uppercase">{connection.protocol}</span>,
     },
     {
       id: "local",
-      header: "Local",
+      header: text("local"),
       minWidth: 200,
       cell: ({ connection }) => <Address value={connection.local} />,
     },
     {
       id: "remote",
-      header: "Remote",
+      header: text("remote"),
       minWidth: 200,
       cell: ({ connection }) => <Address value={connection.remote} />,
     },
     {
       id: "state",
-      header: "State",
+      header: text("state"),
       minWidth: 120,
-      cell: ({ connection }) => <Chip size="sm" variant="soft">{connection.state || "Unknown"}</Chip>,
+      cell: ({ connection }) => <Chip size="sm" variant="soft">{connection.state || text("unknown")}</Chip>,
     },
     {
       id: "process",
-      header: "Process",
+      header: text("process"),
       minWidth: 180,
       cell: ({ connection }) => (
         <span className="text-xs text-muted">
-          {connection.process ? `${connection.process.executable || "Process"} (${connection.process.pid})` : "Not reported"}
+          {connection.process ? `${connection.process.executable || text("process")} (${connection.process.pid})` : text("notReported")}
         </span>
       ),
     },
-  ], []);
+  ], [language, text]);
 
   return (
     <PanelShell
       fill={standalone}
       scrollBody={standalone}
       icon={faNetworkWired}
-      title="Network"
-      description="Network interfaces and current connections."
+      title={text("network")}
+      description={text("networkDescription")}
       action={<div className="flex items-center gap-2">
         <RefreshButton
-          label={selectedTab === "interfaces" ? "Refresh interfaces" : "Refresh netstat"}
+          label={text(selectedTab === "interfaces" ? "refreshInterfaces" : "refreshNetstat")}
           pending={selectedTab === "interfaces" ? interfaces.status === "loading" : isRefreshingConnections}
           disabled={isTargetTransitionPending || (selectedTab === "interfaces" ? isLoadingMoreInterfaces : isLoadingMoreConnections)}
           onPress={() => { if (selectedTab === "interfaces") void loadInterfaces(); else void loadConnections(); }}
@@ -510,7 +530,7 @@ export function SessionNetworkPanel({
         {onPopOutPanel ? (
           <Tooltip delay={250}>
             <Button
-              aria-label="Pop out network"
+              aria-label={text("popOutNetwork")}
               isIconOnly
               isPending={isPoppingOut}
               size="sm"
@@ -519,39 +539,39 @@ export function SessionNetworkPanel({
             >
               <FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} />
             </Button>
-            <Tooltip.Content>Pop out network</Tooltip.Content>
+            <Tooltip.Content>{text("popOutNetwork")}</Tooltip.Content>
           </Tooltip>
         ) : null}
       </div>}
     >
       <Tabs className="min-w-0" selectedKey={selectedTab} onSelectionChange={(key) => setSelectedTab(String(key))}>
         <Tabs.ListContainer className="w-fit max-w-full">
-          <Tabs.List aria-label="Network views" className="p-0.5">
-            <Tabs.Tab className="h-6 px-2.5 text-xs" id="interfaces">Interfaces<Tabs.Indicator /></Tabs.Tab>
+          <Tabs.List aria-label={text("networkViews")} className="p-0.5">
+            <Tabs.Tab className="h-6 px-2.5 text-xs" id="interfaces">{text("interfaces")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab className="h-6 px-2.5 text-xs" id="netstat">Netstat<Tabs.Indicator /></Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>
         <Tabs.Panel className="flex min-w-0 flex-col gap-3 pt-5" id="interfaces">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-foreground" id="network-interfaces-heading">Interfaces</h3>
-              {interfaces.status === "ready" ? <InventoryCount loaded={interfaces.value.items.length} noun="interfaces" page={interfaces.value.page} /> : null}
+              <h3 className="text-sm font-semibold text-foreground" id="network-interfaces-heading">{text("interfaces")}</h3>
+              {interfaces.status === "ready" ? <InventoryCount loaded={interfaces.value.items.length} noun={text("interfaces").toLowerCase()} page={interfaces.value.page} /> : null}
             </div>
           </div>
-          {interfaces.status === "loading" ? <PanelLoading label="Loading network interfaces" /> : null}
+          {interfaces.status === "loading" ? <PanelLoading label={text("loadingInterfaces")} /> : null}
           {interfaces.status === "error" ? <PanelError message={interfaces.error} onRetry={() => void loadInterfaces()} /> : null}
           {interfaces.status === "ready" ? (
             <>
-              {interfaces.value.page.truncated ? <BoundedNotice nextCursor={interfaces.value.page.nextCursor} noun="interfaces" /> : null}
+              {interfaces.value.page.truncated ? <BoundedNotice nextCursor={interfaces.value.page.nextCursor} noun={text("interfaces").toLowerCase()} /> : null}
               {interfaces.value.items.length > 0 ? (
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {interfaces.value.items.map((item) => (
                     <article className="rounded-xl border border-separator bg-default px-4 py-3" key={`${item.index}:${item.name}`}>
                       <div className="flex items-center justify-between gap-3">
-                        <p className="truncate text-sm font-medium text-foreground">{item.name || `Interface ${item.index}`}</p>
+                        <p className="truncate text-sm font-medium text-foreground">{item.name || text("interfaceNumber", { number: item.index })}</p>
                         <span className="font-mono text-[11px] text-muted">#{item.index}</span>
                       </div>
-                      <p className="mt-2 truncate font-mono text-xs text-muted">{item.macAddress || "No MAC address"}</p>
+                      <p className="mt-2 truncate font-mono text-xs text-muted">{item.macAddress || text("noMacAddress")}</p>
                       <ul className="mt-2 space-y-1">
                         {item.addresses.map((address) => <li className="truncate font-mono text-xs" key={address}>{address}</li>)}
                       </ul>
@@ -559,10 +579,10 @@ export function SessionNetworkPanel({
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-muted">No network interfaces were reported.</p>
+                <p className="text-sm text-muted">{text("noInterfaces")}</p>
               )}
               {interfaces.value.page.nextCursor ? (
-                <div className="flex justify-center"><Button isPending={isLoadingMoreInterfaces} size="sm" variant="tertiary" onPress={() => void loadInterfaces(interfaces.value.page.nextCursor)}>Load more interfaces</Button></div>
+                <div className="flex justify-center"><Button isPending={isLoadingMoreInterfaces} size="sm" variant="tertiary" onPress={() => void loadInterfaces(interfaces.value.page.nextCursor)}>{text("loadMoreInterfaces")}</Button></div>
               ) : null}
             </>
           ) : null}
@@ -570,16 +590,16 @@ export function SessionNetworkPanel({
         <Tabs.Panel className="flex min-w-0 flex-col gap-3 pt-5" id="netstat">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 max-w-full">
-              <h3 className="text-sm font-semibold text-foreground">Connections</h3>
+              <h3 className="text-sm font-semibold text-foreground">{text("connections")}</h3>
               {connections.status === "ready" ? connectionQueryTokens.length > 0 ? (
                 <p aria-live="polite" className="break-words text-xs tabular-nums text-muted" role="status">
-                  {`Showing ${connectionRows.length} of ${connections.value.items.length} loaded connections matching “${connectionQuery.trim()}”`}
+                  {text("showingConnections", { shown: new Intl.NumberFormat(language).format(connectionRows.length), total: new Intl.NumberFormat(language).format(connections.value.items.length), query: connectionQuery.trim() })}
                 </p>
-              ) : <InventoryCount loaded={connections.value.items.length} noun="connections" page={connections.value.page} /> : null}
+              ) : <InventoryCount loaded={connections.value.items.length} noun={text("connections").toLowerCase()} page={connections.value.page} /> : null}
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-4">
               <SearchField
-                aria-label="Filter netstat connections"
+                aria-label={text("filterNetstat")}
                 className="w-72 max-w-full"
                 value={connectionQuery}
                 variant="secondary"
@@ -587,14 +607,14 @@ export function SessionNetworkPanel({
               >
                 <SearchField.Group>
                   <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
-                  <SearchField.Input maxLength={200} placeholder="Filter connections…" />
+                  <SearchField.Input maxLength={200} placeholder={text("filterConnections")} />
                   <SearchField.ClearButton />
                 </SearchField.Group>
               </SearchField>
               <div className="flex items-center gap-2">
-                <span className="text-sm text-muted">Every</span>
+                <span className="text-sm text-muted">{text("every")}</span>
                 <NumberField
-                  aria-label="Refresh interval (seconds)"
+                  aria-label={text("refreshInterval")}
                   className="w-24"
                   isInvalid={!isRefreshIntervalValid}
                   minValue={1}
@@ -605,36 +625,36 @@ export function SessionNetworkPanel({
                   onChange={(value) => setRefreshIntervalSeconds(value ?? Number.NaN)}
                 >
                   <NumberField.Group className="grid-cols-1"><NumberField.Input className="w-full tabular-nums" /></NumberField.Group>
-                  <FieldError>Enter 1–3,600 whole seconds.</FieldError>
+                  <FieldError>{text("secondsLimit")}</FieldError>
                 </NumberField>
-                <span className="text-sm text-muted">seconds</span>
+                <span className="text-sm text-muted">{text("seconds")}</span>
               </div>
               <Switch isDisabled={isTargetTransitionPending} isSelected={autoRefresh} onChange={setAutoRefresh}>
                 <Switch.Content>
-                  <Label>Auto-refresh</Label>
+                  <Label>{text("autoRefresh")}</Label>
                   <Switch.Control><Switch.Thumb /></Switch.Control>
                 </Switch.Content>
               </Switch>
             </div>
           </div>
-          {connections.status === "loading" ? <PanelLoading label="Loading network connections" /> : null}
+          {connections.status === "loading" ? <PanelLoading label={text("loadingConnections")} /> : null}
           {connections.status === "error" ? <PanelError message={connections.error} onRetry={() => void loadConnections()} /> : null}
           {connections.status === "ready" ? (
             <>
-              {connections.value.page.truncated ? <BoundedNotice nextCursor={connections.value.page.nextCursor} noun="connections" /> : null}
+              {connections.value.page.truncated ? <BoundedNotice nextCursor={connections.value.page.nextCursor} noun={text("connections").toLowerCase()} /> : null}
               <NetworkConnectionContextMenu disabled={isTargetTransitionPending} rows={connectionRows} onGoToProcess={onGoToProcess}>
                 <DataGrid
-                  aria-label="Session network connections"
+                  aria-label={text("sessionNetworkConnections")}
                   columns={connectionColumns}
                   contentClassName="min-w-[820px]"
                   data={connectionRows}
                   getRowId={(row) => row.id}
                   variant="secondary"
-                  renderEmptyState={() => <GridEmpty label={connectionQueryTokens.length > 0 ? "No loaded connections match this search." : "No network connections were reported."} />}
+                  renderEmptyState={() => <GridEmpty label={text(connectionQueryTokens.length > 0 ? "noMatchingConnections" : "noConnections")} />}
                 />
               </NetworkConnectionContextMenu>
               {connections.value.page.nextCursor ? (
-                <div className="flex justify-center"><Button isDisabled={isRefreshingConnections || isTargetTransitionPending} isPending={isLoadingMoreConnections} size="sm" variant="tertiary" onPress={() => void loadConnections(connections.value.page.nextCursor)}>Load more connections</Button></div>
+                <div className="flex justify-center"><Button isDisabled={isRefreshingConnections || isTargetTransitionPending} isPending={isLoadingMoreConnections} size="sm" variant="tertiary" onPress={() => void loadConnections(connections.value.page.nextCursor)}>{text("loadMoreConnections")}</Button></div>
               ) : null}
             </>
           ) : null}
@@ -655,11 +675,12 @@ function NetworkConnectionContextMenu({
   rows: readonly { id: string; connection: SessionNetworkConnection }[];
   onGoToProcess: ((pid: number) => void) | undefined;
 }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   const [context, setContext] = useState<{ pid: number; onGoToProcess: (pid: number) => void }>();
   const scope = useApplicationContextMenuScope({
     actions: context ? [{
       id: "go-to-process",
-      label: "Go to Process",
+      label: text("goToProcess"),
       icon: faMicrochip,
       isDisabled: disabled,
       onAction: () => context.onGoToProcess(context.pid),
@@ -690,6 +711,7 @@ function NetworkConnectionContextMenu({
 }
 
 export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWorkspacePanelContext): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const routeKey = workspaceRouteKey(route);
   const platform = normalizedPlatform(session.os);
   const isWindows = platform === "windows";
@@ -727,12 +749,12 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
       await onPopOutPanel("files");
     } catch (error) {
       if (isCurrent(expected)) {
-        toast.danger("Could not pop out file browser", { description: errorMessage(error) });
+        toast.danger(text("popOutFileBrowserFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (isCurrent(expected)) setIsPoppingOut(false);
     }
-  }, [isCurrent, onPopOutPanel, routeKey]);
+  }, [isCurrent, onPopOutPanel, routeKey, text]);
   const destructive = useDestructiveAction(routeKey, () => {
     setInspector(undefined);
     setDestructiveRefreshToken((current) => current + 1);
@@ -768,7 +790,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
       if (!isCurrent(expected) || requestSequence !== navigationRequestSequence.current) return;
       if (!listing.exists) {
         if (cursor) {
-          toast.danger("Could not load more files", { description: `${path} no longer exists` });
+          toast.danger(text("loadMoreFilesFailed"), { description: text("pathNoLongerExists", { path }) });
           return;
         }
         setRequestedPath(path);
@@ -785,7 +807,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
         : { status: "ready", value: listing });
     } catch (error) {
       if (!isCurrent(expected) || requestSequence !== navigationRequestSequence.current) return;
-      if (cursor) toast.danger("Could not load more files", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreFilesFailed"), { description: errorMessage(error) });
       else setState({ status: "error", error: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && requestSequence === navigationRequestSequence.current) {
@@ -793,7 +815,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
         else setIsNavigating(false);
       }
     }
-  }, [isCurrent, isWindows, routeKey]);
+  }, [isCurrent, isWindows, routeKey, text]);
 
   const initializeFiles = useCallback(async () => {
     const expected = routeKey;
@@ -850,12 +872,12 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
         path: joinRemotePath(currentPath, name, isWindows),
       });
       if (!isCurrent(expected)) return;
-      toast.success("Folder created", { description: result.path ?? result.message });
+      toast.success(text("folderCreated"), { description: result.path ?? result.message });
       setFolderName("");
       setIsFolderDialogOpen(false);
       await loadPath(currentPath);
     } catch (error) {
-      if (isCurrent(expected)) notifyWorkbenchFailure("Could not create folder", "Folder outcome unknown", error);
+      if (isCurrent(expected)) notifyWorkbenchFailure(text("createFolderFailed"), text("folderOutcomeUnknown"), error);
     } finally {
       if (isCurrent(expected)) setIsCreatingFolder(false);
     }
@@ -875,13 +897,13 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
       });
       if (!isCurrent(expected)) return;
       if (result.status === "uploaded") {
-        toast.success("Upload complete", { description: result.suggestedBasename });
+        toast.success(text("uploadComplete"), { description: result.suggestedBasename });
         await loadPath(currentPath);
       } else {
-        toast.info("Upload canceled");
+        toast.info(text("uploadCanceled"));
       }
     } catch (error) {
-      if (isCurrent(expected)) notifyWorkbenchFailure("Upload failed", "Upload outcome unknown", error);
+      if (isCurrent(expected)) notifyWorkbenchFailure(text("uploadFailed"), text("uploadOutcomeUnknown"), error);
     } finally {
       if (isCurrent(expected)) setIsUploading(false);
     }
@@ -899,7 +921,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
       busyFile !== undefined
     ) return;
     if (items.length !== 1 || !isNativeFileDropItem(items[0])) {
-      toast.danger("Choose one file", { description: "Drop exactly one file at a time." });
+      toast.danger(text("chooseOneFile"), { description: text("dropOneFile") });
       return;
     }
 
@@ -912,7 +934,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
         expectedNavigation !== navigationRequestSequence.current
       ) return;
       if (file.size > SESSION_WORKBENCH_MAX_ARTIFACT_BYTES) {
-        toast.danger("File is too large", { description: "Drop one file no larger than 64 MiB." });
+        toast.danger(text("fileTooLarge"), { description: text("dropFileLimit") });
         return;
       }
       setDroppedUpload({ file, routeKey: expected });
@@ -920,7 +942,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
       setDroppedUploadIsIOC(false);
     } catch (error) {
       if (isCurrent(expected) && expectedNavigation === navigationRequestSequence.current) {
-        toast.danger("Could not read dropped file", { description: errorMessage(error) });
+        toast.danger(text("droppedFileReadFailed"), { description: errorMessage(error) });
       }
     }
   }, [
@@ -962,17 +984,17 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
       setDroppedUploadRemotePath("");
       setDroppedUploadIsIOC(false);
       if (result.status === "uploaded") {
-        toast.success("Upload complete", { description: result.suggestedBasename });
+        toast.success(text("uploadComplete"), { description: result.suggestedBasename });
         await loadPath(currentPath);
       } else {
-        toast.info("Upload canceled");
+        toast.info(text("uploadCanceled"));
       }
     } catch (error) {
       if (isCurrent(expected)) {
         setDroppedUpload(undefined);
         setDroppedUploadRemotePath("");
         setDroppedUploadIsIOC(false);
-        notifyWorkbenchFailure("Upload failed", "Upload outcome unknown", error);
+        notifyWorkbenchFailure(text("uploadFailed"), text("uploadOutcomeUnknown"), error);
       }
     } finally {
       if (isCurrent(expected)) setIsUploading(false);
@@ -991,7 +1013,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
 
   const download = useCallback(async (file: SessionFileEntry) => {
     const expected = routeKey;
-    const downloadingToastId = toast("Downloading", {
+    const downloadingToastId = toast(text("downloading"), {
       description: file.name,
       isLoading: true,
       timeout: 0,
@@ -1004,10 +1026,10 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
         maxBytes: SESSION_WORKBENCH_MAX_COMPLETE_FILE_BYTES,
       });
       if (!isCurrent(expected)) return;
-      if (result.status === "saved") toast.success("File saved", { description: result.suggestedBasename });
-      else toast.info("Download canceled");
+      if (result.status === "saved") toast.success(text("fileSaved"), { description: result.suggestedBasename });
+      else toast.info(text("downloadCanceled"));
     } catch (error) {
-      if (isCurrent(expected)) toast.danger("Download failed", { description: errorMessage(error) });
+      if (isCurrent(expected)) toast.danger(text("downloadFailed"), { description: errorMessage(error) });
     } finally {
       toast.close(downloadingToastId);
       if (isCurrent(expected)) setBusyFile(undefined);
@@ -1016,7 +1038,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
 
   const addToLoot = useCallback(async (file: SessionFileEntry) => {
     const expected = routeKey;
-    const addingToLootToastId = toast("Adding to Loot", {
+    const addingToLootToastId = toast(text("addingToLoot"), {
       description: file.name,
       isLoading: true,
       timeout: 0,
@@ -1029,10 +1051,10 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
         maxBytes: SESSION_WORKBENCH_MAX_COMPLETE_FILE_BYTES,
       });
       if (!isCurrent(expected)) return;
-      toast.success("File added to loot", { description: result.fileName });
+      toast.success(text("fileAddedToLoot"), { description: result.fileName });
     } catch (error) {
       if (isCurrent(expected)) {
-        notifyWorkbenchFailure("Could not add file to loot", "Loot add outcome unknown", error);
+        notifyWorkbenchFailure(text("addToLootFailed"), text("lootOutcomeUnknown"), error);
       }
     } finally {
       toast.close(addingToLootToastId);
@@ -1064,9 +1086,9 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
           setBusyFile(file.path);
           void window.sliver.openRemoteTextEditor({ remotePath: file.path }).then((result) => {
             if (!isCurrent(expected)) return;
-            if (!result.ok) toast.danger("Could not open text editor", { description: result.error });
+            if (!result.ok) toast.danger(text("textEditorOpenFailed"), { description: result.error });
           }).catch((error: unknown) => {
-            if (isCurrent(expected)) toast.danger("Could not open text editor", { description: errorMessage(error) });
+            if (isCurrent(expected)) toast.danger(text("textEditorOpenFailed"), { description: errorMessage(error) });
           }).finally(() => {
             if (isCurrent(expected)) setBusyFile(undefined);
           });
@@ -1122,7 +1144,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
   const columns = useMemo<DataGridColumn<SessionFileEntry>[]>(() => [
     {
       id: "name",
-      header: "Name",
+      header: text("name"),
       accessorKey: "name",
       allowsSorting: true,
       isRowHeader: true,
@@ -1139,28 +1161,28 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
     },
     {
       id: "size",
-      header: "Size",
+      header: text("size"),
       minWidth: 110,
       cell: (file) => <span className="font-mono text-xs text-muted">{file.isDirectory ? "—" : formatByteString(file.sizeBytes)}</span>,
     },
     {
       id: "mode",
-      header: "Mode",
+      header: text("mode"),
       accessorKey: "mode",
       minWidth: 120,
       cell: (file) => <span className="font-mono text-xs text-muted">{file.mode || "—"}</span>,
     },
     {
       id: "modified",
-      header: "Modified",
+      header: text("modified"),
       accessorKey: "modifiedAt",
       allowsSorting: true,
       minWidth: 180,
-      cell: (file) => <span className="text-xs text-muted">{file.modifiedAt ? formatDate(file.modifiedAt) : "Not reported"}</span>,
+      cell: (file) => <span className="text-xs text-muted">{file.modifiedAt ? formatDate(file.modifiedAt, language) : text("notReported")}</span>,
     },
     {
       id: "actions",
-      header: "Actions",
+      header: text("actions"),
       align: "end",
       minWidth: 90,
       cell: (file) => (
@@ -1175,7 +1197,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
         </div>
       ),
     },
-  ], [busyFile, fileActionsDisabled, handleFileAction, platform]);
+  ], [busyFile, fileActionsDisabled, handleFileAction, language, platform, text]);
 
   const crumbs = useMemo(() => pathBreadcrumbs(visibleCurrentPath, isWindows), [visibleCurrentPath, isWindows]);
   const parentPath = crumbs.length > 1 ? crumbs[crumbs.length - 2]?.path : undefined;
@@ -1185,16 +1207,16 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
 
   return (
     <>
-      <section className="session-files-browser flex h-full max-h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-separator bg-surface" aria-label="File browser">
+      <section className="session-files-browser flex h-full max-h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-separator bg-surface" aria-label={text("fileBrowserRegion")}>
         <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-separator px-3 py-2">
-          <h2 className="mr-3 px-1 text-sm font-semibold text-foreground">File Browser</h2>
+          <h2 className="mr-3 px-1 text-sm font-semibold text-foreground">{text("fileBrowser")}</h2>
           {mode === "browser" ? (
             <>
               <Button isDisabled={!locationActionsAvailable} size="sm" variant="ghost" onPress={() => { setFolderName(""); setIsFolderDialogOpen(true); }}>
-                <FontAwesomeIcon aria-hidden icon={faFolderPlus} /> New folder
+                <FontAwesomeIcon aria-hidden icon={faFolderPlus} /> {text("newFolder")}
               </Button>
               <Button isDisabled={!locationActionsAvailable} isPending={isUploading} size="sm" variant="ghost" onPress={() => void upload()}>
-                <FontAwesomeIcon aria-hidden icon={faUpload} /> Upload
+                <FontAwesomeIcon aria-hidden icon={faUpload} /> {text("upload")}
               </Button>
             </>
           ) : null}
@@ -1202,20 +1224,20 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
             {mode === "browser" ? (
               <RefreshButton
                 disabled={!locationActionsAvailable}
-                label="Refresh directory"
+                label={text("refreshDirectory")}
                 pending={isNavigating}
                 onPress={refreshDirectory}
               />
             ) : null}
-            <Segment aria-label="Filesystem mode" selectedKey={mode} size="sm" onSelectionChange={(key) => setMode(String(key) as FileWorkbenchMode)}>
-              <Segment.Item id="browser">Browser</Segment.Item>
-              <Segment.Item id="search">Search</Segment.Item>
-              <Segment.Item id="storage">Mounts</Segment.Item>
+            <Segment aria-label={text("filesystemMode")} selectedKey={mode} size="sm" onSelectionChange={(key) => setMode(String(key) as FileWorkbenchMode)}>
+              <Segment.Item id="browser">{text("browser")}</Segment.Item>
+              <Segment.Item id="search">{text("search")}</Segment.Item>
+              <Segment.Item id="storage">{text("mounts")}</Segment.Item>
             </Segment>
             {onPopOutPanel ? (
               <Tooltip delay={250}>
                 <Button
-                  aria-label="Pop out file browser"
+                  aria-label={text("popOutFileBrowser")}
                   isIconOnly
                   isPending={isPoppingOut}
                   size="sm"
@@ -1224,7 +1246,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                 >
                   <FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} />
                 </Button>
-                <Tooltip.Content>Pop out file browser</Tooltip.Content>
+                <Tooltip.Content>{text("popOutFileBrowser")}</Tooltip.Content>
               </Tooltip>
             ) : null}
           </div>
@@ -1240,19 +1262,19 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
             >
               <IconButton
                 isDisabled={!locationActionsAvailable || !parentPath}
-                label="Up one folder"
+                label={text("upOneFolder")}
                 icon={faArrowUp}
                 onPress={() => parentPath && void loadPath(parentPath)}
               />
-              <TextField aria-label="Remote path" className="min-w-0 flex-1" value={visiblePathDraft} variant="secondary" onChange={setPathDraft}>
+              <TextField aria-label={text("remotePath")} className="min-w-0 flex-1" value={visiblePathDraft} variant="secondary" onChange={setPathDraft}>
                 <Input className="font-mono text-xs" placeholder={isWindows ? "C:\\" : "/"} spellCheck={false} />
               </TextField>
-              <Button isDisabled={!pathDraft.trim() || isNavigating} isPending={isNavigating} size="sm" type="submit" variant="secondary">Go</Button>
+              <Button isDisabled={!pathDraft.trim() || isNavigating} isPending={isNavigating} size="sm" type="submit" variant="secondary">{text("go")}</Button>
             </form>
             <div className="min-h-0 flex-1 overflow-hidden bg-background">
               <Resizable orientation="horizontal">
                 <Resizable.Panel defaultSize="260px" groupResizeBehavior="preserve-pixel-size" maxSize="50%" minSize="160px">
-                  <div className="flex h-full min-h-0 min-w-0 flex-col" aria-label="Folder navigation">
+                  <div className="flex h-full min-h-0 min-w-0 flex-col" aria-label={text("folderNavigation")}>
                     <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-2 py-2" data-files-scroll-region="folders">
                       <SessionFileTree
                         breadcrumbs={crumbs}
@@ -1265,19 +1287,19 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                     </div>
                   </div>
                 </Resizable.Panel>
-                <Resizable.Handle aria-label="Resize folder navigation" type="line" variant="secondary" withIndicator />
+                <Resizable.Handle aria-label={text("resizeFolderNavigation")} type="line" variant="secondary" withIndicator />
                 <Resizable.Panel minSize={35}>
                   <DropZone className="h-full min-h-0 min-w-0">
                     <DropZone.Area
-                      aria-label={`Upload a local file to ${visibleCurrentPath}`}
+                      aria-label={text("uploadLocalTo", { path: visibleCurrentPath })}
                       className="relative h-full min-h-0 min-w-0 items-stretch justify-start gap-0 rounded-none border-0 p-0 text-start"
                       isDisabled={dropUploadDisabled}
                       onDrop={(event) => void handleDroppedUpload(event.items)}
                     >
                       {({ isDropTarget }) => (
                         <>
-                          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-label="Directory contents">
-                            {visibleState.status === "loading" ? <PanelLoading label={visibleRequestedPath ? `Loading ${visibleRequestedPath}` : "Loading directory"} /> : null}
+                          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-label={text("directoryContents")}>
+                            {visibleState.status === "loading" ? <PanelLoading label={visibleRequestedPath ? text("loadingPath", { path: visibleRequestedPath }) : text("loadingDirectory")} /> : null}
                             {visibleState.status === "error" ? (
                               <div className="overflow-auto p-4">
                                 <PanelError
@@ -1289,7 +1311,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                             {visibleState.status === "ready" && !visibleState.value.exists ? (
                               <div className="overflow-auto p-4">
                                 <PanelError
-                                  message={`Remote path ${visibleRequestedPath || visibleState.value.path} does not exist.`}
+                                  message={text("remotePathMissing", { path: visibleRequestedPath || visibleState.value.path })}
                                   onRetry={() => visibleRequestedPath && void loadPath(visibleRequestedPath)}
                                 />
                               </div>
@@ -1303,7 +1325,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                                     onAction={contextFileAction}
                                   >
                                     <DataGrid
-                                      aria-label={`Files in ${visibleState.value.path}`}
+                                      aria-label={text("filesIn", { path: visibleState.value.path })}
                                       className="session-files-grid h-full rounded-none bg-transparent p-0"
                                       columns={columns}
                                       contentClassName="min-w-[780px]"
@@ -1315,13 +1337,13 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                                         const file = visibleState.value.items.find((candidate) => candidate.path === String(key));
                                         if (file) openInspector(file);
                                       }}
-                                      renderEmptyState={() => <GridEmpty label="This directory is empty." />}
+                                      renderEmptyState={() => <GridEmpty label={text("directoryEmpty")} />}
                                     />
                                   </FileContextMenu>
                                 </div>
                                 {visibleState.value.page.nextCursor ? (
                                   <div className="shrink-0 border-t border-separator p-2">
-                                    <Button isPending={isLoadingMore} size="sm" variant="ghost" onPress={() => void loadPath(visibleState.value.path, visibleState.value.page.nextCursor)}>Load more</Button>
+                                    <Button isPending={isLoadingMore} size="sm" variant="ghost" onPress={() => void loadPath(visibleState.value.path, visibleState.value.page.nextCursor)}>{text("loadMore")}</Button>
                                   </div>
                                 ) : null}
                               </>
@@ -1333,9 +1355,9 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                               role="status"
                             >
                               <FontAwesomeIcon aria-hidden className="mb-1 text-xl" icon={faUpload} />
-                              <p className="text-sm font-semibold">Drop to upload</p>
+                              <p className="text-sm font-semibold">{text("dropToUpload")}</p>
                               <p className="max-w-full truncate font-mono text-xs" title={visibleCurrentPath}>{visibleCurrentPath}</p>
-                              <p className="text-xs">One file, up to 64 MiB</p>
+                              <p className="text-xs">{text("oneFileLimit")}</p>
                             </div>
                           ) : null}
                         </>
@@ -1347,11 +1369,11 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-t border-separator px-4 py-2 text-xs text-muted">
               <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={visibleRequestedPath || visibleCurrentPath}>
-                {visibleRequestedPath || visibleCurrentPath || "Filesystem"}
+                {visibleRequestedPath || visibleCurrentPath || text("filesystem")}
               </span>
               {visibleState.status === "ready" && visibleState.value.exists ? (
-                <InventoryCount loaded={visibleState.value.items.length} noun="items" page={visibleState.value.page} />
-              ) : <span role="status">{visibleState.status === "loading" ? "Loading…" : "Could not load directory"}</span>}
+                <InventoryCount loaded={visibleState.value.items.length} noun={text("items")} page={visibleState.value.page} />
+              ) : <span role="status">{text(visibleState.status === "loading" ? "loading" : "directoryLoadFailed")}</span>}
             </div>
           </>
         ) : (
@@ -1386,7 +1408,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
           <Modal.Dialog>
             <Modal.CloseTrigger isDisabled={isUploading} />
             <Modal.Header className="pr-10">
-              <Modal.Heading>Upload file</Modal.Heading>
+              <Modal.Heading>{text("uploadFile")}</Modal.Heading>
             </Modal.Header>
             <form onSubmit={(event) => {
               event.preventDefault();
@@ -1413,7 +1435,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                   variant="secondary"
                   onChange={setDroppedUploadRemotePath}
                 >
-                  <Label>Remote destination folder</Label>
+                  <Label>{text("remoteDestinationFolder")}</Label>
                   <Input autoFocus className="font-mono text-xs" spellCheck={false} />
                 </TextField>
                 <Checkbox
@@ -1424,10 +1446,10 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                 >
                   <Checkbox.Content className="gap-2 text-sm">
                     <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
-                    Mark as IOC
+                    {text("markAsIoc")}
                   </Checkbox.Content>
                 </Checkbox>
-                <p className="text-xs text-muted">Existing files are not overwritten.</p>
+                <p className="text-xs text-muted">{text("noOverwrite")}</p>
               </Modal.Body>
               <Modal.Footer>
                 <Button
@@ -1439,7 +1461,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                     setDroppedUploadIsIOC(false);
                   }}
                 >
-                  Cancel
+                  {text("cancel")}
                 </Button>
                 <Button
                   isDisabled={
@@ -1451,7 +1473,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                   isPending={isUploading}
                   type="submit"
                 >
-                  Upload
+                  {text("upload")}
                 </Button>
               </Modal.Footer>
             </form>
@@ -1468,7 +1490,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
           <Modal.Dialog>
             <Modal.CloseTrigger isDisabled={isCreatingFolder} />
             <Modal.Header className="pr-10">
-              <Modal.Heading>New folder</Modal.Heading>
+              <Modal.Heading>{text("newFolder")}</Modal.Heading>
               <p className="mt-1 truncate font-mono text-xs text-muted" title={visibleCurrentPath}>{visibleCurrentPath}</p>
             </Modal.Header>
             <form onSubmit={(event) => {
@@ -1477,13 +1499,13 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
             }}>
               <Modal.Body>
                 <TextField isDisabled={isCreatingFolder} value={folderName} variant="secondary" onChange={setFolderName}>
-                  <Label>New folder name</Label>
-                  <Input autoFocus placeholder="Folder name" />
+                  <Label>{text("newFolderName")}</Label>
+                  <Input autoFocus placeholder={text("folderName")} />
                 </TextField>
               </Modal.Body>
               <Modal.Footer>
-                <Button isDisabled={isCreatingFolder} variant="secondary" onPress={() => setIsFolderDialogOpen(false)}>Cancel</Button>
-                <Button isDisabled={!locationActionsAvailable || !folderName.trim()} isPending={isCreatingFolder} type="submit">Create folder</Button>
+                <Button isDisabled={isCreatingFolder} variant="secondary" onPress={() => setIsFolderDialogOpen(false)}>{text("cancel")}</Button>
+                <Button isDisabled={!locationActionsAvailable || !folderName.trim()} isPending={isCreatingFolder} type="submit">{text("createFolder")}</Button>
               </Modal.Footer>
             </form>
           </Modal.Dialog>
@@ -1549,29 +1571,30 @@ function FileContextMenu({
   files: readonly SessionFileEntry[];
   onAction: CapturedFileContext["onAction"];
 }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   const [context, setContext] = useState<CapturedFileContext>();
   const actions: ApplicationContextMenuAction[] = context ? [{
     id: "download",
-    label: "Download",
+    label: text("download"),
     icon: faDownload,
     isDisabled: disabled,
     onAction: () => context.onAction(context.file, "download"),
   }, {
     id: "add-to-loot",
-    label: "Add to Loot",
+    label: text("addToLoot"),
     icon: faBoxArchive,
     isDisabled: disabled,
     onAction: () => context.onAction(context.file, "add-to-loot"),
   }, {
     id: "edit-text",
-    label: "Edit text",
+    label: text("editText"),
     icon: faPen,
     isDisabled: disabled,
     separatorBefore: true,
     onAction: () => context.onAction(context.file, "edit-text"),
   }, {
     id: "upload-overwrite",
-    label: "Upload replacement",
+    label: text("uploadReplacement"),
     icon: faUpload,
     isDisabled: disabled,
     onAction: () => context.onAction(context.file, "upload-overwrite"),
@@ -1612,10 +1635,11 @@ function FileMoreActions({
   isPending: boolean;
   onAction: (action: FileRowAction) => void;
 }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   return (
     <Dropdown>
       <Button
-        aria-label={`More actions for ${file.name}`}
+        aria-label={text("moreActionsFor", { name: file.name })}
         isDisabled={isDisabled}
         isIconOnly
         isPending={isPending}
@@ -1625,60 +1649,60 @@ function FileMoreActions({
         <FontAwesomeIcon aria-hidden icon={faEllipsisVertical} />
       </Button>
       <Dropdown.Popover className="min-w-56" placement="bottom end">
-        <Dropdown.Menu aria-label={`Actions for ${file.name}`} onAction={(key) => onAction(String(key) as FileRowAction)}>
+        <Dropdown.Menu aria-label={text("actionsFor", { name: file.name })} onAction={(key) => onAction(String(key) as FileRowAction)}>
           {!file.isDirectory ? (
-            <Dropdown.Item id="download" textValue="Download">
+            <Dropdown.Item id="download" textValue={text("download")}>
               <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faDownload} />
-              <Label>Download</Label>
+              <Label>{text("download")}</Label>
             </Dropdown.Item>
           ) : null}
           {!file.isDirectory ? (
-            <Dropdown.Item id="add-to-loot" textValue="Add to Loot">
+            <Dropdown.Item id="add-to-loot" textValue={text("addToLoot")}>
               <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faBoxArchive} />
-              <Label>Add to Loot</Label>
+              <Label>{text("addToLoot")}</Label>
             </Dropdown.Item>
           ) : null}
           <Dropdown.Item
             id="open"
-            textValue={file.isDirectory ? "Open folder" : "Inspect file"}
+            textValue={text(file.isDirectory ? "openFolder" : "inspectFile")}
             {...(file.isDirectory ? {} : { className: "mt-1 border-t border-separator pt-1" })}
           >
             <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={file.isDirectory ? faFolder : faEye} />
-            <Label>{file.isDirectory ? "Open folder" : "Inspect file"}</Label>
+            <Label>{text(file.isDirectory ? "openFolder" : "inspectFile")}</Label>
           </Dropdown.Item>
           {!file.isDirectory ? (
-            <Dropdown.Item id="edit-text" textValue="Edit text">
+            <Dropdown.Item id="edit-text" textValue={text("editText")}>
               <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faPen} />
-              <Label>Edit text…</Label>
+              <Label>{text("editText")}…</Label>
             </Dropdown.Item>
           ) : null}
-          <Dropdown.Item id="copy" textValue="Copy">
+          <Dropdown.Item id="copy" textValue={text("copy")}>
             <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faCopy} />
-            <Label>Copy…</Label>
+            <Label>{text("copy")}…</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="move" textValue="Move">
+          <Dropdown.Item id="move" textValue={text("move")}>
             <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faArrowRight} />
-            <Label>Move…</Label>
+            <Label>{text("move")}…</Label>
           </Dropdown.Item>
           {!file.isDirectory ? (
-            <Dropdown.Item id="upload-overwrite" textValue="Upload replacement">
+            <Dropdown.Item id="upload-overwrite" textValue={text("uploadReplacement")}>
               <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faUpload} />
-              <Label>Upload replacement…</Label>
+              <Label>{text("uploadReplacement")}…</Label>
             </Dropdown.Item>
           ) : null}
           {canManagePermissions ? (
-            <Dropdown.Item id="permissions" textValue="Permissions and owner">
+            <Dropdown.Item id="permissions" textValue={text("permissionsOwner")}>
               <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faShieldHalved} />
-              <Label>Permissions and owner…</Label>
+              <Label>{text("permissionsOwner")}…</Label>
             </Dropdown.Item>
           ) : null}
-          <Dropdown.Item id="times" textValue="Timestamps">
+          <Dropdown.Item id="times" textValue={text("timestamps")}>
             <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faClock} />
-            <Label>Timestamps…</Label>
+            <Label>{text("timestamps")}…</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="delete" textValue="Delete" variant="danger">
+          <Dropdown.Item id="delete" textValue={text("delete")} variant="danger">
             <FontAwesomeIcon aria-hidden className="size-3.5" icon={faTrash} />
-            <Label>Delete…</Label>
+            <Label>{text("delete")}…</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
@@ -1691,6 +1715,7 @@ interface GrepRow extends SessionGrepMatch {
 }
 
 function SessionFileSearch({ currentPath, routeKey }: { currentPath: string; routeKey: string }): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const [path, setPath] = useState(currentPath || "/");
   const [pattern, setPattern] = useState("");
   const [recursive, setRecursive] = useState(false);
@@ -1756,29 +1781,29 @@ function SessionFileSearch({ currentPath, routeKey }: { currentPath: string; rou
       });
     } catch (error) {
       if (!isCurrent(expected) || sequence !== requestSequence.current) return;
-      if (cursor) toast.danger("Could not load more matches", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreMatchesFailed"), { description: errorMessage(error) });
       else setState({ status: "error", error: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && sequence === requestSequence.current) setIsLoadingMore(false);
     }
-  }, [committedSearch, isCurrent, linesAfter, linesBefore, path, pattern, recursive, routeKey]);
+  }, [committedSearch, isCurrent, linesAfter, linesBefore, path, pattern, recursive, routeKey, text]);
 
   const columns = useMemo<DataGridColumn<GrepRow>[]>(() => [
     {
       id: "path",
-      header: "Path",
+      header: text("path"),
       isRowHeader: true,
       minWidth: 240,
       cell: (match) => (
         <div className="min-w-0 py-1">
           <p className="truncate font-mono text-xs text-foreground">{match.path}</p>
-          <p className="mt-0.5 font-mono text-[11px] text-muted">Line {match.lineNumber}</p>
+          <p className="mt-0.5 font-mono text-[11px] text-muted">{text("lineNumber", { number: match.lineNumber })}</p>
         </div>
       ),
     },
     {
       id: "match",
-      header: "Match and context",
+      header: text("matchContext"),
       minWidth: 420,
       cell: (match) => (
         <pre className="whitespace-pre-wrap break-all py-1 font-mono text-xs leading-relaxed text-foreground">
@@ -1788,68 +1813,68 @@ function SessionFileSearch({ currentPath, routeKey }: { currentPath: string; rou
     },
     {
       id: "kind",
-      header: "Kind",
+      header: text("kind"),
       minWidth: 100,
-      cell: (match) => <Chip color={match.binary ? "warning" : "default"} size="sm" variant="soft">{match.binary ? "Binary" : "Text"}</Chip>,
+      cell: (match) => <Chip color={match.binary ? "warning" : "default"} size="sm" variant="soft">{text(match.binary ? "binary" : "text")}</Chip>,
     },
-  ], []);
+  ], [language, text]);
 
   return (
     <section className="flex min-w-0 flex-col gap-4" aria-labelledby="file-search-heading">
       <div>
-        <h3 className="text-sm font-semibold text-foreground" id="file-search-heading">Search file contents</h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted">Results are bounded and context is limited to 100 lines on either side.</p>
+        <h3 className="text-sm font-semibold text-foreground" id="file-search-heading">{text("searchFileContents")}</h3>
+        <p className="mt-1 text-xs leading-relaxed text-muted">{text("searchBounds")}</p>
       </div>
       <div className="grid gap-3 lg:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_110px_110px_auto] lg:items-end">
         <TextField value={path} variant="secondary" onChange={setPath}>
-          <Label>Search path</Label>
+          <Label>{text("searchPath")}</Label>
           <Input className="font-mono text-xs" />
         </TextField>
         <TextField value={pattern} variant="secondary" onChange={setPattern}>
-          <Label>Pattern</Label>
-          <Input placeholder="Text or regular expression" />
+          <Label>{text("pattern")}</Label>
+          <Input placeholder={text("textOrRegex")} />
         </TextField>
         <TextField value={linesBefore} variant="secondary" onChange={setLinesBefore}>
-          <Label>Before</Label>
+          <Label>{text("before")}</Label>
           <Input max={100} min={0} type="number" />
         </TextField>
         <TextField value={linesAfter} variant="secondary" onChange={setLinesAfter}>
-          <Label>After</Label>
+          <Label>{text("after")}</Label>
           <Input max={100} min={0} type="number" />
         </TextField>
         <Button isDisabled={!path.trim() || !pattern.trim()} isPending={state.status === "loading"} size="sm" onPress={() => void search()}>
-          <FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /> Search
+          <FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /> {text("search")}
         </Button>
       </div>
       <Switch isSelected={recursive} onChange={setRecursive}>
         <Switch.Control><Switch.Thumb /></Switch.Control>
         <Switch.Content>
-          <Label>Search recursively</Label>
-          <Description>Include descendant directories beneath the selected path.</Description>
+          <Label>{text("searchRecursively")}</Label>
+          <Description>{text("searchRecursivelyDescription")}</Description>
         </Switch.Content>
       </Switch>
-      {state.status === "idle" ? <PanelEmpty icon={faMagnifyingGlass} title="No search run" description="Enter a path and pattern to inspect bounded remote matches." /> : null}
-      {state.status === "loading" ? <PanelLoading label={`Searching ${requestedSearch?.path ?? path}`} /> : null}
+      {state.status === "idle" ? <PanelEmpty icon={faMagnifyingGlass} title={text("noSearchRun")} description={text("noSearchDescription")} /> : null}
+      {state.status === "loading" ? <PanelLoading label={text("searchingPath", { path: requestedSearch?.path ?? path })} /> : null}
       {state.status === "error" ? <PanelError message={state.error} onRetry={() => requestedSearch && void search(undefined, requestedSearch)} /> : null}
       {state.status === "ready" ? (
         <div className="flex min-w-0 flex-col gap-3">
           {state.value.page.truncated ? (
             <p className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground" role="status">
-              Results are bounded. {state.value.page.nextCursor ? "Load the next page to continue." : "The server returned a truncated result set."}
+              {text("resultsBounded")} {text(state.value.page.nextCursor ? "loadNextPage" : "truncatedResult")}
             </p>
           ) : null}
           <DataGrid
-            aria-label="Filesystem search results"
+            aria-label={text("filesystemSearchResults")}
             columns={columns}
             contentClassName="min-w-[820px]"
             data={state.value.items}
             getRowId={(row) => row.id}
             variant="secondary"
-            renderEmptyState={() => <GridEmpty label="No files matched this search." />}
+            renderEmptyState={() => <GridEmpty label={text("noFilesMatched")} />}
           />
           {state.value.page.nextCursor ? (
             <div className="flex justify-center">
-              <Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => void search(state.value.page.nextCursor)}>Load more matches</Button>
+              <Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => void search(state.value.page.nextCursor)}>{text("loadMoreMatches")}</Button>
             </div>
           ) : null}
         </div>
@@ -1877,6 +1902,7 @@ function SessionFileStorage({
   refreshToken: number;
   destructive: DestructiveActionState;
 }): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const isLinux = platform === "linux";
   const [mounts, setMounts] = useState<LoadState<SessionBoundedPage<SessionMount>>>({ status: "loading" });
   const [memoryFiles, setMemoryFiles] = useState<LoadState<SessionBoundedPage<SessionMemoryFile>>>({ status: "loading" });
@@ -1901,12 +1927,12 @@ function SessionFileStorage({
         : { status: "ready", value: result });
     } catch (error) {
       if (!isCurrent(expected) || sequence !== mountRequestSequence.current) return;
-      if (cursor) toast.danger("Could not load more mounts", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreMountsFailed"), { description: errorMessage(error) });
       else setMounts({ status: "error", error: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && sequence === mountRequestSequence.current) setIsLoadingMoreMounts(false);
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   const loadMemoryFiles = useCallback(async (cursor?: string) => {
     if (!isLinux) return;
@@ -1922,12 +1948,12 @@ function SessionFileStorage({
         : { status: "ready", value: result });
     } catch (error) {
       if (!isCurrent(expected) || sequence !== memoryRequestSequence.current) return;
-      if (cursor) toast.danger("Could not load more memory files", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreMemoryFilesFailed"), { description: errorMessage(error) });
       else setMemoryFiles({ status: "error", error: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && sequence === memoryRequestSequence.current) setIsLoadingMoreMemoryFiles(false);
     }
-  }, [isCurrent, isLinux, routeKey]);
+  }, [isCurrent, isLinux, routeKey, text]);
 
   useEffect(() => {
     mountRequestSequence.current += 1;
@@ -1946,110 +1972,110 @@ function SessionFileStorage({
     try {
       const result = await runWorkbench({ operationId: "session.filesystem.memfiles.add" });
       if (!isCurrent(expected) || sequence !== mutationRequestSequence.current) return;
-      toast.success("Memory file added", { description: result.message });
+      toast.success(text("memoryFileAdded"), { description: result.message });
       await loadMemoryFiles();
     } catch (error) {
       if (isCurrent(expected) && sequence === mutationRequestSequence.current) {
-        notifyWorkbenchFailure("Could not add memory file", "Memory-file outcome unknown", error);
+        notifyWorkbenchFailure(text("memoryFileAddFailed"), text("memoryFileOutcomeUnknown"), error);
       }
     } finally {
       if (isCurrent(expected) && sequence === mutationRequestSequence.current) setIsAddingMemoryFile(false);
     }
-  }, [isAddingMemoryFile, isCurrent, isLinux, loadMemoryFiles, routeKey]);
+  }, [isAddingMemoryFile, isCurrent, isLinux, loadMemoryFiles, routeKey, text]);
 
   const mountColumns = useMemo<DataGridColumn<SessionMount>[]>(() => [
     {
       id: "mount",
-      header: "Mount point",
+      header: text("mountPoint"),
       isRowHeader: true,
       minWidth: 220,
       cell: (mount) => (
         <div className="min-w-0 py-1">
-          <p className="truncate font-mono text-xs text-foreground">{mount.mountPoint || "Not reported"}</p>
-          <p className="mt-0.5 truncate text-[11px] text-muted">{mount.label || mount.volumeName || "Unnamed volume"}</p>
+          <p className="truncate font-mono text-xs text-foreground">{mount.mountPoint || text("notReported")}</p>
+          <p className="mt-0.5 truncate text-[11px] text-muted">{mount.label || mount.volumeName || text("unnamedVolume")}</p>
         </div>
       ),
     },
-    { id: "filesystem", header: "Filesystem", accessorKey: "filesystem", minWidth: 130 },
+    { id: "filesystem", header: text("filesystem"), accessorKey: "filesystem", minWidth: 130 },
     {
       id: "used",
-      header: "Used / total",
+      header: text("usedTotal"),
       minWidth: 180,
       cell: (mount) => <span className="font-mono text-xs text-muted">{formatByteString(mount.usedBytes)} / {formatByteString(mount.totalBytes)}</span>,
     },
     {
       id: "free",
-      header: "Free",
+      header: text("free"),
       minWidth: 120,
       cell: (mount) => <span className="font-mono text-xs text-muted">{formatByteString(mount.freeBytes)}</span>,
     },
-    { id: "options", header: "Options", accessorKey: "options", minWidth: 180 },
-  ], []);
+    { id: "options", header: text("options"), accessorKey: "options", minWidth: 180 },
+  ], [language, text]);
 
   const memoryColumns = useMemo<DataGridColumn<SessionMemoryFile>[]>(() => [
     {
       id: "name",
-      header: "Name",
+      header: text("name"),
       isRowHeader: true,
       minWidth: 240,
       cell: (file) => (
         <div className="min-w-0 py-1">
-          <p className="truncate text-sm font-medium text-foreground">{file.name || "Unnamed memory file"}</p>
+          <p className="truncate text-sm font-medium text-foreground">{file.name || text("unnamedMemoryFile")}</p>
           <p className="mt-0.5 font-mono text-[11px] text-muted">FD {file.fd}</p>
         </div>
       ),
     },
     {
       id: "size",
-      header: "Size",
+      header: text("size"),
       minWidth: 120,
       cell: (file) => <span className="font-mono text-xs text-muted">{formatByteString(file.sizeBytes)}</span>,
     },
     {
       id: "action",
-      header: "Action",
+      header: text("action"),
       align: "end",
       minWidth: 90,
       cell: (file) => (
         <IconButton
           danger
           isDisabled={destructive.isPreparing || destructive.isExecuting}
-          label={`Remove memory file ${file.name || file.fd}`}
+          label={text("removeMemoryFile", { name: file.name || file.fd })}
           icon={faTrash}
           onPress={() => void destructive.prepare({ actionId: "session.filesystem.memfiles.rm", fd: file.fd })}
         />
       ),
     },
-  ], [destructive]);
+  ], [destructive, language, text]);
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <section className="overflow-hidden rounded-xl border border-separator bg-default" aria-labelledby="mounts-heading">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <div>
-            <h3 className="text-sm font-semibold text-foreground" id="mounts-heading">Mounted storage</h3>
-            <p className="mt-0.5 text-xs text-muted">Bounded volume and capacity details reported by this session.</p>
+            <h3 className="text-sm font-semibold text-foreground" id="mounts-heading">{text("mountedStorage")}</h3>
+            <p className="mt-0.5 text-xs text-muted">{text("mountedStorageDescription")}</p>
           </div>
-          <RefreshButton disabled={mounts.status === "loading"} label="Refresh mounts" pending={mounts.status === "loading"} onPress={() => void loadMounts()} />
+          <RefreshButton disabled={mounts.status === "loading"} label={text("refreshMounts")} pending={mounts.status === "loading"} onPress={() => void loadMounts()} />
         </div>
         <div className="border-t border-separator">
-          {mounts.status === "loading" ? <PanelLoading label="Loading mounted storage" /> : null}
+          {mounts.status === "loading" ? <PanelLoading label={text("loadingMountedStorage")} /> : null}
           {mounts.status === "error" ? <div className="p-4"><PanelError message={mounts.error} onRetry={() => void loadMounts()} /></div> : null}
           {mounts.status === "ready" ? (
             <>
-              {mounts.value.page.truncated ? <BoundedNotice nextCursor={mounts.value.page.nextCursor} noun="mounts" /> : null}
+              {mounts.value.page.truncated ? <BoundedNotice nextCursor={mounts.value.page.nextCursor} noun={text("mounts").toLowerCase()} /> : null}
               <DataGrid
-                aria-label="Session mounts"
+                aria-label={text("sessionMounts")}
                 columns={mountColumns}
                 contentClassName="min-w-[860px]"
                 data={mounts.value.items}
                 getRowId={(mount) => mountKey(mount)}
                 variant="secondary"
-                renderEmptyState={() => <GridEmpty label="No mounted storage was reported." />}
+                renderEmptyState={() => <GridEmpty label={text("noMountedStorage")} />}
               />
               {mounts.value.page.nextCursor ? (
                 <div className="flex justify-center px-4 py-3">
-                  <Button isPending={isLoadingMoreMounts} size="sm" variant="tertiary" onPress={() => void loadMounts(mounts.value.page.nextCursor)}>Load more mounts</Button>
+                  <Button isPending={isLoadingMoreMounts} size="sm" variant="tertiary" onPress={() => void loadMounts(mounts.value.page.nextCursor)}>{text("loadMoreMounts")}</Button>
                 </div>
               ) : null}
             </>
@@ -2061,34 +2087,34 @@ function SessionFileStorage({
         <section className="overflow-hidden rounded-xl border border-separator bg-default" aria-labelledby="memory-files-heading">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <div>
-              <h3 className="text-sm font-semibold text-foreground" id="memory-files-heading">Linux memory files</h3>
-              <p className="mt-0.5 text-xs text-muted">Add through a main-owned file picker; removal always requires review.</p>
+              <h3 className="text-sm font-semibold text-foreground" id="memory-files-heading">{text("linuxMemoryFiles")}</h3>
+              <p className="mt-0.5 text-xs text-muted">{text("memoryFilesDescription")}</p>
             </div>
             <div className="flex items-center gap-2">
               <Button isPending={isAddingMemoryFile} size="sm" variant="secondary" onPress={() => void addMemoryFile()}>
-                <FontAwesomeIcon aria-hidden icon={faMemory} /> Add file
+                <FontAwesomeIcon aria-hidden icon={faMemory} /> {text("addFile")}
               </Button>
-              <RefreshButton disabled={memoryFiles.status === "loading"} label="Refresh memory files" pending={memoryFiles.status === "loading"} onPress={() => void loadMemoryFiles()} />
+              <RefreshButton disabled={memoryFiles.status === "loading"} label={text("refreshMemoryFiles")} pending={memoryFiles.status === "loading"} onPress={() => void loadMemoryFiles()} />
             </div>
           </div>
           <div className="border-t border-separator">
-            {memoryFiles.status === "loading" ? <PanelLoading label="Loading memory files" /> : null}
+            {memoryFiles.status === "loading" ? <PanelLoading label={text("loadingMemoryFiles")} /> : null}
             {memoryFiles.status === "error" ? <div className="p-4"><PanelError message={memoryFiles.error} onRetry={() => void loadMemoryFiles()} /></div> : null}
             {memoryFiles.status === "ready" ? (
               <>
-                {memoryFiles.value.page.truncated ? <BoundedNotice nextCursor={memoryFiles.value.page.nextCursor} noun="memory files" /> : null}
+                {memoryFiles.value.page.truncated ? <BoundedNotice nextCursor={memoryFiles.value.page.nextCursor} noun={text("linuxMemoryFiles").toLowerCase()} /> : null}
                 <DataGrid
-                  aria-label="Linux memory files"
+                  aria-label={text("linuxMemoryFiles")}
                   columns={memoryColumns}
                   contentClassName="min-w-[520px]"
                   data={memoryFiles.value.items}
                   getRowId={(file) => file.fd}
                   variant="secondary"
-                  renderEmptyState={() => <GridEmpty label="No Linux memory files were reported." />}
+                  renderEmptyState={() => <GridEmpty label={text("noMemoryFiles")} />}
                 />
                 {memoryFiles.value.page.nextCursor ? (
                   <div className="flex justify-center px-4 py-3">
-                    <Button isPending={isLoadingMoreMemoryFiles} size="sm" variant="tertiary" onPress={() => void loadMemoryFiles(memoryFiles.value.page.nextCursor)}>Load more memory files</Button>
+                    <Button isPending={isLoadingMoreMemoryFiles} size="sm" variant="tertiary" onPress={() => void loadMemoryFiles(memoryFiles.value.page.nextCursor)}>{text("loadMoreMemoryFiles")}</Button>
                   </div>
                 ) : null}
               </>
@@ -2096,7 +2122,7 @@ function SessionFileStorage({
           </div>
         </section>
       ) : (
-        <PanelEmpty icon={faMemory} title="Memory files unavailable" description="In-memory file management is available only for Linux sessions." />
+        <PanelEmpty icon={faMemory} title={text("memoryFilesUnavailable")} description={text("memoryFilesLinuxOnly")} />
       )}
     </div>
   );
@@ -2123,6 +2149,7 @@ function SessionFileInspector({
   onDirectMutation: () => void;
   onEditText: (file: SessionFileEntry) => void;
 }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   const file = selection?.file;
   const canManagePermissions = sessionOperationSupportsPlatform("session.filesystem.chmod", platform);
   const [section, setSection] = useState<FileInspectorSection>(selection?.section ?? "view");
@@ -2239,7 +2266,7 @@ function SessionFileInspector({
       }
     } catch (error) {
       if (isCurrent(expected) && sequence === actionRequestSequence.current && expectedIntent === activeIntentRef.current) {
-        toast.danger("Could not stage file changes", { description: errorMessage(error) });
+        toast.danger(text("stageFileFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (isCurrent(expected) && sequence === actionRequestSequence.current && expectedIntent === activeIntentRef.current) setBusyAction(undefined);
@@ -2258,10 +2285,10 @@ function SessionFileInspector({
     try {
       const result = await runWorkbench({ operationId: "session.filesystem.chmod", path: file.path, fileMode: fileMode.trim(), recursive: false });
       if (!isCurrent(expected) || sequence !== actionRequestSequence.current) return;
-      toast.success("Permissions updated", { description: result.message });
+      toast.success(text("permissionsUpdated"), { description: result.message });
       onDirectMutation();
     } catch (error) {
-      if (isCurrent(expected) && sequence === actionRequestSequence.current) notifyWorkbenchFailure("Could not update permissions", "Permission outcome unknown", error);
+      if (isCurrent(expected) && sequence === actionRequestSequence.current) notifyWorkbenchFailure(text("permissionsUpdateFailed"), text("permissionOutcomeUnknown"), error);
     } finally {
       if (isCurrent(expected) && sequence === actionRequestSequence.current) setBusyAction(undefined);
     }
@@ -2279,10 +2306,10 @@ function SessionFileInspector({
     try {
       const result = await runWorkbench({ operationId: "session.filesystem.chown", path: file.path, uid: uid.trim(), gid: gid.trim(), recursive: false });
       if (!isCurrent(expected) || sequence !== actionRequestSequence.current) return;
-      toast.success("Owner updated", { description: result.message });
+      toast.success(text("ownerUpdated"), { description: result.message });
       onDirectMutation();
     } catch (error) {
-      if (isCurrent(expected) && sequence === actionRequestSequence.current) notifyWorkbenchFailure("Could not update owner", "Owner outcome unknown", error);
+      if (isCurrent(expected) && sequence === actionRequestSequence.current) notifyWorkbenchFailure(text("ownerUpdateFailed"), text("ownerOutcomeUnknown"), error);
     } finally {
       if (isCurrent(expected) && sequence === actionRequestSequence.current) setBusyAction(undefined);
     }
@@ -2301,10 +2328,10 @@ function SessionFileInspector({
         modificationTime: modificationTime.trim(),
       });
       if (!isCurrent(expected) || sequence !== actionRequestSequence.current) return;
-      toast.success("Timestamps updated", { description: result.message });
+      toast.success(text("timestampsUpdated"), { description: result.message });
       onDirectMutation();
     } catch (error) {
-      if (isCurrent(expected) && sequence === actionRequestSequence.current) notifyWorkbenchFailure("Could not update timestamps", "Timestamp outcome unknown", error);
+      if (isCurrent(expected) && sequence === actionRequestSequence.current) notifyWorkbenchFailure(text("timestampsUpdateFailed"), text("timestampOutcomeUnknown"), error);
     } finally {
       if (isCurrent(expected) && sequence === actionRequestSequence.current) setBusyAction(undefined);
     }
@@ -2329,24 +2356,24 @@ function SessionFileInspector({
           <Sheet.Dialog className="h-full">
             <Sheet.CloseTrigger />
             <Sheet.Header>
-              <Sheet.Heading>{file?.name || "File inspector"}</Sheet.Heading>
+              <Sheet.Heading>{file?.name || text("fileInspector")}</Sheet.Heading>
               {file ? <p className="truncate font-mono text-xs text-muted">{file.path}</p> : null}
             </Sheet.Header>
             <Sheet.Body className="min-h-0 overflow-auto">
               {file ? (
                 <div className="flex min-w-0 flex-col gap-5 py-1">
-                  <Segment aria-label="File inspector section" selectedKey={section} size="sm" onSelectionChange={(key) => setSection(String(key) as FileInspectorSection)}>
-                    {!file.isDirectory ? <Segment.Item id="view">View</Segment.Item> : null}
-                    <Segment.Item id="copy">Copy</Segment.Item>
-                    <Segment.Item id="move">Move</Segment.Item>
-                    {canManagePermissions ? <Segment.Item id="permissions">Permissions</Segment.Item> : null}
-                    <Segment.Item id="times">Timestamps</Segment.Item>
+                  <Segment aria-label={text("fileInspectorSection")} selectedKey={section} size="sm" onSelectionChange={(key) => setSection(String(key) as FileInspectorSection)}>
+                    {!file.isDirectory ? <Segment.Item id="view">{text("view")}</Segment.Item> : null}
+                    <Segment.Item id="copy">{text("copy")}</Segment.Item>
+                    <Segment.Item id="move">{text("move")}</Segment.Item>
+                    {canManagePermissions ? <Segment.Item id="permissions">{text("permissions")}</Segment.Item> : null}
+                    <Segment.Item id="times">{text("timestamps")}</Segment.Item>
                   </Segment>
 
                   {section === "view" && !file.isDirectory ? (
                     <div className="flex min-w-0 flex-col gap-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <Segment aria-label="File view" selectedKey={viewMode} size="sm" onSelectionChange={(key) => setViewMode(String(key) as FileViewMode)}>
+                        <Segment aria-label={text("fileView")} selectedKey={viewMode} size="sm" onSelectionChange={(key) => setViewMode(String(key) as FileViewMode)}>
                           <Segment.Item id="cat">Cat</Segment.Item>
                           <Segment.Item id="head">Head</Segment.Item>
                           <Segment.Item id="tail">Tail</Segment.Item>
@@ -2364,28 +2391,28 @@ function SessionFileInspector({
                                 else onEditText(file);
                               }}
                             >
-                              <FontAwesomeIcon aria-hidden icon={faPen} /> {viewingHex
-                                ? isEditing ? "Cancel hex edit" : "Edit hex"
-                                : "Edit"}
+                              <FontAwesomeIcon aria-hidden icon={faPen} /> {text(viewingHex
+                                ? isEditing ? "cancelHexEdit" : "editHex"
+                                : "edit")}
                             </Button>
                           ) : null}
                           {viewingHex && isEditing ? (
                             <Button isDisabled={!editValid || actionLocked} isPending={busyAction === "save"} size="sm" onPress={() => void stageAndReview()}>
-                              Review save
+                              {text("reviewSave")}
                             </Button>
                           ) : null}
                         </div>
                       </div>
-                      {viewState.status === "loading" || viewState.status === "idle" ? <PanelLoading label={`Loading ${viewMode} view`} /> : null}
+                      {viewState.status === "loading" || viewState.status === "idle" ? <PanelLoading label={text("loadingFileView", { mode: viewMode })} /> : null}
                       {viewState.status === "error" ? <PanelError message={viewState.error} onRetry={() => void loadView()} /> : null}
                       {viewState.status === "ready" ? (
                         <div className="flex min-w-0 flex-col gap-3">
                           <FileViewSummary value={viewState.value} />
                           {viewingHex && isEditing ? (
                             <div className="flex flex-col gap-2">
-                              <Label htmlFor="session-file-editor">{isHexFileView(viewState.value) ? "Hex bytes" : "UTF-8 text"}</Label>
+                              <Label htmlFor="session-file-editor">{text(isHexFileView(viewState.value) ? "hexBytes" : "utf8Text")}</Label>
                               <TextArea
-                                aria-label={isHexFileView(viewState.value) ? "Hex bytes" : "UTF-8 text"}
+                                aria-label={text(isHexFileView(viewState.value) ? "hexBytes" : "utf8Text")}
                                 className="min-h-80 w-full font-mono text-xs"
                                 id="session-file-editor"
                                 spellCheck={false}
@@ -2393,11 +2420,11 @@ function SessionFileInspector({
                                 variant="secondary"
                                 onChange={(event) => setEditDraft(event.target.value)}
                               />
-                              {!editValid ? <p className="text-xs text-danger">Content must fit within 64 KiB; hex must be contiguous even-length hexadecimal.</p> : null}
+                              {!editValid ? <p className="text-xs text-danger">{text("editContentLimit")}</p> : null}
                             </div>
                           ) : (
                             <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded-xl border border-separator bg-default p-4 font-mono text-xs leading-relaxed text-foreground">
-                              {fileViewContent(viewState.value) || "(empty file)"}
+                              {fileViewContent(viewState.value) || text("emptyFile")}
                             </pre>
                           )}
                         </div>
@@ -2408,11 +2435,11 @@ function SessionFileInspector({
                   {section === "copy" || section === "move" ? (
                     <div className="flex flex-col gap-4">
                       <div>
-                        <h3 className="text-sm font-semibold text-foreground">{section === "copy" ? "Copy remote item" : "Move remote item"}</h3>
-                        <p className="mt-1 text-xs text-muted">The exact source and destination are reviewed before execution.</p>
+                        <h3 className="text-sm font-semibold text-foreground">{text(section === "copy" ? "copyRemoteItem" : "moveRemoteItem")}</h3>
+                        <p className="mt-1 text-xs text-muted">{text("reviewSourceDestination")}</p>
                       </div>
                       <TextField value={destination} variant="secondary" onChange={setDestination}>
-                        <Label>Destination path</Label>
+                        <Label>{text("destinationPath")}</Label>
                         <Input className="font-mono text-xs" placeholder={file.path} />
                       </TextField>
                       <Button
@@ -2424,7 +2451,7 @@ function SessionFileInspector({
                           ? { actionId: "session.filesystem.cp", source: file.path, destination: destination.trim() }
                           : { actionId: "session.filesystem.mv", source: file.path, destination: destination.trim() })}
                       >
-                        Review {section}
+                        {text(section === "copy" ? "reviewCopy" : "reviewMove")}
                       </Button>
                     </div>
                   ) : null}
@@ -2433,23 +2460,23 @@ function SessionFileInspector({
                     canManagePermissions ? (
                       <div className="flex flex-col gap-5">
                         <div>
-                          <h3 className="text-sm font-semibold text-foreground">Permissions and owner</h3>
-                          <p className="mt-1 text-xs text-muted">Nonrecursive changes run directly. Recursive changes always require review.</p>
+                          <h3 className="text-sm font-semibold text-foreground">{text("permissionsOwner")}</h3>
+                          <p className="mt-1 text-xs text-muted">{text("nonrecursiveNotice")}</p>
                         </div>
                         <Switch isSelected={recursive} onChange={setRecursive}>
                           <Switch.Control><Switch.Thumb /></Switch.Control>
                           <Switch.Content>
-                            <Label>Apply recursively</Label>
-                            <Description>Include all descendants beneath this path.</Description>
+                            <Label>{text("applyRecursively")}</Label>
+                            <Description>{text("includeDescendants")}</Description>
                           </Switch.Content>
                         </Switch>
                         <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
                           <TextField value={fileMode} variant="secondary" onChange={setFileMode}>
-                            <Label>File mode</Label>
+                            <Label>{text("fileMode")}</Label>
                             <Input className="font-mono text-xs" placeholder="0600" />
                           </TextField>
                           <Button isDisabled={!fileMode.trim() || actionLocked} isPending={busyAction === "chmod" || destructive.isPreparing} size="sm" onPress={() => void applyMode()}>
-                            {recursive ? "Review mode change" : "Apply mode"}
+                            {text(recursive ? "reviewModeChange" : "applyMode")}
                           </Button>
                         </div>
                         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -2462,23 +2489,23 @@ function SessionFileInspector({
                             <Input className="font-mono text-xs" />
                           </TextField>
                           <Button isDisabled={!uid.trim() || !gid.trim() || actionLocked} isPending={busyAction === "chown" || destructive.isPreparing} size="sm" onPress={() => void applyOwner()}>
-                            {recursive ? "Review owner change" : "Apply owner"}
+                            {text(recursive ? "reviewOwnerChange" : "applyOwner")}
                           </Button>
                         </div>
                       </div>
-                    ) : <PanelUnavailable title="Permissions unavailable" description="Remote chmod and chown are available only for Linux sessions." />
+                    ) : <PanelUnavailable title={text("permissionsUnavailable")} description={text("permissionsLinuxOnly")} />
                   ) : null}
 
                   {section === "times" ? (
                     <div className="flex flex-col gap-4">
                       <div>
-                        <h3 className="text-sm font-semibold text-foreground">Remote timestamps</h3>
-                        <p className="mt-1 text-xs text-muted">Choose access and modification times in your local time zone.</p>
+                        <h3 className="text-sm font-semibold text-foreground">{text("remoteTimestamps")}</h3>
+                        <p className="mt-1 text-xs text-muted">{text("chooseLocalTimes")}</p>
                       </div>
-                      <DateTimePickerField label="Access time" value={accessTime} onChange={setAccessTime} />
-                      <DateTimePickerField label="Modification time" value={modificationTime} onChange={setModificationTime} />
+                      <DateTimePickerField label={text("accessTime")} value={accessTime} onChange={setAccessTime} />
+                      <DateTimePickerField label={text("modificationTime")} value={modificationTime} onChange={setModificationTime} />
                       <Button className="self-start" isDisabled={!accessTime.trim() || !modificationTime.trim() || actionLocked} isPending={busyAction === "chtimes"} size="sm" onPress={() => void applyTimes()}>
-                        Apply timestamps
+                        {text("applyTimestamps")}
                       </Button>
                     </div>
                   ) : null}
@@ -2486,7 +2513,7 @@ function SessionFileInspector({
               ) : null}
             </Sheet.Body>
             <Sheet.Footer>
-              <Button isDisabled={actionLocked} size="sm" variant="secondary" onPress={onClose}>Close</Button>
+              <Button isDisabled={actionLocked} size="sm" variant="secondary" onPress={onClose}>{text("close")}</Button>
             </Sheet.Footer>
           </Sheet.Dialog>
         </Sheet.Content>
@@ -2496,20 +2523,22 @@ function SessionFileInspector({
 }
 
 function FileViewSummary({ value }: { value: FileViewResult }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg bg-default px-3 py-2" aria-live="polite">
       <Chip color={value.truncated ? "warning" : "success"} size="sm" variant="soft">
-        {value.truncated ? "Truncated at 64 KiB" : "Complete file"}
+        {text(value.truncated ? "truncatedAt64" : "completeFile")}
       </Chip>
-      <span className="text-xs tabular-nums text-muted">{formatBytes(value.bytesRead)} read</span>
+      <span className="text-xs tabular-nums text-muted">{text("bytesRead", { size: formatBytes(value.bytesRead) })}</span>
       <span className="min-w-0 truncate font-mono text-[11px] text-muted">
-        {value.sha256 ? `SHA-256 ${value.sha256}` : "Digest unavailable for a partial view"}
+        {value.sha256 ? `SHA-256 ${value.sha256}` : text("digestUnavailable")}
       </span>
     </div>
   );
 }
 
 export function SessionProcessesPanel({ route, session, processNavigation, onPopOutPanel }: SessionWorkspacePanelContext): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const routeKey = workspaceRouteKey(route);
   const platform = normalizedPlatform(session.os);
   const isWindows = platform === "windows";
@@ -2541,11 +2570,11 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
     try {
       await onPopOutPanel("processes");
     } catch (error) {
-      if (isCurrent(expected)) toast.danger("Could not pop out processes", { description: errorMessage(error) });
+      if (isCurrent(expected)) toast.danger(text("popOutProcessesFailed"), { description: errorMessage(error) });
     } finally {
       if (isCurrent(expected)) setIsPoppingOut(false);
     }
-  }, [isCurrent, onPopOutPanel, routeKey]);
+  }, [isCurrent, onPopOutPanel, routeKey, text]);
 
   const loadProcesses = useCallback(async (cursor?: string, requestedQuery = debouncedQuery) => {
     const expected = routeKey;
@@ -2571,12 +2600,12 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
       }
     } catch (error) {
       if (!isCurrent(expected) || sequence !== processRequestSequence.current) return;
-      if (cursor) toast.danger("Could not load more processes", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreProcessesFailed"), { description: errorMessage(error) });
       else setProcesses({ status: "error", error: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && sequence === processRequestSequence.current) setIsLoadingMoreProcesses(false);
     }
-  }, [debouncedQuery, isCurrent, routeKey]);
+  }, [debouncedQuery, isCurrent, routeKey, text]);
 
   const loadServices = useCallback(async (cursor?: string, requestedQuery = debouncedQuery) => {
     if (!isWindows) return;
@@ -2600,12 +2629,12 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
         : { status: "ready", value: result });
     } catch (error) {
       if (!isCurrent(expected) || sequence !== serviceRequestSequence.current) return;
-      if (cursor) toast.danger("Could not load more services", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreServicesFailed"), { description: errorMessage(error) });
       else setServices({ status: "error", error: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && sequence === serviceRequestSequence.current) setIsLoadingMoreServices(false);
     }
-  }, [debouncedQuery, isCurrent, isWindows, routeKey]);
+  }, [debouncedQuery, isCurrent, isWindows, routeKey, text]);
 
   useEffect(() => {
     processRequestSequence.current += 1;
@@ -2657,14 +2686,14 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
         dumpTimeoutSeconds: 120,
       });
       if (!isCurrent(expected)) return;
-      if (result.status === "saved") toast.success("Process dump saved", { description: result.suggestedBasename });
-      else toast.info("Process dump canceled");
+      if (result.status === "saved") toast.success(text("processDumpSaved"), { description: result.suggestedBasename });
+      else toast.info(text("processDumpCanceled"));
     } catch (error) {
-      if (isCurrent(expected)) toast.danger("Process dump failed", { description: errorMessage(error) });
+      if (isCurrent(expected)) toast.danger(text("processDumpFailed"), { description: errorMessage(error) });
     } finally {
       if (isCurrent(expected)) setBusyProcess(undefined);
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   const openService = useCallback(async (service: SessionService) => {
     const expected = routeKey;
@@ -2675,12 +2704,12 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
       if (isCurrent(expected) && requestSequence === serviceDetailRequestSequence.current) setSelectedService(detail);
     } catch (error) {
       if (isCurrent(expected) && requestSequence === serviceDetailRequestSequence.current) {
-        toast.danger("Could not load service", { description: errorMessage(error) });
+        toast.danger(text("serviceLoadFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (isCurrent(expected) && requestSequence === serviceDetailRequestSequence.current) setReadingServiceName(undefined);
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   const startService = useCallback(async (service: SessionService) => {
     const expected = routeKey;
@@ -2689,14 +2718,14 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
     try {
       const result = await runWorkbench({ operationId: "session.service.start", name: service.name });
       if (!isCurrent(expected)) return;
-      toast.success("Service start requested", { description: result.displayName || result.name });
+      toast.success(text("serviceStartRequested"), { description: result.displayName || result.name });
       await loadServices(undefined, debouncedQuery);
     } catch (error) {
-      if (isCurrent(expected)) notifyWorkbenchFailure("Could not start service", "Service outcome unknown", error);
+      if (isCurrent(expected)) notifyWorkbenchFailure(text("serviceStartFailed"), text("serviceOutcomeUnknown"), error);
     } finally {
       if (isCurrent(expected)) setStartingServiceName(undefined);
     }
-  }, [debouncedQuery, isCurrent, loadServices, routeKey]);
+  }, [debouncedQuery, isCurrent, loadServices, routeKey, text]);
 
   const processRows = useMemo(
     () => processes.status === "ready"
@@ -2709,52 +2738,52 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
   const processColumns = useMemo<DataGridColumn<SessionProcess>[]>(() => [
     {
       id: "process",
-      header: "Process",
+      header: text("process"),
       isRowHeader: true,
       minWidth: 240,
       cell: (process) => (
         <div className="min-w-0 py-1" style={{ paddingInlineStart: `${(processDepth.get(process.pid) ?? 0) * 16}px` }}>
-          <p className="truncate text-sm font-medium text-foreground">{process.executable || "Unnamed process"}</p>
+          <p className="truncate text-sm font-medium text-foreground">{process.executable || text("unnamedProcess")}</p>
           <p className="truncate font-mono text-[11px] text-muted">PID {process.pid}</p>
         </div>
       ),
     },
-    { id: "owner", header: "Owner", accessorKey: "owner", allowsSorting: true, minWidth: 160 },
+    { id: "owner", header: text("owner"), accessorKey: "owner", allowsSorting: true, minWidth: 160 },
     {
       id: "parent",
-      header: "Parent PID",
+      header: text("parentPid"),
       accessorKey: "parentPid",
       allowsSorting: true,
       minWidth: 110,
       cell: (process) => <span className="font-mono text-xs text-muted">{process.parentPid}</span>,
     },
-    { id: "arch", header: "Architecture", accessorKey: "architecture", minWidth: 130 },
+    { id: "arch", header: text("architecture"), accessorKey: "architecture", minWidth: 130 },
     {
       id: "actions",
-      header: "Actions",
+      header: text("actions"),
       align: "end",
       minWidth: canDumpProcesses ? 140 : 90,
       cell: (process) => (
         <div className="flex justify-end gap-1">
           {canDumpProcesses ? (
-            <IconButton isPending={busyProcess === process.pid} label={`Dump process ${process.pid}`} icon={faDownload} onPress={() => void dumpProcess(process)} />
+            <IconButton isPending={busyProcess === process.pid} label={text("dumpProcess", { pid: process.pid })} icon={faDownload} onPress={() => void dumpProcess(process)} />
           ) : null}
           <IconButton
             danger
             isDisabled={destructive.isPreparing || destructive.isExecuting}
-            label={`Terminate process ${process.pid}`}
+            label={text("terminateProcess", { pid: process.pid })}
             icon={faStop}
             onPress={() => void destructive.prepare({ actionId: "session.process.terminate", pid: process.pid, force: false })}
           />
         </div>
       ),
     },
-  ], [busyProcess, canDumpProcesses, destructive, dumpProcess, processDepth]);
+  ], [busyProcess, canDumpProcesses, destructive, dumpProcess, language, processDepth, text]);
 
   const serviceColumns = useMemo<DataGridColumn<SessionService>[]>(() => [
     {
       id: "service",
-      header: "Service",
+      header: text("service"),
       isRowHeader: true,
       minWidth: 260,
       cell: (service) => (
@@ -2766,30 +2795,30 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
     },
     {
       id: "status",
-      header: "Status",
+      header: text("status"),
       accessorKey: "status",
       allowsSorting: true,
       minWidth: 120,
       cell: (service) => <ServiceStatus status={service.status} />,
     },
-    { id: "account", header: "Account", accessorKey: "account", minWidth: 180 },
+    { id: "account", header: text("account"), accessorKey: "account", minWidth: 180 },
     {
       id: "actions",
-      header: "Actions",
+      header: text("actions"),
       align: "end",
       minWidth: 180,
       cell: (service) => (
         <div className="flex justify-end gap-1">
           <IconButton
             isPending={readingServiceName === service.name}
-            label={`View ${service.displayName || service.name} details`}
+            label={text("viewServiceDetails", { name: service.displayName || service.name })}
             icon={faEye}
             onPress={() => void openService(service)}
           />
           {serviceCanStart(service.status) ? (
             <IconButton
               isPending={startingServiceName === service.name}
-              label={`Start ${service.displayName || service.name}`}
+              label={text("startService", { name: service.displayName || service.name })}
               icon={faPlay}
               onPress={() => void startService(service)}
             />
@@ -2798,7 +2827,7 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
             <IconButton
               danger
               isDisabled={destructive.isPreparing || destructive.isExecuting}
-              label={`Stop ${service.displayName || service.name}`}
+              label={text("stopService", { name: service.displayName || service.name })}
               icon={faStop}
               onPress={() => void destructive.prepare({ actionId: "session.service.stop", name: service.name })}
             />
@@ -2806,7 +2835,7 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
         </div>
       ),
     },
-  ], [destructive, openService, readingServiceName, startService, startingServiceName]);
+  ], [destructive, language, openService, readingServiceName, startService, startingServiceName, text]);
 
   const activeState = section === "services" ? services : processes;
 
@@ -2815,14 +2844,14 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
       <PanelShell
         fill
         icon={faMicrochip}
-        title="Processes"
-        description="Inspect bounded process details and Windows service state."
+        title={text("processes")}
+        description={text("processesDescription")}
         action={<div className="flex items-center gap-2">
-          <RefreshButton label={`Refresh ${section}`} pending={activeState.status === "loading"} onPress={() => void (section === "services" ? loadServices(undefined, debouncedQuery) : loadProcesses(undefined, debouncedQuery))} />
+          <RefreshButton label={text(section === "services" ? "refreshServices" : "refreshProcesses")} pending={activeState.status === "loading"} onPress={() => void (section === "services" ? loadServices(undefined, debouncedQuery) : loadProcesses(undefined, debouncedQuery))} />
           {onPopOutPanel ? (
             <Tooltip delay={250}>
               <Button
-                aria-label="Pop out processes"
+                aria-label={text("popOutProcesses")}
                 isIconOnly
                 isPending={isPoppingOut}
                 size="sm"
@@ -2831,7 +2860,7 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
               >
                 <FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} />
               </Button>
-              <Tooltip.Content>Pop out processes</Tooltip.Content>
+              <Tooltip.Content>{text("popOutProcesses")}</Tooltip.Content>
             </Tooltip>
           ) : null}
         </div>}
@@ -2840,28 +2869,28 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               {isWindows ? (
-                <Segment aria-label="Process inventory" className="shrink-0" selectedKey={section} size="sm" onSelectionChange={(key) => {
+                <Segment aria-label={text("processInventory")} className="shrink-0" selectedKey={section} size="sm" onSelectionChange={(key) => {
                   serviceDetailRequestSequence.current += 1;
                   setReadingServiceName(undefined);
                   setSelectedProcess(undefined);
                   setSelectedService(undefined);
                   setSection(String(key) as "processes" | "services");
                 }}>
-                  <Segment.Item id="processes">Processes</Segment.Item>
-                  <Segment.Item id="services">Services</Segment.Item>
+                  <Segment.Item id="processes">{text("processes")}</Segment.Item>
+                  <Segment.Item id="services">{text("services")}</Segment.Item>
                 </Segment>
               ) : null}
               {section === "processes" ? (
-                <Segment aria-label="Process view" className="shrink-0" selectedKey={processView} size="sm" onSelectionChange={(key) => {
+                <Segment aria-label={text("processView")} className="shrink-0" selectedKey={processView} size="sm" onSelectionChange={(key) => {
                   setSelectedProcess(undefined);
                   setProcessView(String(key) as "list" | "tree");
                 }}>
-                  <Segment.Item id="list">List</Segment.Item>
-                  <Segment.Item id="tree">Tree</Segment.Item>
+                  <Segment.Item id="list">{text("list")}</Segment.Item>
+                  <Segment.Item id="tree">{text("tree")}</Segment.Item>
                 </Segment>
               ) : null}
             </div>
-            <SearchField aria-label={`Filter ${section}`} className="w-full min-w-0 flex-[1_1_18rem] sm:max-w-sm" value={query} variant="secondary" onChange={(value) => {
+            <SearchField aria-label={text(section === "services" ? "filterServices" : "filterProcesses")} className="w-full min-w-0 flex-[1_1_18rem] sm:max-w-sm" value={query} variant="secondary" onChange={(value) => {
               serviceDetailRequestSequence.current += 1;
               setReadingServiceName(undefined);
               setSelectedProcess(undefined);
@@ -2870,20 +2899,20 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
             }}>
               <SearchField.Group>
                 <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
-                <SearchField.Input placeholder={section === "services" ? "Filter service, account, or path" : "Filter processes, pid:1234, or owner:foo"} />
+                <SearchField.Input placeholder={text(section === "services" ? "filterServicePlaceholder" : "filterProcessPlaceholder")} />
                 <SearchField.ClearButton />
               </SearchField.Group>
             </SearchField>
           </div>
           {activeState.status === "ready" ? (
             <div className="flex min-w-0 shrink-0 justify-end break-words text-right [&>p]:min-w-0">
-              <InventoryCount loaded={activeState.value.items.length} noun={section} page={activeState.value.page} query={debouncedQuery} />
+              <InventoryCount loaded={activeState.value.items.length} noun={text(section === "services" ? "services" : "processes").toLowerCase()} page={activeState.value.page} query={debouncedQuery} />
             </div>
           ) : null}
 
           {section === "processes" ? (
             <>
-              {processes.status === "loading" ? <div className="min-h-0 flex-1 overflow-auto"><PanelLoading label="Loading processes" /></div> : null}
+              {processes.status === "loading" ? <div className="min-h-0 flex-1 overflow-auto"><PanelLoading label={text("loadingProcesses")} /></div> : null}
               {processes.status === "error" ? <div className="min-h-0 flex-1 overflow-auto"><PanelError message={processes.error} onRetry={() => void loadProcesses(undefined, debouncedQuery)} /></div> : null}
               {processes.status === "ready" ? (
                 <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-separator bg-background">
@@ -2892,7 +2921,7 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
                       <div className="flex h-full min-h-0 flex-col overflow-hidden">
                         <div className="min-h-0 flex-1 overflow-hidden">
                           <DataGrid
-                            aria-label={processView === "tree" ? "Session process tree" : "Session processes"}
+                            aria-label={text(processView === "tree" ? "sessionProcessTree" : "sessionProcesses")}
                             className="session-processes-grid h-full rounded-none bg-transparent p-0"
                             columns={processColumns}
                             contentClassName="min-w-[850px]"
@@ -2901,21 +2930,21 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
                             scrollContainerClassName="h-full max-h-full overflow-auto overscroll-contain rounded-none"
                             variant="secondary"
                             onRowAction={(key) => setSelectedProcess(processes.value.items.find((process) => process.pid === Number(key)))}
-                            renderEmptyState={() => <GridEmpty label={debouncedQuery ? "No processes match this search." : "No processes were reported."} />}
+                            renderEmptyState={() => <GridEmpty label={text(debouncedQuery ? "noMatchingProcesses" : "noProcesses")} />}
                           />
                         </div>
                         {processes.value.page.truncated || processes.value.page.nextCursor || processView === "tree" ? (
                           <div className="flex max-h-28 shrink-0 flex-col items-center gap-2 overflow-auto border-t border-separator px-3 py-2">
-                            {processes.value.page.truncated && !processes.value.page.nextCursor ? <BoundedNotice nextCursor={undefined} noun="processes" /> : null}
-                            {processView === "tree" && processRows.length > 0 ? <p className="text-xs text-muted">Hierarchy reflects the currently loaded process pages.</p> : null}
-                            {processes.value.page.nextCursor ? <Button className="shrink-0" isPending={isLoadingMoreProcesses} size="sm" variant="tertiary" onPress={() => void loadProcesses(processes.value.page.nextCursor, debouncedQuery)}>Load more processes</Button> : null}
+                            {processes.value.page.truncated && !processes.value.page.nextCursor ? <BoundedNotice nextCursor={undefined} noun={text("processes").toLowerCase()} /> : null}
+                            {processView === "tree" && processRows.length > 0 ? <p className="text-xs text-muted">{text("loadedHierarchy")}</p> : null}
+                            {processes.value.page.nextCursor ? <Button className="shrink-0" isPending={isLoadingMoreProcesses} size="sm" variant="tertiary" onPress={() => void loadProcesses(processes.value.page.nextCursor, debouncedQuery)}>{text("loadMoreProcesses")}</Button> : null}
                           </div>
                         ) : null}
                       </div>
                     </Resizable.Panel>
                     {selectedProcess ? (
                       <>
-                        <Resizable.Handle aria-label="Resize process details" type="line" variant="secondary" withIndicator />
+                        <Resizable.Handle aria-label={text("resizeProcessDetails")} type="line" variant="secondary" withIndicator />
                         <Resizable.Panel defaultSize="340px" groupResizeBehavior="preserve-pixel-size" id="process-details" maxSize="65%" minSize="240px">
                           <ProcessDetail key={selectedProcess.pid} process={selectedProcess} onClose={() => setSelectedProcess(undefined)} />
                         </Resizable.Panel>
@@ -2927,13 +2956,13 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
             </>
           ) : (
             <div className="min-h-0 flex-1 space-y-4 overflow-auto overscroll-contain">
-              {services.status === "loading" ? <PanelLoading label="Loading services" /> : null}
+              {services.status === "loading" ? <PanelLoading label={text("loadingServices")} /> : null}
               {services.status === "error" ? <PanelError message={services.error} onRetry={() => void loadServices(undefined, debouncedQuery)} /> : null}
               {services.status === "ready" ? (
                 <>
-                  {services.value.page.truncated ? <BoundedNotice nextCursor={services.value.page.nextCursor} noun="services" /> : null}
+                  {services.value.page.truncated ? <BoundedNotice nextCursor={services.value.page.nextCursor} noun={text("services").toLowerCase()} /> : null}
                   <DataGrid
-                    aria-label="Windows services"
+                    aria-label={text("windowsServices")}
                     columns={serviceColumns}
                     contentClassName="min-w-[760px]"
                     data={services.value.items}
@@ -2943,9 +2972,9 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
                       const service = services.value.items.find((candidate) => candidate.name === String(key));
                       if (service) void openService(service);
                     }}
-                    renderEmptyState={() => <GridEmpty label={debouncedQuery ? "No services match this search." : "No services were reported."} />}
+                    renderEmptyState={() => <GridEmpty label={text(debouncedQuery ? "noMatchingServices" : "noServices")} />}
                   />
-                  {services.value.page.nextCursor ? <div className="flex justify-center"><Button isPending={isLoadingMoreServices} size="sm" variant="tertiary" onPress={() => void loadServices(services.value.page.nextCursor, debouncedQuery)}>Load more services</Button></div> : null}
+                  {services.value.page.nextCursor ? <div className="flex justify-center"><Button isPending={isLoadingMoreServices} size="sm" variant="tertiary" onPress={() => void loadServices(services.value.page.nextCursor, debouncedQuery)}>{text("loadMoreServices")}</Button></div> : null}
                 </>
               ) : null}
               {selectedService ? <ServiceDetail service={selectedService} /> : null}
@@ -2964,6 +2993,7 @@ export function SessionEnvironmentPanel({
   onOperationSubmitted,
   isTargetTransitionPending,
 }: SessionWorkspacePanelContext): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const routeKey = workspaceRouteKey(route);
   const [state, setState] = useState<LoadState<SessionBoundedPage<SessionEnvironmentEntry>>>({ status: "loading" });
   const [environmentQuery, setEnvironmentQuery] = useState("");
@@ -2979,9 +3009,9 @@ export function SessionEnvironmentPanel({
   const writeCapability = snapshot.targetContext.capabilities.find((capability) => capability.id === "target.environment.write");
   const writeUnavailableReason = writeCapability?.available
     ? undefined
-    : writeCapability?.reason?.message ?? "Environment changes are unavailable for this session.";
+    : writeCapability?.reason?.message ?? text("environmentUnavailable");
   const mutationUnavailableReason = isTargetTransitionPending
-    ? "Wait for the session switch to finish before changing environment variables."
+    ? text("waitForSessionSwitch")
     : writeUnavailableReason;
 
   const load = useCallback(async (cursor?: string) => {
@@ -3002,12 +3032,12 @@ export function SessionEnvironmentPanel({
         : { status: "ready", value: result });
     } catch (error) {
       if (!isCurrent(expected) || sequence !== listRequestSequence.current) return;
-      if (cursor) toast.danger("Could not load more environment variables", { description: errorMessage(error) });
+      if (cursor) toast.danger(text("loadMoreEnvironmentFailed"), { description: errorMessage(error) });
       else setState({ status: "error", error: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && sequence === listRequestSequence.current) setIsLoadingMore(false);
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   useEffect(() => {
     listRequestSequence.current += 1;
@@ -3046,11 +3076,11 @@ export function SessionEnvironmentPanel({
       const result = await runWorkbench({ operationId: "session.environment.reveal", name });
       if (isCurrent(expected) && sequence === revealRequestSequence.current) setRevealed((current) => ({ ...current, [name]: result }));
     } catch (error) {
-      if (isCurrent(expected) && sequence === revealRequestSequence.current) toast.danger("Could not reveal value", { description: errorMessage(error) });
+      if (isCurrent(expected) && sequence === revealRequestSequence.current) toast.danger(text("revealValueFailed"), { description: errorMessage(error) });
     } finally {
       if (isCurrent(expected) && sequence === revealRequestSequence.current) setRevealingName(undefined);
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   const acceptMutation = useCallback((operation: TargetOperationRecord): boolean => {
     if (!isCurrent(routeKey) || !onOperationSubmitted(operation)) return false;
@@ -3068,22 +3098,22 @@ export function SessionEnvironmentPanel({
       const result = await window.sliver.submitTargetOperation(input);
       if (!isCurrent(expected) || clearingNameRef.current !== name) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not clear environment variable", {
-          description: result.error ?? "The environment update was rejected.",
+        toast.danger(text("clearEnvironmentFailed"), {
+          description: result.error ?? text("environmentRejected"),
         });
         return;
       }
       if (!acceptMutation(result.value)) return;
       if (["failed", "canceled", "partial", "outcome-unknown", "target-disappeared"].includes(result.value.state)) {
-        toast.danger("Could not clear environment variable", {
-          description: result.value.message ?? "The environment update did not complete.",
+        toast.danger(text("clearEnvironmentFailed"), {
+          description: result.value.message ?? text("environmentDidNotComplete"),
         });
         return;
       }
-      toast.success("Environment variable cleared", { description: name });
+      toast.success(text("environmentCleared"), { description: name });
     } catch (error) {
       if (isCurrent(expected) && clearingNameRef.current === name) {
-        toast.danger("Could not clear environment variable", { description: errorMessage(error) });
+        toast.danger(text("clearEnvironmentFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (isCurrent(expected) && clearingNameRef.current === name) {
@@ -3091,24 +3121,24 @@ export function SessionEnvironmentPanel({
         setClearingName(undefined);
       }
     }
-  }, [acceptMutation, isCurrent, mutationUnavailableReason, routeKey]);
+  }, [acceptMutation, isCurrent, mutationUnavailableReason, routeKey, text]);
 
   const columns = useMemo<DataGridColumn<SessionEnvironmentEntry>[]>(() => [
     {
       id: "name",
-      header: "Name",
+      header: text("name"),
       isRowHeader: true,
       minWidth: 240,
       cell: (entry) => (
         <div className="flex items-center gap-2 py-1">
           <span className="font-mono text-xs font-medium text-foreground">{entry.name}</span>
-          {entry.sensitive ? <Chip color="warning" size="sm" variant="soft">Sensitive</Chip> : null}
+          {entry.sensitive ? <Chip color="warning" size="sm" variant="soft">{text("sensitive")}</Chip> : null}
         </div>
       ),
     },
     {
       id: "value",
-      header: "Value",
+      header: text("value"),
       minWidth: 360,
       cell: (entry) => {
         const revealResult = revealed[entry.name];
@@ -3117,7 +3147,7 @@ export function SessionEnvironmentPanel({
           return (
             <div className="min-w-0">
               <p className="break-all font-mono text-xs text-foreground">{revealResult.value}</p>
-              <p className="mt-1 text-[11px] text-warning">Hidden again at {formatTime(revealResult.expiresAt)}</p>
+              <p className="mt-1 text-[11px] text-warning">{text("hiddenAgainAt", { time: formatTime(revealResult.expiresAt, language) })}</p>
             </div>
           );
         }
@@ -3126,7 +3156,7 @@ export function SessionEnvironmentPanel({
     },
     {
       id: "actions",
-      header: "Actions",
+      header: text("actions"),
       align: "end",
       width: 200,
       minWidth: 200,
@@ -3136,24 +3166,24 @@ export function SessionEnvironmentPanel({
         <div className="flex justify-end gap-1">
           {entry.redacted ? (
             <Button
-              aria-label={`Reveal ${entry.name}`}
+              aria-label={text("revealNamed", { name: entry.name })}
               isPending={revealingName === entry.name}
               size="sm"
               variant="tertiary"
               onPress={() => void reveal(entry.name)}
             >
-              <FontAwesomeIcon aria-hidden icon={faEye} /> Reveal
+              <FontAwesomeIcon aria-hidden icon={faEye} /> {text("reveal")}
             </Button>
           ) : null}
           <IconButton
-            label={`Edit ${entry.name}`}
+            label={text("editNamed", { name: entry.name })}
             icon={faPen}
             isDisabled={Boolean(mutationUnavailableReason) || Boolean(clearingName)}
             onPress={() => setEditor({ mode: "edit", entry })}
           />
           <IconButton
             danger
-            label={`Clear ${entry.name}`}
+            label={text("clearNamed", { name: entry.name })}
             icon={faTrash}
             isDisabled={Boolean(mutationUnavailableReason) || (Boolean(clearingName) && clearingName !== entry.name)}
             isPending={clearingName === entry.name}
@@ -3162,7 +3192,7 @@ export function SessionEnvironmentPanel({
         </div>
       ),
     },
-  ], [clear, clearingName, mutationUnavailableReason, reveal, revealed, revealingName]);
+  ], [clear, clearingName, language, mutationUnavailableReason, reveal, revealed, revealingName, text]);
   const normalizedEnvironmentQuery = normalizeFuzzyQuery(environmentQuery);
   const filteredEnvironmentEntries = useMemo(
     () => state.status === "ready"
@@ -3175,8 +3205,8 @@ export function SessionEnvironmentPanel({
     <>
       <PanelShell
         icon={faTerminal}
-        title="Environment"
-        description={`Sensitive values stay redacted until explicitly revealed and automatically hide at expiry.${mutationUnavailableReason ? ` ${mutationUnavailableReason}` : ""}`}
+        title={text("environment")}
+        description={`${text("environmentDescription")}${mutationUnavailableReason ? ` ${mutationUnavailableReason}` : ""}`}
         action={(
           <div className="flex items-center gap-2">
             <Button
@@ -3184,26 +3214,26 @@ export function SessionEnvironmentPanel({
               size="sm"
               onPress={() => setEditor({ mode: "add" })}
             >
-              <FontAwesomeIcon aria-hidden icon={faPlus} /> New variable
+              <FontAwesomeIcon aria-hidden icon={faPlus} /> {text("newVariable")}
             </Button>
-            <RefreshButton label="Refresh environment" pending={state.status === "loading"} onPress={() => void load()} />
+            <RefreshButton label={text("refreshEnvironment")} pending={state.status === "loading"} onPress={() => void load()} />
           </div>
         )}
       >
-        {state.status === "loading" ? <PanelLoading label="Loading environment" /> : null}
+        {state.status === "loading" ? <PanelLoading label={text("loadingEnvironment")} /> : null}
         {state.status === "error" ? <PanelError message={state.error} onRetry={() => void load()} /> : null}
         {state.status === "ready" ? (
           <div className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {normalizedEnvironmentQuery ? (
                 <p aria-live="polite" className="text-xs tabular-nums text-muted" role="status">
-                  {`Showing ${filteredEnvironmentEntries.length} of ${state.value.items.length} loaded environment variables matching “${environmentQuery.trim()}”`}
+                  {text("showingEnvironment", { shown: new Intl.NumberFormat(language).format(filteredEnvironmentEntries.length), total: new Intl.NumberFormat(language).format(state.value.items.length), query: environmentQuery.trim() })}
                 </p>
               ) : (
-                <InventoryCount loaded={state.value.items.length} noun="environment variables" page={state.value.page} />
+                <InventoryCount loaded={state.value.items.length} noun={text("environmentVariables")} page={state.value.page} />
               )}
               <SearchField
-                aria-label="Filter environment variables"
+                aria-label={text("filterEnvironment")}
                 className="w-full sm:max-w-sm"
                 value={environmentQuery}
                 variant="secondary"
@@ -3211,24 +3241,24 @@ export function SessionEnvironmentPanel({
               >
                 <SearchField.Group>
                   <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
-                  <SearchField.Input maxLength={200} placeholder="Filter loaded names or visible values" />
+                  <SearchField.Input maxLength={200} placeholder={text("filterEnvironmentPlaceholder")} />
                   <SearchField.ClearButton />
                 </SearchField.Group>
               </SearchField>
             </div>
-            {state.value.page.truncated ? <BoundedNotice nextCursor={state.value.page.nextCursor} noun="environment variables" /> : null}
+            {state.value.page.truncated ? <BoundedNotice nextCursor={state.value.page.nextCursor} noun={text("environmentVariables")} /> : null}
             <DataGrid
-              aria-label="Session environment variables"
+              aria-label={text("sessionEnvironment")}
               className="[--background:var(--surface)]"
               columns={columns}
               contentClassName="min-w-[800px]"
               data={filteredEnvironmentEntries}
               getRowId={(entry) => entry.name}
               variant="secondary"
-              renderEmptyState={() => <GridEmpty label={normalizedEnvironmentQuery ? "No loaded environment variables match this search." : "No environment variables were reported."} />}
+              renderEmptyState={() => <GridEmpty label={text(normalizedEnvironmentQuery ? "noMatchingEnvironment" : "noEnvironment")} />}
             />
             {state.value.page.nextCursor ? (
-              <div className="flex justify-center"><Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => void load(state.value.page.nextCursor)}>Load more variables</Button></div>
+              <div className="flex justify-center"><Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => void load(state.value.page.nextCursor)}>{text("loadMoreVariables")}</Button></div>
             ) : null}
           </div>
         ) : null}
@@ -3258,6 +3288,7 @@ export function SessionEnvironmentPanel({
 }
 
 export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionWorkspacePanelContext): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const routeKey = workspaceRouteKey(route);
   const platform = normalizedPlatform(session.os);
   const [hive, setHive] = useState<SessionRegistryHive>("HKCU");
@@ -3303,12 +3334,12 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
       await onPopOutPanel("registry");
     } catch (error) {
       if (isCurrent(expected)) {
-        toast.danger("Could not pop out registry editor", { description: errorMessage(error) });
+        toast.danger(text("popOutRegistryFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (isCurrent(expected)) setIsPoppingOut(false);
     }
-  }, [isCurrent, onPopOutPanel, routeKey]);
+  }, [isCurrent, onPopOutPanel, routeKey, text]);
 
   const load = useCallback(async (nextHive: SessionRegistryHive, nextPath: string) => {
     if (platform !== "windows") return;
@@ -3406,7 +3437,7 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
       });
     } catch (error) {
       if (isCurrent(expected) && navigationSequence === navigationRequestSequence.current && sequence === sequenceRef.current) {
-        toast.danger(kind === "key" ? "Could not load more subkeys" : "Could not load more values", { description: errorMessage(error) });
+        toast.danger(text(kind === "key" ? "loadMoreSubkeysFailed" : "loadMoreValuesFailed"), { description: errorMessage(error) });
       }
     } finally {
       continuationRequests.current.delete(requestKey);
@@ -3415,7 +3446,7 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
         else setIsLoadingMoreValues(false);
       }
     }
-  }, [hive, isCurrent, path, platform, routeKey, state.status]);
+  }, [hive, isCurrent, path, platform, routeKey, state.status, text]);
 
   useEffect(() => {
     setHive("HKCU");
@@ -3449,12 +3480,12 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
       }
     } catch (error) {
       if (isCurrent(expected) && requestSequence === readRequestSequence.current) {
-        toast.danger("Could not read registry value", { description: errorMessage(error) });
+        toast.danger(text("registryReadFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (isCurrent(expected) && requestSequence === readRequestSequence.current) setReadingValueKey(undefined);
     }
-  }, [hive, isCurrent, path, routeKey, valueCache]);
+  }, [hive, isCurrent, path, routeKey, text, valueCache]);
 
   useEffect(() => {
     if (!eagerLoadValues || state.status !== "ready" || loadedNavigationSequence.current !== navigationRequestSequence.current) return;
@@ -3539,7 +3570,7 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
       });
     } catch (error) {
       if (isCurrent(routeKey) && sequence === editorRequestSequence.current) {
-        toast.danger("Could not load registry value for editing", { description: errorMessage(error) });
+        toast.danger(text("registryEditLoadFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (isCurrent(routeKey) && readSequence === readRequestSequence.current) setReadingValueKey(undefined);
@@ -3558,32 +3589,32 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
         maxBytes: SESSION_WORKBENCH_MAX_ARTIFACT_BYTES,
       });
       if (!isCurrent(expected)) return;
-      if (result.status === "saved") toast.success("Registry hive saved", { description: result.suggestedBasename });
-      else toast.info("Hive save canceled");
+      if (result.status === "saved") toast.success(text("registryHiveSaved"), { description: result.suggestedBasename });
+      else toast.info(text("hiveSaveCanceled"));
     } catch (error) {
-      if (isCurrent(expected)) toast.danger("Could not save registry hive", { description: errorMessage(error) });
+      if (isCurrent(expected)) toast.danger(text("registryHiveSaveFailed"), { description: errorMessage(error) });
     } finally {
       if (isCurrent(expected)) setIsSavingHive(false);
     }
-  }, [hive, isCurrent, path, routeKey]);
+  }, [hive, isCurrent, path, routeKey, text]);
 
   const columns = useMemo<DataGridColumn<RegistryEntry>[]>(() => [
     {
       id: "name",
-      header: "Name",
+      header: text("name"),
       isRowHeader: true,
       width: "40%",
       minWidth: 180,
       cell: (entry) => (
         <div className="flex min-w-0 items-center gap-2">
           <FontAwesomeIcon aria-hidden className="shrink-0 text-muted" icon={faFile} />
-          <span className="truncate font-mono text-xs text-foreground">{entry.name || "(Default)"}</span>
+          <span className="truncate font-mono text-xs text-foreground">{entry.name || text("defaultValue")}</span>
         </div>
       ),
     },
     {
       id: "type",
-      header: "Type",
+      header: text("type"),
       width: 104,
       minWidth: 104,
       maxWidth: 128,
@@ -3591,42 +3622,42 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
         const cached = cachedValues.get(registryValueCacheKey(hive, path, entry.name));
         return (
           <span className="block truncate font-mono text-xs text-muted">
-            {cached?.status === "ready" ? registryReadValueTypeLabel(cached.result.type) : ""}
+            {cached?.status === "ready" ? registryReadValueTypeLabel(cached.result.type, language) : ""}
           </span>
         );
       },
     },
     {
       id: "data",
-      header: "Data",
+      header: text("data"),
       minWidth: 220,
       cell: (entry) => {
         const cached = cachedValues.get(registryValueCacheKey(hive, path, entry.name));
         return (
           <span className={`block truncate font-mono text-xs ${cached?.status === "ready" ? "text-foreground" : cached?.status === "error" ? "text-danger" : "text-muted"}`}>
-            {cached?.status === "ready" ? <RegistryReadValueData result={cached.result} /> : cached?.status === "loading" ? "Reading…" : cached?.status === "error" ? "Read failed" : "(not loaded)"}
+            {cached?.status === "ready" ? <RegistryReadValueData result={cached.result} /> : text(cached?.status === "loading" ? "reading" : cached?.status === "error" ? "readFailed" : "notLoaded")}
           </span>
         );
       },
     },
     {
       id: "action",
-      header: <span className="sr-only">Read value</span>,
+      header: <span className="sr-only">{text("readValue")}</span>,
       align: "end",
       width: 48,
       cell: (entry) => (
         <IconButton
           isPending={readingValueKey === entry.id}
-          label={`Read ${entry.name || "default value"}`}
+          label={text("readNamed", { name: entry.name || text("defaultValueName") })}
           icon={faEye}
           onPress={() => void readValue(entry.name, true)}
         />
       ),
     },
-  ], [cachedValues, hive, path, readValue, readingValueKey]);
+  ], [cachedValues, hive, language, path, readValue, readingValueKey, text]);
 
   if (platform !== "windows") {
-    return <PanelUnavailable title="Registry unavailable" description="Registry browsing is available only for Windows sessions." />;
+    return <PanelUnavailable title={text("registryUnavailable")} description={text("registryWindowsOnly")} />;
   }
 
   const subkeys = state.status === "ready" ? state.value.entries.filter((entry) => entry.kind === "key") : [];
@@ -3650,24 +3681,24 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
   const navigateFromAddress = () => {
     const location = parseRegistryAddress(pathDraft, requestedLocation.hive);
     if (location) void load(location.hive, location.path);
-    else setAddressError("Enter a registry hive and path, such as HKEY_CURRENT_USER\\Software.");
+    else setAddressError(text("registryAddressHint"));
   };
 
   return (
     <>
-    <section className="session-registry-editor flex h-full max-h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-separator bg-surface" aria-label="Registry editor">
+    <section className="session-registry-editor flex h-full max-h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-separator bg-surface" aria-label={text("registryEditorRegion")}>
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-separator px-3 py-2">
-        <h2 className="mr-3 px-1 text-sm font-semibold text-foreground">Registry Editor</h2>
+        <h2 className="mr-3 px-1 text-sm font-semibold text-foreground">{text("registryEditor")}</h2>
         <Button isDisabled={isLocked} size="sm" variant="ghost" onPress={() => void openRegistryEditor({ kind: "key", hive, path }, "create-key")}>
-          <FontAwesomeIcon aria-hidden icon={faFolderPlus} /> Create key
+          <FontAwesomeIcon aria-hidden icon={faFolderPlus} /> {text("createKey")}
         </Button>
         <Button isDisabled={isLocked} size="sm" variant="ghost" onPress={() => void openRegistryEditor({ kind: "key", hive, path }, "write-value")}>
-          <FontAwesomeIcon aria-hidden icon={faPen} /> Write value
+          <FontAwesomeIcon aria-hidden icon={faPen} /> {text("writeValue")}
         </Button>
         <IconButton
           danger
           isDisabled={isLocked || !path}
-          label={path ? `Delete registry key ${keyName}` : "Delete registry key"}
+          label={path ? text("deleteRegistryKeyNamed", { name: keyName }) : text("deleteRegistryKey")}
           icon={faTrash}
           onPress={() => void reviewRegistryAction({ actionId: "session.registry.delete-key", hive, path: parentPath, key: keyName })}
         />
@@ -3683,20 +3714,20 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
           >
             <Checkbox.Content className="gap-2 text-xs">
               <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
-              Load all values
+              {text("loadAllValues")}
             </Checkbox.Content>
           </Checkbox>
           <Tooltip delay={250}>
             <Button isDisabled={state.status !== "ready" || !path} isPending={isSavingHive} size="sm" variant="ghost" onPress={() => void saveHive()}>
-              <FontAwesomeIcon aria-hidden icon={faDownload} /> Save hive
+              <FontAwesomeIcon aria-hidden icon={faDownload} /> {text("saveHive")}
             </Button>
-            <Tooltip.Content>{path ? "Save the selected registry subkey" : "Select a registry subkey before saving"}</Tooltip.Content>
+            <Tooltip.Content>{text(path ? "saveSelectedSubkey" : "selectSubkeyFirst")}</Tooltip.Content>
           </Tooltip>
-          <RefreshButton disabled={state.status === "loading"} label="Refresh registry" pending={state.status === "loading"} onPress={refreshRegistry} />
+          <RefreshButton disabled={state.status === "loading"} label={text("refreshRegistry")} pending={state.status === "loading"} onPress={refreshRegistry} />
           {onPopOutPanel ? (
             <Tooltip delay={250}>
               <Button
-                aria-label="Pop out registry editor"
+                aria-label={text("popOutRegistry")}
                 isIconOnly
                 isPending={isPoppingOut}
                 size="sm"
@@ -3705,7 +3736,7 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
               >
                 <FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} />
               </Button>
-              <Tooltip.Content>Pop out registry editor</Tooltip.Content>
+              <Tooltip.Content>{text("popOutRegistry")}</Tooltip.Content>
             </Tooltip>
           ) : null}
         </div>
@@ -3716,12 +3747,12 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
       >
         <IconButton
           isDisabled={!requestedLocation.path}
-          label="Up one registry key"
+          label={text("upRegistryKey")}
           icon={faArrowUp}
           onPress={() => void load(requestedLocation.hive, requestedLocation.path.split("\\").slice(0, -1).join("\\"))}
         />
         <TextField
-          aria-label="Registry path"
+          aria-label={text("registryPath")}
           className="min-w-0 flex-1"
           isInvalid={Boolean(addressError)}
           value={pathDraft}
@@ -3730,7 +3761,7 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
         >
           <Input className="font-mono text-xs" placeholder="Computer\\HKEY_CURRENT_USER\\Software" />
         </TextField>
-        <Button size="sm" type="submit" variant="secondary">Go</Button>
+        <Button size="sm" type="submit" variant="secondary">{text("go")}</Button>
       </form>
       {addressError ? <p className="shrink-0 px-4 py-2 text-xs text-danger" role="alert">{addressError}</p> : null}
       <RegistryContextMenu
@@ -3749,7 +3780,7 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
             maxSize="50%"
             minSize="160px"
           >
-            <div className="flex h-full min-h-0 min-w-0 flex-col" aria-label="Registry key navigation">
+            <div className="flex h-full min-h-0 min-w-0 flex-col" aria-label={text("registryKeyNavigation")}>
               <div
                 className="min-h-0 flex-1 overflow-auto overscroll-contain px-2 py-2"
                 data-registry-scroll-region="keys"
@@ -3764,18 +3795,18 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
               </div>
               {state.status === "ready" && state.value.subkeysPage.nextCursor ? (
                 <div className="shrink-0 border-t border-separator p-2">
-                  <Button fullWidth isPending={isLoadingMoreSubkeys} size="sm" variant="ghost" onPress={() => void loadRegistryContinuation("key", state.value.subkeysPage.nextCursor!)}>Load more subkeys</Button>
+                  <Button fullWidth isPending={isLoadingMoreSubkeys} size="sm" variant="ghost" onPress={() => void loadRegistryContinuation("key", state.value.subkeysPage.nextCursor!)}>{text("loadMoreSubkeys")}</Button>
                 </div>
               ) : null}
             </div>
           </Resizable.Panel>
           <Resizable.Handle type="line" variant="secondary" withIndicator />
           <Resizable.Panel minSize={35}>
-            <div className="flex h-full min-h-0 min-w-0 flex-col" aria-label="Registry values">
+            <div className="flex h-full min-h-0 min-w-0 flex-col" aria-label={text("registryValues")}>
               <Resizable id={`registry-values-${routeKey}`} orientation="vertical">
                 <Resizable.Panel minSize="160px">
                   <div className="flex h-full min-h-0 flex-col">
-                    {state.status === "loading" ? <PanelLoading label="Loading registry" /> : null}
+                    {state.status === "loading" ? <PanelLoading label={text("loadingRegistry")} /> : null}
                     {state.status === "error" ? (
                       <PanelError message={state.error} onRetry={() => void load(requestedLocation.hive, requestedLocation.path)} />
                     ) : null}
@@ -3786,7 +3817,7 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
                           data-registry-scroll-region="values"
                         >
                           <DataGrid
-                            aria-label={`Registry values in ${hive} ${path}`}
+                            aria-label={text("registryValuesIn", { hive, path })}
                             className="session-registry-values-grid h-full rounded-none bg-transparent p-0"
                             columns={columns}
                             contentClassName="min-w-[580px]"
@@ -3805,33 +3836,33 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
                               const entry = values.find((candidate) => candidate.id === String(key));
                               if (entry && entry.id !== readingValueKey) void readValue(entry.name);
                             }}
-                            renderEmptyState={() => <GridEmpty label="This registry key has no values." />}
+                            renderEmptyState={() => <GridEmpty label={text("noRegistryValues")} />}
                           />
                         </div>
                         {state.value.valuesPage.nextCursor ? (
                           <div className="shrink-0 border-t border-separator p-2">
-                            <Button isPending={isLoadingMoreValues} size="sm" variant="ghost" onPress={() => void loadRegistryContinuation("value", state.value.valuesPage.nextCursor!)}>Load more values</Button>
+                            <Button isPending={isLoadingMoreValues} size="sm" variant="ghost" onPress={() => void loadRegistryContinuation("value", state.value.valuesPage.nextCursor!)}>{text("loadMoreValues")}</Button>
                           </div>
                         ) : null}
                       </>
                     ) : null}
                   </div>
                 </Resizable.Panel>
-                <Resizable.Handle aria-label="Resize value details" type="line" variant="secondary" withIndicator />
+                <Resizable.Handle aria-label={text("resizeValueDetails")} type="line" variant="secondary" withIndicator />
                 <Resizable.Panel defaultSize="140px" minSize="80px" maxSize="70%" groupResizeBehavior="preserve-pixel-size">
-                  <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-4 py-3" aria-label="Selected value data" aria-busy={readingValueKey !== undefined}>
+                  <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-4 py-3" aria-label={text("selectedValueData")} aria-busy={readingValueKey !== undefined}>
                     {selectedValue ? (
                       <>
                         <div className="flex shrink-0 items-center gap-3">
-                          <h3 className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-foreground">{selectedValue.key || "(Default)"}</h3>
-                          <span className="shrink-0 font-mono text-[11px] text-muted">{registryReadValueTypeLabel(selectedValue.type)}</span>
+                          <h3 className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-foreground">{selectedValue.key || text("defaultValue")}</h3>
+                          <span className="shrink-0 font-mono text-[11px] text-muted">{registryReadValueTypeLabel(selectedValue.type, language)}</span>
                         </div>
                         <pre className="mt-2 min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-foreground">
-                          <RegistryReadValueData emptyFallback="(empty value)" result={selectedValue} />
+                          <RegistryReadValueData emptyFallback={text("emptyValue")} result={selectedValue} />
                         </pre>
                       </>
                     ) : (
-                      <p className="text-xs text-muted">{readingValueKey !== undefined ? "Reading value data…" : "Select a value to read its data."}</p>
+                      <p className="text-xs text-muted">{text(readingValueKey !== undefined ? "readingValueData" : "selectValueToRead")}</p>
                     )}
                   </section>
                 </Resizable.Panel>
@@ -3847,10 +3878,10 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
         </span>
         {state.status === "ready" ? (
           <>
-            <InventoryCount loaded={subkeys.length} noun="subkeys" page={state.value.subkeysPage} />
-            <InventoryCount loaded={values.length} noun="values" page={state.value.valuesPage} />
+            <InventoryCount loaded={subkeys.length} noun={text("subkeys")} page={state.value.subkeysPage} />
+            <InventoryCount loaded={values.length} noun={text("values")} page={state.value.valuesPage} />
           </>
-        ) : <span>{state.status === "loading" ? "Loading…" : "Could not load key"}</span>}
+        ) : <span>{text(state.status === "loading" ? "loading" : "keyLoadFailed")}</span>}
       </div>
     </section>
     {editor ? (
@@ -3895,6 +3926,7 @@ function RegistryMutationSheet({
   onClose: () => void;
   onReview: (input: PrepareSessionDestructiveActionInput) => Promise<void>;
 }): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const [activeMode, setActiveMode] = useState(mode);
   const [locationDraft, setLocationDraft] = useState(() => registryAddress(hive, path));
   const [keyName, setKeyName] = useState(initialKeyName ?? "");
@@ -3904,7 +3936,7 @@ function RegistryMutationSheet({
   const [valueDraft, setValueDraft] = useState(initialValue ?? "");
   const location = locationDraft.trim() ? parseRegistryAddress(locationDraft, hive) : undefined;
   const parsedValue = activeMode !== "create-key" && valueType ? registryWriteValueFromDraft(valueType, valueDraft) : undefined;
-  const validationError = activeMode !== "create-key" && valueType ? registryWriteValueDraftError(valueType, valueDraft) : undefined;
+  const validationError = activeMode !== "create-key" && valueType ? registryWriteValueDraftError(valueType, valueDraft, language) : undefined;
   const canReview = location !== undefined && (activeMode === "create-key" ? keyName.trim().length > 0 : parsedValue !== undefined);
 
   const changeMode = (next: RegistryEditorMode) => {
@@ -3931,62 +3963,62 @@ function RegistryMutationSheet({
           <Sheet.Dialog className="h-full">
             <Sheet.CloseTrigger />
             <Sheet.Header>
-              <Sheet.Heading>{activeMode === "modify-value" ? "Modify registry value" : "Review registry change"}</Sheet.Heading>
+              <Sheet.Heading>{text(activeMode === "modify-value" ? "modifyRegistryValue" : "reviewRegistryChange")}</Sheet.Heading>
             </Sheet.Header>
             <Sheet.Body className="min-h-0 overflow-auto">
               <div className="flex flex-col gap-5 py-1">
                 {activeMode !== "modify-value" ? (
-                  <Segment aria-label="Registry change" selectedKey={activeMode} size="sm" onSelectionChange={(key) => changeMode(String(key) as RegistryEditorMode)}>
-                    <Segment.Item id="create-key">Create key</Segment.Item>
-                    <Segment.Item id="write-value">Write value</Segment.Item>
+                  <Segment aria-label={text("registryChange")} selectedKey={activeMode} size="sm" onSelectionChange={(key) => changeMode(String(key) as RegistryEditorMode)}>
+                    <Segment.Item id="create-key">{text("createKey")}</Segment.Item>
+                    <Segment.Item id="write-value">{text("writeValue")}</Segment.Item>
                   </Segment>
                 ) : null}
                 <TextField isInvalid={!location} value={locationDraft} variant="secondary" onChange={setLocationDraft}>
-                  <Label>Registry location</Label>
+                  <Label>{text("registryLocation")}</Label>
                   <Input className="font-mono text-xs" placeholder="Computer\\HKEY_CURRENT_USER\\Software" />
-                  {!location ? <Description>Enter a registry hive and path, such as HKEY_CURRENT_USER\\Software.</Description> : null}
+                  {!location ? <Description>{text("registryAddressHint")}</Description> : null}
                 </TextField>
                 {activeMode === "create-key" ? (
                   <TextField value={keyName} variant="secondary" onChange={setKeyName}>
-                    <Label>New subkey name</Label>
+                    <Label>{text("newSubkeyName")}</Label>
                     <Input className="font-mono text-xs" placeholder="NewKey" />
-                    <Description>The subkey is created directly beneath the displayed registry location.</Description>
+                    <Description>{text("subkeyCreationDescription")}</Description>
                   </TextField>
                 ) : (
                   <>
                     <TextField value={keyName} variant="secondary" onChange={setKeyName}>
-                      <Label>Value name</Label>
-                      <Input className="font-mono text-xs" placeholder="Empty writes the default value" />
-                      <Description>Leave empty only when intentionally writing the default value.</Description>
+                      <Label>{text("valueName")}</Label>
+                      <Input className="font-mono text-xs" placeholder={text("emptyWritesDefault")} />
+                      <Description>{text("defaultValueDescription")}</Description>
                     </TextField>
                     <Select
-                      aria-label="Registry value type"
-                      placeholder="Select value type"
+                      aria-label={text("registryValueType")}
+                      placeholder={text("selectValueType")}
                       value={valueType ?? null}
                       variant="secondary"
                       onChange={(key) => {
                         setValueType(key === null ? undefined : String(key) as SessionRegistryWriteValue["type"]);
                       }}
                     >
-                      <Label>Value type</Label>
+                      <Label>{text("valueType")}</Label>
                       <Select.Trigger><Select.Value /><Select.Indicator><FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} /></Select.Indicator></Select.Trigger>
                       <Select.Popover>
                         <ListBox>
-                          <ListBox.Item id="string" textValue="String">String<ListBox.ItemIndicator /></ListBox.Item>
-                          <ListBox.Item id="binary" textValue="Binary">Binary<ListBox.ItemIndicator /></ListBox.Item>
+                          <ListBox.Item id="string" textValue={text("string")}>{text("string")}<ListBox.ItemIndicator /></ListBox.Item>
+                          <ListBox.Item id="binary" textValue={text("binary")}>{text("binary")}<ListBox.ItemIndicator /></ListBox.Item>
                           <ListBox.Item id="dword" textValue="DWORD">DWORD<ListBox.ItemIndicator /></ListBox.Item>
                           <ListBox.Item id="qword" textValue="QWORD">QWORD<ListBox.ItemIndicator /></ListBox.Item>
                         </ListBox>
                       </Select.Popover>
                       {activeMode === "modify-value" && valueType === undefined
-                        ? <Description>The selected agent did not report this value's type. Choose it before reviewing.</Description>
+                        ? <Description>{text("unknownValueType")}</Description>
                         : null}
                     </Select>
                     {valueType === undefined || valueType === "string" || valueType === "binary" ? (
                       <div className="flex flex-col gap-2">
-                        <Label htmlFor="registry-value-draft">{valueType === undefined ? "Value data" : valueType === "binary" ? "Hexadecimal bytes" : "String value"}</Label>
+                        <Label htmlFor="registry-value-draft">{text(valueType === undefined ? "valueData" : valueType === "binary" ? "hexadecimalBytes" : "stringValue")}</Label>
                         <TextArea
-                          aria-label={valueType === undefined ? "Value data" : valueType === "binary" ? "Hexadecimal bytes" : "String value"}
+                          aria-label={text(valueType === undefined ? "valueData" : valueType === "binary" ? "hexadecimalBytes" : "stringValue")}
                           className="min-h-44 font-mono text-xs"
                           id="registry-value-draft"
                           spellCheck={false}
@@ -3997,7 +4029,7 @@ function RegistryMutationSheet({
                       </div>
                     ) : (
                       <TextField value={valueDraft} variant="secondary" onChange={setValueDraft}>
-                        <Label>{valueType === "dword" ? "Unsigned 32-bit value" : "Unsigned 64-bit value"}</Label>
+                        <Label>{text(valueType === "dword" ? "unsigned32" : "unsigned64")}</Label>
                         <Input className="font-mono text-xs" inputMode="numeric" placeholder="0" />
                       </TextField>
                     )}
@@ -4005,14 +4037,14 @@ function RegistryMutationSheet({
                   </>
                 )}
                 <p className="rounded-lg bg-warning-soft px-3 py-2 text-xs leading-relaxed text-warning-soft-foreground">
-                  Main will bind the exact hive, path, name, type, and value to a short-lived review plan before anything is changed.
+                  {text("reviewPlanDescription")}
                 </p>
               </div>
             </Sheet.Body>
             <Sheet.Footer>
-              <Button isDisabled={isLocked} size="sm" variant="secondary" onPress={onClose}>Cancel</Button>
+              <Button isDisabled={isLocked} size="sm" variant="secondary" onPress={onClose}>{text("cancel")}</Button>
               <Button isDisabled={!canReview || isLocked} isPending={isLocked} size="sm" variant="danger" onPress={() => void review()}>
-                {activeMode === "create-key" ? "Review create key" : "Review write value"}
+                {text(activeMode === "create-key" ? "reviewCreateKey" : "reviewWriteValue")}
               </Button>
             </Sheet.Footer>
           </Sheet.Dialog>
@@ -4032,6 +4064,7 @@ interface DestructiveActionState {
 }
 
 function useDestructiveAction(routeKey: string, onSucceeded?: () => void): DestructiveActionState {
+  const { text } = useWorkbenchText();
   const [plan, setPlan] = useState<SessionDestructiveActionPlan>();
   const [isPreparing, setIsPreparing] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
@@ -4062,15 +4095,15 @@ function useDestructiveAction(routeKey: string, onSucceeded?: () => void): Destr
     try {
       const result = await window.sliver.prepareSessionDestructiveAction(input);
       if (!isCurrent(expected) || sequence !== prepareSequenceRef.current) return;
-      if (!result.ok || !result.value) throw new Error(result.error ?? "The action could not be reviewed");
+      if (!result.ok || !result.value) throw new Error(result.error ?? text("actionReviewFailedFallback"));
       if (result.value.status === "canceled") {
-        toast.info("Action canceled");
+        toast.info(text("actionCanceled"));
         return;
       }
       setPlan(result.value.plan);
     } catch (error) {
       if (isCurrent(expected) && sequence === prepareSequenceRef.current) {
-        toast.danger("Could not review action", { description: errorMessage(error) });
+        toast.danger(text("reviewActionFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (sequence === prepareSequenceRef.current) {
@@ -4078,7 +4111,7 @@ function useDestructiveAction(routeKey: string, onSucceeded?: () => void): Destr
         if (isCurrent(expected)) setIsPreparing(false);
       }
     }
-  }, [isCurrent, routeKey]);
+  }, [isCurrent, routeKey, text]);
 
   const execute = useCallback(async () => {
     if (!plan || executeInFlightRef.current || prepareInFlightRef.current) return;
@@ -4089,13 +4122,13 @@ function useDestructiveAction(routeKey: string, onSucceeded?: () => void): Destr
     try {
       const result = await window.sliver.executeSessionDestructiveActionPlan({ token: plan.token });
       if (!isCurrent(expected) || sequence !== executeSequenceRef.current) return;
-      if (!result.ok || !result.value) throw new Error(result.error ?? "The reviewed action failed");
-      announceDestructiveOutcome(result.value);
+      if (!result.ok || !result.value) throw new Error(result.error ?? text("reviewedActionFailed"));
+      announceDestructiveOutcome(result.value, text);
       if (result.value.status === "succeeded") onSucceededRef.current?.();
       setPlan(undefined);
     } catch (error) {
       if (isCurrent(expected) && sequence === executeSequenceRef.current) {
-        toast.danger("Action failed", { description: errorMessage(error) });
+        toast.danger(text("actionFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (sequence === executeSequenceRef.current) {
@@ -4103,7 +4136,7 @@ function useDestructiveAction(routeKey: string, onSucceeded?: () => void): Destr
         if (isCurrent(expected)) setIsExecuting(false);
       }
     }
-  }, [isCurrent, plan, routeKey]);
+  }, [isCurrent, plan, routeKey, text]);
 
   return {
     plan,
@@ -4118,6 +4151,7 @@ function useDestructiveAction(routeKey: string, onSucceeded?: () => void): Destr
 }
 
 function DestructiveActionDialog({ action }: { action: DestructiveActionState }): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   const { plan } = action;
   return (
     <AlertDialog.Backdrop
@@ -4131,59 +4165,59 @@ function DestructiveActionDialog({ action }: { action: DestructiveActionState })
         <AlertDialog.Dialog className="sm:max-w-[440px]">
           <AlertDialog.Header>
             <AlertDialog.Icon status="danger"><FontAwesomeIcon aria-hidden className="size-4" icon={faTriangleExclamation} /></AlertDialog.Icon>
-            <AlertDialog.Heading>{plan ? destructiveActionTitle(plan.action) : "Review destructive action"}</AlertDialog.Heading>
+            <AlertDialog.Heading>{plan ? destructiveActionTitle(plan.action, text) : text("reviewDestructiveAction")}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             {plan ? (
               <div className="space-y-3 text-sm">
                 <div className="rounded-xl border border-separator bg-default px-3 py-2.5">
-                  <p className="font-medium text-foreground">{plan.target.name || plan.target.hostname || "Active session"}</p>
+                  <p className="font-medium text-foreground">{plan.target.name || plan.target.hostname || text("activeSession")}</p>
                   <p className="mt-0.5 text-xs text-muted">{plan.target.hostname} · {plan.target.os}</p>
                   <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-separator pt-2 text-xs">
-                    <dt className="text-muted">Backend</dt>
+                    <dt className="text-muted">{text("backend")}</dt>
                     <dd className="min-w-0 truncate text-foreground" title={`${plan.target.backend.displayName} (${plan.target.backend.id})`}>
                       <span>{plan.target.backend.displayName}</span>{" "}
                       <span className="select-all font-mono text-[11px] text-muted">({plan.target.backend.id})</span>
                     </dd>
-                    <dt className="text-muted">Session</dt>
+                    <dt className="text-muted">{text("session")}</dt>
                     <dd className="select-all truncate font-mono text-[11px] text-foreground" title={plan.target.sessionId}>{plan.target.sessionId}</dd>
-                    <dt className="text-muted">Fingerprint</dt>
+                    <dt className="text-muted">{text("fingerprint")}</dt>
                     <dd className="select-all truncate font-mono text-[11px] text-foreground" title={plan.target.fingerprint}>{plan.target.fingerprint}</dd>
                   </dl>
                 </div>
                 <p className="leading-relaxed text-danger-soft-foreground">{plan.warning}</p>
                 <ActionImpact action={plan.action} />
                 <p className="select-all truncate font-mono text-[11px] text-muted" title={plan.payloadDigest}>
-                  Plan payload SHA-256 {plan.payloadDigest}
+                  {text("planPayloadDigest", { digest: plan.payloadDigest })}
                 </p>
                 {plan.resource?.kind === "process" ? (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-default px-3 py-2 text-xs">
-                    <dt className="text-muted">Executable</dt>
-                    <dd className="truncate font-mono text-foreground">{plan.resource.executable || "Unknown"}</dd>
-                    <dt className="text-muted">Owner</dt>
-                    <dd className="truncate text-foreground">{plan.resource.owner || "Unknown"}</dd>
-                    <dt className="text-muted">Parent PID</dt>
+                    <dt className="text-muted">{text("executable")}</dt>
+                    <dd className="truncate font-mono text-foreground">{plan.resource.executable || text("unknown")}</dd>
+                    <dt className="text-muted">{text("owner")}</dt>
+                    <dd className="truncate text-foreground">{plan.resource.owner || text("unknown")}</dd>
+                    <dt className="text-muted">{text("parentPid")}</dt>
                     <dd className="font-mono text-foreground">{plan.resource.parentPid}</dd>
-                    <dt className="text-muted">Architecture</dt>
-                    <dd className="text-foreground">{plan.resource.architecture || "Unknown"}</dd>
+                    <dt className="text-muted">{text("architecture")}</dt>
+                    <dd className="text-foreground">{plan.resource.architecture || text("unknown")}</dd>
                   </dl>
                 ) : null}
                 {plan.artifact ? (
                   <div className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">
-                    <p>Native file: {plan.artifact.suggestedBasename} · {formatBytes(plan.artifact.size)}</p>
+                    <p>{text("nativeFile", { name: plan.artifact.suggestedBasename, size: formatBytes(plan.artifact.size) })}</p>
                     <p className="mt-1 select-all truncate font-mono text-[11px]" title={plan.artifact.sha256}>SHA-256 {plan.artifact.sha256}</p>
                   </div>
                 ) : null}
                 <p className="text-xs leading-relaxed text-muted">
-                  Main-issued plan expires at {formatTime(plan.expiresAt)}. Any target, backend, or payload change invalidates it.
+                  {text("planExpiry", { time: formatTime(plan.expiresAt, language) })}
                 </p>
               </div>
             ) : null}
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button isDisabled={action.isExecuting} size="sm" variant="tertiary" onPress={action.dismiss}>Cancel</Button>
+            <Button isDisabled={action.isExecuting} size="sm" variant="tertiary" onPress={action.dismiss}>{text("cancel")}</Button>
             <Button isDisabled={action.isPreparing} isPending={action.isExecuting} size="sm" variant="danger" onPress={() => void action.execute()}>
-              Confirm action
+              {text("confirmAction")}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
@@ -4209,7 +4243,7 @@ function PanelShell({
   action?: ReactNode;
   children: ReactNode;
 }): React.JSX.Element {
-  const headingId = `session-panel-${title.toLocaleLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`;
+  const headingId = useId();
   return (
     <section className={`min-w-0 overflow-hidden rounded-2xl border border-separator bg-surface ${fill ? "flex h-full max-h-full min-h-0 flex-col" : ""}`} aria-labelledby={headingId}>
       <div className="flex shrink-0 flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -4238,14 +4272,15 @@ function PanelLoading({ label }: { label: string }): React.JSX.Element {
 }
 
 function PanelError({ message, onRetry }: { message: string; onRetry: () => void }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   return (
     <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl bg-danger-soft px-6 py-8 text-center" role="alert">
       <FontAwesomeIcon aria-hidden className="text-danger" icon={faTriangleExclamation} />
       <div>
-        <p className="text-sm font-medium text-danger-soft-foreground">This session data is unavailable</p>
+        <p className="text-sm font-medium text-danger-soft-foreground">{text("sessionDataUnavailable")}</p>
         <p className="mt-1 max-w-xl text-xs leading-relaxed text-danger-soft-foreground/80">{message}</p>
       </div>
-      <Button size="sm" variant="tertiary" onPress={onRetry}>Try again</Button>
+      <Button size="sm" variant="tertiary" onPress={onRetry}>{text("tryAgain")}</Button>
     </div>
   );
 }
@@ -4283,9 +4318,10 @@ function GridEmpty({ label }: { label: string }): React.JSX.Element {
 }
 
 function BoundedNotice({ nextCursor, noun }: { nextCursor: string | undefined; noun: string }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   return (
     <p className="bg-warning-soft px-4 py-2 text-xs text-warning-soft-foreground" role="status">
-      {nextCursor ? `The ${noun} result is bounded. Load the next page to continue.` : `The server returned a truncated ${noun} result.`}
+      {text(nextCursor ? "boundedContinue" : "boundedTruncated", { noun })}
     </p>
   );
 }
@@ -4301,9 +4337,10 @@ function InventoryCount({
   page: SessionPageSummary;
   query?: string;
 }): React.JSX.Element {
+  const { language, text } = useWorkbenchText();
   return (
     <p aria-live="polite" className="text-xs tabular-nums text-muted" role="status">
-      {`Loaded ${loaded} of ${page.total} ${noun}${query ? ` matching “${query}”` : ""}${page.truncated ? " · bounded" : ""}`}
+      {text("loadedCount", { loaded: new Intl.NumberFormat(language).format(loaded), total: new Intl.NumberFormat(language).format(page.total), noun, query: query ? text("matchingQuery", { query }) : "", bounded: page.truncated ? text("boundedSuffix") : "" })}
     </p>
   );
 }
@@ -4365,28 +4402,30 @@ function Detail({ label, value, mono = false }: { label: string; value: string; 
 }
 
 function Address({ value }: { value: SessionNetworkConnection["local"] }): React.JSX.Element {
-  return <span className="font-mono text-xs text-muted">{value ? `${value.address}:${value.port}` : "Not reported"}</span>;
+  const { text } = useWorkbenchText();
+  return <span className="font-mono text-xs text-muted">{value ? `${value.address}:${value.port}` : text("notReported")}</span>;
 }
 
 function ProcessDetail({ process, onClose }: { process: SessionProcess; onClose: () => void }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   return (
     <section className="session-process-details flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface" aria-labelledby="process-detail-heading">
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-separator px-4 py-2">
-        <p className="text-xs font-medium text-muted">Process details</p>
-        <IconButton label="Close process details" icon={faXmark} onPress={onClose} />
+        <p className="text-xs font-medium text-muted">{text("processDetails")}</p>
+        <IconButton label={text("closeProcessDetails")} icon={faXmark} onPress={onClose} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4">
-        <h3 className="mb-2 break-words text-sm font-semibold text-foreground" id="process-detail-heading">{process.executable || "Process details"}</h3>
+        <h3 className="mb-2 break-words text-sm font-semibold text-foreground" id="process-detail-heading">{process.executable || text("processDetails")}</h3>
         <Chip size="sm" variant="soft">PID {process.pid}</Chip>
         <dl className="mt-5 grid grid-cols-2 gap-4">
-          <Detail label="Owner" value={process.owner || "Not reported"} />
-          <Detail label="Parent PID" value={String(process.parentPid)} mono />
-          <Detail label="Architecture" value={process.architecture || "Not reported"} />
-          <Detail label="Session ID" value={process.sessionId === undefined ? "Not reported" : String(process.sessionId)} mono />
+          <Detail label={text("owner")} value={process.owner || text("notReported")} />
+          <Detail label={text("parentPid")} value={String(process.parentPid)} mono />
+          <Detail label={text("architecture")} value={process.architecture || text("notReported")} />
+          <Detail label={text("sessionId")} value={process.sessionId === undefined ? text("notReported") : String(process.sessionId)} mono />
         </dl>
-        <p className="mt-5 text-[11px] font-medium text-muted">Command line</p>
+        <p className="mt-5 text-[11px] font-medium text-muted">{text("commandLine")}</p>
         <pre className="mt-1 whitespace-pre-wrap break-all rounded-lg bg-default p-3 font-mono text-xs text-foreground">
-          {process.commandLine.length > 0 ? process.commandLine.join(" ") : "Not reported"}
+          {process.commandLine.length > 0 ? process.commandLine.join(" ") : text("notReported")}
         </pre>
       </div>
     </section>
@@ -4394,6 +4433,7 @@ function ProcessDetail({ process, onClose }: { process: SessionProcess; onClose:
 }
 
 function ServiceDetail({ service }: { service: SessionService }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   return (
     <section className="rounded-xl border border-separator bg-default px-4 py-4" aria-labelledby="service-detail-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4405,41 +4445,42 @@ function ServiceDetail({ service }: { service: SessionService }): React.JSX.Elem
       </div>
       {service.description ? <p className="mt-3 text-sm leading-relaxed text-muted">{service.description}</p> : null}
       <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2">
-        <Detail label="Account" value={service.account || "Not reported"} />
-        <Detail label="Startup type" value={serviceStartupTypeLabel(service.startupType)} />
-        <Detail label="Binary path" value={service.binaryPath || "Not reported"} mono />
-        <Detail label="Message" value={service.message || "None"} />
+        <Detail label={text("account")} value={service.account || text("notReported")} />
+        <Detail label={text("startupType")} value={serviceStartupTypeLabel(service.startupType, text)} />
+        <Detail label={text("binaryPath")} value={service.binaryPath || text("notReported")} mono />
+        <Detail label={text("message")} value={service.message || text("none")} />
       </dl>
     </section>
   );
 }
 
 function ServiceStatus({ status }: { status: number }): React.JSX.Element {
-  const label = serviceStateLabel(status);
+  const { text } = useWorkbenchText();
+  const label = serviceStateLabel(status, text);
   const color = status === 4 ? "success" : status === 1 ? "default" : "warning";
   return <Chip color={color} size="sm" variant="soft">{label}</Chip>;
 }
 
-function serviceStateLabel(status: number): string {
+function serviceStateLabel(status: number, text: ReturnType<typeof useWorkbenchText>["text"]): string {
   return ({
-    1: "Stopped",
-    2: "Starting",
-    3: "Stopping",
-    4: "Running",
-    5: "Continuing",
-    6: "Pausing",
-    7: "Paused",
-  } as const)[status as 1 | 2 | 3 | 4 | 5 | 6 | 7] ?? `Unknown (${status})`;
+    1: text("stopped"),
+    2: text("starting"),
+    3: text("stopping"),
+    4: text("running"),
+    5: text("continuing"),
+    6: text("pausing"),
+    7: text("paused"),
+  } as const)[status as 1 | 2 | 3 | 4 | 5 | 6 | 7] ?? text("unknownNumber", { number: status });
 }
 
-function serviceStartupTypeLabel(startupType: number): string {
+function serviceStartupTypeLabel(startupType: number, text: ReturnType<typeof useWorkbenchText>["text"]): string {
   return ({
-    0: "Boot",
-    1: "System",
-    2: "Automatic",
-    3: "Manual",
-    4: "Disabled",
-  } as const)[startupType as 0 | 1 | 2 | 3 | 4] ?? `Unknown (${startupType})`;
+    0: text("boot"),
+    1: text("system"),
+    2: text("automatic"),
+    3: text("manual"),
+    4: text("disabled"),
+  } as const)[startupType as 0 | 1 | 2 | 3 | 4] ?? text("unknownNumber", { number: startupType });
 }
 
 function serviceCanStart(status: number): boolean {
@@ -4451,7 +4492,8 @@ function serviceCanStop(status: number): boolean {
 }
 
 function ActionImpact({ action }: { action: PrepareSessionDestructiveActionInput }): React.JSX.Element {
-  const details = destructiveActionDetails(action);
+  const { text } = useWorkbenchText();
+  const details = destructiveActionDetails(action, text);
   return (
     <dl className="grid gap-2 rounded-xl border border-separator bg-default px-3 py-2.5 text-xs">
       {details.map(([label, value]) => (
@@ -4468,21 +4510,21 @@ async function runWorkbench<T extends SessionWorkbenchInput>(
   input: T,
 ): Promise<SessionWorkbenchResultFor<T["operationId"]>> {
   const result = await window.sliver.runSessionWorkbench(input as SessionWorkbenchInput);
-  if (!result.ok || !result.value) throw new Error(result.error ?? "The session workbench request failed");
+  if (!result.ok || !result.value) throw new Error(result.error ?? sessionWorkbenchText(activeWorkbenchLanguage(), "workbenchRequestFailed"));
   if (result.value.status === "outcome-unknown") {
     if (result.value.operationId !== input.operationId) {
-      throw new Error("The session workbench returned a mismatched outcome");
+      throw new Error(sessionWorkbenchText(activeWorkbenchLanguage(), "workbenchMismatchedOutcome"));
     }
     throw new SessionOutcomeUnknownError(result.value.message);
   }
   if (result.value.status === "failed") {
     if (result.value.operationId !== input.operationId) {
-      throw new Error("The session workbench returned a mismatched failure");
+      throw new Error(sessionWorkbenchText(activeWorkbenchLanguage(), "workbenchMismatchedFailure"));
     }
     throw new SessionConfirmedFailureError(result.value.message);
   }
   if (result.value.result.operationId !== input.operationId) {
-    throw new Error("The session workbench returned a mismatched result");
+    throw new Error(sessionWorkbenchText(activeWorkbenchLanguage(), "workbenchMismatchedResult"));
   }
   return result.value.result.value as SessionWorkbenchResultFor<T["operationId"]>;
 }
@@ -4493,21 +4535,21 @@ async function runDroppedUpload(
 ): Promise<SessionWorkbenchResultFor<"session.filesystem.upload-open">> {
   const operationId = "session.filesystem.upload-open" as const;
   const result = await window.sliver.uploadDroppedSessionFile(file, input);
-  if (!result.ok || !result.value) throw new Error(result.error ?? "The dropped file upload failed");
+  if (!result.ok || !result.value) throw new Error(result.error ?? sessionWorkbenchText(activeWorkbenchLanguage(), "droppedUploadFailed"));
   if (result.value.status === "outcome-unknown") {
     if (result.value.operationId !== operationId) {
-      throw new Error("The dropped file upload returned a mismatched outcome");
+      throw new Error(sessionWorkbenchText(activeWorkbenchLanguage(), "droppedUploadMismatchedOutcome"));
     }
     throw new SessionOutcomeUnknownError(result.value.message);
   }
   if (result.value.status === "failed") {
     if (result.value.operationId !== operationId) {
-      throw new Error("The dropped file upload returned a mismatched failure");
+      throw new Error(sessionWorkbenchText(activeWorkbenchLanguage(), "droppedUploadMismatchedFailure"));
     }
     throw new SessionConfirmedFailureError(result.value.message);
   }
   if (result.value.result.operationId !== operationId) {
-    throw new Error("The dropped file upload returned a mismatched result");
+    throw new Error(sessionWorkbenchText(activeWorkbenchLanguage(), "droppedUploadMismatchedResult"));
   }
   return result.value.result.value as SessionWorkbenchResultFor<typeof operationId>;
 }
@@ -4733,17 +4775,18 @@ function registryWriteValueFromDraft(type: SessionRegistryWriteValue["type"], dr
   }
 }
 
-function registryWriteValueDraftError(type: SessionRegistryWriteValue["type"], draft: string): string | undefined {
-  if (draft.includes("\0")) return "Registry values cannot contain null characters.";
-  if (draft.length > 65_536) return "Registry values are limited to 65,536 characters.";
-  if (type === "binary" && !/^(?:[0-9a-f]{2})*$/iu.test(draft)) return "Binary data must be contiguous even-length hexadecimal.";
-  if (type === "dword" && (!/^\d+$/u.test(draft) || Number(draft) > 0xffff_ffff)) return "DWORD must be an unsigned 32-bit decimal integer.";
+function registryWriteValueDraftError(type: SessionRegistryWriteValue["type"], draft: string, language: ReturnType<typeof useApplicationLanguage> = "en"): string | undefined {
+  const text = (key: SessionWorkbenchCopyKey) => sessionWorkbenchText(language, key);
+  if (draft.includes("\0")) return text("registryNullInvalid");
+  if (draft.length > 65_536) return text("registryLengthInvalid");
+  if (type === "binary" && !/^(?:[0-9a-f]{2})*$/iu.test(draft)) return text("registryBinaryInvalid");
+  if (type === "dword" && (!/^\d+$/u.test(draft) || Number(draft) > 0xffff_ffff)) return text("registryDwordInvalid");
   if (type === "qword") {
-    if (!/^\d{1,20}$/u.test(draft)) return "QWORD must be an unsigned 64-bit decimal integer.";
+    if (!/^\d{1,20}$/u.test(draft)) return text("registryQwordInvalid");
     try {
-      if (BigInt(draft) > 0xffff_ffff_ffff_ffffn) return "QWORD must be an unsigned 64-bit decimal integer.";
+      if (BigInt(draft) > 0xffff_ffff_ffff_ffffn) return text("registryQwordInvalid");
     } catch {
-      return "QWORD must be an unsigned 64-bit decimal integer.";
+      return text("registryQwordInvalid");
     }
   }
   return undefined;
@@ -4753,12 +4796,12 @@ function registryLocation(hive: SessionRegistryHive, path: string): string {
   return path ? `${hive}\\${path}` : hive;
 }
 
-function registryValueTypeLabel(type: SessionRegistryWriteValue["type"]): string {
-  return ({ string: "String", binary: "Binary", dword: "DWORD", qword: "QWORD" } as const)[type];
+function registryValueTypeLabel(type: SessionRegistryWriteValue["type"], language: ReturnType<typeof useApplicationLanguage> = "en"): string {
+  return ({ string: sessionWorkbenchText(language, "string"), binary: sessionWorkbenchText(language, "binary"), dword: "DWORD", qword: "QWORD" } as const)[type];
 }
 
-function registryReadValueTypeLabel(type: SessionRegistryReadResult["type"]): string {
-  return type === "unknown" ? "Unknown" : registryValueTypeLabel(type);
+function registryReadValueTypeLabel(type: SessionRegistryReadResult["type"], language: ReturnType<typeof useApplicationLanguage> = "en"): string {
+  return type === "unknown" ? sessionWorkbenchText(language, "unknown") : registryValueTypeLabel(type, language);
 }
 
 function RegistryReadValueData({
@@ -4768,8 +4811,9 @@ function RegistryReadValueData({
   emptyFallback?: string;
   result: SessionRegistryReadResult;
 }): React.JSX.Element {
+  const { text } = useWorkbenchText();
   if (result.type === "string") {
-    if (result.value === "") return <span className="italic text-muted">(empty)</span>;
+    if (result.value === "") return <span className="italic text-muted">{text("empty")}</span>;
     return (
       <span data-registry-string-value>
         <span aria-hidden>&quot;</span>
@@ -4943,68 +4987,68 @@ function parseRegistryAddress(address: string, currentHive: SessionRegistryHive)
   return { hive: currentHive, path: parts.join("\\") };
 }
 
-function destructiveActionTitle(action: PrepareSessionDestructiveActionInput): string {
+function destructiveActionTitle(action: PrepareSessionDestructiveActionInput, text: ReturnType<typeof useWorkbenchText>["text"]): string {
   switch (action.actionId) {
-    case "session.filesystem.rm": return "Delete this remote item?";
-    case "session.filesystem.cp": return "Copy this remote item?";
-    case "session.filesystem.mv": return "Move this remote item?";
-    case "session.filesystem.chmod-recursive": return "Change permissions recursively?";
-    case "session.filesystem.chown-recursive": return "Change owner recursively?";
-    case "session.filesystem.memfiles.rm": return "Remove this memory file?";
-    case "session.process.terminate": return `Terminate process ${action.pid}?`;
-    case "session.service.stop": return `Stop service ${action.name}?`;
-    case "session.filesystem.upload-overwrite": return "Overwrite this remote file?";
+    case "session.filesystem.rm": return text("deleteRemoteItemQuestion");
+    case "session.filesystem.cp": return text("copyRemoteItemQuestion");
+    case "session.filesystem.mv": return text("moveRemoteItemQuestion");
+    case "session.filesystem.chmod-recursive": return text("recursivePermissionsQuestion");
+    case "session.filesystem.chown-recursive": return text("recursiveOwnerQuestion");
+    case "session.filesystem.memfiles.rm": return text("removeMemoryFileQuestion");
+    case "session.process.terminate": return text("terminateProcessQuestion", { pid: action.pid });
+    case "session.service.stop": return text("stopServiceQuestion", { name: action.name });
+    case "session.filesystem.upload-overwrite": return text("overwriteRemoteFileQuestion");
     case "session.filesystem.edit-text-overwrite":
-    case "session.filesystem.patch-hex": return "Save changes to this remote file?";
-    case "session.registry.write": return "Write this registry value?";
-    case "session.registry.create-key": return "Create this registry key?";
-    case "session.registry.delete-key": return "Delete this registry key?";
-    default: return "Run this destructive action?";
+    case "session.filesystem.patch-hex": return text("saveRemoteChangesQuestion");
+    case "session.registry.write": return text("writeRegistryValueQuestion");
+    case "session.registry.create-key": return text("createRegistryKeyQuestion");
+    case "session.registry.delete-key": return text("deleteRegistryKeyQuestion");
+    default: return text("runDestructiveQuestion");
   }
 }
 
-function destructiveActionDetails(action: PrepareSessionDestructiveActionInput): Array<[string, string]> {
+function destructiveActionDetails(action: PrepareSessionDestructiveActionInput, text: ReturnType<typeof useWorkbenchText>["text"]): Array<[string, string]> {
   switch (action.actionId) {
-    case "session.filesystem.rm": return [["Path", action.path], ["Recursive", action.recursive ? "Yes" : "No"]];
-    case "session.process.terminate": return [["PID", String(action.pid)], ["Force", action.force ? "Yes" : "No"]];
-    case "session.service.stop": return [["Service", action.name]];
+    case "session.filesystem.rm": return [[text("path"), action.path], [text("recursive"), text(action.recursive ? "yes" : "no")]];
+    case "session.process.terminate": return [["PID", String(action.pid)], [text("force"), text(action.force ? "yes" : "no")]];
+    case "session.service.stop": return [[text("service"), action.name]];
     case "session.filesystem.cp":
-    case "session.filesystem.mv": return [["Source", action.source], ["Destination", action.destination]];
-    case "session.filesystem.chmod-recursive": return [["Path", action.path], ["Mode", action.fileMode]];
-    case "session.filesystem.chown-recursive": return [["Path", action.path], ["Owner", `${action.uid}:${action.gid}`]];
-    case "session.filesystem.memfiles.rm": return [["Descriptor", action.fd]];
-    case "session.filesystem.upload-overwrite": return [["Remote path", action.remotePath]];
-    case "session.filesystem.edit-text-overwrite": return [["Remote path", action.remotePath], ["Expected SHA-256", action.expectedSha256]];
-    case "session.filesystem.patch-hex": return [["Remote path", action.remotePath], ["Expected SHA-256", action.expectedSha256]];
+    case "session.filesystem.mv": return [[text("source"), action.source], [text("destination"), action.destination]];
+    case "session.filesystem.chmod-recursive": return [[text("path"), action.path], [text("mode"), action.fileMode]];
+    case "session.filesystem.chown-recursive": return [[text("path"), action.path], [text("owner"), `${action.uid}:${action.gid}`]];
+    case "session.filesystem.memfiles.rm": return [[text("descriptor"), action.fd]];
+    case "session.filesystem.upload-overwrite": return [[text("remotePath"), action.remotePath]];
+    case "session.filesystem.edit-text-overwrite": return [[text("remotePath"), action.remotePath], [text("expectedSha256"), action.expectedSha256]];
+    case "session.filesystem.patch-hex": return [[text("remotePath"), action.remotePath], [text("expectedSha256"), action.expectedSha256]];
     case "session.registry.write": return [
-      ["Location", registryLocation(action.hive, action.path)],
-      ["Value name", action.key || "(Default)"],
-      ["Value type", registryValueTypeLabel(action.value.type)],
-      [action.value.type === "binary" ? "Hex bytes" : "Exact value", registryReviewValue(action.value)],
+      [text("registryLocation"), registryLocation(action.hive, action.path)],
+      [text("valueName"), action.key || text("defaultValue")],
+      [text("valueType"), action.value.type === "string" ? text("string") : action.value.type === "binary" ? text("binary") : action.value.type.toUpperCase()],
+      [text(action.value.type === "binary" ? "hexBytesLabel" : "exactValue"), registryReviewValue(action.value)],
     ];
     case "session.registry.create-key":
-    case "session.registry.delete-key": return [["Location", registryLocation(action.hive, action.path)], ["Key", action.key]];
+    case "session.registry.delete-key": return [[text("registryLocation"), registryLocation(action.hive, action.path)], [text("key"), action.key]];
   }
 }
 
-function announceDestructiveOutcome(outcome: SessionDestructiveActionOutcome): void {
-  if (outcome.status === "succeeded") toast.success("Action complete", { description: outcome.message });
-  else if (outcome.status === "outcome-unknown") toast.warning("Action outcome is unknown", { description: outcome.message });
-  else toast.danger("Action did not complete", { description: outcome.message });
+function announceDestructiveOutcome(outcome: SessionDestructiveActionOutcome, text: ReturnType<typeof useWorkbenchText>["text"]): void {
+  if (outcome.status === "succeeded") toast.success(text("actionComplete"), { description: outcome.message });
+  else if (outcome.status === "outcome-unknown") toast.warning(text("actionOutcomeUnknown"), { description: outcome.message });
+  else toast.danger(text("actionDidNotComplete"), { description: outcome.message });
 }
 
-function formatDate(value: string): string {
+function formatDate(value: string, language: ApplicationLanguage = activeWorkbenchLanguage()): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(language);
 }
 
-function formatTime(value: string): string {
+function formatTime(value: string, language: ApplicationLanguage = activeWorkbenchLanguage()): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString();
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString(language);
 }
 
 function formatDuration(milliseconds: number): string {
-  if (!Number.isFinite(milliseconds) || milliseconds < 0) return "Not reported";
+  if (!Number.isFinite(milliseconds) || milliseconds < 0) return sessionWorkbenchText(activeWorkbenchLanguage(), "notReported");
   if (milliseconds < 1_000) return `${milliseconds} ms`;
   if (milliseconds < 60_000) return `${Math.round(milliseconds / 1_000)} s`;
   if (milliseconds < 3_600_000) return `${Math.round(milliseconds / 60_000)} min`;
@@ -5012,7 +5056,7 @@ function formatDuration(milliseconds: number): string {
 }
 
 function formatBytes(value: number): string {
-  if (!Number.isFinite(value) || value < 0) return "Unknown size";
+  if (!Number.isFinite(value) || value < 0) return sessionWorkbenchText(activeWorkbenchLanguage(), "unknownSize");
   const units = ["B", "KB", "MB", "GB"];
   let amount = value;
   let index = 0;
@@ -5025,7 +5069,7 @@ function formatBytes(value: number): string {
 
 function formatByteString(value: string): string {
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? formatBytes(parsed) : value || "Unknown";
+  return Number.isFinite(parsed) ? formatBytes(parsed) : value || sessionWorkbenchText(activeWorkbenchLanguage(), "unknown");
 }
 
 function errorMessage(error: unknown): string {

@@ -6,6 +6,7 @@ import type { CloudDeploymentAPI, CloudProvisioningTranscript } from "../../../s
 import type { CloudDnsRecord, CloudDnsZone } from "../../../shared/cloud-dns-contracts";
 import type { OperationResult } from "../../../shared/contracts";
 import type { LocalRedirectorRecord, SoftwareDeploymentState, SoftwareInstallProgress, SoftwareInstallProgressSnapshot } from "../../../shared/software-deployment-contracts";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { ManagedSoftwarePanel } from "./ManagedSoftwarePanel";
 
 vi.mock("./CloudProvisioningTerminal", () => ({
@@ -96,6 +97,18 @@ describe("ManagedSoftwarePanel", () => {
     vi.mocked(api.listDnsRecords).mockClear();
     vi.mocked(api.createDnsRecord).mockClear();
     vi.mocked(api.onChanged).mockClear();
+  });
+
+  it("updates setup text when switching from German to Brazilian Portuguese", async () => {
+    const user = userEvent.setup();
+    const panel = <ManagedSoftwarePanel api={api} credentialId={credentialId} deploymentId={deploymentId} publicIp="198.51.100.12" serverRunning />;
+    const view = render(<ApplicationLocaleProvider language="de">{panel}</ApplicationLocaleProvider>);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Software hinzufügen" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Software hinzufügen" }));
+    expect(screen.getByRole("heading", { name: "Lokalen HTTP-Redirector bereitstellen" })).toBeInTheDocument();
+    view.rerender(<ApplicationLocaleProvider language="pt-BR">{panel}</ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Implantar redirecionador HTTP local" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revisar implantação" })).toBeInTheDocument();
   });
 
   it("defaults to a new loopback listener and IP-only HTTP", async () => {

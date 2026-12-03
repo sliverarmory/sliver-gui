@@ -26,6 +26,9 @@ import { CellSwitch } from "@heroui-pro/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
 import type { ReactNode } from "react";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { formatMessage } from "../i18n/messages";
+import { terminalCommonCopy } from "../i18n/terminal-common-copy";
 
 interface FieldProps {
   label: string;
@@ -84,6 +87,7 @@ export function DateTimePickerField({
   disabled,
   name,
 }: DateTimePickerFieldProps) {
+  const copy = useLocalizedCopy(terminalCommonCopy);
   const dateValue = parseAbsoluteDateTimeValue(value);
 
   return (
@@ -112,7 +116,7 @@ export function DateTimePickerField({
           {description ? <Description>{description}</Description> : null}
           {error ? <FieldError>{error}</FieldError> : null}
           <DatePicker.Popover>
-            <Calendar aria-label={`${label} calendar`}>
+            <Calendar aria-label={formatMessage(copy.calendar, { label })}>
               <Calendar.Header>
                 <Calendar.YearPickerTrigger>
                   <Calendar.YearPickerTriggerHeading />
@@ -146,7 +150,7 @@ export function DateTimePickerField({
                   if (nextValue) state.setTimeValue(nextValue);
                 }}
               >
-                <Label>Time</Label>
+                <Label>{copy.time}</Label>
                 <TimeField.Group variant="secondary">
                   <TimeField.Input>
                     {(segment) => <TimeField.Segment segment={segment} />}
@@ -161,7 +165,7 @@ export function DateTimePickerField({
                   state.setOpen(false);
                 }}
               >
-                Clear
+                {copy.clear}
               </Button>
             </div>
           </DatePicker.Popover>

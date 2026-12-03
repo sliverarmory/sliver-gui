@@ -3,6 +3,7 @@ import { app, dialog } from "electron";
 import { startApplication, type ApplicationHandle } from "./application.js";
 import { scavengeStaleSliverConsoleRoots } from "./console-runtime.js";
 import { rdpFilesFromArguments } from "./rdp-open-files.js";
+import { nativeMessagesForLanguage } from "./native-messages.js";
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
@@ -19,7 +20,10 @@ if (!hasSingleInstanceLock) {
         const files = [...pending].slice(0, 32);
         for (const file of files) pending.delete(file);
         try { await application.openRdpFiles(files); }
-        catch { dialog.showErrorBox("RDP import failed", "The RDP files could not be imported. Open Remote Desktop and try Import .rdp again."); }
+        catch {
+          const copy = nativeMessagesForLanguage(application.getLanguage());
+          dialog.showErrorBox(copy.rdpImportFailed, copy.rdpImportFailedDetail);
+        }
       }
     } finally { importing = false; }
   };
