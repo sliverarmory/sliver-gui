@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 
 import type { SliverDesktopAPI } from "../shared/contracts.js";
+import type { TextEditorAPI } from "../shared/text-editor-contracts.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const CLEANUP_TIMEOUT_MS = 5_000;
@@ -24,6 +25,8 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
 
   try {
     await Promise.all(["saved", "managed", "user-data", "client"].map((name) => mkdir(join(temporaryRoot, name))));
+    const serverConfigPath = join(temporaryRoot, "managed", "server.yaml");
+    await writeFile(serverConfigPath, "logs:\n  level: 4\n", { mode: 0o600 });
     await writeFile(join(temporaryRoot, "saved", "local-deployment-fixture.cfg"), JSON.stringify({
       operator: "local-deployment-fixture", lhost: "127.0.0.1", lport: 31337,
       ca_certificate: "FAKE_LOCAL_DEPLOYMENT_CA", certificate: "FAKE_LOCAL_DEPLOYMENT_CERT",
@@ -37,7 +40,8 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
         `--managed-config-directory=${join(temporaryRoot, "managed")}`,
         `--user-data-directory=${join(temporaryRoot, "user-data")}`,
         `--console-client-root-directory=${join(temporaryRoot, "client")}`,
-        "--fake-local-release-catalog", "--fake-local-install-progress"],
+        "--fake-local-release-catalog", "--fake-local-install-progress",
+        `--fake-local-server-config=${serverConfigPath}`],
       cwd: repositoryRoot, bypassCSP: false, chromiumSandbox: true,
     } as Parameters<typeof electron.launch>[0] & { chromiumSandbox: true });
     application.on("window", (page) => page.on("pageerror", (error) => rendererErrors.push(error.message)));
@@ -190,6 +194,12 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     await details.getByRole("button", { name: "View server logs" }).click();
     const serverLogs = details.getByRole("log", { name: "Server logs" });
     await serverLogs.getByText("Sliver server runtime started").waitFor();
+    const coloredInfo = serverLogs.getByText("INFO", { exact: true });
+    await coloredInfo.waitFor();
+    assert.equal(await coloredInfo.evaluate((element) => element.ownerDocument.defaultView!.getComputedStyle(element).color),
+      "rgb(17, 168, 205)", "Sliver ANSI color codes should render as terminal colors");
+    assert.equal(await serverLogs.evaluate((element) => element.textContent?.includes("[36m")), false,
+      "server logs should not display raw ANSI escape codes");
     assert.equal(await serverLogs.getAttribute("contenteditable"), null, "server logs must be read-only");
     assert.equal(await serverLogs.getByRole("textbox").count(), 0, "server logs must have no input field");
     assert.equal(await serverLogs.getByText("Local Sliver server is ready").count(), 0,
@@ -211,6 +221,26 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     await waitFor(async () => await details.getByRole("log").count() === 0, "terminal stays closed when details reopen");
     await details.getByRole("button", { name: "View server logs" }).click();
     await serverLogs.getByText("Accepted test operator").waitFor();
+    await details.getByRole("button", { name: "Edit server config" }).click();
+    const editor = await surfacePage(application, "text-editor");
+    await editor.getByRole("heading", { name: "server.yaml", exact: true }).waitFor();
+    const configDocument = await editor.evaluate(() =>
+      (globalThis as typeof globalThis & { textEditor: TextEditorAPI }).textEditor.getDocument());
+    if (!configDocument.ok) throw new Error("The local server config did not open in Monaco");
+    assert.equal(configDocument.value.text, "logs:\n  level: 4\n");
+    assert.equal(configDocument.value.language, "yaml");
+    assert.equal(configDocument.value.readOnly, false);
+    await editor.locator(".monaco-editor").waitFor();
+    const updatedServerConfig = "logs:\n  level: 5\n";
+    await application.evaluate(({ clipboard }, text) => clipboard.writeText(text), updatedServerConfig);
+    await editor.getByRole("textbox", { name: "Document text" }).focus();
+    await editor.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
+    await editor.keyboard.press(process.platform === "darwin" ? "Meta+V" : "Control+V");
+    await editor.getByText("Unsaved changes", { exact: true }).waitFor();
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await editor.getByText("Saved", { exact: true }).waitFor();
+    assert.equal(await readFile(serverConfigPath, "utf8"), updatedServerConfig,
+      "Monaco saves the selected local server config");
     assert.deepEqual(rendererErrors, []);
   } catch (error) {
     failure = error;
@@ -321,7 +351,7 @@ async function assertDeploymentWindowIsolation(application: ElectronApplication,
   assert.deepEqual(bridge, {
     methods: ["chooseSshPrivateKey", "configureRemoteSsh", "create", "getApplicationSettings", "getInstallProgress", "getServerLogs",
       "onApplicationSettingsChanged", "onChanged", "onInstallProgress", "openCloudDeploymentWindow", "preflight",
-      "remove", "snapshot", "start", "stop"].sort(),
+      "openServerConfig", "remove", "snapshot", "start", "stop"].sort(),
     hasSliver: false, hasCloudDeployment: true, hasDeploymentManager: true, bridgesFrozen: true,
     hasIpcRenderer: false,
     hasNodeRequire: false, hasNodeProcess: false,

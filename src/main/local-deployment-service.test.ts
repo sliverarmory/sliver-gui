@@ -64,6 +64,43 @@ describe("LocalDeploymentService", () => {
     expect(await fixture.service.getServerLogs({ id: "../../private-other.log" })).toEqual({ ok: false, error: "Invalid local server log request" });
   });
 
+  it("resolves only the selected server's private YAML config for main-owned editing", async () => {
+    const fixture = await createFixture();
+    const installed = await fixture.service.create({
+      kind: "server", requestId: randomUUID(), expectedRevision: 0,
+      name: "Config test", multiplayerPort: 34567, mode: "app",
+    });
+    if (!installed.ok) throw new Error(installed.error);
+    const input = { id: installed.value.id };
+    expect(await fixture.service.resolveServerConfigPath(input)).toEqual({
+      ok: false, error: "Server config has not been generated yet",
+    });
+    const configsDirectory = join(fixture.started[0]!.cwd, "server-root", "configs");
+    const configPath = join(configsDirectory, "server.yaml");
+    await mkdir(configsDirectory, { mode: 0o700 });
+    await writeFile(configPath, "logs:\n  level: 4\n", { mode: 0o600 });
+    expect(await fixture.service.resolveServerConfigPath(input)).toEqual({ ok: true, value: configPath });
+    expect(await fixture.service.resolveServerConfigPath({ id: randomUUID() })).toEqual({
+      ok: false, error: "Managed local server config is unavailable",
+    });
+    expect(await fixture.service.resolveServerConfigPath({ id: "../other/server.yaml" })).toEqual({
+      ok: false, error: "Invalid local server config request",
+    });
+
+    await rm(configPath);
+    const other = join(fixture.root, "other-server.yaml");
+    await writeFile(other, "logs:\n  level: 0\n", { mode: 0o600 });
+    await symlink(other, configPath);
+    expect(await fixture.service.resolveServerConfigPath(input)).toEqual({
+      ok: false, error: "Managed local server config could not be opened",
+    });
+    await rm(configPath);
+    await writeFile(configPath, "logs:\n  level: 4\n", { mode: 0o644 });
+    expect(await fixture.service.resolveServerConfigPath(input)).toEqual({
+      ok: false, error: "Managed local server config could not be opened",
+    });
+  });
+
   it.skipIf(!process.env["SLIVER_LOCAL_E2E_BINARY"])("starts and probes disposable real macOS server and workers", async () => {
     const sourceBinary = process.env["SLIVER_LOCAL_E2E_BINARY"];
     const crackBinary = process.env["SLIVER_LOCAL_CRACKSTATION_E2E_BINARY"];

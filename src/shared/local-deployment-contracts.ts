@@ -5,6 +5,7 @@ export const LOCAL_DEPLOYMENT_IPC_INVOKE = {
   getApplicationSettings: "sliver:local-deployment:application-settings:get",
   getInstallProgress: "sliver:local-deployment:install-progress:get",
   getServerLogs: "sliver:local-deployment:server-logs:get",
+  openServerConfig: "sliver:local-deployment:server-config:open",
   openCloudDeploymentWindow: "sliver:local-deployment:cloud-window:open",
   snapshot: "sliver:local-deployment:snapshot:get",
   preflight: "sliver:local-deployment:preflight",
@@ -53,6 +54,11 @@ export interface LocalServerLogsSnapshot {
 }
 
 export interface LocalServerLogsInput {
+  readonly id: string;
+}
+
+/** Selects a managed server by identity; its config path stays in Electron main. */
+export interface LocalServerConfigInput {
   readonly id: string;
 }
 
@@ -147,6 +153,7 @@ export interface LocalDeploymentAPI {
   getApplicationSettings(): Promise<ApplicationSettingsState>;
   getInstallProgress(): Promise<OperationResult<LocalDeploymentInstallProgressSnapshot>>;
   getServerLogs(input: LocalServerLogsInput): Promise<OperationResult<LocalServerLogsSnapshot>>;
+  openServerConfig(input: LocalServerConfigInput): Promise<OperationResult>;
   openCloudDeploymentWindow(): Promise<OperationResult>;
   snapshot(): Promise<OperationResult<LocalDeploymentSnapshot>>;
   preflight(input: LocalDeploymentPreflightInput): Promise<OperationResult<LocalDeploymentPreflight>>;
@@ -225,6 +232,12 @@ export function isLocalDeploymentId(value: unknown): value is string {
 export function parseLocalServerLogsInput(value: unknown): LocalServerLogsInput {
   const input = exactRecord(value, ["id"]);
   if (!isLocalDeploymentId(input["id"])) throw new TypeError("Invalid local server log request");
+  return { id: input["id"] };
+}
+
+export function parseLocalServerConfigInput(value: unknown): LocalServerConfigInput {
+  const input = exactRecord(value, ["id"]);
+  if (!isLocalDeploymentId(input["id"])) throw new TypeError("Invalid local server config request");
   return { id: input["id"] };
 }
 

@@ -212,6 +212,19 @@ describe("Cloud Deployment preload bridge", () => {
     await expect(local.getServerLogs(input)).rejects.toThrow("Invalid local server log snapshot");
   });
 
+  it("opens a managed server config by ID without exposing a file path", async () => {
+    const bridge = electronMocks.exposeInMainWorld.mock.calls.find(([name]) => name === "localDeployment")?.[1];
+    if (!bridge) throw new Error("Expected Local Deployment bridge");
+    const local = bridge as unknown as LocalDeploymentAPI;
+    const input = { id: "d9cc39f6-c167-4c7f-a74a-8340cf929bde" };
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true });
+    await expect(local.openServerConfig(input)).resolves.toEqual({ ok: true });
+    expect(electronMocks.invoke).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_INVOKE.openServerConfig, input);
+    electronMocks.invoke.mockClear();
+    expect(() => local.openServerConfig({ id: "../../secret" })).toThrow("Invalid local server config request");
+    expect(electronMocks.invoke).not.toHaveBeenCalled();
+  });
+
   it("forwards only valid application settings changes and replays the latest state", async () => {
     const api = exposedApi();
     const first = vi.fn();

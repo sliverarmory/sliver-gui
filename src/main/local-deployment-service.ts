@@ -14,6 +14,7 @@ import {
   parseCreateLocalDeploymentInput,
   parseLocalDeploymentIdInput,
   parseLocalDeploymentPreflightInput,
+  parseLocalServerConfigInput,
   parseLocalServerLogsInput,
   type CreateLocalDeploymentInput,
   type LocalDeploymentHostOs,
@@ -27,6 +28,7 @@ import {
   type LocalDeploymentRecord,
   type LocalDeploymentSnapshot,
   type LocalDeploymentTarget,
+  type LocalServerConfigInput,
   type LocalServerLogsInput,
   type LocalServerLogsSnapshot,
 } from "../shared/local-deployment-contracts.js";
@@ -34,6 +36,7 @@ import type { SliverReleaseCatalog } from "./sliver-release-download.js";
 import { CrackstationReleaseDownloader, SliverReleaseDownloader } from "./sliver-release-download.js";
 import { LocalDeploymentStore, type StoredLocalDeploymentRecord } from "./local-deployment-store.js";
 import { assertPrivateMode, readBoundedRegularFile, writePrivateFileExclusiveAtomic, writePrivateFileAtomic } from "./secure-file.js";
+import { TEXT_EDITOR_MAX_BYTES } from "../shared/text-editor-contracts.js";
 
 const execFileAsync = promisify(execFile);
 const PROFILE_LIMIT = 4 * 1024 * 1024;
@@ -256,6 +259,34 @@ export class LocalDeploymentService {
     } catch (error) {
       if (isNotFound(error)) return { ok: true, value: { text: "", truncated: false } };
       return { ok: false, error: "Managed local server logs could not be read" };
+    }
+  }
+
+  /** Resolves only a selected, installed local server's private Sliver config for main-owned editing. */
+  async resolveServerConfigPath(value: LocalServerConfigInput): Promise<OperationResult<string>> {
+    let input: LocalServerConfigInput;
+    try { input = parseLocalServerConfigInput(value); }
+    catch { return { ok: false, error: "Invalid local server config request" }; }
+    const record = this.#store.getState().records.find(({ id }) => id === input.id);
+    if (!record || record.kind !== "server" || !record.binarySha256) {
+      return { ok: false, error: "Managed local server config is unavailable" };
+    }
+    const paths = deploymentPaths(this.#store.rootDirectory, record);
+    const configPath = join(paths.serverRoot, "configs", "server.yaml");
+    try {
+      for (const directory of [this.#store.rootDirectory, join(this.#store.rootDirectory, "deployments"),
+        paths.base, paths.serverRoot, join(paths.serverRoot, "configs")]) {
+        await assertPrivateDirectory(directory);
+      }
+      const file = await readBoundedRegularFile(configPath, {
+        label: "Managed local server config", maxBytes: TEXT_EDITOR_MAX_BYTES, requirePrivateMode: true,
+      });
+      file.data.fill(0);
+      return { ok: true, value: configPath };
+    } catch (error) {
+      return { ok: false, error: isNotFound(error)
+        ? "Server config has not been generated yet"
+        : "Managed local server config could not be opened" };
     }
   }
 
@@ -789,7 +820,7 @@ export class LocalDeploymentService {
 async function assertPrivateDirectory(path: string): Promise<void> {
   const stats = await lstat(path);
   if (stats.isSymbolicLink() || !stats.isDirectory() || process.platform !== "win32" && (stats.mode & 0o077) !== 0) {
-    throw new Error("Managed local server log directory is not private");
+    throw new Error("Managed local server directory is not private");
   }
 }
 

@@ -253,7 +253,8 @@ export interface ApplicationCloudDeploymentController
 export type ApplicationLocalDeploymentController = Pick<LocalDeploymentService,
   "setTargetSource" | "beginShutdown" | "reconcileProcessStates" | "subscribe" |
   "subscribeInstallProgress" | "getSnapshot" | "getInstallProgress" | "preflight" |
-  "getServerLogs" | "create" | "start" | "stop" | "remove" | "getRemoteTargetForSshSetup">;
+  "getServerLogs" | "resolveServerConfigPath" | "create" | "start" | "stop" | "remove" |
+  "getRemoteTargetForSshSetup">;
 
 export interface ApplicationHandle {
   getLanguage(): string;
@@ -3436,6 +3437,19 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         snapshot: () => localDeploymentService!.getSnapshot(),
         getInstallProgress: async () => ({ ok: true, value: localDeploymentService!.getInstallProgress() }),
         getServerLogs: (input) => localDeploymentService!.getServerLogs(input),
+        openServerConfig: async (input) => {
+          if (!textEditorWindows || !localDeploymentService || shutdown.isStopping) {
+            return { ok: false, error: "Managed local server config is unavailable" };
+          }
+          const resolved = await localDeploymentService.resolveServerConfigPath(input);
+          if (!resolved.ok) return resolved;
+          try {
+            await textEditorWindows.openLocalFile(resolved.value, "yaml");
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Managed local server config could not be opened" };
+          }
+        },
         preflight: (input) => localDeploymentService!.preflight(input),
         create: (input) => localDeploymentService!.create(input),
         start: (input) => localDeploymentService!.start(input),

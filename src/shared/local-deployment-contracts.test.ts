@@ -5,6 +5,7 @@ import {
   parseCreateLocalDeploymentInput,
   parseLocalDeploymentInstallProgressSnapshot,
   parseLocalDeploymentSnapshot,
+  parseLocalServerConfigInput,
   parseLocalServerLogsInput,
   parseLocalServerLogsSnapshot,
 } from "./local-deployment-contracts.js";
@@ -23,6 +24,13 @@ const ssh = {
 };
 
 describe("local deployment IPC validation", () => {
+  it("accepts only a managed server identity for opening its config", () => {
+    const id = "d9cc39f6-c167-4c7f-a74a-8340cf929bde";
+    expect(parseLocalServerConfigInput({ id })).toEqual({ id });
+    expect(() => parseLocalServerConfigInput({ id: "../../secret" })).toThrow();
+    expect(() => parseLocalServerConfigInput({ id, path: "/tmp/secret" })).toThrow();
+  });
+
   it("bounds read-only server log requests and responses", () => {
     const id = "d9cc39f6-c167-4c7f-a74a-8340cf929bde";
     expect(parseLocalServerLogsInput({ id })).toEqual({ id });

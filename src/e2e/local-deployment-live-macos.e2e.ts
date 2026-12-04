@@ -4,12 +4,14 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 
 import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
 
 import { LocalDeploymentProcessManager } from "../main/local-deployment-process.js";
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import type { LocalDeploymentAPI } from "../shared/local-deployment-contracts.js";
+import type { TextEditorAPI } from "../shared/text-editor-contracts.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const ENABLED = process.env["SLIVER_LOCAL_REAL_E2E"] === "1";
@@ -88,6 +90,15 @@ test("installs an official Sliver release through the Local Electron UI on macOS
     }
     assert.ok((await serverLogs.textContent() ?? "").includes(serverLogLine),
       "the terminal must display a genuine line from the managed server log");
+    await details.getByRole("button", { name: "Edit server config" }).click();
+    const editor = await surfacePage(application, "text-editor");
+    await editor.getByRole("heading", { name: "server.yaml", exact: true }).waitFor();
+    const configDocument = await editor.evaluate(() =>
+      (globalThis as typeof globalThis & { textEditor: TextEditorAPI }).textEditor.getDocument());
+    if (!configDocument.ok) throw new Error("The live server config did not open in Monaco");
+    assert.equal(configDocument.value.language, "yaml");
+    assert.equal(configDocument.value.readOnly, false);
+    assert.ok(configDocument.value.text.length > 0, "the real Sliver server must generate server.yaml");
   } catch (error) {
     failure = error;
     throw error;
@@ -171,7 +182,8 @@ async function waitForServerLogLine(manager: Page): Promise<string> {
       return api.getServerLogs({ id: server.id });
     });
     if (!logs.ok) throw new Error(`Unable to read live server logs: ${logs.error}`);
-    const line = logs.value.text.split(/\r?\n/u).find((candidate) => candidate.trim().length > 0);
+    const line = stripVTControlCharacters(logs.value.text).split(/\r?\n/u)
+      .find((candidate) => candidate.trim().length > 0);
     if (line) return line;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }

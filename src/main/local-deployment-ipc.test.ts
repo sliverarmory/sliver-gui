@@ -39,6 +39,7 @@ function controller() {
     snapshot: vi.fn(async () => ({ ok: true as const, value: { v: 1 as const, revision: 0, records: [], currentTarget: { status: "none" as const, reason: "offline" } } })),
     getInstallProgress: vi.fn(async () => ({ ok: true as const, value: { sessions: [] } })),
     getServerLogs: vi.fn(async () => ({ ok: true as const, value: { text: "server ready\n", truncated: false } })),
+    openServerConfig: vi.fn(async () => ({ ok: true as const })),
     preflight: vi.fn(async () => ({ ok: false as const, error: "offline" })),
     create: vi.fn(async () => ({ ok: false as const, error: "offline" })),
     start: vi.fn(async () => ({ ok: false as const, error: "offline" })),
@@ -74,6 +75,20 @@ beforeEach(() => {
 afterEach(unregisterLocalDeploymentIpcHandlers);
 
 describe("Local Deployment IPC boundary", () => {
+  it("opens a config only for a validated server ID from the trusted main frame", async () => {
+    const { local } = register();
+    const channel = LOCAL_DEPLOYMENT_IPC_INVOKE.openServerConfig;
+    const input = { id: "d9cc39f6-c167-4c7f-a74a-8340cf929bde" };
+    await expect(invoke(channel, event(), input)).resolves.toEqual({ ok: true });
+    expect(local.openServerConfig).toHaveBeenCalledExactlyOnceWith(input);
+    await expect(invoke(channel, event(), { id: "../../secret" })).resolves.toEqual(REJECTED);
+    await expect(invoke(channel, event(), { ...input, path: "/private/secret" })).resolves.toEqual(REJECTED);
+    await expect(invoke(channel, event(URL, "child"), input)).resolves.toEqual(REJECTED);
+    electronMocks.fromWebContents.mockReturnValueOnce({});
+    await expect(invoke(channel, event(), input)).resolves.toEqual(REJECTED);
+    expect(local.openServerConfig).toHaveBeenCalledOnce();
+  });
+
   it("only reads logs for a validated deployment ID from the trusted main frame", async () => {
     const { local } = register();
     const channel = LOCAL_DEPLOYMENT_IPC_INVOKE.getServerLogs;

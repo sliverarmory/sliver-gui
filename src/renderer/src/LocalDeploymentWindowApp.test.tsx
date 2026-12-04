@@ -63,6 +63,7 @@ const api: LocalDeploymentAPI = {
   snapshot: vi.fn(async () => ({ ok: true as const, value: currentSnapshot })),
   getInstallProgress: vi.fn(async () => ({ ok: true as const, value: { sessions: [] } })),
   getServerLogs: vi.fn(async () => ({ ok: true as const, value: { text: "Server started\n", truncated: false } })),
+  openServerConfig: vi.fn(async () => ({ ok: true as const })),
   preflight: vi.fn(async () => ({ ok: true as const, value: serverPreflight })),
   create: vi.fn(async () => ({ ok: true as const, value: server })),
   start: vi.fn(async () => ({ ok: true as const, value: server })),
@@ -83,7 +84,8 @@ beforeEach(() => {
   changedListener = undefined;
   progressListener = undefined;
   for (const method of [api.snapshot, api.preflight, api.chooseSshPrivateKey, api.configureRemoteSsh,
-    api.create, api.start, api.stop, api.remove, api.onChanged, api.getInstallProgress, api.getServerLogs, api.onInstallProgress]) {
+    api.create, api.start, api.stop, api.remove, api.onChanged, api.getInstallProgress, api.getServerLogs,
+    api.openServerConfig, api.onInstallProgress]) {
     vi.mocked(method).mockClear();
   }
   vi.mocked(api.openCloudDeploymentWindow).mockReset().mockResolvedValue({ ok: true });
@@ -96,6 +98,7 @@ beforeEach(() => {
   vi.mocked(api.create).mockResolvedValue({ ok: true, value: server });
   vi.mocked(api.getInstallProgress).mockResolvedValue({ ok: true, value: { sessions: [] } });
   vi.mocked(api.getServerLogs).mockResolvedValue({ ok: true, value: { text: "Server started\n", truncated: false } });
+  vi.mocked(api.openServerConfig).mockResolvedValue({ ok: true });
   vi.mocked(api.start).mockResolvedValue({ ok: true, value: server });
   vi.mocked(api.stop).mockResolvedValue({ ok: true, value: server });
   vi.mocked(api.remove).mockImplementation(async () => ({ ok: true as const, value: currentSnapshot }));
@@ -237,6 +240,20 @@ describe("LocalDeploymentWindowApp", () => {
     await user.click(within(details).getByRole("button", { name: "Hide terminal" }));
     expect(within(details).queryByRole("log")).not.toBeInTheDocument();
     expect(within(details).getByRole("button", { name: "Stop" })).toBeInTheDocument();
+  });
+
+  it("opens only the selected server's config in the standalone editor", async () => {
+    const user = userEvent.setup();
+    currentSnapshot = { ...emptySnapshot, records: [server] };
+    render(<LocalDeploymentWindowApp />);
+    await user.click(await screen.findByRole("button", { name: "View details" }));
+    const details = screen.getByRole("region", { name: "Deployment details" });
+    await user.click(within(details).getByRole("button", { name: "Edit server config" }));
+    await waitFor(() => expect(api.openServerConfig).toHaveBeenCalledExactlyOnceWith({ id: SERVER_ID }));
+
+    vi.mocked(api.openServerConfig).mockResolvedValueOnce({ ok: false, error: "Server config has not been generated yet" });
+    await user.click(within(details).getByRole("button", { name: "Edit server config" }));
+    expect(await screen.findByText("Server config has not been generated yet")).toBeInTheDocument();
   });
 
   it("uses an opaque current-server token for a background worker", async () => {

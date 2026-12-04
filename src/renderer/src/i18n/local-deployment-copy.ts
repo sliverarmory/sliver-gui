@@ -23,6 +23,8 @@ const copy = {
   deploymentOutput: ["Deployment output", "Salida de la implementación", "Sortie du déploiement", "デプロイの出力", "Вивід розгортання", "Saída da implantação", "Bereitstellungsausgabe"],
   viewInstallationOutput: ["View installation output", "Ver salida de instalación", "Voir la sortie de l’installation", "インストール出力を表示", "Переглянути вивід встановлення", "Ver saída da instalação", "Installationsausgabe anzeigen"],
   viewServerLogs: ["View server logs", "Ver registros del servidor", "Voir les journaux du serveur", "サーバーログを表示", "Переглянути журнали сервера", "Ver logs do servidor", "Serverprotokolle anzeigen"],
+  editServerConfig: ["Edit server config", "Editar configuración del servidor", "Modifier la configuration du serveur", "サーバー設定を編集", "Редагувати конфігурацію сервера", "Editar configuração do servidor", "Serverkonfiguration bearbeiten"],
+  deploymentActions: ["Deployment actions", "Acciones de implementación", "Actions du déploiement", "デプロイ操作", "Дії з розгортанням", "Ações da implantação", "Bereitstellungsaktionen"],
   hideTerminal: ["Hide terminal", "Ocultar terminal", "Masquer le terminal", "ターミナルを非表示", "Сховати термінал", "Ocultar terminal", "Terminal ausblenden"],
   serverLogs: ["Server logs", "Registros del servidor", "Journaux du serveur", "サーバーログ", "Журнали сервера", "Logs do servidor", "Serverprotokolle"],
   serverLogDescription: ["Read-only recent output from this local server.", "Salida reciente de solo lectura de este servidor local.", "Sortie récente en lecture seule de ce serveur local.", "このローカルサーバーの最近の出力を読み取り専用で表示します。", "Останній вивід цього локального сервера лише для читання.", "Saída recente somente leitura deste servidor local.", "Aktuelle schreibgeschützte Ausgabe dieses lokalen Servers."],

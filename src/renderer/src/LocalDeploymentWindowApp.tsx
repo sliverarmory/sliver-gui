@@ -36,6 +36,7 @@ import type {
   LocalRemoteSshKeySelection,
   LocalDeploymentSnapshot,
 } from "../../shared/local-deployment-contracts";
+import { AnsiTerminalText } from "./components/AnsiTerminalText";
 import { AuxiliaryWindowFrame } from "./components/AuxiliaryWindowFrame";
 import { DeploymentDestinationHeading } from "./components/DeploymentDestinationHeading";
 import { useLocalDeploymentText, type LocalDeploymentPhrase } from "./i18n/local-deployment-copy";
@@ -155,6 +156,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
   const [serverLogsLoading, setServerLogsLoading] = useState(false);
   const [serverLogsError, setServerLogsError] = useState<string | null>(null);
   const [pendingRecordId, setPendingRecordId] = useState<string | null>(null);
+  const [openingConfigId, setOpeningConfigId] = useState<string | null>(null);
   const [removeCandidateId, setRemoveCandidateId] = useState<string | null>(null);
   const [sshHost, setSshHost] = useState("");
   const [sshPort, setSshPort] = useState("22");
@@ -177,6 +179,19 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
       if (!result?.ok) setFeedback({ tone: "error", message: result?.error ?? t("bridgeUnavailable") });
     } catch (error) {
       setFeedback({ tone: "error", message: failureMessage(error, t("bridgeUnavailable")) });
+    }
+  };
+
+  const editServerConfig = async (record: LocalDeploymentRecord): Promise<void> => {
+    if (!api || record.kind !== "server") return;
+    setOpeningConfigId(record.id);
+    try {
+      const result = await api.openServerConfig({ id: record.id });
+      if (!result.ok) setFeedback({ tone: "error", message: result.error });
+    } catch (error) {
+      setFeedback({ tone: "error", message: failureMessage(error, t("bridgeUnavailable")) });
+    } finally {
+      setOpeningConfigId(null);
     }
   };
 
@@ -481,6 +496,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
   const selectedRecordId = selectedView?.recordId ?? selectedProgress?.deploymentId;
   const selectedRecord = snapshot?.records.find((item) => item.id === selectedRecordId);
   const outputChunks = useMemo(() => decodedOutputChunks(selectedProgress), [selectedProgress]);
+  const outputText = useMemo(() => outputChunks.map(({ text }) => text).join(""), [outputChunks]);
   useEffect(() => {
     if (terminalView !== "server" || !api || !selectedRecordId) return;
     let active = true;
@@ -617,12 +633,15 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                   </div>
                 ) : null}
                 {!isInstalling && selectedRecord?.status !== "installing" && (selectedProgress || selectedRecord?.kind === "server") ? (
-                  <div aria-label={t("deploymentOutput")} className="flex flex-wrap items-center gap-2" role="group">
+                  <div aria-label={t("deploymentActions")} className="flex flex-wrap items-center gap-2" role="group">
                     {selectedProgress ? (
                       <Button size="sm" variant={terminalView === "installation" ? "secondary" : "outline"} onPress={() => showTerminal("installation")}>{t("viewInstallationOutput")}</Button>
                     ) : null}
                     {selectedRecord?.kind === "server" ? (
                       <Button size="sm" variant={terminalView === "server" ? "secondary" : "outline"} onPress={() => showTerminal("server")}>{t("viewServerLogs")}</Button>
+                    ) : null}
+                    {selectedRecord?.kind === "server" ? (
+                      <Button isDisabled={pendingRecordId !== null} isPending={openingConfigId === selectedRecord.id} size="sm" variant="outline" onPress={() => void editServerConfig(selectedRecord)}>{t("editServerConfig")}</Button>
                     ) : null}
                     {terminalView ? <Button size="sm" variant="tertiary" onPress={() => setTerminalView(null)}>{t("hideTerminal")}</Button> : null}
                   </div>
@@ -642,9 +661,9 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                       }}>
                       {terminalView === "server" ? (
                         serverLogsError ? <span className="text-red-300">{serverLogsError}</span> :
-                          serverLogs?.text ? <span>{serverLogs.text}</span> :
+                          serverLogs?.text ? <AnsiTerminalText text={serverLogs.text} /> :
                             <span className="text-zinc-400">{serverLogsLoading ? t("serverLogLoading") : t("serverLogUnavailable")}</span>
-                      ) : outputChunks.length ? outputChunks.map(({ sequence, text }) => <span key={sequence}>{text}</span>) : (
+                      ) : outputChunks.length ? <AnsiTerminalText text={outputText} /> : (
                         <span className="text-zinc-400">{isInstalling || selectedProgress?.status === "running" ? t("outputWaiting") : t("outputUnavailable")}</span>
                       )}
                     </div>

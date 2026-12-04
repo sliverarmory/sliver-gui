@@ -34,9 +34,16 @@ After a successful install, the terminal closes to keep the detail view compact.
 **View installation output** reopens the transcript while it remains in the
 current GUI session. **View server logs** displays the latest 128 KiB of the
 managed server's private `sliver.log` in the same read-only terminal and
-refreshes it while open. **Hide terminal** closes either view. Server logs are
+refreshes it while open. ANSI colors are rendered in both views without showing
+raw escape codes. **Hide terminal** closes either view. Server logs are
 available for existing managed servers as well as new installs; worker logs
 are not exposed by this control.
+
+**Edit server config** opens the selected local server's private
+`server-root/configs/server.yaml` in a standalone Monaco window. The editor
+saves as UTF-8, preserves private file permissions, and refuses to overwrite a
+file that changed since it was opened. Sliver reads its server configuration
+when the process starts, so restart that server to apply saved changes.
 
 **Keep server running in background** is off by default. When off, the GUI
 stops its app scoped deployments on normal quit and reconciles any left by an
@@ -91,11 +98,13 @@ with `SLIVER_LOCAL_E2E_BINARY` set to a local arm64 `sliver-server` binary and
 temporary multiplayer port. Set `SLIVER_LOCAL_E2E_LAUNCHD=1` to exercise the
 real macOS LaunchAgent adapter in an interactive GUI session. The Electron
 window test (`npm run test:e2e:local`) exercises the Deploy entry points,
-in-window Cloud/Local switching, installation feedback and the sandboxed
+in-window Cloud/Local switching, installation feedback, ANSI colors, the
+selected server's Monaco config editor, and the sandboxed
 renderer in a disposable application profile. This fast window test simulates
 the install operation. On macOS, `npm run test:e2e:local-live` runs a separate
 disposable Electron test that downloads the current official signed release,
 verifies its Minisign signature, starts a real local server, checks RPC, and
-confirms progress and output in the UI. It requires network access and an
-interactive macOS session. The test removes its own service records and app
+confirms progress, output, and the generated server config in the UI. It
+requires network access and an interactive macOS session. The test removes its
+own service records and app
 state; it does not use the operator's saved configurations.

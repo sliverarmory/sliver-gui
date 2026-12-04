@@ -4,6 +4,7 @@ import { parseApplicationSettingsState } from "../shared/application-settings-co
 import {
   parseLocalDeploymentInstallProgressSnapshot,
   parseLocalDeploymentSnapshot,
+  parseLocalServerConfigInput,
   parseLocalServerLogsSnapshot,
   type LocalDeploymentAPI,
 } from "../shared/local-deployment-contracts.js";
@@ -16,6 +17,7 @@ const CHANNELS = Object.freeze({
   snapshot: "sliver:local-deployment:snapshot:get",
   getInstallProgress: "sliver:local-deployment:install-progress:get",
   getServerLogs: "sliver:local-deployment:server-logs:get",
+  openServerConfig: "sliver:local-deployment:server-config:open",
   preflight: "sliver:local-deployment:preflight",
   create: "sliver:local-deployment:create",
   start: "sliver:local-deployment:start",
@@ -41,6 +43,7 @@ export function exposeLocalDeploymentBridge(): void {
       if (result.ok === true && "value" in result) return { ok: true, value: parseLocalServerLogsSnapshot(result.value) };
       throw new TypeError("Invalid local server log response");
     },
+    openServerConfig: (input) => ipcRenderer.invoke(CHANNELS.openServerConfig, parseLocalServerConfigInput(input)),
     preflight: (input) => ipcRenderer.invoke(CHANNELS.preflight, input),
     create: (input) => ipcRenderer.invoke(CHANNELS.create, input),
     start: (input) => ipcRenderer.invoke(CHANNELS.start, input),

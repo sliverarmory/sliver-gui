@@ -682,7 +682,7 @@ if (process.argv.includes("--fake-local-release-catalog")) {
 
 app.setPath("userData", requiredArgument("--user-data-directory="));
 const localInstallFixture = process.argv.includes("--fake-local-install-progress")
-  ? createFakeLocalDeploymentFixture()
+  ? createFakeLocalDeploymentFixture(requiredArgument("--fake-local-server-config="))
   : undefined;
 globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__ = localInstallFixture?.control;
 globalThis.__SLIVER_GUI_E2E_VERIFY_MINISIGN__ = verifySliverReleaseMinisign;

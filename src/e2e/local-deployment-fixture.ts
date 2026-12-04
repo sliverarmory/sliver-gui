@@ -16,7 +16,7 @@ export interface FakeLocalInstallControl {
 }
 
 /** Drive the real isolated window and IPC from a controlled main-process install. */
-export function createFakeLocalDeploymentFixture(): {
+export function createFakeLocalDeploymentFixture(serverConfigPath: string): {
   controller: ApplicationLocalDeploymentController;
   control: FakeLocalInstallControl;
 } {
@@ -69,6 +69,9 @@ export function createFakeLocalDeploymentFixture(): {
     getServerLogs: async ({ id }) => record?.id === id && record.kind === "server" && record.status === "running"
       ? { ok: true, value: { text: serverLogs, truncated: false } }
       : { ok: false, error: "Server logs are unavailable" },
+    resolveServerConfigPath: async ({ id }) => record?.id === id && record.kind === "server" && record.status === "running"
+      ? { ok: true, value: serverConfigPath }
+      : { ok: false, error: "Server config has not been generated yet" },
     preflight: async ({ kind }) => ({ ok: true, value: {
       kind,
       hostOs: process.platform === "linux" ? "linux" : "darwin",
@@ -128,7 +131,7 @@ export function createFakeLocalDeploymentFixture(): {
       append("starting", 85, "Starting local Sliver server");
       append("connecting", 95, "Checking loopback connection");
       record = { ...record, status: "running", version: "v1.2.3", updatedAt: new Date().toISOString() };
-      serverLogs = "Sliver server runtime started\n";
+      serverLogs = "Sliver server runtime started\n\u001b[36mINFO\u001b[0m colored server event\n";
       revision += 1;
       emitChanged();
       append("complete", 100, "Local Sliver server is ready");
