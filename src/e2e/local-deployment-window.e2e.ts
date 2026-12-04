@@ -1,0 +1,368 @@
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+
+import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
+
+import type { SliverDesktopAPI } from "../shared/contracts.js";
+import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
+
+const CLEANUP_TIMEOUT_MS = 5_000;
+
+test("Deploy menu and saved configurations switch managers in one isolated window", {
+  timeout: 90_000,
+  skip: process.platform === "win32" ? "Local deployment is not supported on Windows yet" : false,
+}, async () => {
+  const repositoryRoot = resolve(import.meta.dirname, "../../..");
+  const temporaryRoot = await mkdtemp(join(tmpdir(), "sliver-gui-local-deployment-e2e-"));
+  let application: ElectronApplication | undefined;
+  let failure: unknown;
+  const rendererErrors: string[] = [];
+
+  try {
+    await Promise.all(["saved", "managed", "user-data", "client"].map((name) => mkdir(join(temporaryRoot, name))));
+    await writeFile(join(temporaryRoot, "saved", "local-deployment-fixture.cfg"), JSON.stringify({
+      operator: "local-deployment-fixture", lhost: "127.0.0.1", lport: 31337,
+      ca_certificate: "FAKE_LOCAL_DEPLOYMENT_CA", certificate: "FAKE_LOCAL_DEPLOYMENT_CERT",
+      private_key: "FAKE_LOCAL_DEPLOYMENT_KEY", token: "FAKE_LOCAL_DEPLOYMENT_TOKEN",
+    }), { mode: 0o600 });
+
+    application = await electron.launch({
+      args: ["--enable-sandbox", join(repositoryRoot, ".e2e-dist/src/e2e/fake-main.js"),
+        `--repository-root=${repositoryRoot}`,
+        `--saved-config-directory=${join(temporaryRoot, "saved")}`,
+        `--managed-config-directory=${join(temporaryRoot, "managed")}`,
+        `--user-data-directory=${join(temporaryRoot, "user-data")}`,
+        `--console-client-root-directory=${join(temporaryRoot, "client")}`,
+        "--fake-local-release-catalog", "--fake-local-install-progress"],
+      cwd: repositoryRoot, bypassCSP: false, chromiumSandbox: true,
+    } as Parameters<typeof electron.launch>[0] & { chromiumSandbox: true });
+    application.on("window", (page) => page.on("pageerror", (error) => rendererErrors.push(error.message)));
+    const workspace = await application.firstWindow();
+    await verifyMinisignInElectron(application, temporaryRoot);
+    workspace.on("pageerror", (error) => rendererErrors.push(error.message));
+    const saved = workspace.getByRole("dialog", { name: "Saved configurations" });
+    await saved.waitFor();
+    await setApplicationTheme(workspace, "light");
+    const lightAppearance = await assertSavedDeployButtonAppearance(saved);
+    const screenshotPath = process.env["SLIVER_GUI_DEPLOY_SCREENSHOT"];
+    if (screenshotPath) {
+      console.log("Saved configurations light button appearance:", JSON.stringify(lightAppearance));
+      await saved.screenshot({ path: screenshotPath, animations: "disabled" });
+    }
+    await setApplicationTheme(workspace, "dark");
+    const darkAppearance = await assertSavedDeployButtonAppearance(saved);
+    const darkScreenshotPath = process.env["SLIVER_GUI_DEPLOY_DARK_SCREENSHOT"];
+    if (darkScreenshotPath) {
+      console.log("Saved configurations dark button appearance:", JSON.stringify(darkAppearance));
+      await saved.screenshot({ path: darkScreenshotPath, animations: "disabled" });
+    }
+
+    const nativeMenu = await application.evaluate(({ Menu }) => {
+      const topLevel = Menu.getApplicationMenu()?.items.find((item) => item.label === "Deploy");
+      return {
+        label: topLevel?.label,
+        items: topLevel?.submenu?.items.map((item) => ({ id: item.id, label: item.label, enabled: item.enabled })) ?? [],
+      };
+    });
+    assert.equal(nativeMenu.label, "Deploy");
+    assert.ok(nativeMenu.items.some((item) => item.id === "deploy.local.header" && !item.enabled));
+    assert.ok(nativeMenu.items.some((item) => item.id === "deploy.local.open" && item.enabled));
+    assert.ok(nativeMenu.items.some((item) => item.id === "deploy.cloud.header" && !item.enabled));
+    assert.ok(nativeMenu.items.some((item) => item.id === "cloud.deployment"));
+
+    await invokeMenu(application, workspace, "deploy.local.open");
+    const manager = await surfacePage(application, "cloud-deployment");
+    await manager.getByRole("heading", { name: "Local Deployment", exact: true }).waitFor();
+    await assertDeploymentWindowIsolation(application, manager);
+    const initialWindow = await deploymentWindowState(application);
+    assert.equal(initialWindow.ids.length, 1);
+    assert.equal(initialWindow.title, "Local Deployment");
+
+    await manager.getByRole("button", { name: "New Deployment", exact: true }).click();
+    const keepRunning = manager.getByRole("checkbox", { name: "Keep server running in background" });
+    assert.equal(await keepRunning.isChecked(), false);
+    await manager.getByRole("textbox", { name: "Deployment Name" }).fill("Local control");
+
+    await manager.getByRole("button", { name: "Local Deployment", exact: true }).click();
+    const localDestinationMenu = manager.getByRole("menu", { name: "Local Deployment" }).filter({ visible: true });
+    assert.equal(await localDestinationMenu.getByRole("menuitemradio", { name: "Local Deployment" }).getAttribute("aria-checked"), "true");
+    await localDestinationMenu.getByRole("menuitemradio", { name: "Cloud Deployment" }).click();
+    await manager.getByRole("heading", { name: "Cloud Deployment", exact: true }).waitFor();
+    assert.deepEqual(await deploymentWindowState(application), { ids: initialWindow.ids, title: "Cloud Deployment" });
+    const headerScreenshotPath = process.env["SLIVER_GUI_DEPLOY_HEADER_SCREENSHOT"];
+    if (headerScreenshotPath) {
+      await manager.locator("header").first().screenshot({ path: headerScreenshotPath, animations: "disabled" });
+    }
+
+    await manager.getByRole("button", { name: "Cloud Deployment", exact: true }).click();
+    const menuScreenshotPath = process.env["SLIVER_GUI_DEPLOY_MENU_SCREENSHOT"];
+    if (menuScreenshotPath) {
+      await manager.screenshot({ path: menuScreenshotPath, animations: "disabled" });
+    }
+    const cloudDestinationMenu = manager.getByRole("menu", { name: "Cloud Deployment" }).filter({ visible: true });
+    assert.equal(await cloudDestinationMenu.getByRole("menuitemradio", { name: "Cloud Deployment" }).getAttribute("aria-checked"), "true");
+    await cloudDestinationMenu.getByRole("menuitemradio", { name: "Local Deployment" }).click();
+    await manager.getByRole("heading", { name: "Local Deployment", exact: true }).waitFor();
+    assert.deepEqual(await deploymentWindowState(application), initialWindow);
+    assert.equal(await manager.getByRole("textbox", { name: "Deployment Name" }).inputValue(), "Local control",
+      "switching must preserve an in-progress Local deployment");
+
+    await manager.getByRole("button", { name: "Review and check readiness" }).click();
+    await manager.getByText("0.0.0.0:31337", { exact: true }).waitFor();
+    await manager.getByText("127.0.0.1:31337", { exact: true }).waitFor();
+    await manager.getByRole("button", { name: "Install Sliver Server" }).waitFor();
+    assert.equal(await manager.getByText("No local deployments", { exact: true }).isVisible(), true);
+
+    // The primary action opens Cloud; the adjacent arrow offers Local.
+    await workspace.bringToFront();
+    await saved.getByRole("button", { name: "Deploy", exact: true }).click();
+    await manager.getByRole("heading", { name: "Managed Deployments", exact: true }).waitFor();
+    assert.deepEqual(await deploymentWindowState(application), { ids: initialWindow.ids, title: "Cloud Deployment" });
+
+    await workspace.bringToFront();
+    await saved.getByRole("button", { name: "Choose deployment destination" }).click();
+    await workspace.getByRole("menuitem", { name: "Local Deployment", exact: true }).click();
+    await manager.getByRole("heading", { name: "Local Deployment", exact: true }).waitFor();
+    assert.deepEqual(await deploymentWindowState(application), initialWindow);
+    await manager.getByRole("button", { name: "Install Sliver Server" }).waitFor();
+    assert.equal(await manager.getByText("No local deployments", { exact: true }).isVisible(), true);
+
+    await manager.getByRole("button", { name: "Install Sliver Server" }).click();
+    const details = manager.getByRole("region", { name: "Deployment details" });
+    await details.waitFor();
+    const progress = details.getByRole("progressbar", { name: "Local control installation progress" });
+    const output = details.getByRole("log", { name: "Deployment output" });
+    await progress.waitFor();
+    await output.getByText("Preparing local server installation").waitFor();
+    assert.equal(await output.getAttribute("contenteditable"), null, "installation output must be read-only");
+    assert.equal(await output.getByRole("textbox").count(), 0, "installation output must have no input field");
+    assert.equal(await progress.getAttribute("aria-valuenow"), "5");
+    assert.equal(await details.getByRole("button", { name: "Back to deployments" }).isDisabled(), true);
+
+    const downloading = await application.evaluate(() => {
+      const control = globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__;
+      if (!control) throw new Error("Local installation fixture is unavailable");
+      return control.advance();
+    });
+    assert.deepEqual(downloading, { phase: "downloading", percent: 35 });
+    await output.getByText("Downloading verified Sliver release").waitFor();
+    assert.equal(await progress.getAttribute("aria-valuenow"), "35");
+    const verifying = await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__!.advance());
+    assert.deepEqual(verifying, { phase: "verifying", percent: 60 });
+    await output.getByText("Verifying Sliver release signature").waitFor();
+    assert.equal(await progress.getAttribute("aria-valuenow"), "60");
+
+    await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__!.complete());
+    await output.getByText("Local Sliver server is ready").waitFor();
+    await waitFor(async () => (await progress.getAttribute("aria-valuenow")) === "100", "local installation reaches 100 percent");
+    await waitFor(async () => details.getByRole("button", { name: "Back to deployments" }).isEnabled(), "local installation completes");
+    assert.equal(await details.getByText("0.0.0.0:31337", { exact: true }).isVisible(), true);
+    assert.equal(await details.getByText("127.0.0.1:31337", { exact: true }).isVisible(), true);
+    const localDetailScreenshotPath = process.env["SLIVER_GUI_LOCAL_DETAIL_SCREENSHOT"];
+    if (localDetailScreenshotPath) {
+      await details.screenshot({ path: localDetailScreenshotPath, animations: "disabled" });
+    }
+    await details.getByRole("button", { name: "Back to deployments" }).click();
+    await manager.getByRole("button", { name: "View details" }).click();
+    await output.getByText("Local Sliver server is ready").waitFor();
+    assert.deepEqual(rendererErrors, []);
+  } catch (error) {
+    failure = error;
+    throw error;
+  } finally {
+    const cleanupFailures: unknown[] = [];
+    if (application) {
+      await cleanupOwnedApplication(application, "local deployment", CLEANUP_TIMEOUT_MS)
+        .catch((error) => cleanupFailures.push(error));
+    }
+    await rm(temporaryRoot, { recursive: true, force: true }).catch((error) => cleanupFailures.push(error));
+    if (cleanupFailures.length > 0) {
+      const cleanupError = new AggregateError(cleanupFailures, "Local deployment E2E cleanup failed");
+      if (failure) {
+        attachCleanupFailure(failure, cleanupError);
+        console.error("Failed to clean local deployment E2E resources", cleanupError);
+      } else {
+        throw cleanupError;
+      }
+    }
+  }
+});
+
+/** Host Node signs the fixture; the verifier must succeed in Electron's embedded Node. */
+async function verifyMinisignInElectron(application: ElectronApplication, root: string): Promise<void> {
+  const fileName = "sliver-server_darwin-arm64";
+  const artifact = Buffer.from("deterministic Local Deployment verifier fixture\n", "utf8");
+  const artifactPath = join(root, fileName);
+  await writeFile(artifactPath, artifact, { mode: 0o600 });
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const keyId = Buffer.from("0102030405060708", "hex");
+  const rawPublicKey = Buffer.from(publicKey.export({ format: "der", type: "spki" })).subarray(-32);
+  const minisignPublicKey = Buffer.concat([Buffer.from("Ed", "ascii"), keyId, rawPublicKey]).toString("base64");
+  const digest = createHash("blake2b512").update(artifact).digest();
+  const messageSignature = sign(null, digest, privateKey);
+  const trustedComment = `timestamp:1788721200\tfile:${fileName}`;
+  const commentSignature = sign(null,
+    Buffer.concat([messageSignature, Buffer.from(trustedComment, "utf8")]), privateKey);
+  const signature = Buffer.from([
+    "untrusted comment: deterministic Electron verifier fixture",
+    Buffer.concat([Buffer.from("ED", "ascii"), keyId, messageSignature]).toString("base64"),
+    `trusted comment: ${trustedComment}`,
+    commentSignature.toString("base64"),
+    "",
+  ].join("\n"), "utf8");
+  const verified = await application.evaluate(async (_electron, input) => {
+    await globalThis.__SLIVER_GUI_E2E_VERIFY_MINISIGN__(
+      input.artifactPath, Uint8Array.from(input.signature), input.fileName, input.publicKey);
+    return true;
+  }, { artifactPath, signature: [...signature], fileName, publicKey: minisignPublicKey });
+  assert.equal(verified, true, "Electron's embedded Node must verify a valid Minisign release fixture");
+}
+
+async function assertDeploymentWindowIsolation(application: ElectronApplication, page: Page): Promise<void> {
+  const native = await application.evaluate(({ BrowserWindow, session }) => {
+    const window = BrowserWindow.getAllWindows().find((candidate) =>
+      candidate.webContents.getURL() === "sliver://app/index.html?surface=cloud-deployment");
+    if (!window) return null;
+    const preferences = (window.webContents as typeof window.webContents & {
+      getLastWebPreferences(): Record<string, unknown>;
+    }).getLastWebPreferences();
+    return {
+      isolatedSession: window.webContents.session !== session.defaultSession,
+      sandbox: preferences["sandbox"],
+      contextIsolation: preferences["contextIsolation"],
+      nodeIntegration: preferences["nodeIntegration"],
+    };
+  });
+  assert.deepEqual(native, {
+    isolatedSession: true, sandbox: true, contextIsolation: true, nodeIntegration: false,
+  });
+  const bridge = await page.evaluate(() => {
+    const globals = globalThis as typeof globalThis & {
+      cloudDeployment: Record<string, unknown>;
+      localDeployment: Record<string, unknown>;
+      deploymentManager: Record<string, unknown>;
+    };
+    return {
+      methods: Object.keys(globals.localDeployment).sort(),
+      hasSliver: Reflect.has(globals, "sliver"),
+      hasCloudDeployment: Reflect.has(globals, "cloudDeployment"),
+      hasDeploymentManager: Reflect.has(globals, "deploymentManager"),
+      bridgesFrozen: [globals.cloudDeployment, globals.localDeployment, globals.deploymentManager].every(Object.isFrozen),
+      hasIpcRenderer: Reflect.has(globals, "ipcRenderer"),
+      hasNodeRequire: Reflect.has(globals, "require"),
+      hasNodeProcess: Reflect.has(globals, "process"),
+    };
+  });
+  assert.deepEqual(bridge, {
+    methods: ["chooseSshPrivateKey", "configureRemoteSsh", "create", "getApplicationSettings", "getInstallProgress",
+      "onApplicationSettingsChanged", "onChanged", "onInstallProgress", "openCloudDeploymentWindow", "preflight",
+      "remove", "snapshot", "start", "stop"].sort(),
+    hasSliver: false, hasCloudDeployment: true, hasDeploymentManager: true, bridgesFrozen: true,
+    hasIpcRenderer: false,
+    hasNodeRequire: false, hasNodeProcess: false,
+  });
+}
+
+async function buttonAppearance(button: Locator): Promise<{ height: number; background: string; foreground: string }> {
+  return button.evaluate((element) => {
+    const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+    if (!style) throw new Error("Button style is unavailable");
+    return {
+      height: element.getBoundingClientRect().height,
+      background: style.backgroundColor,
+      foreground: style.color,
+    };
+  });
+}
+
+async function assertSavedDeployButtonAppearance(saved: Locator): Promise<{
+  deployAppearance: Awaited<ReturnType<typeof buttonAppearance>>;
+  destinationAppearance: Awaited<ReturnType<typeof buttonAppearance>>;
+  neutralAppearance: Awaited<ReturnType<typeof buttonAppearance>>;
+  connectAppearance: Awaited<ReturnType<typeof buttonAppearance>>;
+}> {
+  const [deployAppearance, destinationAppearance, neutralAppearance, connectAppearance] = await Promise.all([
+    buttonAppearance(saved.getByRole("button", { name: "Deploy", exact: true })),
+    buttonAppearance(saved.getByRole("button", { name: "Choose deployment destination" })),
+    buttonAppearance(saved.getByRole("button", { name: "Import file", exact: true })),
+    buttonAppearance(saved.getByRole("button", { name: "Connect", exact: true })),
+  ]);
+  assert.ok(Math.abs(deployAppearance.height - destinationAppearance.height) <= 1,
+    "Deploy button and destination arrow must have the same rendered height");
+  assert.equal(destinationAppearance.background, deployAppearance.background,
+    "Deploy button and destination arrow must share the neutral background");
+  assert.equal(destinationAppearance.foreground, deployAppearance.foreground,
+    "Deploy button and destination arrow must share the neutral foreground");
+  assert.equal(destinationAppearance.background, neutralAppearance.background,
+    "Deploy destination arrow must have the neutral background");
+  assert.equal(destinationAppearance.foreground, neutralAppearance.foreground,
+    "Deploy destination arrow must have the neutral foreground");
+  assert.notEqual(destinationAppearance.background, connectAppearance.background,
+    "Deploy destination arrow must not use the primary action color");
+  return { deployAppearance, destinationAppearance, neutralAppearance, connectAppearance };
+}
+
+async function setApplicationTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const updated = await page.evaluate(async (nextTheme) => {
+    const api = (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver;
+    const settings = await api.getApplicationSettings();
+    return api.updateApplicationSettings({
+      expectedRevision: settings.revision,
+      settings: {
+        theme: nextTheme, appIcon: settings.appIcon, reduceMotion: settings.reduceMotion,
+        language: settings.language,
+        disableWindowTransparency: settings.disableWindowTransparency,
+        reportScreenshotDirectory: settings.reportScreenshotDirectory,
+        commandPaletteShortcut: settings.commandPaletteShortcut, keyboardShortcuts: settings.keyboardShortcuts,
+        terminal: settings.terminal, overview: settings.overview, rdp: settings.rdp,
+      },
+    });
+  }, theme);
+  assert.equal(updated.ok, true, updated.error ?? "Application theme must save");
+  await page.locator(`html.${theme}`).waitFor();
+}
+
+async function surfacePage(application: ElectronApplication, surface: string): Promise<Page> {
+  let page: Page | undefined;
+  await waitFor(async () => {
+    page = application.windows().find((candidate) => !candidate.isClosed() &&
+      candidate.url() === `sliver://app/index.html?surface=${surface}`);
+    return Boolean(page);
+  }, `${surface} window opens`);
+  return page!;
+}
+
+async function deploymentWindowState(application: ElectronApplication): Promise<{ ids: number[]; title: string | undefined }> {
+  return application.evaluate(({ BrowserWindow }) => {
+    const windows = BrowserWindow.getAllWindows().filter((candidate) =>
+      candidate.webContents.getURL() === "sliver://app/index.html?surface=cloud-deployment");
+    return { ids: windows.map((window) => window.id), title: windows[0]?.getTitle() };
+  });
+}
+
+async function invokeMenu(application: ElectronApplication, page: Page, itemId: string): Promise<void> {
+  await waitFor(() => application.evaluate(({ BrowserWindow, Menu }, input) => {
+    const focused = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL() === input.url);
+    if (!focused) return false;
+    focused.show();
+    focused.focus();
+    focused.webContents.focus();
+    const item = Menu.getApplicationMenu()?.getMenuItemById(input.itemId);
+    if (!item?.enabled || typeof item.click !== "function") return false;
+    Reflect.apply(item.click, item, [item, focused, {}]);
+    return true;
+  }, { itemId, url: page.url() }), `${itemId} menu is available`);
+}
+
+async function waitFor(predicate: () => Promise<boolean>, description: string): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    if (await predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.fail(`Timed out: ${description}`);
+}

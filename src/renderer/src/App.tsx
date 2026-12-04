@@ -511,6 +511,17 @@ export function App() {
     }
   }
 
+  async function openLocalDeployment() {
+    try {
+      const result = await window.sliver.openLocalDeploymentWindow();
+      if (!result.ok) toast.danger(t("openLocalFailed"), { description: result.error });
+    } catch (error) {
+      toast.danger(t("openLocalFailed"), {
+        description: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   async function openRdp() {
     try {
       const result = await window.sliver.openRdpWindow();
@@ -837,6 +848,15 @@ export function App() {
       onAction: () => void openCloudDeployment(),
     },
     {
+      id: "window-local-deployment",
+      group: "Windows",
+      icon: faComputer,
+      label: t("localDeployment"),
+      description: t("localDeploymentDescription"),
+      keywords: ["local", "server", "builder", "crackstation"],
+      onAction: () => void openLocalDeployment(),
+    },
+    {
       id: "window-rdp",
       group: "Windows",
       icon: faDesktop,
@@ -1099,6 +1119,7 @@ export function App() {
           onConnect={connectSavedConfig}
           onImport={importConfig}
           onOpenCloudDeployment={openCloudDeployment}
+          onOpenLocalDeployment={openLocalDeployment}
           onOpenChange={setConfigSelectorOpen}
           onRefresh={loadSavedConfigs}
           onRemove={removeConfig}

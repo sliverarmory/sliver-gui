@@ -685,10 +685,10 @@ async function verifyCloudDeploymentWindow(
 ): Promise<void> {
   const dialog = workspacePage.getByRole("dialog", { name: "Saved configurations" });
   const forget = dialog.getByRole("button", { name: "Forget" });
-  const cloudDeployment = dialog.getByRole("button", { name: "Cloud Deployment" });
+  const deploy = dialog.getByRole("button", { name: "Deploy", exact: true });
   const cancel = dialog.getByRole("button", { name: "Cancel" });
   const connect = dialog.getByRole("button", { name: "Connect", exact: true });
-  const actionButtons = [forget, cloudDeployment, cancel, connect];
+  const actionButtons = [forget, deploy, cancel, connect];
   await Promise.all(actionButtons.map((button) => button.waitFor({ state: "visible" })));
   // The buttons are visible while HeroUI still scales their modal container.
   // Wait for that entrance state to clear, then read every rectangle in one evaluation.
@@ -699,20 +699,20 @@ async function verifyCloudDeploymentWindow(
       animation.finished.catch(() => undefined)));
   });
   const buttonHandles = await Promise.all(actionButtons.map((button) => button.elementHandle()));
-  const [forgetBox, cloudBox, cancelBox, connectBox] = await workspacePage.evaluate((buttons) => buttons.map((button) => {
+  const [forgetBox, deployBox, cancelBox, connectBox] = await workspacePage.evaluate((buttons) => buttons.map((button) => {
     if (!button) return null;
     const { x, y, width, height } = button.getBoundingClientRect();
     return width > 0 && height > 0 ? { x, y, width, height } : null;
   }), buttonHandles).finally(async () => {
     await Promise.all(buttonHandles.map((button) => button?.dispose()));
   });
-  if (!forgetBox || !cloudBox || !cancelBox || !connectBox) {
+  if (!forgetBox || !deployBox || !cancelBox || !connectBox) {
     throw new Error("Expected both saved-configuration action rows to be visible");
   }
-  assert.ok(Math.abs(forgetBox.x - cloudBox.x) < 1, "Forget and Cloud Deployment must share a left edge");
-  assert.ok(cloudBox.y > forgetBox.y, "Cloud Deployment must be below Forget");
-  assert.ok(Math.abs(cloudBox.y - cancelBox.y) < 1, "Cloud Deployment and Cancel must share a row");
-  assert.ok(Math.abs(cloudBox.y - connectBox.y) < 1, "Cloud Deployment and Connect must share a row");
+  assert.ok(Math.abs(forgetBox.x - deployBox.x) < 1, "Forget and Deploy must share a left edge");
+  assert.ok(deployBox.y > forgetBox.y, "Deploy must be below Forget");
+  assert.ok(Math.abs(deployBox.y - cancelBox.y) < 1, "Deploy and Cancel must share a row");
+  assert.ok(Math.abs(deployBox.y - connectBox.y) < 1, "Deploy and Connect must share a row");
 
   const initialWindowCount = electronApplication.windows().filter((candidate) => !candidate.isClosed()).length;
   await invokeApplicationMenuItem(
@@ -735,7 +735,7 @@ async function verifyCloudDeploymentWindow(
   await coldFirewallPage.close();
   await waitForWindowCount(electronApplication, initialWindowCount);
 
-  await cloudDeployment.click();
+  await deploy.click();
   await waitForWindowCount(electronApplication, initialWindowCount + 1);
   const firstCloudPage = await cloudDeploymentPage(electronApplication);
   await assertCloudDeploymentSurface(electronApplication, firstCloudPage);
@@ -762,7 +762,7 @@ async function verifyCloudDeploymentWindow(
   assert.equal(await cloudDeploymentWindowId(electronApplication), firstWindowId);
 
   await workspacePage.bringToFront();
-  await cloudDeployment.click();
+  await deploy.click();
   await waitForWindowCount(electronApplication, initialWindowCount + 1);
   assert.equal(await cloudDeploymentWindowId(electronApplication), firstWindowId);
 
@@ -1668,13 +1668,14 @@ async function verifyApplicationSettings(
       .some((ref) => ref.mode === target.mode && ref.id === target.id));
   assert.equal(
     await commandPalette.getByRole("menuitem").count(),
-    21 + paletteTargets.length,
+    22 + paletteTargets.length,
     "the connected workspace should expose app commands and the current selectable targets",
   );
   await commandPalette.getByRole("menuitem", { name: /^Overview\b/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Go back\b/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Go forward\b/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /Cloud Deployment/u }).waitFor();
+  await commandPalette.getByRole("menuitem", { name: /Local Deployment/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Remote Desktop\b/u }).waitFor();
   await page.keyboard.press("Escape");
   await commandPalette.waitFor({ state: "hidden" });

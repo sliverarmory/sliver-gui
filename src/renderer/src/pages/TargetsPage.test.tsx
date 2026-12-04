@@ -515,6 +515,7 @@ function installAPI(overrides: Partial<SliverDesktopAPI> = {}): SliverDesktopAPI
     onSnapshotChanged: vi.fn(() => vi.fn()),
     openInteractionWindow: vi.fn(failed),
     openCloudDeploymentWindow: vi.fn(failed),
+    openLocalDeploymentWindow: vi.fn(failed),
     openRdpWindow: vi.fn(failed),
     openTargetRdpWindow: vi.fn(failed),
     copyManagedServerSshCommand: vi.fn(async () => ({ ok: true as const })),

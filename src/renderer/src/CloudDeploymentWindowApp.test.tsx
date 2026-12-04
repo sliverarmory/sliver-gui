@@ -450,6 +450,7 @@ const detectCurrentEgressIpv4 = vi.fn(async (): Promise<OperationResult<CurrentE
 const api: CloudDeploymentAPI = {
   getApplicationSettings: vi.fn(async () => DEFAULT_APPLICATION_SETTINGS_STATE),
   onApplicationSettingsChanged: vi.fn(() => () => undefined),
+  openLocalDeploymentWindow: vi.fn(async () => ({ ok: true as const })),
   getSnapshot: vi.fn(async () => ({ ok: true as const, value: currentSnapshot })),
   refreshDeployments: vi.fn(async () => ({ ok: true as const, value: { state: currentSnapshot.state, refreshErrors: currentSnapshot.refreshErrors } })),
   getProvisioningTranscripts: vi.fn(async () => ({
@@ -628,6 +629,7 @@ beforeEach(() => {
   unsubscribeChanged.mockClear();
   unsubscribeNavigation.mockClear();
   vi.mocked(api.getSnapshot).mockClear();
+  vi.mocked(api.openLocalDeploymentWindow).mockReset().mockResolvedValue({ ok: true });
   vi.mocked(api.refreshDeployments).mockClear();
   vi.mocked(api.getProvisioningTranscripts).mockClear();
   vi.mocked(api.chooseSshPrivateKey).mockClear();
@@ -712,6 +714,31 @@ async function openServerActions(
 }
 
 describe("CloudDeploymentWindowApp", () => {
+  it("switches to Local Deployment from the title menu without closing the cloud view", async () => {
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+
+    await user.click(await screen.findByRole("button", { name: "Cloud Deployment" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitemradio", { name: "Cloud Deployment" })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Local Deployment" }));
+
+    await waitFor(() => expect(api.openLocalDeploymentWindow).toHaveBeenCalledOnce());
+    expect(screen.getByRole("heading", { name: "Cloud Deployment" })).toBeInTheDocument();
+  });
+
+  it("shows a failure when Local Deployment cannot open", async () => {
+    vi.mocked(api.openLocalDeploymentWindow).mockResolvedValueOnce({ ok: false, error: "Local window unavailable" });
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+
+    await user.click(await screen.findByRole("button", { name: "Cloud Deployment" }));
+    await user.click(within(await screen.findByRole("menu"))
+      .getByRole("menuitemradio", { name: "Local Deployment" }));
+
+    expect(await screen.findByText("Local window unavailable")).toBeInTheDocument();
+  });
+
   it("switches credential setup from German to Brazilian Portuguese without remounting", async () => {
     const user = userEvent.setup();
     const view = render(

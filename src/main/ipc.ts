@@ -174,6 +174,10 @@ export interface CloudDeploymentWindowController {
   open(source: TrustedWindowIdentity, request?: CloudDeploymentNavigationRequest): MaybePromise<OperationResult>;
 }
 
+export interface LocalDeploymentWindowController {
+  open(source: TrustedWindowIdentity): MaybePromise<OperationResult>;
+}
+
 export interface RdpWindowController {
   open(source: TrustedWindowIdentity): MaybePromise<OperationResult>;
   openTarget?(source: TrustedWindowIdentity, target: TargetRef): MaybePromise<OperationResult>;
@@ -359,6 +363,7 @@ export function registerIpcHandlers(
   remoteTextEditor?: RemoteTextEditorController,
   sessionPanelWindows?: SessionPanelWindowController,
   rdpWindows?: RdpWindowController,
+  localDeploymentWindows?: LocalDeploymentWindowController,
 ): void {
   handleTrusted(IPC.chooseConfig, rendererUrl, parseNoArguments, ({ sender }) => registry.chooseAndConnect(sender));
   handleTrusted(IPC.importConfig, rendererUrl, parseImportConfigArguments, ({ sender }, input) =>
@@ -415,6 +420,11 @@ export function registerIpcHandlers(
       const source = { contentsId, rendererProcessId, rendererFrameToken };
       return request ? cloudDeploymentWindows.open(source, request) : cloudDeploymentWindows.open(source);
     },
+  );
+  handleTrusted(IPC.openLocalDeploymentWindow, rendererUrl, parseNoArguments,
+    ({ contentsId, rendererProcessId, rendererFrameToken }) =>
+      localDeploymentWindows?.open({ contentsId, rendererProcessId, rendererFrameToken }) ??
+      { ok: false, error: "Local Deployment is unavailable" },
   );
   handleTrusted(
     IPC.copyManagedServerSshCommand,

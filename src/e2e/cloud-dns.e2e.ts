@@ -36,7 +36,7 @@ test("DNS manager browses zones and manages records through the isolated cloud b
     const workspace = await application.firstWindow();
     const windowOpened = application.waitForEvent("window");
     await workspace.getByRole("dialog", { name: "Saved configurations" })
-      .getByRole("button", { name: "Cloud Deployment" }).click();
+      .getByRole("button", { name: "Deploy", exact: true }).click();
     const page = await windowOpened;
     page.setDefaultTimeout(10_000);
     const errors: string[] = [];
@@ -77,7 +77,7 @@ test("DNS manager browses zones and manages records through the isolated cloud b
     await page.waitForFunction(() => (globalThis as unknown as { innerWidth: number }).innerWidth <= 800);
     const tabList = page.getByRole("tablist", { name: "Cloud Deployment sections" });
     const tabBar = page.locator(".cloud-deployment-tabs__nav");
-    const content = page.locator("main");
+    const content = page.getByRole("main");
     const header = content.locator("header").first();
     const viewport = await content.boundingBox();
     const tabsBeforeScroll = await tabList.boundingBox();

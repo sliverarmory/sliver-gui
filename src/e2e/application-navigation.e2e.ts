@@ -256,7 +256,8 @@ test("application hooks confine newly created windows and views to sliver docume
     assert.equal(mainPage.url(), RENDERER_URL);
     await mainPage.getByRole("dialog", { name: "Saved configurations" }).waitFor({ timeout: 5_000 });
     const cloudOpened = application.waitForEvent("window", { timeout: 10_000 });
-    await mainPage.getByRole("button", { name: "Cloud Deployment", exact: true }).click();
+    await mainPage.getByRole("dialog", { name: "Saved configurations" })
+      .getByRole("button", { name: "Deploy", exact: true }).click();
     const cloudPage = await cloudOpened;
     await cloudPage.getByRole("heading", { name: "Managed Deployments", exact: true }).waitFor({ timeout: 10_000 });
     await cloudPage.evaluate("location.href = 'about:blank'; undefined");

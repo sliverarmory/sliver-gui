@@ -36,6 +36,7 @@ export interface ApplicationMenuActions {
   readonly duplicateConnectedWindow: () => void;
   readonly reportScreenshot?: () => void;
   readonly openCloudDeployment: (request?: CloudDeploymentNavigationRequest) => void;
+  readonly openLocalDeployment?: (sourceWindow?: BaseWindow) => void;
   readonly openArmory: (tab: ArmoryTabId) => void;
   readonly openNetwork: (tab: NetworkTabId, sourceWindow?: BaseWindow) => void;
   readonly openDocumentation: () => void;
@@ -269,11 +270,20 @@ export function buildApplicationMenuTemplate(
       ],
     },
     {
-      label: copy.cloud,
+      label: copy.deploy,
       submenu: [
+        { id: "deploy.local.header", label: copy.local, enabled: false },
+        {
+          id: "deploy.local.open",
+          label: copy.localDeploymentTitle,
+          enabled: Boolean(actions.openLocalDeployment),
+          click: (_item, sourceWindow) => actions.openLocalDeployment?.(sourceWindow),
+        },
+        { type: "separator" },
+        { id: "deploy.cloud.header", label: copy.cloud, enabled: false },
         {
           id: "cloud.deployment",
-          label: copy.deployment,
+          label: copy.cloudDeploymentTitle,
           click: () => actions.openCloudDeployment(),
         },
         ...(cloudDeployments.length > 0

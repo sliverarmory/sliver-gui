@@ -62,6 +62,7 @@ import type {
 
 export const CLOUD_DEPLOYMENT_IPC_INVOKE = {
   getApplicationSettings: "sliver:cloud-deployment:application-settings:get",
+  openLocalDeploymentWindow: "sliver:cloud-deployment:local-window:open",
   getSnapshot: "sliver:cloud-deployment:snapshot:get",
   refreshDeployments: "sliver:cloud-deployment:status:refresh",
   copyInstanceId: "sliver:cloud-deployment:instance-id:copy",
@@ -317,6 +318,7 @@ function isCanonicalIpv4Address(value: unknown): value is string {
 export interface CloudDeploymentAPI {
   getApplicationSettings(): Promise<ApplicationSettingsState>;
   onApplicationSettingsChanged(listener: (state: ApplicationSettingsState) => void): () => void;
+  openLocalDeploymentWindow(): Promise<OperationResult>;
   getSnapshot(): Promise<OperationResult<CloudDeploymentSnapshot>>;
   /** Read provider state; passive change notifications continue to use getSnapshot. */
   refreshDeployments(): Promise<OperationResult<CloudDeploymentRefreshResult>>;

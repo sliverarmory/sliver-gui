@@ -220,6 +220,7 @@ export function registerCloudDeploymentIpcHandlers(
   authorizeWindow: CloudWindowAuthorizer,
   sshWindows?: CloudSshWindowController,
   getApplicationSettings: () => ApplicationSettingsState = () => DEFAULT_APPLICATION_SETTINGS_STATE,
+  openLocalDeploymentWindow?: () => MaybePromise<OperationResult>,
 ): void {
   handleCloud(
     CLOUD_DEPLOYMENT_IPC_INVOKE.getApplicationSettings,
@@ -227,6 +228,13 @@ export function registerCloudDeploymentIpcHandlers(
     authorizeWindow,
     parseNoArguments,
     () => getApplicationSettings(),
+  );
+  handleCloud(
+    CLOUD_DEPLOYMENT_IPC_INVOKE.openLocalDeploymentWindow,
+    exactRendererUrl,
+    authorizeWindow,
+    parseNoArguments,
+    () => openLocalDeploymentWindow?.() ?? { ok: false, error: "Local Deployment is unavailable" },
   );
   handleCloud(
     CLOUD_DEPLOYMENT_IPC_INVOKE.getSnapshot,

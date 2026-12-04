@@ -36,8 +36,10 @@ Font Awesome.
   operator configuration or a Sliver server connection. See
   [RDP usage](docs/rdp-client.md) and
   [architecture and verification](docs/rdp-client-design.md).
-- Separate Armory, Network, and Cloud Deployment windows, including AWS and
-  Azure account integration.
+- Separate Armory and Network windows, plus one Deployment manager window with
+  a header dropdown for Cloud and Local views. Cloud supports AWS and Azure
+  account integration. Local can run a Sliver server, builder, or crackstation
+  on the GUI host. See [local deployment](docs/local-deployment.md).
 - A Cloud Deployment DNS manager for Route 53 and Azure DNS, with zone and
   all-zones record views and record editing.
 - Configurable keyboard shortcuts, application appearance, and update controls.
@@ -207,6 +209,7 @@ validation and review flows. Do not weaken these boundaries for development.
 - [Standalone Text Editor](docs/text-editor.md)
 - [AWS authentication](docs/aws-login.md) and [Azure authentication](docs/azure-login.md)
 - [Cloud DNS management](docs/cloud-dns.md)
+- [Local deployment](docs/local-deployment.md)
 - [Managed software on cloud servers](docs/cloud-managed-software.md)
 - [Protocol baseline and provenance](protocol/README.md)
 - [Operator parity report](docs/operator-parity.md)

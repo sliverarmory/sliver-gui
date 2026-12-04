@@ -117,6 +117,7 @@ import { CloudProvisioningTerminal } from "./components/CloudProvisioningTermina
 import { AuxiliaryWindowFrame } from "./components/AuxiliaryWindowFrame";
 import { RenameCloudDeploymentModal } from "./components/RenameCloudDeploymentModal";
 import { CloudDnsPanel } from "./components/CloudDnsPanel";
+import { DeploymentDestinationHeading } from "./components/DeploymentDestinationHeading";
 import { ManagedSoftwarePanel } from "./components/ManagedSoftwarePanel";
 import { useCloudDnsZoneCount } from "./components/useCloudDnsZoneCount";
 import { useApplicationLanguage } from "./i18n/ApplicationLocaleProvider";
@@ -313,7 +314,7 @@ const INITIAL_AZURE_DEPLOYMENT: AzureDeploymentDraft = {
   osDiskSizeGiB: "30",
 };
 
-export function CloudDeploymentWindowApp(): React.JSX.Element {
+export function CloudDeploymentWindowApp({ active = true }: { readonly active?: boolean } = {}): React.JSX.Element {
   const t = useCloudDeploymentTopText();
   const tRef = useRef(t);
   tRef.current = t;
@@ -357,6 +358,18 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
     else if (nextFeedback.tone === "warning") toast.warning(nextFeedback.title, options);
     else toast.info(nextFeedback.title, options);
   }, []);
+  const openLocalDeployment = useCallback(async (): Promise<void> => {
+    try {
+      const result = await api?.openLocalDeploymentWindow();
+      if (!result?.ok) showFeedback({
+        tone: "danger",
+        title: t("Cloud action unavailable"),
+        detail: result?.error ?? t("The secure Cloud Deployment bridge is unavailable. Restart the application and try again."),
+      });
+    } catch (error) {
+      showFeedback({ tone: "danger", title: t("Cloud action unavailable"), detail: errorMessage(error) });
+    }
+  }, [api, showFeedback, t]);
   const applyNavigationRequest = useCallback((request: CloudDeploymentNavigationRequest): void => {
     setSelectedTab("deployments");
     setFeedback(null);
@@ -548,27 +561,27 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
   }, [refresh, refreshProvider]);
 
   useEffect(() => {
-    document.title = t("Cloud Deployment");
-  }, [t]);
+    if (active) document.title = t("Cloud Deployment");
+  }, [active, t]);
 
   useEffect(() => {
     mounted.current = true;
     const removeChangedListener = api?.onChanged((scope) => void refresh(scope));
     const removeNavigationListener = api?.onNavigationRequested(handleNavigationRequest);
-    void refreshAll();
+    if (active) void refreshAll();
     let timer: ReturnType<typeof setInterval> | undefined;
     const schedule = (): void => {
       if (timer !== undefined) clearInterval(timer);
-      timer = document.visibilityState === "hidden"
+      timer = !active || document.visibilityState === "hidden"
         ? undefined
         : setInterval(() => void refreshProvider(), CLOUD_PROVIDER_POLL_INTERVAL_MS);
     };
     const regainVisibility = (): void => {
       schedule();
-      if (document.visibilityState !== "hidden") void refreshProvider();
+      if (active && document.visibilityState !== "hidden") void refreshProvider();
     };
     const regainFocus = (): void => {
-      if (document.visibilityState !== "hidden") void refreshProvider();
+      if (active && document.visibilityState !== "hidden") void refreshProvider();
     };
     schedule();
     document.addEventListener("visibilitychange", regainVisibility);
@@ -582,7 +595,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
       removeChangedListener?.();
       removeNavigationListener?.();
     };
-  }, [api, handleNavigationRequest, refresh, refreshAll, refreshProvider]);
+  }, [active, api, handleNavigationRequest, refresh, refreshAll, refreshProvider]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -648,7 +661,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
                 <FontAwesomeIcon aria-hidden icon={faCloudArrowUp} className="size-5" />
               </span>
               <div>
-                <h1 className="text-2xl font-semibold tracking-tight">{t("Cloud Deployment")}</h1>
+                <DeploymentDestinationHeading current="cloud" title={t("Cloud Deployment")} onSelect={() => void openLocalDeployment()} />
                 <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
                   {t("Provision Sliver servers on AWS or Azure, then attach AWS GPU workers and load balancer redirectors.")}
                 </p>

@@ -180,6 +180,7 @@ const invokeArguments = {
   getBofExecutionResult: [{ id: "bof_request_1" }],
   saveBofOutput: [{ id: "bof_request_1", stream: "stdout" }],
   addBofOutputToLoot: [{ id: "bof_request_1", stream: "stdout", name: "BOF output" }],
+  openLocalDeploymentWindow: [],
 } satisfies InvokeArgumentsByMethod;
 
 const electronMocks = vi.hoisted(() => ({

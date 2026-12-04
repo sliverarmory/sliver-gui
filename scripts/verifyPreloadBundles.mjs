@@ -7,7 +7,7 @@ import { Script, createContext } from "node:vm";
 const PRELOAD_BRIDGES = Object.freeze({
   "index.cjs": ["sliver", "applicationZoom", "applicationContextMenu", "ghosttySettings"],
   "navigation.cjs": [],
-  "cloud-deployment.cjs": ["cloudDeployment", "applicationContextMenu"],
+  "cloud-deployment.cjs": ["cloudDeployment", "localDeployment", "deploymentManager", "applicationContextMenu"],
   "network.cjs": ["network", "applicationContextMenu"],
   "armory.cjs": ["armory", "applicationContextMenu"],
   "ssh.cjs": ["ssh", "applicationContextMenu", "ghosttySettings"],
