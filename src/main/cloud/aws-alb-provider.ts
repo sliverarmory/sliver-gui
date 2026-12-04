@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import {
   AssociateRouteTableCommand,
   AuthorizeSecurityGroupEgressCommand,
@@ -61,6 +63,8 @@ const TYPE_TAG = "SliverGUIDeploymentType";
 const TYPE_VALUE = "alb-redirector";
 const REQUEST_TIMEOUT_MS = 60_000;
 const WAIT_SECONDS = 300;
+const SECURITY_GROUP_DELETE_RETRY_INTERVAL_MS = 5_000;
+const SECURITY_GROUP_DELETE_MAX_ATTEMPTS = 25;
 
 export interface AwsAlbClientLike {
   send(command: unknown, options?: { readonly abortSignal?: AbortSignal }): Promise<unknown>;
@@ -71,6 +75,7 @@ export interface AwsAlbProviderDependencies {
   readonly ec2ClientFactory?: (connection: AwsEc2ProviderConnection) => AwsAlbClientLike;
   readonly elbClientFactory?: (connection: AwsEc2ProviderConnection) => AwsAlbClientLike;
   readonly waiters?: AwsAlbWaiters;
+  readonly retryDelay?: (milliseconds: number) => Promise<void>;
 }
 
 export interface AwsAlbWaiters {
@@ -175,6 +180,7 @@ export class AwsAlbRedirectorProvider {
   private readonly ec2: AwsAlbClientLike;
   private readonly elb: AwsAlbClientLike;
   private readonly waiters: AwsAlbWaiters;
+  private readonly retryDelay: (milliseconds: number) => Promise<void>;
 
   constructor(connection: AwsEc2ProviderConnection, dependencies: AwsAlbProviderDependencies = {}) {
     if (!isAwsRegion(connection.region)) throw new AwsAlbProviderError("The AWS region is invalid.");
@@ -182,6 +188,7 @@ export class AwsAlbRedirectorProvider {
     this.ec2 = (dependencies.ec2ClientFactory ?? ((value) => new EC2Client({ ...value, maxAttempts: 1 })))(connection);
     this.elb = (dependencies.elbClientFactory ?? ((value) => new ElasticLoadBalancingV2Client({ ...value, maxAttempts: 1 })))(connection);
     this.waiters = dependencies.waiters ?? defaultWaiters;
+    this.retryDelay = dependencies.retryDelay ?? delay;
   }
 
   dispose(): void {
@@ -456,7 +463,7 @@ export class AwsAlbRedirectorProvider {
     }
     if (target) await this.elbSend(new DeleteTargetGroupCommand({ TargetGroupArn: spec.targetGroupArn! }));
     if (serverIngressExists) await this.ec2Send(new RevokeSecurityGroupIngressCommand({ GroupId: spec.serverSecurityGroupId, SecurityGroupRuleIds: [serverIngressRuleId!] }));
-    if (securityGroupExists) await this.ec2Send(new DeleteSecurityGroupCommand({ GroupId: spec.securityGroupId! }));
+    if (securityGroupExists) await this.deleteSecurityGroupWithRetry(spec.securityGroupId!);
     if (associationId) await this.ec2Send(new DisassociateRouteTableCommand({ AssociationId: associationId }));
     if (subnetExists) await this.ec2Send(new DeleteSubnetCommand({ SubnetId: spec.additionalSubnetId! }));
   }
@@ -595,6 +602,19 @@ export class AwsAlbRedirectorProvider {
     return rules[0]?.SecurityGroupRuleId;
   }
 
+  private async deleteSecurityGroupWithRetry(groupId: string): Promise<void> {
+    // ELB deletion can finish before EC2 releases the ALB's security group references.
+    for (let attempt = 1; attempt <= SECURITY_GROUP_DELETE_MAX_ATTEMPTS; attempt += 1) {
+      try {
+        await this.ec2Send(new DeleteSecurityGroupCommand({ GroupId: groupId }));
+        return;
+      } catch (error) {
+        if (!isAwsDependencyViolation(error) || attempt === SECURITY_GROUP_DELETE_MAX_ATTEMPTS) throw error;
+        await this.retryDelay(SECURITY_GROUP_DELETE_RETRY_INTERVAL_MS);
+      }
+    }
+  }
+
   private async ec2Send<T = unknown>(command: unknown): Promise<T> {
     return this.ec2.send(command, { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }) as Promise<T>;
   }
@@ -725,6 +745,12 @@ function isAwsNotFound(error: unknown, names: readonly string[]): boolean {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { name?: unknown; Code?: unknown };
   return names.some((name) => candidate.name === name || candidate.Code === name);
+}
+
+function isAwsDependencyViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: unknown; Code?: unknown; code?: unknown };
+  return candidate.name === "DependencyViolation" || candidate.Code === "DependencyViolation" || candidate.code === "DependencyViolation";
 }
 
 function completeResources(resources: MutableResources): Required<AwsAlbRedirectorMutationResources> {
