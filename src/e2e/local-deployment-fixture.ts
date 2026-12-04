@@ -12,6 +12,7 @@ import type {
 export interface FakeLocalInstallControl {
   advance(): { phase: LocalDeploymentInstallPhase; percent: number };
   complete(): void;
+  appendServerLog(line: string): void;
 }
 
 /** Drive the real isolated window and IPC from a controlled main-process install. */
@@ -26,6 +27,7 @@ export function createFakeLocalDeploymentFixture(): {
   let revision = 0;
   let record: LocalDeploymentRecord | null = null;
   let progress: LocalDeploymentInstallProgress | null = null;
+  let serverLogs = "";
   let resolveCreate: ((result: OperationResult<LocalDeploymentRecord>) => void) | null = null;
   const currentTarget = { status: "none", reason: "Connect to a Sliver server first" } as const;
 
@@ -64,6 +66,9 @@ export function createFakeLocalDeploymentFixture(): {
     },
     getSnapshot: async () => ({ ok: true, value: snapshot() }),
     getInstallProgress: () => ({ sessions: progress ? [progress] : [] }),
+    getServerLogs: async ({ id }) => record?.id === id && record.kind === "server" && record.status === "running"
+      ? { ok: true, value: { text: serverLogs, truncated: false } }
+      : { ok: false, error: "Server logs are unavailable" },
     preflight: async ({ kind }) => ({ ok: true, value: {
       kind,
       hostOs: process.platform === "linux" ? "linux" : "darwin",
@@ -123,12 +128,17 @@ export function createFakeLocalDeploymentFixture(): {
       append("starting", 85, "Starting local Sliver server");
       append("connecting", 95, "Checking loopback connection");
       record = { ...record, status: "running", version: "v1.2.3", updatedAt: new Date().toISOString() };
+      serverLogs = "Sliver server runtime started\n";
       revision += 1;
       emitChanged();
       append("complete", 100, "Local Sliver server is ready");
       const resolve = resolveCreate;
       resolveCreate = null;
       resolve({ ok: true, value: record });
+    },
+    appendServerLog: (line) => {
+      if (!record || record.status !== "running") throw new Error("Local server is not running");
+      serverLogs += `${line}\n`;
     },
   };
 

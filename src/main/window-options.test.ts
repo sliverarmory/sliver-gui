@@ -213,7 +213,7 @@ describe("Cloud Deployment window", () => {
     const options = cloudDeploymentWindowOptions("/cloud-preload.js", "linux", "/brand.png");
 
     expect(options).toMatchObject({
-      title: "Cloud Deployment",
+      title: "Cloud Manager",
       width: 1180,
       height: 780,
       minWidth: 800,
@@ -246,7 +246,7 @@ describe("Cloud Deployment window", () => {
 
 describe.each([
   ["Armory", armoryWindowOptions],
-  ["Cloud Deployment", cloudDeploymentWindowOptions],
+  ["Cloud Manager", cloudDeploymentWindowOptions],
   ["Network", networkWindowOptions],
 ] as const)("%s title bar", (_name, windowOptions) => {
   it.each(["darwin", "linux", "win32"] as const)(

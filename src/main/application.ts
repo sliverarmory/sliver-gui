@@ -253,7 +253,7 @@ export interface ApplicationCloudDeploymentController
 export type ApplicationLocalDeploymentController = Pick<LocalDeploymentService,
   "setTargetSource" | "beginShutdown" | "reconcileProcessStates" | "subscribe" |
   "subscribeInstallProgress" | "getSnapshot" | "getInstallProgress" | "preflight" |
-  "create" | "start" | "stop" | "remove" | "getRemoteTargetForSshSetup">;
+  "getServerLogs" | "create" | "start" | "stop" | "remove" | "getRemoteTargetForSshSetup">;
 
 export interface ApplicationHandle {
   getLanguage(): string;
@@ -3435,6 +3435,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       {
         snapshot: () => localDeploymentService!.getSnapshot(),
         getInstallProgress: async () => ({ ok: true, value: localDeploymentService!.getInstallProgress() }),
+        getServerLogs: (input) => localDeploymentService!.getServerLogs(input),
         preflight: (input) => localDeploymentService!.preflight(input),
         create: (input) => localDeploymentService!.create(input),
         start: (input) => localDeploymentService!.start(input),

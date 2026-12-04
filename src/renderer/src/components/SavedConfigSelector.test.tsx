@@ -164,7 +164,7 @@ describe("SavedConfigSelector", () => {
     await user.click(within(dialogActions).getByRole("button", { name: "Deploy" }));
     expect(onOpenCloudDeployment).toHaveBeenCalledOnce();
     await user.click(within(dialogActions).getByRole("button", { name: "Choose deployment destination" }));
-    await user.click(screen.getByRole("menuitem", { name: "Local Deployment" }));
+    await user.click(screen.getByRole("menuitem", { name: "Local Manager" }));
     expect(onOpenLocalDeployment).toHaveBeenCalledOnce();
     expect(onOpenChange).not.toHaveBeenCalled();
   });

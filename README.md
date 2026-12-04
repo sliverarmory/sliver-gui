@@ -40,7 +40,7 @@ Font Awesome.
   a header dropdown for Cloud and Local views. Cloud supports AWS and Azure
   account integration. Local can run a Sliver server, builder, or crackstation
   on the GUI host. See [local deployment](docs/local-deployment.md).
-- A Cloud Deployment DNS manager for Route 53 and Azure DNS, with zone and
+- A Cloud Manager DNS view for Route 53 and Azure DNS, with zone and
   all-zones record views and record editing.
 - Configurable keyboard shortcuts, application appearance, and update controls.
 - Command palette navigation to live sessions and beacons by name, with host, user, and ID details to distinguish matching names.

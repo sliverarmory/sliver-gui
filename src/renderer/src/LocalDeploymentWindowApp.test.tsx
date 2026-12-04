@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useRendererTestEnvironment } from "../../tests/renderer-test-helpers";
 import type {
   LocalDeploymentAPI,
   LocalDeploymentInstallProgressSnapshot,
@@ -12,6 +13,8 @@ import type {
 import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../shared/application-settings-contracts";
 import { LocalDeploymentWindowApp } from "./LocalDeploymentWindowApp";
 import { ApplicationLocaleProvider } from "./i18n/ApplicationLocaleProvider";
+
+useRendererTestEnvironment();
 
 const SERVER_ID = "3c18539d-0311-41b8-b5fb-a67302be9181";
 const WORKER_ID = "c9e740e7-4397-49cb-ab9a-0f4cb04d8d3d";
@@ -59,6 +62,7 @@ const api: LocalDeploymentAPI = {
   configureRemoteSsh: vi.fn(async () => ({ ok: true as const })),
   snapshot: vi.fn(async () => ({ ok: true as const, value: currentSnapshot })),
   getInstallProgress: vi.fn(async () => ({ ok: true as const, value: { sessions: [] } })),
+  getServerLogs: vi.fn(async () => ({ ok: true as const, value: { text: "Server started\n", truncated: false } })),
   preflight: vi.fn(async () => ({ ok: true as const, value: serverPreflight })),
   create: vi.fn(async () => ({ ok: true as const, value: server })),
   start: vi.fn(async () => ({ ok: true as const, value: server })),
@@ -79,7 +83,7 @@ beforeEach(() => {
   changedListener = undefined;
   progressListener = undefined;
   for (const method of [api.snapshot, api.preflight, api.chooseSshPrivateKey, api.configureRemoteSsh,
-    api.create, api.start, api.stop, api.remove, api.onChanged, api.getInstallProgress, api.onInstallProgress]) {
+    api.create, api.start, api.stop, api.remove, api.onChanged, api.getInstallProgress, api.getServerLogs, api.onInstallProgress]) {
     vi.mocked(method).mockClear();
   }
   vi.mocked(api.openCloudDeploymentWindow).mockReset().mockResolvedValue({ ok: true });
@@ -91,6 +95,7 @@ beforeEach(() => {
   vi.mocked(api.configureRemoteSsh).mockResolvedValue({ ok: true });
   vi.mocked(api.create).mockResolvedValue({ ok: true, value: server });
   vi.mocked(api.getInstallProgress).mockResolvedValue({ ok: true, value: { sessions: [] } });
+  vi.mocked(api.getServerLogs).mockResolvedValue({ ok: true, value: { text: "Server started\n", truncated: false } });
   vi.mocked(api.start).mockResolvedValue({ ok: true, value: server });
   vi.mocked(api.stop).mockResolvedValue({ ok: true, value: server });
   vi.mocked(api.remove).mockImplementation(async () => ({ ok: true as const, value: currentSnapshot }));
@@ -103,27 +108,27 @@ afterEach(() => {
 });
 
 describe("LocalDeploymentWindowApp", () => {
-  it("switches to Cloud Deployment from the title menu without closing the local view", async () => {
+  it("switches to Cloud Manager from the title menu without closing the local view", async () => {
     const user = userEvent.setup();
     render(<LocalDeploymentWindowApp />);
 
-    await user.click(await screen.findByRole("button", { name: "Local Deployment" }));
+    await user.click(await screen.findByRole("button", { name: "Local Manager" }));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getByRole("menuitemradio", { name: "Local Deployment" })).toHaveAttribute("aria-checked", "true");
-    await user.click(within(menu).getByRole("menuitemradio", { name: "Cloud Deployment" }));
+    expect(within(menu).getByRole("menuitemradio", { name: "Local Manager" })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Cloud Manager" }));
 
     await waitFor(() => expect(api.openCloudDeploymentWindow).toHaveBeenCalledOnce());
-    expect(screen.getByRole("heading", { name: "Local Deployment" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Local Manager" })).toBeInTheDocument();
   });
 
-  it("shows a failure when Cloud Deployment cannot open", async () => {
+  it("shows a failure when Cloud Manager cannot open", async () => {
     vi.mocked(api.openCloudDeploymentWindow).mockResolvedValueOnce({ ok: false, error: "Cloud window unavailable" });
     const user = userEvent.setup();
     render(<LocalDeploymentWindowApp />);
 
-    await user.click(await screen.findByRole("button", { name: "Local Deployment" }));
+    await user.click(await screen.findByRole("button", { name: "Local Manager" }));
     await user.click(within(await screen.findByRole("menu"))
-      .getByRole("menuitemradio", { name: "Cloud Deployment" }));
+      .getByRole("menuitemradio", { name: "Cloud Manager" }));
 
     expect(await screen.findByText("Cloud window unavailable")).toBeInTheDocument();
   });
@@ -141,9 +146,16 @@ describe("LocalDeploymentWindowApp", () => {
 
   it("localizes the manager's primary controls", async () => {
     render(<ApplicationLocaleProvider language="de"><LocalDeploymentWindowApp /></ApplicationLocaleProvider>);
-    expect(await screen.findByRole("heading", { name: "Lokale Bereitstellung" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Lokaler Manager" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Neue Bereitstellung" })).toBeInTheDocument();
-    expect(document.title).toBe("Lokale Bereitstellung");
+    expect(document.title).toBe("Lokaler Manager");
+  });
+
+  it("uses a scroll shadow for the local deployment viewport", async () => {
+    render(<LocalDeploymentWindowApp />);
+    await screen.findByRole("button", { name: "New Deployment" });
+    expect(screen.getByRole("region", { name: "Local deployment content" }))
+      .toHaveAttribute("data-slot", "scroll-shadow");
   });
 
   it("checks readiness before explicit server installation and separates bind from GUI connection", async () => {
@@ -171,8 +183,9 @@ describe("LocalDeploymentWindowApp", () => {
       name: "Local control", multiplayerPort: 31337, mode: "app",
     })));
     expect(await screen.findByRole("region", { name: "Deployment details" })).toBeInTheDocument();
-    expect(screen.getByRole("log", { name: "Deployment output" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Back to deployments" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Back to deployments" })).toBeEnabled());
+    expect(screen.queryByRole("log", { name: "Deployment output" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View server logs" })).toBeInTheDocument();
   });
 
   it("opens installation details immediately and streams progress and output", async () => {
@@ -214,6 +227,15 @@ describe("LocalDeploymentWindowApp", () => {
     await act(async () => releaseInstall?.());
     await waitFor(() => expect(within(details).getByRole("button", { name: "Back to deployments" })).toBeEnabled());
     expect(details).toBeInTheDocument();
+    expect(within(details).queryByRole("log", { name: "Deployment output" })).not.toBeInTheDocument();
+    await user.click(within(details).getByRole("button", { name: "View installation output" }));
+    expect(within(details).getByRole("log", { name: "Deployment output" })).toHaveTextContent("Downloading release");
+    await user.click(within(details).getByRole("button", { name: "View server logs" }));
+    await waitFor(() => expect(api.getServerLogs).toHaveBeenCalledWith({ id: SERVER_ID }));
+    expect(within(details).getByRole("log", { name: "Server logs" })).toHaveTextContent("Server started");
+    expect(within(details).getByRole("log", { name: "Server logs" })).not.toHaveTextContent("Downloading release");
+    await user.click(within(details).getByRole("button", { name: "Hide terminal" }));
+    expect(within(details).queryByRole("log")).not.toBeInTheDocument();
     expect(within(details).getByRole("button", { name: "Stop" })).toBeInTheDocument();
   });
 
@@ -370,11 +392,14 @@ describe("LocalDeploymentWindowApp", () => {
 
     const details = screen.getByRole("region", { name: "Deployment details" });
     expect(within(details).getByText("0.0.0.0:31337")).toBeInTheDocument();
-    expect(within(details).getByRole("log", { name: "Deployment output" }))
-      .toHaveTextContent("No installation output is available for this session.");
+    expect(within(details).queryByRole("log")).not.toBeInTheDocument();
+    await user.click(within(details).getByRole("button", { name: "View server logs" }));
+    expect(await within(details).findByRole("log", { name: "Server logs" })).toHaveTextContent("Server started");
     expect(within(details).getByRole("button", { name: "Stop" })).toBeInTheDocument();
     await user.click(within(details).getByRole("button", { name: "Back to deployments" }));
     expect(screen.getByRole("button", { name: "View details" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    expect(within(screen.getByRole("region", { name: "Deployment details" })).queryByRole("log")).not.toBeInTheDocument();
   });
 
   it("keeps installation details and the failure visible when installation fails", async () => {
@@ -387,6 +412,7 @@ describe("LocalDeploymentWindowApp", () => {
     await user.click(await screen.findByRole("button", { name: "Install Sliver Server" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Port 31337 is already in use");
     const details = screen.getByRole("region", { name: "Deployment details" });
+    expect(within(details).getByRole("log", { name: "Deployment output" })).toBeInTheDocument();
     expect(within(details).getByRole("progressbar", { name: "Local control installation progress" }))
       .toHaveAttribute("aria-valuenow", "0");
     expect(screen.queryByRole("button", { name: "Install Sliver Server" })).not.toBeInTheDocument();

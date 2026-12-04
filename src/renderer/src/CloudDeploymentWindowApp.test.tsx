@@ -714,27 +714,27 @@ async function openServerActions(
 }
 
 describe("CloudDeploymentWindowApp", () => {
-  it("switches to Local Deployment from the title menu without closing the cloud view", async () => {
+  it("switches to Local Manager from the title menu without closing the cloud view", async () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Cloud Deployment" }));
+    await user.click(await screen.findByRole("button", { name: "Cloud Manager" }));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getByRole("menuitemradio", { name: "Cloud Deployment" })).toHaveAttribute("aria-checked", "true");
-    await user.click(within(menu).getByRole("menuitemradio", { name: "Local Deployment" }));
+    expect(within(menu).getByRole("menuitemradio", { name: "Cloud Manager" })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Local Manager" }));
 
     await waitFor(() => expect(api.openLocalDeploymentWindow).toHaveBeenCalledOnce());
-    expect(screen.getByRole("heading", { name: "Cloud Deployment" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cloud Manager" })).toBeInTheDocument();
   });
 
-  it("shows a failure when Local Deployment cannot open", async () => {
+  it("shows a failure when Local Manager cannot open", async () => {
     vi.mocked(api.openLocalDeploymentWindow).mockResolvedValueOnce({ ok: false, error: "Local window unavailable" });
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Cloud Deployment" }));
+    await user.click(await screen.findByRole("button", { name: "Cloud Manager" }));
     await user.click(within(await screen.findByRole("menu"))
-      .getByRole("menuitemradio", { name: "Local Deployment" }));
+      .getByRole("menuitemradio", { name: "Local Manager" }));
 
     expect(await screen.findByText("Local window unavailable")).toBeInTheDocument();
   });
@@ -1009,14 +1009,14 @@ describe("CloudDeploymentWindowApp", () => {
   it("loads an accessible standalone dashboard and responds to bounded change events", async () => {
     const view = renderCloudDeploymentApp();
 
-    expect(await screen.findByRole("heading", { name: "Cloud Deployment" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Cloud Manager" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Deployments\s*0$/u })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: /^DNS\s*0$/u })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Credentials/i })).toBeInTheDocument();
     expect(screen.getByText("No Managed Deployments")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New Deployment" })).toBeInTheDocument();
     expect(screen.queryByText("Encrypted credentials")).not.toBeInTheDocument();
-    expect(document.title).toBe("Cloud Deployment");
+    expect(document.title).toBe("Cloud Manager");
 
     act(() => changedListener?.("snapshot"));
     await waitFor(() => expect(api.getSnapshot).toHaveBeenCalledTimes(2));
@@ -4150,7 +4150,7 @@ describe("CloudDeploymentWindowApp", () => {
     expect(scrollRegion).toHaveAttribute("data-scroll-shadow-size", "48");
     expect(scrollRegion).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
     expect(backButton.compareDocumentPosition(instanceHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Cloud Deployment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Cloud Manager" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Deployments/u })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Credentials/u })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Instance summary" })).not.toBeInTheDocument();

@@ -747,7 +747,7 @@ async function verifyCloudDeploymentWindow(
   );
   await assertAwsFirewallDetails(firstCloudPage, artifactDirectory);
   await firstCloudPage.getByRole("button", { name: "Back to managed servers" }).click();
-  await firstCloudPage.getByRole("heading", { name: "Cloud Deployment", exact: true }).waitFor();
+  await firstCloudPage.getByRole("heading", { name: "Cloud Manager", exact: true }).waitFor();
   await verifyAwsDeploymentWizard(firstCloudPage, artifactDirectory);
   await assertCloudDeploymentThemeSync(electronApplication, workspacePage, firstCloudPage);
   await verifySshTerminalClipboard(
@@ -899,7 +899,7 @@ async function assertAwsFirewallDetails(cloudPage: Page, artifactDirectory?: str
   await outboundGrid.waitFor();
   await assertFirewallAccentRendered(outboundGrid, "danger", "AWS all-IPv4 rule");
   assert.equal(
-    await cloudPage.getByRole("heading", { name: "Cloud Deployment", exact: true }).count(),
+    await cloudPage.getByRole("heading", { name: "Cloud Manager", exact: true }).count(),
     0,
     "native Firewall navigation must not stop at the Cloud Deployment dashboard",
   );
@@ -1082,7 +1082,7 @@ async function assertCloudDeploymentSurface(
   electronApplication: ElectronApplication,
   cloudPage: Page,
 ): Promise<void> {
-  await cloudPage.getByRole("heading", { name: "Cloud Deployment", exact: true }).waitFor();
+  await cloudPage.getByRole("heading", { name: "Cloud Manager", exact: true }).waitFor();
   const deploymentsTab = cloudPage.getByRole("tab", { name: /^Deployments\b/u });
   const credentialsTab = cloudPage.getByRole("tab", { name: /^Credentials\b/ });
   await Promise.all([deploymentsTab.waitFor(), credentialsTab.waitFor()]);
@@ -1102,7 +1102,7 @@ async function assertCloudDeploymentSurface(
     }).count(),
     0,
   );
-  assert.equal(await cloudPage.title(), "Cloud Deployment");
+  assert.equal(await cloudPage.title(), "Cloud Manager");
   assert.equal(await cloudPage.getByText("Jobs & listeners", { exact: true }).count(), 0);
   const url = new URL(cloudPage.url());
   assert.equal(url.search, "?surface=cloud-deployment");
@@ -1275,7 +1275,7 @@ async function assertCloudDeploymentSurface(
     };
   });
   assert.deepEqual(state, {
-    title: "Cloud Deployment",
+    title: "Cloud Manager",
     parent: null,
     modal: false,
     visible: true,
@@ -1674,8 +1674,8 @@ async function verifyApplicationSettings(
   await commandPalette.getByRole("menuitem", { name: /^Overview\b/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Go back\b/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Go forward\b/u }).waitFor();
-  await commandPalette.getByRole("menuitem", { name: /Cloud Deployment/u }).waitFor();
-  await commandPalette.getByRole("menuitem", { name: /Local Deployment/u }).waitFor();
+  await commandPalette.getByRole("menuitem", { name: /Cloud Manager/u }).waitFor();
+  await commandPalette.getByRole("menuitem", { name: /Local Manager/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Remote Desktop\b/u }).waitFor();
   await page.keyboard.press("Escape");
   await commandPalette.waitFor({ state: "hidden" });

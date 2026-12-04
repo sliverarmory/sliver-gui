@@ -18,6 +18,7 @@ import {
   Input,
   Label,
   ProgressBar,
+  ScrollShadow,
   Spinner,
   TextField,
   Tooltip,
@@ -40,6 +41,7 @@ import { DeploymentDestinationHeading } from "./components/DeploymentDestination
 import { useLocalDeploymentText, type LocalDeploymentPhrase } from "./i18n/local-deployment-copy";
 
 type WizardStep = "details" | "review";
+type TerminalView = "installation" | "server" | null;
 type Feedback = { readonly tone: "success" | "error"; readonly message: string };
 type DeploymentView = {
   readonly requestId: string | null;
@@ -148,6 +150,10 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
   const [selectedView, setSelectedView] = useState<DeploymentView | null>(null);
   const [installError, setInstallError] = useState<string | null>(null);
   const [installProgress, setInstallProgress] = useState<readonly LocalDeploymentInstallProgress[]>([]);
+  const [terminalView, setTerminalView] = useState<TerminalView>(null);
+  const [serverLogs, setServerLogs] = useState<{ readonly text: string; readonly truncated: boolean } | null>(null);
+  const [serverLogsLoading, setServerLogsLoading] = useState(false);
+  const [serverLogsError, setServerLogsError] = useState<string | null>(null);
   const [pendingRecordId, setPendingRecordId] = useState<string | null>(null);
   const [removeCandidateId, setRemoveCandidateId] = useState<string | null>(null);
   const [sshHost, setSshHost] = useState("");
@@ -415,6 +421,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
     }
     setSelectedView({ requestId, recordId: null, kind: wizardKind, name: name.trim() });
     followOutputRef.current = true;
+    setTerminalView("installation");
     setIsInstalling(true);
     setInstallError(null);
     setValidationError(null);
@@ -428,6 +435,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
         return;
       }
       setSelectedView({ requestId, recordId: result.value.id, kind: wizardKind, name: result.value.name });
+      setTerminalView(null);
       setWizardKind(null);
       setPreflight(null);
       setReviewRevision(null);
@@ -474,9 +482,45 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
   const selectedRecord = snapshot?.records.find((item) => item.id === selectedRecordId);
   const outputChunks = useMemo(() => decodedOutputChunks(selectedProgress), [selectedProgress]);
   useEffect(() => {
+    if (terminalView !== "server" || !api || !selectedRecordId) return;
+    let active = true;
+    let pending = false;
+    setServerLogs(null);
+    setServerLogsError(null);
+    setServerLogsLoading(true);
+    const load = async (): Promise<void> => {
+      if (pending) return;
+      pending = true;
+      try {
+        const result = await api.getServerLogs({ id: selectedRecordId });
+        if (!active) return;
+        if (result.ok) {
+          setServerLogs(result.value);
+          setServerLogsError(null);
+        } else {
+          setServerLogsError(result.error);
+        }
+      } catch (error) {
+        if (active) setServerLogsError(failureMessage(error, t("serverLogLoadFailed")));
+      } finally {
+        pending = false;
+        if (active) setServerLogsLoading(false);
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), 2_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [api, selectedRecordId, t, terminalView]);
+
+  useEffect(() => {
     const output = outputRef.current;
     if (output && followOutputRef.current) output.scrollTop = output.scrollHeight;
-  }, [outputChunks]);
+  }, [outputChunks, serverLogs?.text, terminalView]);
+
+  const showTerminal = (view: Exclude<TerminalView, null>): void => {
+    followOutputRef.current = true;
+    setTerminalView(view);
+  };
 
   const leaveDeploymentView = (): void => {
     if (isInstalling) return;
@@ -491,11 +535,13 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
     }
     setSelectedView(null);
     setInstallError(null);
+    setTerminalView(null);
   };
 
   return (
-    <AuxiliaryWindowFrame className="overflow-y-auto bg-background text-foreground" ariaLabel={t("title")}>
-      <div className="auxiliary-window-content mx-auto flex w-full max-w-7xl flex-col gap-6 px-6 pb-12 lg:px-8">
+    <AuxiliaryWindowFrame className="overflow-hidden bg-background text-foreground" ariaLabel={t("title")}>
+      <ScrollShadow aria-label={t("scrollContent")} className="h-full min-h-0 overflow-y-auto overscroll-contain" hideScrollBar={false} orientation="vertical" role="region" size={32} tabIndex={0}>
+        <div className="auxiliary-window-content flex w-full flex-col gap-6 px-6 pb-12 lg:px-8">
         <header className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex min-w-0 items-start gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent-soft-foreground">
@@ -570,22 +616,40 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                     {installError ?? selectedRecord?.lastError}
                   </div>
                 ) : null}
-                <section aria-label={t("deploymentOutput")} className="space-y-2">
-                  <div>
-                    <h3 className="text-sm font-semibold">{t("deploymentOutput")}</h3>
-                    <p className="mt-1 text-xs leading-5 text-muted">{t("outputDescription")}</p>
+                {!isInstalling && selectedRecord?.status !== "installing" && (selectedProgress || selectedRecord?.kind === "server") ? (
+                  <div aria-label={t("deploymentOutput")} className="flex flex-wrap items-center gap-2" role="group">
+                    {selectedProgress ? (
+                      <Button size="sm" variant={terminalView === "installation" ? "secondary" : "outline"} onPress={() => showTerminal("installation")}>{t("viewInstallationOutput")}</Button>
+                    ) : null}
+                    {selectedRecord?.kind === "server" ? (
+                      <Button size="sm" variant={terminalView === "server" ? "secondary" : "outline"} onPress={() => showTerminal("server")}>{t("viewServerLogs")}</Button>
+                    ) : null}
+                    {terminalView ? <Button size="sm" variant="tertiary" onPress={() => setTerminalView(null)}>{t("hideTerminal")}</Button> : null}
                   </div>
-                  {selectedProgress?.truncated ? <p className="text-xs text-warning">{t("outputTruncated")}</p> : null}
-                  <div aria-label={t("deploymentOutput")} aria-live="polite" aria-relevant="additions" className="h-64 overflow-auto rounded-xl border border-default bg-black p-4 font-mono text-xs leading-5 text-zinc-200 [overflow-wrap:anywhere] whitespace-pre-wrap" ref={outputRef} role="log" tabIndex={0}
-                    onScroll={(event) => {
-                      const output = event.currentTarget;
-                      followOutputRef.current = output.scrollHeight - output.scrollTop - output.clientHeight < 48;
-                    }}>
-                    {outputChunks.length ? outputChunks.map(({ sequence, text }) => <span key={sequence}>{text}</span>) : (
-                      <span className="text-zinc-400">{isInstalling || selectedProgress?.status === "running" ? t("outputWaiting") : t("outputUnavailable")}</span>
-                    )}
-                  </div>
-                </section>
+                ) : null}
+                {terminalView ? (
+                  <section aria-label={t(terminalView === "server" ? "serverLogs" : "deploymentOutput")} className="space-y-2">
+                    <div>
+                      <h3 className="text-sm font-semibold">{t(terminalView === "server" ? "serverLogs" : "deploymentOutput")}</h3>
+                      <p className="mt-1 text-xs leading-5 text-muted">{t(terminalView === "server" ? "serverLogDescription" : "outputDescription")}</p>
+                    </div>
+                    {terminalView === "server" && serverLogs?.truncated ? <p className="text-xs text-warning">{t("serverLogTruncated")}</p> : null}
+                    {terminalView === "installation" && selectedProgress?.truncated ? <p className="text-xs text-warning">{t("outputTruncated")}</p> : null}
+                    <div aria-label={t(terminalView === "server" ? "serverLogs" : "deploymentOutput")} aria-live={terminalView === "installation" ? "polite" : "off"} aria-relevant="additions" className="h-64 overflow-auto rounded-xl border border-default bg-black p-4 font-mono text-xs leading-5 text-zinc-200 [overflow-wrap:anywhere] whitespace-pre-wrap" ref={outputRef} role="log" tabIndex={0}
+                      onScroll={(event) => {
+                        const output = event.currentTarget;
+                        followOutputRef.current = output.scrollHeight - output.scrollTop - output.clientHeight < 48;
+                      }}>
+                      {terminalView === "server" ? (
+                        serverLogsError ? <span className="text-red-300">{serverLogsError}</span> :
+                          serverLogs?.text ? <span>{serverLogs.text}</span> :
+                            <span className="text-zinc-400">{serverLogsLoading ? t("serverLogLoading") : t("serverLogUnavailable")}</span>
+                      ) : outputChunks.length ? outputChunks.map(({ sequence, text }) => <span key={sequence}>{text}</span>) : (
+                        <span className="text-zinc-400">{isInstalling || selectedProgress?.status === "running" ? t("outputWaiting") : t("outputUnavailable")}</span>
+                      )}
+                    </div>
+                  </section>
+                ) : null}
                 {selectedRecord ? (
                   <div className="grid gap-x-3 gap-y-1 sm:grid-cols-2">
                     <ReviewItem compact label={t("deployment")} value={`${t(KIND_LABELS[selectedRecord.kind])} · ${selectedRecord.name}`} />
@@ -659,7 +723,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
             </div>
 
             {wizardKind ? (
-              <Card className="max-w-3xl">
+              <Card className="w-full">
                 <Card.Header>
                   <Card.Title>{t(wizardStep === "review" ? "reviewKind" : "newKind", { kind: t(KIND_LABELS[wizardKind]) })}</Card.Title>
                   <Card.Description>{wizardStep === "review" ? t("reviewDescription") : t(KIND_DESCRIPTIONS[wizardKind])}</Card.Description>
@@ -822,6 +886,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                         followOutputRef.current = true;
                         setSelectedView({ requestId: null, recordId: record.id, kind: record.kind, name: record.name });
                         setInstallError(null);
+                        setTerminalView(record.status === "failed" ? "installation" : null);
                         setFeedback(null);
                       }}>{t("viewDetails")}</Button>
                       {record.status === "running" ? (
@@ -848,7 +913,8 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
         ) : isLoading ? (
           <div className="flex items-center gap-3 text-sm text-muted" role="status"><Spinner size="sm" />{t("loading")}</div>
         ) : null}
-      </div>
+        </div>
+      </ScrollShadow>
     </AuxiliaryWindowFrame>
   );
 }

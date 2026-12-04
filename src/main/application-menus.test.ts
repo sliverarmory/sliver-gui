@@ -316,10 +316,10 @@ describe("application menu templates", () => {
     const deploy = menuItems(template, "Deploy");
     expect(deploy.slice(0, 5).map(({ id, label }) => ({ id, label }))).toEqual([
       { id: "deploy.local.header", label: "Local" },
-      { id: "deploy.local.open", label: "Local Deployment" },
+      { id: "deploy.local.open", label: "Local Manager" },
       { id: undefined, label: undefined },
       { id: "deploy.cloud.header", label: "Cloud" },
-      { id: "cloud.deployment", label: "Cloud Deployment" },
+      { id: "cloud.deployment", label: "Cloud Manager" },
     ]);
     clickItem(deploy[1]);
     expect(actions.openLocalDeployment).toHaveBeenCalledOnce();
@@ -462,7 +462,7 @@ describe("application menu templates", () => {
     );
 
     const cloud = menuItems(template, "Deploy");
-    expect(itemLabels(cloud)).toEqual(["Local", "Local Deployment", "Cloud", "Cloud Deployment", "AWS", "Azure"]);
+    expect(itemLabels(cloud)).toEqual(["Local", "Local Manager", "Cloud", "Cloud Manager", "AWS", "Azure"]);
     const aws = nestedMenuItems(cloud, "AWS");
     expect(aws.map(({ id, label }) => ({ id, label }))).toEqual([
       { id: `cloud.aws.${runningId}`, label: "operator-control" },

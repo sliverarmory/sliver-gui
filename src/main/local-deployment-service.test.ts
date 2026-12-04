@@ -2,7 +2,7 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,6 +36,34 @@ afterEach(async () => {
 });
 
 describe("LocalDeploymentService", () => {
+  it("reads a bounded private tail of an existing managed server log", async () => {
+    const fixture = await createFixture();
+    const installed = await fixture.service.create({
+      kind: "server", requestId: randomUUID(), expectedRevision: 0,
+      name: "Log test", multiplayerPort: 34567, mode: "app",
+    });
+    if (!installed.ok) throw new Error(installed.error);
+    const input = { id: installed.value.id };
+    expect(await fixture.service.getServerLogs(input)).toEqual({ ok: true, value: { text: "", truncated: false } });
+
+    const logsDirectory = join(fixture.started[0]!.cwd, "server-root", "logs");
+    await mkdir(logsDirectory, { mode: 0o700 });
+    const logPath = join(logsDirectory, "sliver.log");
+    await writeFile(logPath, `${"a".repeat(128 * 1024)}\nlatest event\n`, { mode: 0o600 });
+    const logs = await fixture.service.getServerLogs(input);
+    expect(logs).toMatchObject({ ok: true, value: { truncated: true } });
+    if (!logs.ok) throw new Error(logs.error);
+    expect(logs.value.text).toHaveLength(128 * 1024);
+    expect(logs.value.text).toContain("latest event\n");
+
+    await rm(logPath);
+    const other = join(fixture.root, "private-other.log");
+    await writeFile(other, "not a managed server log", { mode: 0o600 });
+    await symlink(other, logPath);
+    expect(await fixture.service.getServerLogs(input)).toEqual({ ok: false, error: "Managed local server logs could not be read" });
+    expect(await fixture.service.getServerLogs({ id: "../../private-other.log" })).toEqual({ ok: false, error: "Invalid local server log request" });
+  });
+
   it.skipIf(!process.env["SLIVER_LOCAL_E2E_BINARY"])("starts and probes disposable real macOS server and workers", async () => {
     const sourceBinary = process.env["SLIVER_LOCAL_E2E_BINARY"];
     const crackBinary = process.env["SLIVER_LOCAL_CRACKSTATION_E2E_BINARY"];

@@ -76,37 +76,44 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
 
     await invokeMenu(application, workspace, "deploy.local.open");
     const manager = await surfacePage(application, "cloud-deployment");
-    await manager.getByRole("heading", { name: "Local Deployment", exact: true }).waitFor();
+    await manager.getByRole("heading", { name: "Local Manager", exact: true }).waitFor();
     await assertDeploymentWindowIsolation(application, manager);
     const initialWindow = await deploymentWindowState(application);
     assert.equal(initialWindow.ids.length, 1);
-    assert.equal(initialWindow.title, "Local Deployment");
+    assert.equal(initialWindow.title, "Local Manager");
+    const nativeManagerWindow = await application.browserWindow(manager);
+    const originalManagerSize = await nativeManagerWindow.evaluate((window) => window.getSize());
+    await nativeManagerWindow.evaluate((window) => window.setSize(1600, 900));
+    await manager.waitForFunction(() => (globalThis as unknown as { innerWidth: number }).innerWidth > 1400);
+    await assertManagerContentFillsWindow(manager, "Local Manager");
 
     await manager.getByRole("button", { name: "New Deployment", exact: true }).click();
     const keepRunning = manager.getByRole("checkbox", { name: "Keep server running in background" });
     assert.equal(await keepRunning.isChecked(), false);
     await manager.getByRole("textbox", { name: "Deployment Name" }).fill("Local control");
 
-    await manager.getByRole("button", { name: "Local Deployment", exact: true }).click();
-    const localDestinationMenu = manager.getByRole("menu", { name: "Local Deployment" }).filter({ visible: true });
-    assert.equal(await localDestinationMenu.getByRole("menuitemradio", { name: "Local Deployment" }).getAttribute("aria-checked"), "true");
-    await localDestinationMenu.getByRole("menuitemradio", { name: "Cloud Deployment" }).click();
-    await manager.getByRole("heading", { name: "Cloud Deployment", exact: true }).waitFor();
-    assert.deepEqual(await deploymentWindowState(application), { ids: initialWindow.ids, title: "Cloud Deployment" });
+    await manager.getByRole("button", { name: "Local Manager", exact: true }).click();
+    const localDestinationMenu = manager.getByRole("menu", { name: "Local Manager" }).filter({ visible: true });
+    assert.equal(await localDestinationMenu.getByRole("menuitemradio", { name: "Local Manager" }).getAttribute("aria-checked"), "true");
+    await localDestinationMenu.getByRole("menuitemradio", { name: "Cloud Manager" }).click();
+    await manager.getByRole("heading", { name: "Cloud Manager", exact: true }).waitFor();
+    assert.deepEqual(await deploymentWindowState(application), { ids: initialWindow.ids, title: "Cloud Manager" });
+    await assertManagerContentFillsWindow(manager, "Cloud Manager");
+    await nativeManagerWindow.evaluate((window, size) => window.setSize(size[0]!, size[1]!), originalManagerSize);
     const headerScreenshotPath = process.env["SLIVER_GUI_DEPLOY_HEADER_SCREENSHOT"];
     if (headerScreenshotPath) {
       await manager.locator("header").first().screenshot({ path: headerScreenshotPath, animations: "disabled" });
     }
 
-    await manager.getByRole("button", { name: "Cloud Deployment", exact: true }).click();
+    await manager.getByRole("button", { name: "Cloud Manager", exact: true }).click();
     const menuScreenshotPath = process.env["SLIVER_GUI_DEPLOY_MENU_SCREENSHOT"];
     if (menuScreenshotPath) {
       await manager.screenshot({ path: menuScreenshotPath, animations: "disabled" });
     }
-    const cloudDestinationMenu = manager.getByRole("menu", { name: "Cloud Deployment" }).filter({ visible: true });
-    assert.equal(await cloudDestinationMenu.getByRole("menuitemradio", { name: "Cloud Deployment" }).getAttribute("aria-checked"), "true");
-    await cloudDestinationMenu.getByRole("menuitemradio", { name: "Local Deployment" }).click();
-    await manager.getByRole("heading", { name: "Local Deployment", exact: true }).waitFor();
+    const cloudDestinationMenu = manager.getByRole("menu", { name: "Cloud Manager" }).filter({ visible: true });
+    assert.equal(await cloudDestinationMenu.getByRole("menuitemradio", { name: "Cloud Manager" }).getAttribute("aria-checked"), "true");
+    await cloudDestinationMenu.getByRole("menuitemradio", { name: "Local Manager" }).click();
+    await manager.getByRole("heading", { name: "Local Manager", exact: true }).waitFor();
     assert.deepEqual(await deploymentWindowState(application), initialWindow);
     assert.equal(await manager.getByRole("textbox", { name: "Deployment Name" }).inputValue(), "Local control",
       "switching must preserve an in-progress Local deployment");
@@ -121,12 +128,12 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     await workspace.bringToFront();
     await saved.getByRole("button", { name: "Deploy", exact: true }).click();
     await manager.getByRole("heading", { name: "Managed Deployments", exact: true }).waitFor();
-    assert.deepEqual(await deploymentWindowState(application), { ids: initialWindow.ids, title: "Cloud Deployment" });
+    assert.deepEqual(await deploymentWindowState(application), { ids: initialWindow.ids, title: "Cloud Manager" });
 
     await workspace.bringToFront();
     await saved.getByRole("button", { name: "Choose deployment destination" }).click();
-    await workspace.getByRole("menuitem", { name: "Local Deployment", exact: true }).click();
-    await manager.getByRole("heading", { name: "Local Deployment", exact: true }).waitFor();
+    await workspace.getByRole("menuitem", { name: "Local Manager", exact: true }).click();
+    await manager.getByRole("heading", { name: "Local Manager", exact: true }).waitFor();
     assert.deepEqual(await deploymentWindowState(application), initialWindow);
     await manager.getByRole("button", { name: "Install Sliver Server" }).waitFor();
     assert.equal(await manager.getByText("No local deployments", { exact: true }).isVisible(), true);
@@ -134,6 +141,18 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     await manager.getByRole("button", { name: "Install Sliver Server" }).click();
     const details = manager.getByRole("region", { name: "Deployment details" });
     await details.waitFor();
+    const managerScroll = manager.getByRole("region", { name: "Local deployment content" });
+    const scrollMetrics = await managerScroll.evaluate((element) => ({
+      overflowY: element.ownerDocument.defaultView!.getComputedStyle(element).overflowY,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    }));
+    assert.equal(scrollMetrics.overflowY, "auto", "Local manager content must be scrollable");
+    assert.ok(scrollMetrics.scrollHeight > scrollMetrics.clientHeight, "installation details must overflow the manager scroll view");
+    await managerScroll.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    assert.ok(await managerScroll.evaluate((element) => element.scrollTop) > 0,
+      "Local manager ScrollShadow must scroll to its content");
+    await managerScroll.evaluate((element) => { element.scrollTop = 0; });
     const progress = details.getByRole("progressbar", { name: "Local control installation progress" });
     const output = details.getByRole("log", { name: "Deployment output" });
     await progress.waitFor();
@@ -157,18 +176,41 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     assert.equal(await progress.getAttribute("aria-valuenow"), "60");
 
     await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__!.complete());
-    await output.getByText("Local Sliver server is ready").waitFor();
     await waitFor(async () => (await progress.getAttribute("aria-valuenow")) === "100", "local installation reaches 100 percent");
     await waitFor(async () => details.getByRole("button", { name: "Back to deployments" }).isEnabled(), "local installation completes");
+    await waitFor(async () => await details.getByRole("log").count() === 0, "terminal closes after installation");
     assert.equal(await details.getByText("0.0.0.0:31337", { exact: true }).isVisible(), true);
     assert.equal(await details.getByText("127.0.0.1:31337", { exact: true }).isVisible(), true);
+    await details.getByRole("button", { name: "View installation output" }).click();
+    await output.getByText("Local Sliver server is ready").waitFor();
+    assert.equal(await output.getByText("Sliver server runtime started").count(), 0,
+      "installation output must not include runtime logs");
+    await details.getByRole("button", { name: "Hide terminal" }).click();
+    await waitFor(async () => await details.getByRole("log").count() === 0, "installation output closes");
+    await details.getByRole("button", { name: "View server logs" }).click();
+    const serverLogs = details.getByRole("log", { name: "Server logs" });
+    await serverLogs.getByText("Sliver server runtime started").waitFor();
+    assert.equal(await serverLogs.getAttribute("contenteditable"), null, "server logs must be read-only");
+    assert.equal(await serverLogs.getByRole("textbox").count(), 0, "server logs must have no input field");
+    assert.equal(await serverLogs.getByText("Local Sliver server is ready").count(), 0,
+      "server logs must not include installation output");
+    await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__!.appendServerLog("Accepted test operator"));
+    await serverLogs.getByText("Accepted test operator").waitFor();
+    const serverLogScreenshotPath = process.env["SLIVER_GUI_LOCAL_SERVER_LOG_SCREENSHOT"];
+    if (serverLogScreenshotPath) {
+      await details.screenshot({ path: serverLogScreenshotPath, animations: "disabled" });
+    }
+    await details.getByRole("button", { name: "Hide terminal" }).click();
+    await waitFor(async () => await details.getByRole("log").count() === 0, "server logs close");
     const localDetailScreenshotPath = process.env["SLIVER_GUI_LOCAL_DETAIL_SCREENSHOT"];
     if (localDetailScreenshotPath) {
       await details.screenshot({ path: localDetailScreenshotPath, animations: "disabled" });
     }
     await details.getByRole("button", { name: "Back to deployments" }).click();
     await manager.getByRole("button", { name: "View details" }).click();
-    await output.getByText("Local Sliver server is ready").waitFor();
+    await waitFor(async () => await details.getByRole("log").count() === 0, "terminal stays closed when details reopen");
+    await details.getByRole("button", { name: "View server logs" }).click();
+    await serverLogs.getByText("Accepted test operator").waitFor();
     assert.deepEqual(rendererErrors, []);
   } catch (error) {
     failure = error;
@@ -191,6 +233,25 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     }
   }
 });
+
+async function assertManagerContentFillsWindow(page: Page, name: string): Promise<void> {
+  const layout = await page.locator(".auxiliary-window-content:visible").evaluate((element) => {
+    const parent = element.parentElement;
+    if (!parent) throw new Error("Manager content has no parent viewport");
+    const style = element.ownerDocument.defaultView!.getComputedStyle(element);
+    return {
+      contentWidth: element.getBoundingClientRect().width,
+      viewportWidth: parent.clientWidth,
+      paddingLeft: Number.parseFloat(style.paddingLeft),
+      paddingRight: Number.parseFloat(style.paddingRight),
+    };
+  });
+  assert.ok(layout.viewportWidth > 1400, `${name} must be checked in a wide window`);
+  assert.ok(Math.abs(layout.contentWidth - layout.viewportWidth) <= 1,
+    `${name} content should fill the window: ${JSON.stringify(layout)}`);
+  assert.ok(layout.paddingLeft >= 24 && layout.paddingRight >= 24,
+    `${name} must retain its side margins: ${JSON.stringify(layout)}`);
+}
 
 /** Host Node signs the fixture; the verifier must succeed in Electron's embedded Node. */
 async function verifyMinisignInElectron(application: ElectronApplication, root: string): Promise<void> {
@@ -258,7 +319,7 @@ async function assertDeploymentWindowIsolation(application: ElectronApplication,
     };
   });
   assert.deepEqual(bridge, {
-    methods: ["chooseSshPrivateKey", "configureRemoteSsh", "create", "getApplicationSettings", "getInstallProgress",
+    methods: ["chooseSshPrivateKey", "configureRemoteSsh", "create", "getApplicationSettings", "getInstallProgress", "getServerLogs",
       "onApplicationSettingsChanged", "onChanged", "onInstallProgress", "openCloudDeploymentWindow", "preflight",
       "remove", "snapshot", "start", "stop"].sort(),
     hasSliver: false, hasCloudDeployment: true, hasDeploymentManager: true, bridgesFrozen: true,

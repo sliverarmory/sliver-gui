@@ -1,10 +1,10 @@
 # Local deployment
 
-**Deploy → Local Deployment** opens the Local view in the shared Deployment
-manager window. Its header dropdown switches between Local and Cloud without
-opening another window or discarding an unfinished setup. The saved
+**Deploy → Local Manager** opens the Local view in the shared manager
+window. Its header dropdown switches between Local Manager and Cloud Manager
+without opening another window or discarding an unfinished setup. The saved
 configurations dialog also has a **Deploy** button: its main action opens the
-Cloud view; its arrow offers Local Deployment.
+Cloud Manager; its arrow offers Local Manager.
 
 Local deployments are available on macOS and Linux. Windows local process
 management is deferred.
@@ -30,6 +30,14 @@ bounded memory for the current GUI session; it does not contain operator
 profile contents or SSH credentials, and it does not capture the server's
 runtime stdout after installation.
 
+After a successful install, the terminal closes to keep the detail view compact.
+**View installation output** reopens the transcript while it remains in the
+current GUI session. **View server logs** displays the latest 128 KiB of the
+managed server's private `sliver.log` in the same read-only terminal and
+refreshes it while open. **Hide terminal** closes either view. Server logs are
+available for existing managed servers as well as new installs; worker logs
+are not exposed by this control.
+
 **Keep server running in background** is off by default. When off, the GUI
 stops its app scoped deployments on normal quit and reconciles any left by an
 abnormal exit at next launch. When on, it installs a user LaunchAgent on macOS
@@ -42,7 +50,7 @@ operator profile only.
 ## Builder and crackstation
 
 Connect a workspace to the intended server first, then choose **Builder** or
-**Crackstation** in Local Deployment. The manager binds the request to that
+**Crackstation** in Local Manager. The manager binds the request to that
 active connection and rechecks it before installation. It generates a separate
 operator profile with only `builder` or `crackstation` permission; it does not
 change Sliver RPC. The worker starts on the GUI host and must register with the
@@ -51,8 +59,8 @@ local or remote. Crackstation also needs a usable hashcat device on the GUI
 host; if none is available, registration fails and the manager stops its
 process.
 
-For a server owned by Local Deployment, profile generation uses the local
-server binary and root. For a server owned by Cloud Deployment, it uses the
+For a server owned by Local Manager, profile generation uses the local
+server binary and root. For a server owned by Cloud Manager, it uses the
 cloud manager's pinned SSH provisioning when the connected endpoint is an IPv4
 address and managed SSH is available. For any other remote server, provide SSH
 host, port, user, pinned SHA256 host key fingerprint, private key, and the

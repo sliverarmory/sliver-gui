@@ -5,6 +5,8 @@ import {
   parseCreateLocalDeploymentInput,
   parseLocalDeploymentInstallProgressSnapshot,
   parseLocalDeploymentSnapshot,
+  parseLocalServerLogsInput,
+  parseLocalServerLogsSnapshot,
 } from "./local-deployment-contracts.js";
 
 const keyToken = "f6233a3a-d2d2-4b6e-8ec1-62e1d2def4b1";
@@ -21,6 +23,17 @@ const ssh = {
 };
 
 describe("local deployment IPC validation", () => {
+  it("bounds read-only server log requests and responses", () => {
+    const id = "d9cc39f6-c167-4c7f-a74a-8340cf929bde";
+    expect(parseLocalServerLogsInput({ id })).toEqual({ id });
+    expect(() => parseLocalServerLogsInput({ id, path: "/tmp/secret" })).toThrow();
+    expect(() => parseLocalServerLogsInput({ id: "../secret" })).toThrow();
+    expect(parseLocalServerLogsSnapshot({ text: "server ready\n", truncated: false }))
+      .toEqual({ text: "server ready\n", truncated: false });
+    expect(() => parseLocalServerLogsSnapshot({ text: "x".repeat(128 * 1024 + 1), truncated: true })).toThrow();
+    expect(() => parseLocalServerLogsSnapshot({ text: "okay", truncated: false, path: "/tmp/secret" })).toThrow();
+  });
+
   it("accepts a bounded pinned SSH setup and rejects path or fingerprint changes", () => {
     expect(parseConfigureLocalRemoteSshInput(ssh)).toEqual(ssh);
     expect(() => parseConfigureLocalRemoteSshInput({ ...ssh, serverExecutable: "../sliver-server" })).toThrow();

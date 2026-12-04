@@ -561,7 +561,7 @@ export function CloudDeploymentWindowApp({ active = true }: { readonly active?: 
   }, [refresh, refreshProvider]);
 
   useEffect(() => {
-    if (active) document.title = t("Cloud Deployment");
+    if (active) document.title = t("Cloud Manager");
   }, [active, t]);
 
   useEffect(() => {
@@ -653,7 +653,7 @@ export function CloudDeploymentWindowApp({ active = true }: { readonly active?: 
 
   return (
     <AuxiliaryWindowFrame className={`bg-background text-foreground ${showingDetails ? "overflow-hidden" : "cloud-deployment-manager-scroll overflow-y-auto"}`}>
-      <div ref={contentRef} className={`auxiliary-window-content mx-auto flex w-full max-w-7xl flex-col px-6 lg:px-8 ${showingDetails ? "h-full min-h-0" : "gap-6 pb-12"}`}>
+      <div ref={contentRef} className={`auxiliary-window-content flex w-full flex-col px-6 lg:px-8 ${showingDetails ? "h-full min-h-0" : "gap-6 pb-12"}`}>
         {!showingDetails ? (
           <header className="flex shrink-0 flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -661,7 +661,7 @@ export function CloudDeploymentWindowApp({ active = true }: { readonly active?: 
                 <FontAwesomeIcon aria-hidden icon={faCloudArrowUp} className="size-5" />
               </span>
               <div>
-                <DeploymentDestinationHeading current="cloud" title={t("Cloud Deployment")} onSelect={() => void openLocalDeployment()} />
+                <DeploymentDestinationHeading current="cloud" title={t("Cloud Manager")} onSelect={() => void openLocalDeployment()} />
                 <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
                   {t("Provision Sliver servers on AWS or Azure, then attach AWS GPU workers and load balancer redirectors.")}
                 </p>
@@ -3557,7 +3557,7 @@ function NewOperatorForm({
         role="region"
         size={48}
       >
-        <form aria-label={t("New Operator for {name}", { name: deployment.name })} className="mx-auto w-full max-w-2xl" onSubmit={(event) => void submit(event)}>
+        <form aria-label={t("New Operator for {name}", { name: deployment.name })} className="w-full" onSubmit={(event) => void submit(event)}>
           <Card variant="secondary">
             <Card.Header>
               <Card.Title>{t("Create an operator configuration")}</Card.Title>

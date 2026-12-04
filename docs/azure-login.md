@@ -1,6 +1,6 @@
 # Azure Login
 
-In **Cloud Deployment → Credentials → Add Credential**, select **Azure** and
+In **Cloud Manager → Credentials → Add Credential**, select **Azure** and
 **Azure Login**, then choose **Sign In to Azure**. Complete Microsoft's sign-in
 in your default browser, return to the app, choose a subscription, and save
 the credential. This flow does not require the Azure CLI.
@@ -18,7 +18,7 @@ account once one has been saved. Successful sign-in immediately checks saved
 deployments that use the credential and clears stale authentication errors
 after a successful status read of a completed deployment.
 
-Cloud Deployment also checks status every 30 seconds while visible, when you
+Cloud Manager also checks status every 30 seconds while visible, when you
 return to the window, and when you select **Refresh**. Instance state and
 addresses follow the current cloud state. Status-read failures clear when a
 later check succeeds; incomplete setup and failed operations remain available

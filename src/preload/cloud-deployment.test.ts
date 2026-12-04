@@ -200,6 +200,18 @@ describe("Cloud Deployment preload bridge", () => {
     expect(electronMocks.removeListener).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_EVENTS.installProgress, handler);
   });
 
+  it("passes through only bounded managed server logs", async () => {
+    const bridge = electronMocks.exposeInMainWorld.mock.calls.find(([name]) => name === "localDeployment")?.[1];
+    if (!bridge) throw new Error("Expected Local Deployment bridge");
+    const local = bridge as unknown as LocalDeploymentAPI;
+    const input = { id: "d9cc39f6-c167-4c7f-a74a-8340cf929bde" };
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "server ready\n", truncated: false } });
+    await expect(local.getServerLogs(input)).resolves.toEqual({ ok: true, value: { text: "server ready\n", truncated: false } });
+    expect(electronMocks.invoke).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_INVOKE.getServerLogs, input);
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "x".repeat(128 * 1024 + 1), truncated: true } });
+    await expect(local.getServerLogs(input)).rejects.toThrow("Invalid local server log snapshot");
+  });
+
   it("forwards only valid application settings changes and replays the latest state", async () => {
     const api = exposedApi();
     const first = vi.fn();

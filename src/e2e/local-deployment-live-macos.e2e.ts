@@ -9,6 +9,7 @@ import { _electron as electron, type ElectronApplication, type Page } from "play
 
 import { LocalDeploymentProcessManager } from "../main/local-deployment-process.js";
 import type { SliverDesktopAPI } from "../shared/contracts.js";
+import type { LocalDeploymentAPI } from "../shared/local-deployment-contracts.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const ENABLED = process.env["SLIVER_LOCAL_REAL_E2E"] === "1";
@@ -47,9 +48,9 @@ test("installs an official Sliver release through the Local Electron UI on macOS
       const api = (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver;
       return api.openLocalDeploymentWindow();
     });
-    assert.equal(opened.ok, true, opened.error ?? "Local Deployment did not open");
+    assert.equal(opened.ok, true, opened.error ?? "Local Manager did not open");
     const manager = await surfacePage(application, "cloud-deployment");
-    await manager.getByRole("heading", { name: "Local Deployment", exact: true }).waitFor();
+    await manager.getByRole("heading", { name: "Local Manager", exact: true }).waitFor();
     await manager.getByRole("button", { name: "New Deployment", exact: true }).click();
     await manager.getByRole("textbox", { name: "Deployment Name" }).fill("Disposable live Sliver server");
     await manager.getByRole("textbox", { name: "Sliver Multiplayer Port" }).fill(String(port));
@@ -65,11 +66,28 @@ test("installs an official Sliver release through the Local Electron UI on macOS
     assert.equal(await output.getAttribute("contenteditable"), null);
     await waitForInstallation(details, progress, output);
     assert.equal(await progress.getAttribute("aria-valuenow"), "100");
-    assert.match(await output.textContent() ?? "", /Checking the server RPC connection\./u);
+    await output.waitFor({ state: "hidden" });
     assert.equal(await details.getByText(`0.0.0.0:${port}`, { exact: true }).isVisible(), true);
     assert.equal(await details.getByText(`127.0.0.1:${port}`, { exact: true }).isVisible(), true);
     const screenshot = process.env["SLIVER_LOCAL_REAL_E2E_SCREENSHOT"];
     if (screenshot) await details.screenshot({ path: screenshot, animations: "disabled" });
+    await details.getByRole("button", { name: "View installation output" }).click();
+    await output.waitFor();
+    assert.match(await output.textContent() ?? "", /Checking the server RPC connection\./u);
+    await details.getByRole("button", { name: "Hide terminal" }).click();
+    await output.waitFor({ state: "hidden" });
+    await details.getByRole("button", { name: "View server logs" }).click();
+    const serverLogs = details.getByRole("log", { name: "Server logs" });
+    await serverLogs.waitFor();
+    assert.equal(await serverLogs.getAttribute("contenteditable"), null);
+    assert.doesNotMatch(await serverLogs.textContent() ?? "", /Checking the server RPC connection\./u);
+    const serverLogLine = await waitForServerLogLine(manager);
+    const displayDeadline = Date.now() + 10_000;
+    while (Date.now() < displayDeadline && !(await serverLogs.textContent() ?? "").includes(serverLogLine)) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    assert.ok((await serverLogs.textContent() ?? "").includes(serverLogLine),
+      "the terminal must display a genuine line from the managed server log");
   } catch (error) {
     failure = error;
     throw error;
@@ -139,6 +157,25 @@ async function waitForInstallation(
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   throw new Error(`Live Local Deployment timed out\n${await output.textContent()}`);
+}
+
+async function waitForServerLogLine(manager: Page): Promise<string> {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const logs = await manager.evaluate(async () => {
+      const api = (globalThis as unknown as { localDeployment: LocalDeploymentAPI }).localDeployment;
+      const state = await api.snapshot();
+      if (!state.ok) return state;
+      const server = state.value.records.find((record) => record.kind === "server");
+      if (!server) throw new Error("The live Local Deployment server is missing");
+      return api.getServerLogs({ id: server.id });
+    });
+    if (!logs.ok) throw new Error(`Unable to read live server logs: ${logs.error}`);
+    const line = logs.value.text.split(/\r?\n/u).find((candidate) => candidate.trim().length > 0);
+    if (line) return line;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error("The live Sliver server produced no runtime log lines");
 }
 
 async function freeLoopbackPort(): Promise<number> {
