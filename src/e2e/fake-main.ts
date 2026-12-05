@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { join } from "node:path";
 
-import { app } from "electron";
+import { app, net } from "electron";
 import { BehaviorSubject, Subject } from "rxjs";
 import {
   clientpb,
@@ -39,6 +39,7 @@ import {
 import { BEACON_TEXT_READ_PROBE_BYTES } from "../main/sliver-client-adapter.js";
 import { loadTerminalRuntime } from "../main/terminal-runtime.js";
 import { resolveManagedServerFromDeployments } from "../main/managed-server-resolver.js";
+import { verifySliverReleaseMinisign } from "../main/sliver-release-signature.js";
 import type { ManagedSshTarget } from "../shared/ssh-contracts.js";
 import type {
   LocalRedirectorOverview,
@@ -75,6 +76,7 @@ import {
 } from "./beacon-interact-fixture.js";
 import { createCloudDnsFixture } from "./cloud-dns-fixture.js";
 import { createWebsiteFixture } from "./website-fixture.js";
+import { createFakeLocalDeploymentFixture, type FakeLocalInstallControl } from "./local-deployment-fixture.js";
 
 interface FakeMainState {
   configFactoryCalls: number;
@@ -212,6 +214,8 @@ declare global {
   // It is inspected externally by Playwright and is never part of dist/.
   var __SLIVER_GUI_E2E_STATE__: FakeMainState;
   var __SLIVER_GUI_E2E_CONTROL__: FakeMainControl;
+  var __SLIVER_GUI_E2E_LOCAL_INSTALL__: FakeLocalInstallControl | undefined;
+  var __SLIVER_GUI_E2E_VERIFY_MINISIGN__: typeof verifySliverReleaseMinisign;
   var __SLIVER_GUI_PROTOCOL_E2E_HANDLER__: typeof createAppProtocolHandler;
 }
 
@@ -351,6 +355,11 @@ const registry = new ConnectionRegistry({
   },
 });
 
+const fakeCloudConfigs = new Map([
+  [E2E_AWS_DEPLOYMENT_ID, "multiplayer: true\n"],
+  [E2E_AZURE_DEPLOYMENT_ID, "multiplayer: true\n"],
+]);
+
 const cloudDeploymentController: ApplicationCloudDeploymentController = {
   ...createCloudDnsFixture(process.argv.includes("--dns-fixture")),
   ...(overviewCloudDeployment ? {
@@ -416,6 +425,24 @@ const cloudDeploymentController: ApplicationCloudDeploymentController = {
     return { ok: true, value: { target: fakeSshTarget(deploymentId), runtime } };
   },
   getTerminalRuntime: async () => ({ ok: true, value: await loadTerminalRuntime() }),
+  getServerLogs: async ({ deploymentId }) => {
+    if (!fakeCloudConfigs.has(deploymentId)) return { ok: false, error: "Unknown managed server fixture" };
+    return { ok: true, value: { text: `Managed ${deploymentId} server log ready\n`, truncated: false } };
+  },
+  loadManagedServerConfig: async (deploymentId) => {
+    const text = fakeCloudConfigs.get(deploymentId);
+    if (text === undefined) throw new Error("Unknown managed server fixture");
+    return { text, expectedSha256: createHash("sha256").update(text).digest("hex") };
+  },
+  saveManagedServerConfig: async (deploymentId, expectedSha256, text) => {
+    const current = fakeCloudConfigs.get(deploymentId);
+    if (current === undefined) throw new Error("Unknown managed server fixture");
+    if (createHash("sha256").update(current).digest("hex") !== expectedSha256) {
+      throw new Error("The managed server configuration changed outside the editor. Reopen it and try again.");
+    }
+    fakeCloudConfigs.set(deploymentId, text);
+    return { expectedSha256: createHash("sha256").update(text).digest("hex") };
+  },
   detectCurrentEgressIpv4: () => ({
     ok: true,
     value: { address: "198.51.100.77", cidr: "198.51.100.77/32" },
@@ -655,7 +682,33 @@ const preferredSystemLanguages = (process.argv.find((argument) => (
 ))?.slice(preferredSystemLanguagesArg.length) ?? "en-US").split(",");
 app.getPreferredSystemLanguages = () => [...preferredSystemLanguages];
 
+if (process.argv.includes("--fake-local-release-catalog")) {
+  const originalFetch = net.fetch.bind(net);
+  const catalogUrl = "https://api.github.com/repos/BishopFox/sliver/releases/latest";
+  const assetName = `sliver-server_${process.platform}-${process.arch}`;
+  const releaseUrl = (name: string): string =>
+    `https://github.com/BishopFox/sliver/releases/download/v1.2.3/${name}`;
+  const catalog = {
+    tag_name: "v1.2.3",
+    assets: [
+      { name: assetName, size: 10, browser_download_url: releaseUrl(assetName) },
+      { name: `${assetName}.minisig`, size: 10, browser_download_url: releaseUrl(`${assetName}.minisig`) },
+    ],
+  };
+  Object.defineProperty(net, "fetch", {
+    configurable: true,
+    value: (input: string, init?: RequestInit): Promise<Response> => input === catalogUrl
+      ? Promise.resolve(new Response(JSON.stringify(catalog), { status: 200, headers: { "content-type": "application/json" } }))
+      : originalFetch(input, init),
+  });
+}
+
 app.setPath("userData", requiredArgument("--user-data-directory="));
+const localInstallFixture = process.argv.includes("--fake-local-install-progress")
+  ? createFakeLocalDeploymentFixture(requiredArgument("--fake-local-server-config="))
+  : undefined;
+globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__ = localInstallFixture?.control;
+globalThis.__SLIVER_GUI_E2E_VERIFY_MINISIGN__ = verifySliverReleaseMinisign;
 void startApplication({
   registry,
   applicationAssetsDirectory: `${repositoryRoot}/build`,
@@ -673,6 +726,7 @@ void startApplication({
   ...(overviewRdpFixture || manualSocksRdpFixture ? { rdpRuntime: { resolve: async () => "fake-rdp-runtime", create: createFakeRdpRuntime } } : {}),
   armoryPreloadPath: `${repositoryRoot}/dist/preload/armory.cjs`,
   cloudDeploymentController,
+  ...(localInstallFixture ? { localDeploymentController: localInstallFixture.controller } : {}),
 }).then((handle) => {
   (globalThis as typeof globalThis & { __SLIVER_GUI_E2E_OPEN_RDP_FILES__?: (paths: readonly string[]) => Promise<void> }).__SLIVER_GUI_E2E_OPEN_RDP_FILES__ = (paths) => handle.openRdpFiles(paths);
 }).catch((error: unknown) => {

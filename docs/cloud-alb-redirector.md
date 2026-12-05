@@ -54,7 +54,7 @@ records the alias identity and values so removal can delete only the exact
 alias it created. DNS propagation and existing caches can delay public
 resolution after the ALB is ready.
 
-The AWS identity needs the Cloud Deployment EC2, ELBv2, ACM, and Route 53
+The AWS identity needs the Cloud Manager EC2, ELBv2, ACM, and Route 53
 permissions for the selected resources. ALB, target group, security group,
 subnet, and firewall rule identities are tagged or journaled by the
 deployment. On the first load balancer or target group in an AWS account,

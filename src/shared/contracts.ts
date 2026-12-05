@@ -129,6 +129,7 @@ export const IPC_INVOKE = {
   listLocalNetworkInterfaces: "sliver:network-interfaces:list-local",
   openWindow: "sliver:window:open",
   openCloudDeploymentWindow: "sliver:window:open-cloud-deployment",
+  openLocalDeploymentWindow: "sliver:window:open-local-deployment",
   openRdpWindow: "sliver:window:open-rdp",
   openTargetRdpWindow: "sliver:window:open-target-rdp",
   copyManagedServerSshCommand: "sliver:managed-server:copy-ssh-command",
@@ -868,6 +869,10 @@ export type IpcInvokeContract = CompleteIpcInvokeContract<{
   };
   [IPC.openCloudDeploymentWindow]: {
     args: [request?: CloudDeploymentNavigationRequest];
+    result: OperationResult;
+  };
+  [IPC.openLocalDeploymentWindow]: {
+    args: [];
     result: OperationResult;
   };
   [IPC.openRdpWindow]: {

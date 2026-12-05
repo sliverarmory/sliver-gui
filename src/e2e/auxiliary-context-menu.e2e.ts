@@ -57,7 +57,7 @@ test("Armory, Network, and Cloud Deployment use native context menus in isolated
     originalClipboard = await readClipboardText(application);
 
     // Each form is local and discarded. The injected cloud controller rejects mutations.
-    await workspace.getByRole("button", { name: "Cloud Deployment", exact: true }).click();
+    await workspace.getByRole("button", { name: "Deploy", exact: true }).click();
     const cloud = await surfacePage(application, "cloud-deployment");
     await cloud.getByRole("heading", { name: "Managed Deployments", exact: true }).waitFor();
     await assertBridge(cloud);
@@ -69,7 +69,7 @@ test("Armory, Network, and Cloud Deployment use native context menus in isolated
     await cloud.getByLabel("Provider", { exact: true }).selectOption("azure");
     await verifyTextEditing(application, cloud, cloud.getByLabel("Label", { exact: true }), "Azure");
     await cloud.close();
-    await workspace.getByRole("button", { name: "Cloud Deployment", exact: true }).click();
+    await workspace.getByRole("button", { name: "Deploy", exact: true }).click();
     const reopenedCloud = await surfacePage(application, "cloud-deployment");
     await assertInspectionMenu(reopenedCloud, reopenedCloud.getByRole("heading", { name: "Managed Deployments", exact: true }));
     await reopenedCloud.close();

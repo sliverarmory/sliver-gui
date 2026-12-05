@@ -1,6 +1,6 @@
 # AWS authentication
 
-In **Cloud Deployment → Credentials → Add Credential**, choose the method
+In **Cloud Manager → Credentials → Add Credential**, choose the method
 your AWS identity already uses. An existing local profile is selected by
 default when one is available. Without a profile, the form requires an
 explicit authentication choice.
@@ -92,7 +92,7 @@ Tokens and signing keys stay in the main process and do not enter renderer
 snapshots.
 
 Successful renewal checks saved deployments that use that credential. Status
-checks also run every 30 seconds while the Cloud Deployment window is visible,
+checks also run every 30 seconds while the Cloud Manager window is visible,
 when returning to it, and when selecting **Refresh**. A successful status read
 clears stale authentication errors; incomplete setup and failed operations
 remain available for review.

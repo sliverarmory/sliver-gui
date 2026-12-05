@@ -62,6 +62,7 @@ import type {
 
 export const CLOUD_DEPLOYMENT_IPC_INVOKE = {
   getApplicationSettings: "sliver:cloud-deployment:application-settings:get",
+  openLocalDeploymentWindow: "sliver:cloud-deployment:local-window:open",
   getSnapshot: "sliver:cloud-deployment:snapshot:get",
   refreshDeployments: "sliver:cloud-deployment:status:refresh",
   copyInstanceId: "sliver:cloud-deployment:instance-id:copy",
@@ -111,6 +112,8 @@ export const CLOUD_DEPLOYMENT_IPC_INVOKE = {
   executeDestroyDeployment: "sliver:cloud-deployment:destroy:execute",
   openSshWindow: "sliver:cloud-deployment:ssh-window:open",
   approveSshHostKey: "sliver:cloud-deployment:ssh-host-key:approve",
+  getServerLogs: "sliver:cloud-deployment:server-logs:get",
+  openServerConfig: "sliver:cloud-deployment:server-config:open",
 } as const;
 
 export const CLOUD_DEPLOYMENT_IPC_EVENTS = {
@@ -193,6 +196,12 @@ export interface CloudProvisioningTranscript {
 
 export interface CloudProvisioningTranscriptSnapshot {
   readonly provisioningTranscripts: readonly CloudProvisioningTranscript[];
+}
+
+/** Bounded recent output from a managed server, fetched over pinned SSH. */
+export interface CloudServerLogsSnapshot {
+  readonly text: string;
+  readonly truncated: boolean;
 }
 
 export type CloudDeploymentChangeScope = "snapshot" | "transcripts";
@@ -317,6 +326,7 @@ function isCanonicalIpv4Address(value: unknown): value is string {
 export interface CloudDeploymentAPI {
   getApplicationSettings(): Promise<ApplicationSettingsState>;
   onApplicationSettingsChanged(listener: (state: ApplicationSettingsState) => void): () => void;
+  openLocalDeploymentWindow(): Promise<OperationResult>;
   getSnapshot(): Promise<OperationResult<CloudDeploymentSnapshot>>;
   /** Read provider state; passive change notifications continue to use getSnapshot. */
   refreshDeployments(): Promise<OperationResult<CloudDeploymentRefreshResult>>;
@@ -375,6 +385,8 @@ export interface CloudDeploymentAPI {
   ): Promise<OperationResult<CloudDeploymentState>>;
   openSshWindow(input: SshDeploymentInput): Promise<OperationResult<SshOpenTabResult>>;
   approveSshHostKey(input: SshHostKeyReviewInput): Promise<OperationResult<SshOpenTabResult>>;
+  getServerLogs(input: SshDeploymentInput): Promise<OperationResult<CloudServerLogsSnapshot>>;
+  openServerConfig(input: SshDeploymentInput): Promise<OperationResult>;
   onChanged(listener: (scope: CloudDeploymentChangeScope) => void): () => void;
   onAwsLoginProgress?(listener: (progress: AwsLoginProgress | null) => void): () => void;
   onSoftwareInstallProgress(listener: (progress: SoftwareInstallProgress) => void): () => void;

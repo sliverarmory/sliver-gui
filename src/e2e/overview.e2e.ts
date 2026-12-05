@@ -529,6 +529,7 @@ async function verifyServerContextMenuNavigation(
   if (hosting === "unmanaged") return;
 
   const deployment = hosting === "aws" ? E2E_AWS_DEPLOYMENT : E2E_AZURE_DEPLOYMENT;
+  const detailsRegionName = hosting === "aws" ? "Instance details content" : "Virtual machine details content";
   // Capture only this isolated fixture's write without reading or changing the
   // user's clipboard. The real menu still crosses the preload/main boundary.
   await application.evaluate(({ clipboard }) => {
@@ -600,11 +601,15 @@ async function verifyServerContextMenuNavigation(
         assert.equal(await form.getByRole("button", { name: "Create Operator", exact: true }).isDisabled(), true);
       } else if (destination === "Firewall") {
         await cloudPage.getByRole("heading", { level: 1, name: deployment.name, exact: true }).waitFor();
+        assert.equal(await cloudPage.getByRole("tablist", { name: "Server detail sections" })
+          .getByRole("tab", { name: "Firewall", exact: true }).getAttribute("aria-selected"), "true");
         await cloudPage.getByRole("heading", { name: "Firewall rules", exact: true }).waitFor();
         await cloudPage.getByRole("grid", { name: "Inbound firewall rules", exact: true }).waitFor();
       } else if (destination === "Deploy Redirector (Local)") {
-        await cloudPage.getByRole("heading", { level: 1, name: "Managed software", exact: true }).waitFor();
-        await cloudPage.getByRole("region", { name: "Managed software content", exact: true }).waitFor();
+        assert.equal(await cloudPage.getByRole("tablist", { name: "Server detail sections" })
+          .getByRole("tab", { name: "Software", exact: true }).getAttribute("aria-selected"), "true");
+        await cloudPage.getByRole("heading", { name: "Managed software", exact: true }).waitFor();
+        await cloudPage.getByRole("region", { name: detailsRegionName, exact: true }).waitFor();
         if (hosting === "aws") {
           await cloudPage.getByRole("button", { name: "Add software" }).click();
           const domainTabs = cloudPage.locator('[data-slot="tabs-list-container"]').filter({
@@ -634,7 +639,7 @@ async function verifyServerContextMenuNavigation(
           const plannedDomain = "c2.example.test";
           await cloudPage.getByText(`${plannedDomain} → ${deployment.runtime.publicIpAddress}`, { exact: true }).waitFor();
           await cloudPage.getByText("Cloud DNS will create missing A records with TTL 300 seconds:", { exact: true }).waitFor();
-          await cloudPage.getByRole("region", { name: "Managed software content" }).screenshot({
+          await cloudPage.getByRole("region", { name: detailsRegionName }).screenshot({
             path: join(artifactDirectory, "overview-aws-software-create-dns.png"),
             animations: "disabled",
           });
@@ -677,7 +682,7 @@ async function verifyServerContextMenuNavigation(
           assert.deepEqual(installSnapshot?.events.filter(({ status }) => status === "complete").map(({ step }) => step),
             ["dns", "listener", "firewall", "ssh"]);
           assert.match(installSnapshot?.stdout ?? "", /E2E fixture: installing Caddy package/u);
-          const softwareContent = cloudPage.getByRole("region", { name: "Managed software content" });
+          const softwareContent = cloudPage.getByRole("region", { name: detailsRegionName });
           await softwareContent.evaluate((element) => { element.scrollTop = 0; });
           await softwareContent.screenshot({
             path: join(artifactDirectory, "overview-aws-software-install-progress.png"),
@@ -689,7 +694,7 @@ async function verifyServerContextMenuNavigation(
             animations: "disabled",
           });
           await cloudPage.getByRole("button", { name: "Back to software" }).click();
-          await cloudPage.getByRole("heading", { level: 1, name: "Managed software", exact: true }).waitFor();
+          await cloudPage.getByRole("heading", { name: "Managed software", exact: true }).waitFor();
           await cloudPage.getByRole("button", { name: "View last install log" }).click();
           await cloudPage.getByRole("heading", { name: "Installing Caddy", exact: true }).waitFor();
           await cloudPage.getByRole("button", { name: "Back to software" }).click();

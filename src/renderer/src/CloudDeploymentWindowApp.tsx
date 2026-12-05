@@ -3,10 +3,10 @@ import {
   faArrowLeft,
   faArrowsRotate,
   faCheck,
+  faCircleInfo,
   faChevronDown,
   faCloudArrowUp,
   faCopy,
-  faCubes,
   faEllipsisVertical,
   faKey,
   faMicrochip,
@@ -114,9 +114,11 @@ import {
   type FirewallIpv4Accent,
 } from "../../shared/ipv4-cidr";
 import { CloudProvisioningTerminal } from "./components/CloudProvisioningTerminal";
+import { AnsiTerminalText } from "./components/AnsiTerminalText";
 import { AuxiliaryWindowFrame } from "./components/AuxiliaryWindowFrame";
 import { RenameCloudDeploymentModal } from "./components/RenameCloudDeploymentModal";
 import { CloudDnsPanel } from "./components/CloudDnsPanel";
+import { DeploymentDestinationHeading } from "./components/DeploymentDestinationHeading";
 import { ManagedSoftwarePanel } from "./components/ManagedSoftwarePanel";
 import { useCloudDnsZoneCount } from "./components/useCloudDnsZoneCount";
 import { useApplicationLanguage } from "./i18n/ApplicationLocaleProvider";
@@ -126,6 +128,7 @@ import { cloudDeploymentTailText, isCloudDeploymentTailPhrase, useCloudDeploymen
 import { isCloudCredentialPhrase, useCloudCredentialText } from "./i18n/cloud-credential-copy";
 
 type FeedbackTone = "danger" | "success" | "warning" | "info";
+type CloudDetailsTab = "information" | "software" | "firewall";
 
 interface Feedback {
   readonly tone: FeedbackTone;
@@ -313,7 +316,7 @@ const INITIAL_AZURE_DEPLOYMENT: AzureDeploymentDraft = {
   osDiskSizeGiB: "30",
 };
 
-export function CloudDeploymentWindowApp(): React.JSX.Element {
+export function CloudDeploymentWindowApp({ active = true }: { readonly active?: boolean } = {}): React.JSX.Element {
   const t = useCloudDeploymentTopText();
   const tRef = useRef(t);
   tRef.current = t;
@@ -326,7 +329,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
   const [selectedTab, setSelectedTab] = useState("deployments");
   const contentRef = useRef<HTMLDivElement>(null);
   const [detailsDeploymentId, setDetailsDeploymentId] = useState<string | null>(null);
-  const [softwareDeploymentId, setSoftwareDeploymentId] = useState<string | null>(null);
+  const [detailsTab, setDetailsTab] = useState<CloudDetailsTab>("information");
   const [operatorDeploymentId, setOperatorDeploymentId] = useState<string | null>(null);
   const [operatorMutationLocks, setOperatorMutationLocks] = useState<Readonly<Record<string, OperatorMutationLock>>>({});
   const [actionRequest, setActionRequest] = useState<CloudDeploymentActionRequest | null>(null);
@@ -357,21 +360,32 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
     else if (nextFeedback.tone === "warning") toast.warning(nextFeedback.title, options);
     else toast.info(nextFeedback.title, options);
   }, []);
+  const openLocalDeployment = useCallback(async (): Promise<void> => {
+    try {
+      const result = await api?.openLocalDeploymentWindow();
+      if (!result?.ok) showFeedback({
+        tone: "danger",
+        title: t("Cloud action unavailable"),
+        detail: result?.error ?? t("The secure Cloud Deployment bridge is unavailable. Restart the application and try again."),
+      });
+    } catch (error) {
+      showFeedback({ tone: "danger", title: t("Cloud action unavailable"), detail: errorMessage(error) });
+    }
+  }, [api, showFeedback, t]);
   const applyNavigationRequest = useCallback((request: CloudDeploymentNavigationRequest): void => {
     setSelectedTab("deployments");
     setFeedback(null);
     setOperatorDeploymentId(null);
     if (request.view === "firewall") {
       setActionRequest(null);
-      setSoftwareDeploymentId(null);
+      setDetailsTab("firewall");
       setDetailsDeploymentId(request.deploymentId);
     } else if (request.view === "software") {
       setActionRequest(null);
-      setDetailsDeploymentId(null);
-      setSoftwareDeploymentId(request.deploymentId);
+      setDetailsTab("software");
+      setDetailsDeploymentId(request.deploymentId);
     } else {
       setDetailsDeploymentId(null);
-      setSoftwareDeploymentId(null);
       setActionRequest(request);
     }
   }, []);
@@ -548,27 +562,27 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
   }, [refresh, refreshProvider]);
 
   useEffect(() => {
-    document.title = t("Cloud Deployment");
-  }, [t]);
+    if (active) document.title = t("Cloud Manager");
+  }, [active, t]);
 
   useEffect(() => {
     mounted.current = true;
     const removeChangedListener = api?.onChanged((scope) => void refresh(scope));
     const removeNavigationListener = api?.onNavigationRequested(handleNavigationRequest);
-    void refreshAll();
+    if (active) void refreshAll();
     let timer: ReturnType<typeof setInterval> | undefined;
     const schedule = (): void => {
       if (timer !== undefined) clearInterval(timer);
-      timer = document.visibilityState === "hidden"
+      timer = !active || document.visibilityState === "hidden"
         ? undefined
         : setInterval(() => void refreshProvider(), CLOUD_PROVIDER_POLL_INTERVAL_MS);
     };
     const regainVisibility = (): void => {
       schedule();
-      if (document.visibilityState !== "hidden") void refreshProvider();
+      if (active && document.visibilityState !== "hidden") void refreshProvider();
     };
     const regainFocus = (): void => {
-      if (document.visibilityState !== "hidden") void refreshProvider();
+      if (active && document.visibilityState !== "hidden") void refreshProvider();
     };
     schedule();
     document.addEventListener("visibilitychange", regainVisibility);
@@ -582,7 +596,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
       removeChangedListener?.();
       removeNavigationListener?.();
     };
-  }, [api, handleNavigationRequest, refresh, refreshAll, refreshProvider]);
+  }, [active, api, handleNavigationRequest, refresh, refreshAll, refreshProvider]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -602,14 +616,6 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
         detail: t("The requested deployment ({id}) is no longer in the managed inventory.", { id: detailsDeploymentId }),
       });
     }
-    if (softwareDeploymentId && !snapshot.state.deployments.some(({ id }) => id === softwareDeploymentId)) {
-      setSoftwareDeploymentId(null);
-      setFeedback({
-        tone: "danger",
-        title: t("Deployment unavailable"),
-        detail: t("The requested deployment ({id}) is no longer in the managed inventory.", { id: softwareDeploymentId }),
-      });
-    }
     if (operatorDeploymentId && !snapshot.state.deployments.some(({ id }) => id === operatorDeploymentId)) {
       setOperatorDeploymentId(null);
       setFeedback({
@@ -618,29 +624,26 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
         detail: t("The requested deployment ({id}) is no longer in the managed inventory.", { id: operatorDeploymentId }),
       });
     }
-  }, [actionRequest, detailsDeploymentId, operatorDeploymentId, softwareDeploymentId, snapshot, t]);
+  }, [actionRequest, detailsDeploymentId, operatorDeploymentId, snapshot, t]);
 
   const detailsDeployment = detailsDeploymentId
     ? snapshot?.state.deployments.find(({ id }) => id === detailsDeploymentId)
     : undefined;
-  const softwareDeployment = softwareDeploymentId
-    ? snapshot?.state.deployments.find(({ id }) => id === softwareDeploymentId)
-    : undefined;
   const operatorDeployment = operatorDeploymentId
     ? snapshot?.state.deployments.find(({ id }) => id === operatorDeploymentId)
     : undefined;
-  const showingDetails = detailsDeployment !== undefined || softwareDeployment !== undefined || operatorDeployment !== undefined;
+  const showingDetails = detailsDeployment !== undefined || operatorDeployment !== undefined;
   const refreshFailureMessage = loadError?.message ?? providerRefreshError;
   const detailsRefreshError = snapshot?.refreshErrors.find(({ deploymentId }) => deploymentId === detailsDeploymentId)?.message;
 
   useEffect(() => {
     const scroller = contentRef.current?.parentElement;
     if (scroller) scroller.scrollTop = 0;
-  }, [selectedTab, showingDetails, detailsDeploymentId, softwareDeploymentId, operatorDeploymentId]);
+  }, [selectedTab, showingDetails, detailsDeploymentId, operatorDeploymentId]);
 
   return (
     <AuxiliaryWindowFrame className={`bg-background text-foreground ${showingDetails ? "overflow-hidden" : "cloud-deployment-manager-scroll overflow-y-auto"}`}>
-      <div ref={contentRef} className={`auxiliary-window-content mx-auto flex w-full max-w-7xl flex-col px-6 lg:px-8 ${showingDetails ? "h-full min-h-0" : "gap-6 pb-12"}`}>
+      <div ref={contentRef} className={`auxiliary-window-content flex w-full flex-col px-6 lg:px-8 ${showingDetails ? "h-full min-h-0" : "gap-6 pb-12"}`}>
         {!showingDetails ? (
           <header className="flex shrink-0 flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -648,7 +651,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
                 <FontAwesomeIcon aria-hidden icon={faCloudArrowUp} className="size-5" />
               </span>
               <div>
-                <h1 className="text-2xl font-semibold tracking-tight">{t("Cloud Deployment")}</h1>
+                <DeploymentDestinationHeading current="cloud" title={t("Cloud Manager")} onSelect={() => void openLocalDeployment()} />
                 <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
                   {t("Provision Sliver servers on AWS or Azure, then attach AWS GPU workers and load balancer redirectors.")}
                 </p>
@@ -697,19 +700,18 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
               setOperatorMutationLocks((current) => ({ ...current, [operatorDeployment.id]: lock }));
             }}
           />
-        ) : snapshot && api && softwareDeployment ? (
-          <ManagedSoftwareView
-            api={api}
-            deployment={softwareDeployment}
-            key={softwareDeployment.id}
-            onBack={() => setSoftwareDeploymentId(null)}
-          />
         ) : snapshot && api && detailsDeployment ? (
           detailsDeployment.provider === "aws" ? (
             <AwsInstanceDetails
+              active={active}
               api={api}
               deployment={detailsDeployment}
+              hasSshCredential={snapshot.credentials.some(({ id, provider }) => (
+                id === detailsDeployment.credentialId && provider === detailsDeployment.provider
+              ))}
               key={detailsDeployment.id}
+              selectedTab={detailsTab}
+              onTabChange={setDetailsTab}
               notices={(
                 <>
                   {feedback ? <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} /> : null}
@@ -736,9 +738,15 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
             />
           ) : (
             <AzureInstanceDetails
+              active={active}
               api={api}
               deployment={detailsDeployment}
+              hasSshCredential={snapshot.credentials.some(({ id, provider }) => (
+                id === detailsDeployment.credentialId && provider === detailsDeployment.provider
+              ))}
               key={detailsDeployment.id}
+              selectedTab={detailsTab}
+              onTabChange={setDetailsTab}
               notices={(
                 <>
                   {feedback ? <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} /> : null}
@@ -806,21 +814,13 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
                 onOpenDetails={(deploymentId) => {
                   setFeedback(null);
                   setOperatorDeploymentId(null);
-                  setSoftwareDeploymentId(null);
+                  setDetailsTab("information");
                   setDetailsDeploymentId(deploymentId);
-                }}
-                onOpenSoftware={(deploymentId) => {
-                  setActionRequest(null);
-                  setFeedback(null);
-                  setOperatorDeploymentId(null);
-                  setDetailsDeploymentId(null);
-                  setSoftwareDeploymentId(deploymentId);
                 }}
                 onOpenNewOperator={(deploymentId) => {
                   setActionRequest(null);
                   setFeedback(null);
                   setDetailsDeploymentId(null);
-                  setSoftwareDeploymentId(null);
                   setOperatorDeploymentId(deploymentId);
                 }}
                 onRefresh={refresh}
@@ -859,7 +859,6 @@ function DeploymentsPanel({
   onFinishCardAction,
   onFeedback,
   onOpenDetails,
-  onOpenSoftware,
   onOpenNewOperator,
   onRefresh,
   onShowCredentials,
@@ -872,7 +871,6 @@ function DeploymentsPanel({
   readonly onFinishCardAction: (deploymentId: string, action: CloudDeploymentCardAction) => void;
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onOpenDetails: (deploymentId: string) => void;
-  readonly onOpenSoftware: (deploymentId: string) => void;
   readonly onOpenNewOperator: (deploymentId: string) => void;
   readonly onRefresh: () => Promise<void>;
   readonly onShowCredentials: () => void;
@@ -991,7 +989,6 @@ function DeploymentsPanel({
           onBeginCardAction={onBeginCardAction}
           onFinishCardAction={onFinishCardAction}
           onOpenDetails={() => onOpenDetails(resumedDeployment.id)}
-          onOpenSoftware={() => onOpenSoftware(resumedDeployment.id)}
           onOpenNewOperator={() => onOpenNewOperator(resumedDeployment.id)}
           onRefresh={onRefresh}
         />
@@ -1078,7 +1075,6 @@ function DeploymentsPanel({
               onBeginCardAction={onBeginCardAction}
               onFinishCardAction={onFinishCardAction}
               onOpenDetails={() => onOpenDetails(deployment.id)}
-              onOpenSoftware={() => onOpenSoftware(deployment.id)}
               onOpenNewOperator={() => onOpenNewOperator(deployment.id)}
               onRefresh={onRefresh}
             />
@@ -2781,7 +2777,6 @@ function DeploymentCard({
   onFinishCardAction,
   onFeedback,
   onOpenDetails,
-  onOpenSoftware,
   onOpenNewOperator,
   onRefresh,
   onTerminated,
@@ -2800,7 +2795,6 @@ function DeploymentCard({
   readonly onFinishCardAction: (deploymentId: string, action: CloudDeploymentCardAction) => void;
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onOpenDetails?: () => void;
-  readonly onOpenSoftware?: () => void;
   readonly onOpenNewOperator?: () => void;
   readonly onRefresh: () => Promise<void>;
   readonly onTerminated?: () => void;
@@ -3149,22 +3143,13 @@ function DeploymentCard({
             </Tooltip.Content>
           </Tooltip>
           <Button
-            aria-label={t("Edit firewall for {name}", { name: deployment.name })}
-            isDisabled={!onOpenDetails || deployment.managedAssets.length === 0 || deployment.status === "provisioning" || deployment.status === "deleting" || pendingAction !== null}
+            aria-label={t("Details for {name}", { name: deployment.name })}
+            isDisabled={!onOpenDetails || deployment.status === "provisioning" || deployment.status === "deleting" || pendingAction !== null}
             size="sm"
             variant="outline"
             onPress={() => onOpenDetails?.()}
           >
-            <FontAwesomeIcon aria-hidden icon={faShieldHalved} /> {t("Firewall")}
-          </Button>
-          <Button
-            aria-label={t("Software for {name}", { name: deployment.name })}
-            isDisabled={!onOpenSoftware || deployment.status === "provisioning" || deployment.status === "deleting" || pendingAction !== null}
-            size="sm"
-            variant="outline"
-            onPress={() => onOpenSoftware?.()}
-          >
-            <FontAwesomeIcon aria-hidden icon={faCubes} /> {t("Software")}
+            <FontAwesomeIcon aria-hidden icon={faCircleInfo} /> {t("Details")}
           </Button>
           <Tooltip delay={0}>
             <Button
@@ -3544,7 +3529,7 @@ function NewOperatorForm({
         role="region"
         size={48}
       >
-        <form aria-label={t("New Operator for {name}", { name: deployment.name })} className="mx-auto w-full max-w-2xl" onSubmit={(event) => void submit(event)}>
+        <form aria-label={t("New Operator for {name}", { name: deployment.name })} className="w-full" onSubmit={(event) => void submit(event)}>
           <Card variant="secondary">
             <Card.Header>
               <Card.Title>{t("Create an operator configuration")}</Card.Title>
@@ -3741,68 +3726,193 @@ function InstanceStatusRefreshMessage({
   return cloudLogin.isPending || cloudLogin.error !== null ? loginAction : null;
 }
 
-function ManagedSoftwareView({
+function CloudServerOperations({
+  active,
   api,
   deployment,
-  onBack,
+  hasSshCredential,
+  onFeedback,
 }: {
+  readonly active: boolean;
   readonly api: CloudDeploymentAPI;
   readonly deployment: CloudDeploymentRecord;
-  readonly onBack: () => void;
+  readonly hasSshCredential: boolean;
+  readonly onFeedback: (feedback: Feedback) => void;
 }): React.JSX.Element {
   const t = useCloudDeploymentMiddleText();
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [logs, setLogs] = useState<{ readonly text: string; readonly truncated: boolean } | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [openingConfig, setOpeningConfig] = useState(false);
+  const outputRef = useRef<HTMLDivElement | null>(null);
+  const followOutputRef = useRef(true);
+  const unavailableReason = localizedCloudReason(deploymentSshUnavailableReason(deployment, hasSshCredential), t);
+
+  useEffect(() => {
+    if (unavailableReason) setLogsOpen(false);
+  }, [unavailableReason]);
+
+  useEffect(() => {
+    if (!active || !logsOpen || unavailableReason) return;
+    let mounted = true;
+    let pending = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const load = async (): Promise<void> => {
+      if (pending || document.visibilityState === "hidden") return;
+      pending = true;
+      try {
+        const result = await api.getServerLogs({ deploymentId: deployment.id });
+        if (!mounted) return;
+        if (result.ok) {
+          setLogs(result.value);
+          setLogsError(null);
+        } else {
+          setLogsError(safeSshErrorMessage(result.error, t("Server logs could not be loaded.")));
+        }
+      } catch (error) {
+        if (mounted) setLogsError(safeSshErrorMessage(error, t("Server logs could not be loaded.")));
+      } finally {
+        pending = false;
+        if (mounted) setLogsLoading(false);
+      }
+    };
+    const schedule = (): void => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+      if (document.visibilityState !== "hidden") {
+        void load();
+        timer = setInterval(() => void load(), 2_000);
+      }
+    };
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      mounted = false;
+      if (timer !== undefined) clearInterval(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [active, api, deployment.id, logsOpen, t, unavailableReason]);
+
+  useEffect(() => {
+    const output = outputRef.current;
+    if (output && followOutputRef.current) output.scrollTop = output.scrollHeight;
+  }, [logs?.text, logsOpen]);
+
+  const showLogs = (): void => {
+    followOutputRef.current = true;
+    setLogs(null);
+    setLogsError(null);
+    setLogsLoading(true);
+    setLogsOpen(true);
+  };
+
+  const openConfig = async (): Promise<void> => {
+    if (openingConfig || unavailableReason) return;
+    setOpeningConfig(true);
+    try {
+      const result = await api.openServerConfig({ deploymentId: deployment.id });
+      if (!result.ok) {
+        onFeedback({
+          tone: "danger",
+          title: t("Server config could not be opened."),
+          detail: safeSshErrorMessage(result.error, t("The server config could not be opened over SSH.")),
+        });
+      }
+    } catch (error) {
+      onFeedback({
+        tone: "danger",
+        title: t("Server config could not be opened."),
+        detail: safeSshErrorMessage(error, t("The server config could not be opened over SSH.")),
+      });
+    } finally {
+      setOpeningConfig(false);
+    }
+  };
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header aria-label={t("Managed software header")} className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4">
-        <Button aria-label={t("Back to managed servers")} size="sm" variant="ghost" onPress={onBack}>
-          <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
-          {t("Managed Servers")}
-        </Button>
-        <section aria-labelledby="managed-software-heading" className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
-              <FontAwesomeIcon aria-hidden icon={faCubes} className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">{deployment.name}</p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight" id="managed-software-heading">{t("Managed software")}</h1>
-              <p className="mt-1 text-sm text-muted">{providerLabel(deployment.provider)} · {deployment.remoteHost ?? t("Address pending")}</p>
+    <Card variant="secondary">
+      <Card.Header>
+        <Card.Title>{t("Server access")}</Card.Title>
+        <Card.Description>{t("Read server logs and edit the server config over SSH.")}</Card.Description>
+      </Card.Header>
+      <Card.Content className="space-y-4">
+        <div aria-label={t("Server actions")} className="flex flex-wrap items-center gap-2" role="group">
+          <Button
+            isDisabled={Boolean(unavailableReason)}
+            size="sm"
+            variant={logsOpen ? "secondary" : "outline"}
+            onPress={showLogs}
+          >{t("View server logs")}</Button>
+          <Button
+            isDisabled={Boolean(unavailableReason)}
+            isPending={openingConfig}
+            size="sm"
+            variant="outline"
+            onPress={() => void openConfig()}
+          >{t("Edit server config")}</Button>
+          {logsOpen ? (
+            <Button size="sm" variant="tertiary" onPress={() => setLogsOpen(false)}>{t("Hide terminal")}</Button>
+          ) : null}
+        </div>
+        {unavailableReason ? <p className="text-sm text-muted" role="status">{unavailableReason}</p> : null}
+        {logsOpen ? (
+          <section aria-label={t("Server logs")} className="space-y-2">
+            <div>
+              <h3 className="text-sm font-semibold">{t("Server logs")}</h3>
+              <p className="mt-1 text-xs leading-5 text-muted">{t("Read-only recent output from this managed server.")}</p>
             </div>
-          </div>
-          <Chip color={statusColor(deployment.status)} variant="soft">
-            {translatedDeploymentStatus(deployment, t)}
-          </Chip>
-        </section>
-      </header>
-      <ScrollShadow aria-label={t("Managed software content")} className="min-h-0 flex-1 overflow-y-auto pb-12" orientation="vertical" role="region" size={48}>
-        <ManagedSoftwarePanel
-          api={api}
-          credentialId={deployment.credentialId}
-          deploymentId={deployment.id}
-          publicIp={deployment.runtime.publicIpAddress}
-          serverRunning={deployment.status === "running" && deployment.runtime.instanceState === "running"}
-        />
-      </ScrollShadow>
-    </div>
+            {logs?.truncated ? <p className="text-xs text-warning">{t("Showing the latest server logs.")}</p> : null}
+            {logsError ? <p className="text-xs text-danger" role="alert">{logsError}</p> : null}
+            <div
+              aria-label={t("Server logs")}
+              aria-live="off"
+              className="h-64 overflow-auto rounded-xl border border-default bg-black p-4 font-mono text-xs leading-5 text-zinc-200 [overflow-wrap:anywhere] whitespace-pre-wrap"
+              ref={outputRef}
+              role="log"
+              tabIndex={0}
+              onScroll={(event) => {
+                const output = event.currentTarget;
+                followOutputRef.current = output.scrollHeight - output.scrollTop - output.clientHeight < 48;
+              }}
+            >
+              {logs?.text ? <AnsiTerminalText text={logs.text} /> : (
+                <span className="text-zinc-400">
+                  {logsError ? t("Server logs could not be loaded.") : logsLoading ? t("Loading server logs…") : t("No server logs have been written yet.")}
+                </span>
+              )}
+            </div>
+          </section>
+        ) : null}
+      </Card.Content>
+    </Card>
   );
 }
 
 function AwsInstanceDetails({
+  active,
   api,
   deployment,
+  hasSshCredential,
   notices,
   revision,
+  selectedTab,
   onBack,
   onFeedback,
   onRefresh,
+  onTabChange,
 }: {
+  readonly active: boolean;
   readonly api: CloudDeploymentAPI;
   readonly deployment: AwsCloudDeploymentRecord;
+  readonly hasSshCredential: boolean;
   readonly notices: React.JSX.Element;
   readonly revision: number;
+  readonly selectedTab: CloudDetailsTab;
   readonly onBack: () => void;
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onRefresh: () => Promise<void>;
+  readonly onTabChange: (tab: CloudDetailsTab) => void;
 }): React.JSX.Element {
   const t = useCloudDeploymentMiddleText();
   const tailText = useCloudDeploymentTailText();
@@ -3995,184 +4105,223 @@ function AwsInstanceDetails({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header
-        aria-label={t("Instance details header")}
-        className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
-        data-testid="aws-instance-sticky-header"
-      >
-        <div>
-          <Button
-            aria-label={t("Back to managed servers")}
-            size="sm"
-            variant="ghost"
-            onPress={onBack}
-          >
-            <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
-            {t("Managed Servers")}
-          </Button>
-        </div>
-        <section aria-labelledby="aws-instance-heading" className="space-y-4">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
-                <FontAwesomeIcon aria-hidden icon={faAmazon} className="size-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted">{t("Instance details")}</p>
-                <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight" id="aws-instance-heading">{deployment.name}</h1>
-                <p className="mt-1 truncate text-sm text-muted">AWS EC2 · {deployment.runtime.instanceId ?? t("Instance pending")}</p>
-              </div>
-            </div>
-            <Chip color={statusColor(deployment.status)} variant="soft">
-              {translatedDeploymentStatus(deployment, t)}
-            </Chip>
+      <Tabs className="flex min-h-0 flex-1 flex-col" selectedKey={selectedTab} variant="secondary" onSelectionChange={(key) => {
+        if (key === "information" || key === "software" || key === "firewall") onTabChange(key);
+      }}>
+        <header
+          aria-label={t("Instance details header")}
+          className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
+          data-testid="aws-instance-sticky-header"
+        >
+          <div>
+            <Button
+              aria-label={t("Back to managed servers")}
+              size="sm"
+              variant="ghost"
+              onPress={onBack}
+            >
+              <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
+              {t("Managed Servers")}
+            </Button>
           </div>
-        </section>
-      </header>
-
-      <ScrollShadow
-        aria-label={t("Instance details content")}
-        className="min-h-0 flex-1 overflow-y-auto pb-12"
-        orientation="vertical"
-        role="region"
-        size={48}
-      >
-        <div className="space-y-6">
-          {notices}
-
-          <Card variant="secondary">
-            <Card.Content>
-              <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                <DeploymentDetail
-                  label={t("Instance ID")}
-                  value={deployment.runtime.instanceId ?? t("Pending")}
-                  mono
-                  onCopy={deployment.runtime.instanceId ? () => { void copyInstanceId(); } : undefined}
-                />
-                <DeploymentDetail label={t("Instance type")} value={deployment.spec.instanceType} mono />
-                <DeploymentDetail label={t("Availability Zone")} value={deployment.runtime.availabilityZone ?? t("Pending")} mono />
-                <DeploymentDetail
-                  label={t("Public IP")}
-                  value={deployment.runtime.publicIpAddress ?? t("None")}
-                  mono
-                  onCopy={deployment.runtime.publicIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "public", language); } : undefined}
-                />
-                <DeploymentDetail
-                  label={t("Private IP")}
-                  value={deployment.runtime.privateIpAddress ?? t("Pending")}
-                  mono
-                  onCopy={deployment.runtime.privateIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "private", language); } : undefined}
-                />
-                <DeploymentDetail label="VPC" value={firewall?.vpcId ?? deployment.runtime.vpcId ?? deployment.spec.vpcId ?? t("Pending")} mono />
-                <DeploymentDetail label={t("Subnet")} value={deployment.runtime.subnetId ?? deployment.spec.subnetId ?? t("Pending")} mono />
-                <DeploymentDetail label={t("Security group")} value={securityGroupId} mono />
-              </dl>
-            </Card.Content>
-          </Card>
-
-          <Card variant="secondary">
-            <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
-              <div className="min-w-0 flex-1">
-                <Card.Title>{t("Firewall rules")}</Card.Title>
-                <Card.Description>
-                  {securityGroupName} · {securityGroupId}
-                </Card.Description>
+          <section aria-labelledby="aws-instance-heading" className="space-y-4">
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
+                  <FontAwesomeIcon aria-hidden icon={faAmazon} className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted">{t("Instance details")}</p>
+                  <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight" id="aws-instance-heading">{deployment.name}</h1>
+                  <p className="mt-1 truncate text-sm text-muted">AWS EC2 · {deployment.runtime.instanceId ?? t("Instance pending")}</p>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
-                <Tooltip delay={0}>
-                  <Button
-                    aria-label={t("Refresh firewall rules")}
-                    isDisabled={isLoadingRules || pendingMutation !== null}
-                    isIconOnly
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void Promise.allSettled([
-                      loadRules(),
-                      currentEgressIpv4.refresh(),
-                    ])}
-                  >
-                    <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoadingRules ? "animate-spin" : ""} />
-                  </Button>
-                  <Tooltip.Content>{t("Refresh firewall rules")}</Tooltip.Content>
-                </Tooltip>
-                {canAllowCurrentEgressIpv4 && currentEgressCidr ? (
-                  <Button
-                    aria-label={t("Allow current IP {cidr}", { cidr: currentEgressCidr })}
-                    className="text-success"
-                    isDisabled={pendingMutation !== null}
-                    isPending={pendingMutation === "current-ip"}
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void allowCurrentEgressIpv4()}
-                  >
-                    <FontAwesomeIcon aria-hidden icon={faShieldHalved} />
-                    {t("Allow my IP")}
-                  </Button>
-                ) : null}
-                <Button
-                  isDisabled={!firewall || isLoadingRules || pendingMutation !== null}
-                  size="sm"
-                  variant="primary"
-                  onPress={openCreateRule}
-                >
-                  <FontAwesomeIcon aria-hidden icon={faPlus} />
-                  {t("Add rule")}
-                </Button>
-              </div>
-            </Card.Header>
-            <Card.Content className="space-y-4">
-              <Tabs
-                selectedKey={selectedDirection}
-                variant="secondary"
-                onSelectionChange={(key) => {
-                  if (key === "ingress" || key === "egress") setSelectedDirection(key);
-                }}
-              >
-                <Tabs.ListContainer className="w-fit max-w-full">
-                  <Tabs.List aria-label={t("Firewall rule direction")} className="w-fit whitespace-nowrap">
-                    <Tabs.Tab className="min-w-28 whitespace-nowrap" id="ingress">
-                      {t("Inbound")}
-                      <Chip className="ml-1" size="sm" variant="soft">{ingressRules.length.toLocaleString(language)}</Chip>
-                      <Tabs.Indicator />
-                    </Tabs.Tab>
-                    <Tabs.Tab className="min-w-28 whitespace-nowrap" id="egress">
-                      {t("Outbound")}
-                      <Chip className="ml-1" size="sm" variant="soft">{egressRules.length.toLocaleString(language)}</Chip>
-                      <Tabs.Indicator />
-                    </Tabs.Tab>
-                  </Tabs.List>
-                </Tabs.ListContainer>
-                <Tabs.Panel className="pt-4" id="ingress">
-                  <AwsFirewallRulesContent
-                    columns={columns}
-                    direction="ingress"
-                    firewall={firewall}
-                    isLoading={isLoadingRules}
-                    isPending={pendingMutation !== null}
-                    rules={visibleRules}
-                    rulesError={rulesError}
-                    onEdit={openEditRule}
-                    onRetry={() => void loadRules()}
-                  />
-                </Tabs.Panel>
-                <Tabs.Panel className="pt-4" id="egress">
-                  <AwsFirewallRulesContent
-                    columns={columns}
-                    direction="egress"
-                    firewall={firewall}
-                    isLoading={isLoadingRules}
-                    isPending={pendingMutation !== null}
-                    rules={visibleRules}
-                    rulesError={rulesError}
-                    onEdit={openEditRule}
-                    onRetry={() => void loadRules()}
-                  />
-                </Tabs.Panel>
-              </Tabs>
-            </Card.Content>
-          </Card>
-        </div>
-      </ScrollShadow>
+              <Chip color={statusColor(deployment.status)} variant="soft">
+                {translatedDeploymentStatus(deployment, t)}
+              </Chip>
+            </div>
+          </section>
+          <Tabs.ListContainer className="w-fit max-w-full">
+            <Tabs.List aria-label={t("Server detail sections")} className="w-fit whitespace-nowrap">
+              <Tabs.Tab id="information">{t("Information")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="software">{t("Software")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="firewall">{t("Firewall")}<Tabs.Indicator /></Tabs.Tab>
+            </Tabs.List>
+          </Tabs.ListContainer>
+        </header>
+
+        <ScrollShadow
+          aria-label={t("Instance details content")}
+          className="min-h-0 flex-1 overflow-y-auto pb-12"
+          orientation="vertical"
+          role="region"
+          size={48}
+        >
+          <div className="space-y-6">
+            {notices}
+            <Tabs.Panel className="space-y-6" id="information">
+              <Card variant="secondary">
+                <Card.Header>
+                  <Card.Title>{t("Instance metadata")}</Card.Title>
+                </Card.Header>
+                <Card.Content>
+                  <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <DeploymentDetail
+                      label={t("Instance ID")}
+                      value={deployment.runtime.instanceId ?? t("Pending")}
+                      mono
+                      onCopy={deployment.runtime.instanceId ? () => { void copyInstanceId(); } : undefined}
+                    />
+                    <DeploymentDetail label={t("Instance type")} value={deployment.spec.instanceType} mono />
+                    <DeploymentDetail label={t("Availability Zone")} value={deployment.runtime.availabilityZone ?? t("Pending")} mono />
+                    <DeploymentDetail
+                      label={t("Public IP")}
+                      value={deployment.runtime.publicIpAddress ?? t("None")}
+                      mono
+                      onCopy={deployment.runtime.publicIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "public", language); } : undefined}
+                    />
+                    <DeploymentDetail
+                      label={t("Private IP")}
+                      value={deployment.runtime.privateIpAddress ?? t("Pending")}
+                      mono
+                      onCopy={deployment.runtime.privateIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "private", language); } : undefined}
+                    />
+                    <DeploymentDetail label="VPC" value={firewall?.vpcId ?? deployment.runtime.vpcId ?? deployment.spec.vpcId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Subnet")} value={deployment.runtime.subnetId ?? deployment.spec.subnetId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Security group")} value={securityGroupId} mono />
+                  </dl>
+                </Card.Content>
+              </Card>
+
+              <CloudServerOperations
+                active={active && selectedTab === "information"}
+                api={api}
+                deployment={deployment}
+                hasSshCredential={hasSshCredential}
+                onFeedback={onFeedback}
+              />
+            </Tabs.Panel>
+
+            <Tabs.Panel className="space-y-4" id="software">
+              {selectedTab === "software" ? (
+                <ManagedSoftwarePanel
+                  api={api}
+                  credentialId={deployment.credentialId}
+                  deploymentId={deployment.id}
+                  publicIp={deployment.runtime.publicIpAddress}
+                  serverRunning={deployment.status === "running" && deployment.runtime.instanceState === "running"}
+                />
+              ) : null}
+            </Tabs.Panel>
+
+            <Tabs.Panel id="firewall">
+              {selectedTab === "firewall" ? (
+                <Card variant="secondary">
+                  <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
+                    <div className="min-w-0 flex-1">
+                      <Card.Title>{t("Firewall rules")}</Card.Title>
+                      <Card.Description>
+                        {securityGroupName} · {securityGroupId}
+                      </Card.Description>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
+                      <Tooltip delay={0}>
+                        <Button
+                          aria-label={t("Refresh firewall rules")}
+                          isDisabled={isLoadingRules || pendingMutation !== null}
+                          isIconOnly
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void Promise.allSettled([
+                            loadRules(),
+                            currentEgressIpv4.refresh(),
+                          ])}
+                        >
+                          <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoadingRules ? "animate-spin" : ""} />
+                        </Button>
+                        <Tooltip.Content>{t("Refresh firewall rules")}</Tooltip.Content>
+                      </Tooltip>
+                      {canAllowCurrentEgressIpv4 && currentEgressCidr ? (
+                        <Button
+                          aria-label={t("Allow current IP {cidr}", { cidr: currentEgressCidr })}
+                          className="text-success"
+                          isDisabled={pendingMutation !== null}
+                          isPending={pendingMutation === "current-ip"}
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void allowCurrentEgressIpv4()}
+                        >
+                          <FontAwesomeIcon aria-hidden icon={faShieldHalved} />
+                          {t("Allow my IP")}
+                        </Button>
+                      ) : null}
+                      <Button
+                        isDisabled={!firewall || isLoadingRules || pendingMutation !== null}
+                        size="sm"
+                        variant="primary"
+                        onPress={openCreateRule}
+                      >
+                        <FontAwesomeIcon aria-hidden icon={faPlus} />
+                        {t("Add rule")}
+                      </Button>
+                    </div>
+                  </Card.Header>
+                  <Card.Content className="space-y-4">
+                    <Tabs
+                      selectedKey={selectedDirection}
+                      variant="secondary"
+                      onSelectionChange={(key) => {
+                        if (key === "ingress" || key === "egress") setSelectedDirection(key);
+                      }}
+                    >
+                      <Tabs.ListContainer className="w-fit max-w-full">
+                        <Tabs.List aria-label={t("Firewall rule direction")} className="w-fit whitespace-nowrap">
+                          <Tabs.Tab className="min-w-28 whitespace-nowrap" id="ingress">
+                            {t("Inbound")}
+                            <Chip className="ml-1" size="sm" variant="soft">{ingressRules.length.toLocaleString(language)}</Chip>
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                          <Tabs.Tab className="min-w-28 whitespace-nowrap" id="egress">
+                            {t("Outbound")}
+                            <Chip className="ml-1" size="sm" variant="soft">{egressRules.length.toLocaleString(language)}</Chip>
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                        </Tabs.List>
+                      </Tabs.ListContainer>
+                      <Tabs.Panel className="pt-4" id="ingress">
+                        <AwsFirewallRulesContent
+                          columns={columns}
+                          direction="ingress"
+                          firewall={firewall}
+                          isLoading={isLoadingRules}
+                          isPending={pendingMutation !== null}
+                          rules={visibleRules}
+                          rulesError={rulesError}
+                          onEdit={openEditRule}
+                          onRetry={() => void loadRules()}
+                        />
+                      </Tabs.Panel>
+                      <Tabs.Panel className="pt-4" id="egress">
+                        <AwsFirewallRulesContent
+                          columns={columns}
+                          direction="egress"
+                          firewall={firewall}
+                          isLoading={isLoadingRules}
+                          isPending={pendingMutation !== null}
+                          rules={visibleRules}
+                          rulesError={rulesError}
+                          onEdit={openEditRule}
+                          onRetry={() => void loadRules()}
+                        />
+                      </Tabs.Panel>
+                    </Tabs>
+                  </Card.Content>
+                </Card>
+              ) : null}
+            </Tabs.Panel>
+          </div>
+        </ScrollShadow>
+      </Tabs>
 
       <AwsFirewallRuleSheet
         editor={editor}
@@ -4229,21 +4378,29 @@ function AwsInstanceDetails({
 }
 
 function AzureInstanceDetails({
+  active,
   api,
   deployment,
+  hasSshCredential,
   notices,
   revision,
+  selectedTab,
   onBack,
   onFeedback,
   onRefresh,
+  onTabChange,
 }: {
+  readonly active: boolean;
   readonly api: CloudDeploymentAPI;
   readonly deployment: AzureCloudDeploymentRecord;
+  readonly hasSshCredential: boolean;
   readonly notices: React.JSX.Element;
   readonly revision: number;
+  readonly selectedTab: CloudDetailsTab;
   readonly onBack: () => void;
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onRefresh: () => Promise<void>;
+  readonly onTabChange: (tab: CloudDetailsTab) => void;
 }): React.JSX.Element {
   const t = useCloudDeploymentMiddleText();
   const textRef = useRef(t);
@@ -4427,166 +4584,203 @@ function AzureInstanceDetails({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header
-        aria-label={t("Virtual machine details header")}
-        className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
-        data-testid="azure-instance-sticky-header"
-      >
-        <div>
-          <Button aria-label={t("Back to managed servers")} size="sm" variant="ghost" onPress={onBack}>
-            <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
-            {t("Managed Servers")}
-          </Button>
-        </div>
-        <section aria-labelledby="azure-instance-heading" className="space-y-4">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
-                <FontAwesomeIcon aria-hidden icon={faMicrosoft} className="size-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted">{t("Virtual machine details")}</p>
-                <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight" id="azure-instance-heading">{deployment.name}</h1>
-                <p className="mt-1 truncate text-sm text-muted">Microsoft Azure · {deployment.runtime.vmName ?? t("VM pending")}</p>
-              </div>
-            </div>
-            <Chip color={statusColor(deployment.status)} variant="soft">
-              {translatedDeploymentStatus(deployment, t)}
-            </Chip>
+      <Tabs className="flex min-h-0 flex-1 flex-col" selectedKey={selectedTab} variant="secondary" onSelectionChange={(key) => {
+        if (key === "information" || key === "software" || key === "firewall") onTabChange(key);
+      }}>
+        <header
+          aria-label={t("Virtual machine details header")}
+          className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
+          data-testid="azure-instance-sticky-header"
+        >
+          <div>
+            <Button aria-label={t("Back to managed servers")} size="sm" variant="ghost" onPress={onBack}>
+              <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
+              {t("Managed Servers")}
+            </Button>
           </div>
-        </section>
-      </header>
-
-      <ScrollShadow
-        aria-label={t("Virtual machine details content")}
-        className="min-h-0 flex-1 overflow-y-auto pb-12"
-        orientation="vertical"
-        role="region"
-        size={48}
-      >
-        <div className="space-y-6">
-          {notices}
-          <Card variant="secondary">
-            <Card.Header>
-              <Card.Title>{t("Virtual machine summary")}</Card.Title>
-              <Card.Description>{t("Compute and network identifiers for this tagged managed server.")}</Card.Description>
-            </Card.Header>
-            <Card.Content>
-              <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                <DeploymentDetail label={t("VM name")} value={deployment.runtime.vmName ?? t("Pending")} mono />
-                <DeploymentDetail label={t("VM size")} value={deployment.spec.vmSize} mono />
-                <DeploymentDetail label={t("Location")} value={deployment.spec.location} mono />
-                <DeploymentDetail label={t("Resource group")} value={firewall?.resourceGroupName ?? deployment.runtime.resourceGroupName ?? t("Pending")} mono />
-                <DeploymentDetail
-                  label={t("Public IP")}
-                  value={deployment.runtime.publicIpAddress ?? t("None")}
-                  mono
-                  onCopy={deployment.runtime.publicIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "public", language); } : undefined}
-                />
-                <DeploymentDetail
-                  label={t("Private IP")}
-                  value={deployment.runtime.privateIpAddress ?? t("Pending")}
-                  mono
-                  onCopy={deployment.runtime.privateIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "private", language); } : undefined}
-                />
-                <DeploymentDetail label="VNet" value={deployment.runtime.vnetId ?? deployment.spec.vnetId ?? t("Pending")} mono />
-                <DeploymentDetail label={t("Subnet")} value={deployment.runtime.subnetId ?? deployment.spec.subnetId ?? t("Pending")} mono />
-                <DeploymentDetail label={t("Network security group")} value={nsgId} mono />
-                <DeploymentDetail label={t("Network interface")} value={deployment.runtime.networkInterfaceId ?? t("Pending")} mono />
-                <DeploymentDetail label={t("OS disk")} value={deployment.runtime.osDiskId ?? t("Pending")} mono />
-                <DeploymentDetail label={t("Provisioning")} value={deployment.runtime.provisioningState ?? t("Pending")} />
-              </dl>
-            </Card.Content>
-          </Card>
-
-          <Card variant="secondary">
-            <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
-              <div className="min-w-0 flex-1">
-                <Card.Title>{t("Firewall rules")}</Card.Title>
-                <Card.Description>{nsgName} · {nsgId}</Card.Description>
+          <section aria-labelledby="azure-instance-heading" className="space-y-4">
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
+                  <FontAwesomeIcon aria-hidden icon={faMicrosoft} className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted">{t("Virtual machine details")}</p>
+                  <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight" id="azure-instance-heading">{deployment.name}</h1>
+                  <p className="mt-1 truncate text-sm text-muted">Microsoft Azure · {deployment.runtime.vmName ?? t("VM pending")}</p>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
-                <Tooltip delay={0}>
-                  <Button
-                    aria-label={t("Refresh firewall rules")}
-                    isDisabled={isLoadingRules || pendingMutation !== null}
-                    isIconOnly
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void Promise.allSettled([
-                      loadRules(),
-                      currentEgressIpv4.refresh(),
-                    ])}
-                  >
-                    <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoadingRules ? "animate-spin" : ""} />
-                  </Button>
-                  <Tooltip.Content>{t("Refresh firewall rules")}</Tooltip.Content>
-                </Tooltip>
-                {canAllowCurrentEgressIpv4 && currentEgressCidr ? (
-                  <Button
-                    aria-label={t("Allow current IP {cidr}", { cidr: currentEgressCidr })}
-                    className="text-success"
-                    isDisabled={pendingMutation !== null}
-                    isPending={pendingMutation === "current-ip"}
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void allowCurrentEgressIpv4()}
-                  >
-                    <FontAwesomeIcon aria-hidden icon={faShieldHalved} />
-                    {t("Allow my IP")}
-                  </Button>
-                ) : null}
-                <Button
-                  isDisabled={!firewall || isLoadingRules || pendingMutation !== null}
-                  size="sm"
-                  variant="primary"
-                  onPress={openCreateRule}
-                >
-                  <FontAwesomeIcon aria-hidden icon={faPlus} /> {t("Add rule")}
-                </Button>
-              </div>
-            </Card.Header>
-            <Card.Content className="space-y-4">
-              <Tabs
-                selectedKey={selectedDirection}
-                variant="secondary"
-                onSelectionChange={(key) => {
-                  if (key === "ingress" || key === "egress") setSelectedDirection(key);
-                }}
-              >
-                <Tabs.ListContainer className="w-fit max-w-full">
-                  <Tabs.List aria-label={t("Firewall rule direction")} className="w-fit whitespace-nowrap">
-                    <Tabs.Tab className="min-w-28 whitespace-nowrap" id="ingress">
-                      {t("Inbound")} <Chip className="ml-1" size="sm" variant="soft">{ingressRules.length.toLocaleString(language)}</Chip>
-                      <Tabs.Indicator />
-                    </Tabs.Tab>
-                    <Tabs.Tab className="min-w-28 whitespace-nowrap" id="egress">
-                      {t("Outbound")} <Chip className="ml-1" size="sm" variant="soft">{egressRules.length.toLocaleString(language)}</Chip>
-                      <Tabs.Indicator />
-                    </Tabs.Tab>
-                  </Tabs.List>
-                </Tabs.ListContainer>
-                {(["ingress", "egress"] as const).map((direction) => (
-                  <Tabs.Panel className="pt-4" id={direction} key={direction}>
-                    <AzureFirewallRulesContent
-                      columns={columns}
-                      deploymentId={deployment.id}
-                      direction={direction}
-                      firewall={firewall}
-                      isLoading={isLoadingRules}
-                      isPending={pendingMutation !== null}
-                      rules={direction === "ingress" ? ingressRules : egressRules}
-                      rulesError={rulesError}
-                      onEdit={openEditRule}
-                      onRetry={() => void loadRules()}
+              <Chip color={statusColor(deployment.status)} variant="soft">
+                {translatedDeploymentStatus(deployment, t)}
+              </Chip>
+            </div>
+          </section>
+          <Tabs.ListContainer className="w-fit max-w-full">
+            <Tabs.List aria-label={t("Server detail sections")} className="w-fit whitespace-nowrap">
+              <Tabs.Tab id="information">{t("Information")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="software">{t("Software")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="firewall">{t("Firewall")}<Tabs.Indicator /></Tabs.Tab>
+            </Tabs.List>
+          </Tabs.ListContainer>
+        </header>
+
+        <ScrollShadow
+          aria-label={t("Virtual machine details content")}
+          className="min-h-0 flex-1 overflow-y-auto pb-12"
+          orientation="vertical"
+          role="region"
+          size={48}
+        >
+          <div className="space-y-6">
+            {notices}
+            <Tabs.Panel className="space-y-6" id="information">
+              <Card variant="secondary">
+                <Card.Header>
+                  <Card.Title>{t("Virtual machine metadata")}</Card.Title>
+                  <Card.Description>{t("Compute and network identifiers for this tagged managed server.")}</Card.Description>
+                </Card.Header>
+                <Card.Content>
+                  <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <DeploymentDetail label={t("VM name")} value={deployment.runtime.vmName ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("VM size")} value={deployment.spec.vmSize} mono />
+                    <DeploymentDetail label={t("Location")} value={deployment.spec.location} mono />
+                    <DeploymentDetail label={t("Resource group")} value={firewall?.resourceGroupName ?? deployment.runtime.resourceGroupName ?? t("Pending")} mono />
+                    <DeploymentDetail
+                      label={t("Public IP")}
+                      value={deployment.runtime.publicIpAddress ?? t("None")}
+                      mono
+                      onCopy={deployment.runtime.publicIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "public", language); } : undefined}
                     />
-                  </Tabs.Panel>
-                ))}
-              </Tabs>
-            </Card.Content>
-          </Card>
-        </div>
-      </ScrollShadow>
+                    <DeploymentDetail
+                      label={t("Private IP")}
+                      value={deployment.runtime.privateIpAddress ?? t("Pending")}
+                      mono
+                      onCopy={deployment.runtime.privateIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "private", language); } : undefined}
+                    />
+                    <DeploymentDetail label="VNet" value={deployment.runtime.vnetId ?? deployment.spec.vnetId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Subnet")} value={deployment.runtime.subnetId ?? deployment.spec.subnetId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Network security group")} value={nsgId} mono />
+                    <DeploymentDetail label={t("Network interface")} value={deployment.runtime.networkInterfaceId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("OS disk")} value={deployment.runtime.osDiskId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Provisioning")} value={deployment.runtime.provisioningState ?? t("Pending")} />
+                  </dl>
+                </Card.Content>
+              </Card>
+
+              <CloudServerOperations
+                active={active && selectedTab === "information"}
+                api={api}
+                deployment={deployment}
+                hasSshCredential={hasSshCredential}
+                onFeedback={onFeedback}
+              />
+            </Tabs.Panel>
+
+            <Tabs.Panel className="space-y-4" id="software">
+              {selectedTab === "software" ? (
+                <ManagedSoftwarePanel
+                  api={api}
+                  credentialId={deployment.credentialId}
+                  deploymentId={deployment.id}
+                  publicIp={deployment.runtime.publicIpAddress}
+                  serverRunning={deployment.status === "running" && deployment.runtime.instanceState === "running"}
+                />
+              ) : null}
+            </Tabs.Panel>
+
+            <Tabs.Panel id="firewall">
+              {selectedTab === "firewall" ? (
+                <Card variant="secondary">
+                  <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
+                    <div className="min-w-0 flex-1">
+                      <Card.Title>{t("Firewall rules")}</Card.Title>
+                      <Card.Description>{nsgName} · {nsgId}</Card.Description>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
+                      <Tooltip delay={0}>
+                        <Button
+                          aria-label={t("Refresh firewall rules")}
+                          isDisabled={isLoadingRules || pendingMutation !== null}
+                          isIconOnly
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void Promise.allSettled([
+                            loadRules(),
+                            currentEgressIpv4.refresh(),
+                          ])}
+                        >
+                          <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoadingRules ? "animate-spin" : ""} />
+                        </Button>
+                        <Tooltip.Content>{t("Refresh firewall rules")}</Tooltip.Content>
+                      </Tooltip>
+                      {canAllowCurrentEgressIpv4 && currentEgressCidr ? (
+                        <Button
+                          aria-label={t("Allow current IP {cidr}", { cidr: currentEgressCidr })}
+                          className="text-success"
+                          isDisabled={pendingMutation !== null}
+                          isPending={pendingMutation === "current-ip"}
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void allowCurrentEgressIpv4()}
+                        >
+                          <FontAwesomeIcon aria-hidden icon={faShieldHalved} />
+                          {t("Allow my IP")}
+                        </Button>
+                      ) : null}
+                      <Button
+                        isDisabled={!firewall || isLoadingRules || pendingMutation !== null}
+                        size="sm"
+                        variant="primary"
+                        onPress={openCreateRule}
+                      >
+                        <FontAwesomeIcon aria-hidden icon={faPlus} /> {t("Add rule")}
+                      </Button>
+                    </div>
+                  </Card.Header>
+                  <Card.Content className="space-y-4">
+                    <Tabs
+                      selectedKey={selectedDirection}
+                      variant="secondary"
+                      onSelectionChange={(key) => {
+                        if (key === "ingress" || key === "egress") setSelectedDirection(key);
+                      }}
+                    >
+                      <Tabs.ListContainer className="w-fit max-w-full">
+                        <Tabs.List aria-label={t("Firewall rule direction")} className="w-fit whitespace-nowrap">
+                          <Tabs.Tab className="min-w-28 whitespace-nowrap" id="ingress">
+                            {t("Inbound")} <Chip className="ml-1" size="sm" variant="soft">{ingressRules.length.toLocaleString(language)}</Chip>
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                          <Tabs.Tab className="min-w-28 whitespace-nowrap" id="egress">
+                            {t("Outbound")} <Chip className="ml-1" size="sm" variant="soft">{egressRules.length.toLocaleString(language)}</Chip>
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                        </Tabs.List>
+                      </Tabs.ListContainer>
+                      {(["ingress", "egress"] as const).map((direction) => (
+                        <Tabs.Panel className="pt-4" id={direction} key={direction}>
+                          <AzureFirewallRulesContent
+                            columns={columns}
+                            deploymentId={deployment.id}
+                            direction={direction}
+                            firewall={firewall}
+                            isLoading={isLoadingRules}
+                            isPending={pendingMutation !== null}
+                            rules={direction === "ingress" ? ingressRules : egressRules}
+                            rulesError={rulesError}
+                            onEdit={openEditRule}
+                            onRetry={() => void loadRules()}
+                          />
+                        </Tabs.Panel>
+                      ))}
+                    </Tabs>
+                  </Card.Content>
+                </Card>
+              ) : null}
+            </Tabs.Panel>
+          </div>
+        </ScrollShadow>
+      </Tabs>
 
       <AzureFirewallRuleSheet
         editor={editor}

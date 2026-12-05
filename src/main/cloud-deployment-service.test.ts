@@ -5330,6 +5330,57 @@ async function softwareLifecycleFixture(providerKind: "aws" | "azure" = "aws") {
     awsDnsProviderFactory, azureDnsProviderFactory };
 }
 
+describe("CloudDeploymentService managed server files", () => {
+  it("uses only a running managed deployment and a pinned SSH target for logs and config", async () => {
+    const safeStorage = new XorSafeStorage();
+    const store = await CloudDeploymentStore.load(rootDirectory, {
+      idFactory: () => DEPLOYMENT_ID,
+      clock: () => NOW,
+    });
+    const vault = new CloudCredentialVault(rootDirectory, safeStorage, {
+      idFactory: () => CREDENTIAL_ID,
+      clock: () => NOW,
+    });
+    await vault.create(awsCredential());
+    await createRunningAwsDeployment(store);
+    const sshHostKeyStore = await SshHostKeyStore.load(join(rootDirectory, "ssh-host-keys.json"));
+    const managedServerFiles = {
+      readLogs: vi.fn(async () => ({ text: "server ready\n", truncated: false })),
+      readConfig: vi.fn(async () => ({ text: "multiplayer: true\n", expectedSha256: "a".repeat(64) })),
+      saveConfig: vi.fn(async () => ({ expectedSha256: "b".repeat(64) })),
+    };
+    const service = await CloudDeploymentService.create({
+      rootDirectory, operatorConfigDirectory, safeStorage, store, vault,
+      sshHostKeyStore, managedServerFiles, provisioner: fakeProvisioner(),
+    });
+    try {
+      await expect(service.getServerLogs({ deploymentId: DEPLOYMENT_ID })).resolves.toMatchObject({
+        ok: false, error: "The managed server SSH host key is unavailable. Open SSH and approve the host key first.",
+      });
+      expect(managedServerFiles.readLogs).not.toHaveBeenCalled();
+      await sshHostKeyStore.remember(DEPLOYMENT_ID, `SHA256:${"A".repeat(43)}`);
+
+      await expect(service.getServerLogs({ deploymentId: DEPLOYMENT_ID })).resolves.toEqual({
+        ok: true, value: { text: "server ready\n", truncated: false },
+      });
+      await expect(service.loadManagedServerConfig(DEPLOYMENT_ID)).resolves.toEqual({
+        text: "multiplayer: true\n", expectedSha256: "a".repeat(64),
+      });
+      await expect(service.saveManagedServerConfig(DEPLOYMENT_ID, "a".repeat(64), "multiplayer: false\n"))
+        .resolves.toEqual({ expectedSha256: "b".repeat(64) });
+      for (const operation of [managedServerFiles.readLogs, managedServerFiles.readConfig, managedServerFiles.saveConfig]) {
+        expect(operation).toHaveBeenCalledWith(expect.objectContaining({
+          deploymentId: DEPLOYMENT_ID,
+          ssh: expect.objectContaining({ host: "203.0.113.20", hostKeySha256: `SHA256:${"A".repeat(43)}` }),
+        }));
+      }
+      await expect(service.getServerLogs({ deploymentId: SECOND_DEPLOYMENT_ID })).resolves.toMatchObject({ ok: false });
+    } finally {
+      service.dispose();
+    }
+  });
+});
+
 describe("CloudDeploymentService local redirectors", () => {
   const ipInput = {
     deploymentId: DEPLOYMENT_ID, expectedRevision: 0, recipeId: "caddy" as const,

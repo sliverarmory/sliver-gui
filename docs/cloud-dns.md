@@ -1,6 +1,6 @@
 # Cloud DNS
 
-Open **Cloud Deployment → DNS** and choose a saved AWS or Azure account.
+Open **Cloud Manager → DNS** and choose a saved AWS or Azure account.
 The first view lists that account's DNS zones. Select a zone to browse its
 records, or select **All records** to browse records across all its zones.
 Use **Zones** to return to the zone list. Search filters the current view;
@@ -48,7 +48,7 @@ If a request's outcome cannot be confirmed, refresh before submitting it again.
 
 ## Permissions
 
-DNS requires permissions in addition to the Cloud Deployment VM permissions.
+DNS requires permissions in addition to the Cloud Manager VM permissions.
 The credential connection test and its Terraform export cover deployment
 permissions; they do not establish DNS access.
 

@@ -131,6 +131,12 @@ import {
   type CloudDeploymentController,
 } from "./cloud-deployment-ipc.js";
 import { CloudDeploymentService } from "./cloud-deployment-service.js";
+import { LocalDeploymentService } from "./local-deployment-service.js";
+import { LocalDeploymentProcessManager } from "./local-deployment-process.js";
+import { LocalCloudProfileProvider } from "./local-cloud-profile.js";
+import { LocalRemoteProfileProvider } from "./local-remote-profile.js";
+import { LOCAL_DEPLOYMENT_IPC_EVENTS } from "../shared/local-deployment-contracts.js";
+import { registerLocalDeploymentIpcHandlers, unregisterLocalDeploymentIpcHandlers } from "./local-deployment-ipc.js";
 import { PrivateKeyCapabilities } from "./cloud/private-key-capabilities.js";
 import { detectCurrentEgressIpv4 } from "./cloud/current-egress-ipv4.js";
 import type { MaterializedSshIdentity } from "./ssh-identity-store.js";
@@ -226,10 +232,14 @@ export interface StartApplicationOptions {
   startConsoleRuntime?: typeof SliverConsoleRuntime.start;
   /** Test/embedding override. Production creates the main-owned service. */
   cloudDeploymentController?: ApplicationCloudDeploymentController;
+  /** Test/embedding override. Production creates the main-owned Local service. */
+  localDeploymentController?: ApplicationLocalDeploymentController;
 }
 
 export interface ApplicationCloudDeploymentController
   extends CloudDeploymentController, ManagedListenerFirewallController {
+  loadManagedServerConfig?(deploymentId: string): Promise<{ readonly text: string; readonly expectedSha256: string }>;
+  saveManagedServerConfig?(deploymentId: string, expectedSha256: string, text: string): Promise<{ readonly expectedSha256: string }>;
   subscribe?(listener: (scope: CloudDeploymentChangeScope) => void): () => void;
   dispose?(): void;
   listSshTargets?(): Promise<OperationResult<readonly ManagedSshTarget[]>>;
@@ -241,6 +251,12 @@ export interface ApplicationCloudDeploymentController
     target: ManagedSshTarget,
   ): Promise<OperationResult<MaterializedSshIdentity>>;
 }
+
+export type ApplicationLocalDeploymentController = Pick<LocalDeploymentService,
+  "setTargetSource" | "beginShutdown" | "reconcileProcessStates" | "subscribe" |
+  "subscribeInstallProgress" | "getSnapshot" | "getInstallProgress" | "preflight" |
+  "getServerLogs" | "resolveServerConfigPath" | "create" | "start" | "stop" | "remove" |
+  "getRemoteTargetForSshSetup">;
 
 export interface ApplicationHandle {
   getLanguage(): string;
@@ -403,6 +419,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   const networkWindowsByKey = new Map<string, NetworkWindowRecord>();
   const networkWindowsByContentsId = new Map<number, NetworkWindowRecord>();
   let cloudDeploymentWindow: BrowserWindow | undefined;
+  let deploymentDestination: "cloud" | "local" = "cloud";
   let cloudDeploymentRendererReady = false;
   let pendingCloudDeploymentNavigationRequest: CloudDeploymentNavigationRequest | undefined;
   const pendingWindowCleanup = new Set<Promise<void>>();
@@ -428,6 +445,13 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   const shortcutRecordingWindows = new Set<BrowserWindow>();
   let applicationContextMenus: ApplicationContextMenuController | undefined;
   let cloudDeploymentController = options.cloudDeploymentController;
+  let localDeploymentService: ApplicationLocalDeploymentController | undefined;
+  let localDeploymentProcessManager: LocalDeploymentProcessManager | undefined;
+  let localRemoteProfileProvider: LocalRemoteProfileProvider | undefined;
+  let localSshKeyCapabilities: PrivateKeyCapabilities | undefined;
+  let unsubscribeLocalDeployment: (() => void) | undefined;
+  let unsubscribeLocalInstallProgress: (() => void) | undefined;
+  let localDeploymentPublishSequence = 0;
   let sshWindow: BrowserWindow | undefined;
   let sshWindowClaimedBy: TrustedWindowIdentity | undefined;
   let sshWindowClaimChain: Promise<void> = Promise.resolve();
@@ -470,6 +494,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     const request = pendingCloudDeploymentNavigationRequest;
     if (
       !request ||
+      deploymentDestination !== "cloud" ||
       !cloudDeploymentRendererReady ||
       window !== cloudDeploymentWindow ||
       window.isDestroyed() ||
@@ -523,8 +548,8 @@ export async function startApplication(options: StartApplicationOptions = {}): P
             : "workspace"
     );
     const retireFailedCloudDeploymentWindow = (): void => {
-      if (surface !== "cloud-deployment") return;
-      if (cloudDeploymentWindow === window) cloudDeploymentWindow = undefined;
+      if (surface !== "cloud-deployment" || cloudDeploymentWindow !== window) return;
+      cloudDeploymentWindow = undefined;
       if (!window.isDestroyed()) window.destroy();
     };
     windows.add(window);
@@ -987,15 +1012,18 @@ export async function startApplication(options: StartApplicationOptions = {}): P
 
   async function openCloudDeploymentWindow(
     navigationRequest?: CloudDeploymentNavigationRequest,
+    destination: "cloud" | "local" = "cloud",
   ): Promise<OperationResult> {
     if (shutdown.isStopping) {
-      return { ok: false, error: "Cloud Deployment is unavailable while the application is closing" };
+      return { ok: false, error: `${destination === "cloud" ? "Cloud" : "Local"} Deployment is unavailable while the application is closing` };
     }
+    deploymentDestination = destination;
     if (navigationRequest) pendingCloudDeploymentNavigationRequest = navigationRequest;
     let createdWindow: BrowserWindow | undefined;
     try {
       const existing = cloudDeploymentWindow;
       if (existing && !existing.isDestroyed() && !existing.webContents.isDestroyed()) {
+        publishDeploymentDestination(existing);
         if (existing.isMinimized()) existing.restore();
         existing.show();
         existing.focus();
@@ -1029,7 +1057,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
           window.webContents.isDestroyed()
         ) return;
         cloudDeploymentRendererReady = true;
-        window.setTitle(nativeCopy().cloudDeploymentTitle);
+        publishDeploymentDestination(window);
         window.webContents.send(
           CLOUD_DEPLOYMENT_IPC_EVENTS.themeChanged,
           nativeTheme.shouldUseDarkColors,
@@ -1051,7 +1079,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       }
       if (!cloudDeploymentRendererReady) {
         cloudDeploymentRendererReady = true;
-        window.setTitle(nativeCopy().cloudDeploymentTitle);
+        publishDeploymentDestination(window);
         window.webContents.send(
           CLOUD_DEPLOYMENT_IPC_EVENTS.themeChanged,
           nativeTheme.shouldUseDarkColors,
@@ -1068,8 +1096,16 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       if (createdWindow && !createdWindow.isDestroyed()) createdWindow.destroy();
       return {
         ok: false,
-        error: applicationErrorMessage(error, "Cloud Deployment could not be opened"),
+        error: applicationErrorMessage(error, `${destination === "cloud" ? "Cloud" : "Local"} Deployment could not be opened`),
       };
+    }
+  }
+
+  function publishDeploymentDestination(window: BrowserWindow): void {
+    const copy = nativeCopy();
+    window.setTitle(deploymentDestination === "cloud" ? copy.cloudDeploymentTitle : copy.localDeploymentTitle);
+    if (cloudDeploymentRendererReady) {
+      window.webContents.send("sliver:deployment:destination-changed", deploymentDestination);
     }
   }
 
@@ -1087,6 +1123,35 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       return { ok: false, error: "Cloud Deployment can only be opened from a workspace window" };
     }
     return openCloudDeploymentWindow(request);
+  }
+
+  async function openLocalDeploymentWindow(sourceContentsId: number | null): Promise<OperationResult> {
+    if (shutdown.isStopping || !localDeploymentService) {
+      return { ok: false, error: "Local Deployment is unavailable" };
+    }
+    localDeploymentService.setTargetSource(sourceContentsId);
+    return openCloudDeploymentWindow(undefined, "local");
+  }
+
+  function currentDeploymentWorkspaceContentsId(preferred?: BrowserWindow): number | null {
+    const workspaces = [...nativeWindowSurfaces].filter(([window, surface]) =>
+      surface === "workspace" && !window.isDestroyed() && !window.webContents.isDestroyed());
+    const current = preferred && workspaces.some(([window]) => window === preferred)
+      ? preferred
+      : lastFocusedWorkspace && workspaces.some(([window]) => window === lastFocusedWorkspace)
+        ? lastFocusedWorkspace
+        : workspaces.length === 1 ? workspaces[0]![0] : undefined;
+    return current?.webContents.id ?? null;
+  }
+
+  function openLocalDeploymentWindowFromRenderer(source: TrustedWindowIdentity): Promise<OperationResult> | OperationResult {
+    const sourceWindow = windowsByContentsId.get(source.contentsId);
+    if (!sourceWindow || sourceWindow.isDestroyed() ||
+      !sameWindowIdentity(source, identityForWindow(sourceWindow)) ||
+      nativeWindowSurfaces.get(sourceWindow) !== "workspace") {
+      return { ok: false, error: "Local Deployment can only be opened from a workspace window" };
+    }
+    return openLocalDeploymentWindow(source.contentsId);
   }
 
   async function openManagedSshWindow(
@@ -1294,7 +1359,10 @@ export async function startApplication(options: StartApplicationOptions = {}): P
 
   function trackPendingCleanup(cleanup: Promise<void>): void {
     pendingWindowCleanup.add(cleanup);
-    void cleanup.finally(() => pendingWindowCleanup.delete(cleanup));
+    void cleanup.then(
+      () => pendingWindowCleanup.delete(cleanup),
+      () => pendingWindowCleanup.delete(cleanup),
+    );
   }
 
   async function openInteractionWindow(source: TrustedWindowIdentity): Promise<OperationResult> {
@@ -2395,6 +2463,11 @@ export async function startApplication(options: StartApplicationOptions = {}): P
           });
         },
         openCloudDeployment: (request) => void openCloudDeploymentWindow(request),
+        openLocalDeployment: (sourceWindow) => {
+          void openLocalDeploymentWindow(currentDeploymentWorkspaceContentsId(
+            sourceWindow instanceof BrowserWindow ? sourceWindow : undefined,
+          ));
+        },
         openArmory: (tab) => void openArmoryWindow(tab),
         openNetwork: (tab, sourceWindow) => {
           void openNetworkWindow(
@@ -2507,6 +2580,12 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     ghosttySettingsIpc?.dispose();
     systemIconAppearance.dispose();
     if (!shutdown.isStopping) {
+      localRemoteProfileProvider?.dispose();
+      localSshKeyCapabilities?.dispose();
+      if (localDeploymentService) {
+        const drained = localDeploymentService.beginShutdown();
+        trackPendingCleanup(drained.then(() => localDeploymentProcessManager?.stopAppScoped()));
+      }
       const rdpCleanup = rdpWindows?.dispose();
       if (rdpCleanup) trackPendingCleanup(rdpCleanup);
       armoryService.dispose();
@@ -2609,7 +2688,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       if (window.isDestroyed()) continue;
       switch (surface) {
         case "armory": window.setTitle(copy.armory); break;
-        case "cloud-deployment": window.setTitle(copy.cloudDeploymentTitle); break;
+        case "cloud-deployment": window.setTitle(deploymentDestination === "cloud" ? copy.cloudDeploymentTitle : copy.localDeploymentTitle); break;
         case "network": window.setTitle(copy.network); break;
         case "managed-shells": window.setTitle(withCurrentSuffix(window, copy.managedShellsTitle)); break;
         case "console": window.setTitle(withCurrentSuffix(window, copy.sliverConsoleTitle)); break;
@@ -3051,6 +3130,64 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   const activeCloudDeploymentController = cloudDeploymentController;
   registry.setManagedServerResolver((digest) => activeCloudDeploymentController.resolveManagedServer?.(digest) ?? null);
   registry.setManagedListenerFirewallController(activeCloudDeploymentController);
+  try {
+    if (options.localDeploymentController) {
+      localDeploymentService = options.localDeploymentController;
+    } else {
+      const localDeploymentRoot = join(consoleClientRootDirectory, "gui", "local-deployment", "v1");
+      localDeploymentProcessManager = new LocalDeploymentProcessManager({ rootDirectory: localDeploymentRoot });
+      await localDeploymentProcessManager.stopAppScoped();
+      localRemoteProfileProvider = new LocalRemoteProfileProvider();
+      localSshKeyCapabilities = new PrivateKeyCapabilities({ getLanguage: currentNativeLanguage });
+      const cloudProfileProvider = new LocalCloudProfileProvider(activeCloudDeploymentController);
+      localDeploymentService = await LocalDeploymentService.create({
+        rootDirectory: localDeploymentRoot,
+        operatorConfigDirectory: join(consoleClientRootDirectory, "configs"),
+        processManager: localDeploymentProcessManager,
+        releaseDownloader: releaseDownloader!,
+        crackstationReleaseDownloader: crackstationReleaseDownloader!,
+        copyActiveConfig: (contentsId) => registry.copyActiveConfig(contentsId),
+        resolveCloudManagedServer: (digest) => activeCloudDeploymentController.resolveManagedServer?.(digest) ?? null,
+        remoteProfileProvider: {
+          availability: async (target) => await cloudProfileProvider.availability(target) ||
+            await localRemoteProfileProvider!.availability(target),
+          create: async (input) => await cloudProfileProvider.availability(input)
+            ? cloudProfileProvider.create(input) : localRemoteProfileProvider!.create(input),
+        },
+      });
+    }
+    await localDeploymentService.reconcileProcessStates();
+    unsubscribeLocalDeployment = localDeploymentService.subscribe(() => {
+      const window = cloudDeploymentWindow;
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed() ||
+        nativeWindowSurfaces.get(window) !== "cloud-deployment") return;
+      const sequence = ++localDeploymentPublishSequence;
+      void localDeploymentService?.getSnapshot().then((snapshot) => {
+        if (snapshot?.ok && sequence === localDeploymentPublishSequence &&
+          window === cloudDeploymentWindow && !window.isDestroyed() &&
+          !window.webContents.isDestroyed()) {
+          window.webContents.send(LOCAL_DEPLOYMENT_IPC_EVENTS.changed, snapshot.value);
+        }
+      });
+    });
+    unsubscribeLocalInstallProgress = localDeploymentService.subscribeInstallProgress(() => {
+      const window = cloudDeploymentWindow;
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed() ||
+        !cloudDeploymentRendererReady || nativeWindowSurfaces.get(window) !== "cloud-deployment") return;
+      try {
+        window.webContents.send(LOCAL_DEPLOYMENT_IPC_EVENTS.installProgress,
+          localDeploymentService!.getInstallProgress());
+      } catch {
+        // The renderer can recover the latest bounded snapshot through IPC.
+      }
+    });
+  } catch (error) {
+    localRemoteProfileProvider?.dispose();
+    localSshKeyCapabilities?.dispose();
+    localDeploymentProcessManager = undefined;
+    localDeploymentService = undefined;
+    console.error("Local Deployment could not be initialized", error);
+  }
   sshSessions = new SshSessionRegistry({
     listSshTargets: async () => activeCloudDeploymentController.listSshTargets?.() ?? {
       ok: false,
@@ -3147,6 +3284,26 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     updateEditorSettings: (input) => loadedTextEditorSettingsStore.update(input),
     prepareWindow: (window) => trackWindow(window, undefined, undefined, undefined, undefined, "text-editor", false),
     icon: applicationIcons.getIconPath(),
+    cloudConfig: {
+      load: async (deploymentId) => {
+        if (shutdown.isStopping || !activeCloudDeploymentController.loadManagedServerConfig) {
+          throw new RemoteTextEditorError("Managed server configuration is unavailable");
+        }
+        try { return await activeCloudDeploymentController.loadManagedServerConfig(deploymentId); }
+        catch (error) {
+          throw new RemoteTextEditorError(error instanceof Error ? error.message : "Managed server configuration could not be opened");
+        }
+      },
+      save: async (deploymentId, expectedSha256, text) => {
+        if (shutdown.isStopping || !activeCloudDeploymentController.saveManagedServerConfig) {
+          throw new RemoteTextEditorError("Managed server configuration is unavailable");
+        }
+        try { return await activeCloudDeploymentController.saveManagedServerConfig(deploymentId, expectedSha256, text); }
+        catch (error) {
+          throw new RemoteTextEditorError(error instanceof Error ? error.message : "Managed server configuration could not be saved");
+        }
+      },
+    },
     website: {
       load: async (source, input) => {
         try { return await registry.loadWebsiteTextEditor(source, input); }
@@ -3280,6 +3437,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       claim: claimSessionPanelWindow,
     },
     { open: openRdpWindowFromRenderer, openTarget: openTargetRdpWindow },
+    { open: openLocalDeploymentWindowFromRenderer },
   );
   registerCloudDeploymentIpcHandlers(
     cloudDeploymentController,
@@ -3293,7 +3451,77 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       approveHostKey: approveManagedSshHostKey,
     },
     () => loadedApplicationSettingsStore.getState(),
+    () => openLocalDeploymentWindow(currentDeploymentWorkspaceContentsId()),
+    async (deploymentId) => {
+      if (!textEditorWindows || shutdown.isStopping || !activeCloudDeploymentController.loadManagedServerConfig) {
+        return { ok: false, error: "Managed server configuration is unavailable" };
+      }
+      try {
+        await textEditorWindows.openCloudManagedConfig(deploymentId);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : "Managed server configuration could not be opened" };
+      }
+    },
   );
+  if (localDeploymentService) {
+    registerLocalDeploymentIpcHandlers(
+      {
+        snapshot: () => localDeploymentService!.getSnapshot(),
+        getInstallProgress: async () => ({ ok: true, value: localDeploymentService!.getInstallProgress() }),
+        getServerLogs: (input) => localDeploymentService!.getServerLogs(input),
+        openServerConfig: async (input) => {
+          if (!textEditorWindows || !localDeploymentService || shutdown.isStopping) {
+            return { ok: false, error: "Managed local server config is unavailable" };
+          }
+          const resolved = await localDeploymentService.resolveServerConfigPath(input);
+          if (!resolved.ok) return resolved;
+          try {
+            await textEditorWindows.openLocalFile(resolved.value, "yaml");
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Managed local server config could not be opened" };
+          }
+        },
+        preflight: (input) => localDeploymentService!.preflight(input),
+        create: (input) => localDeploymentService!.create(input),
+        start: (input) => localDeploymentService!.start(input),
+        stop: (input) => localDeploymentService!.stop(input),
+        remove: (input) => localDeploymentService!.remove(input),
+      },
+      cloudDeploymentRendererUrl,
+      (identity, window) =>
+        cloudDeploymentWindow === window &&
+        !shutdown.isStopping &&
+        nativeWindowSurfaces.get(window) === "cloud-deployment" &&
+        sameWindowIdentity(identity, identityForWindow(window)),
+      () => loadedApplicationSettingsStore.getState(),
+      {
+        choosePrivateKey: (owner) => localSshKeyCapabilities!.choose(owner),
+        configure: async (input) => {
+          try {
+            const target = await localDeploymentService!.getRemoteTargetForSshSetup();
+            if (!target) return { ok: false, error: "Connect to a remote Sliver server first" };
+            const credential = localSshKeyCapabilities!.consume(input.keyToken, input.passphrase);
+            await localRemoteProfileProvider!.configure(target.targetDigest, {
+              host: input.sshHost,
+              port: input.sshPort,
+              username: input.sshUser,
+              hostKeySha256: input.hostKeySha256,
+              privateKey: credential.privateKey,
+              ...(input.passphrase ? { passphrase: input.passphrase } : {}),
+              serverBinaryPath: input.serverExecutable,
+              serverRootDirectory: input.serverRoot,
+            });
+            return { ok: true };
+          } catch (error) {
+            return { ok: false, error: applicationErrorMessage(error, "Remote SSH setup failed") };
+          }
+        },
+      },
+      () => openCloudDeploymentWindow(),
+    );
+  }
   registerArmoryIpcHandlers({
     manager: armoryService,
     writeClipboardText: (text) => clipboard.writeText(text),
@@ -3398,6 +3626,11 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       applicationContextMenus?.dispose();
       applicationContextMenus = undefined;
       unregisterCloudDeploymentIpcHandlers();
+      unregisterLocalDeploymentIpcHandlers();
+      unsubscribeLocalDeployment?.();
+      unsubscribeLocalDeployment = undefined;
+      unsubscribeLocalInstallProgress?.();
+      unsubscribeLocalInstallProgress = undefined;
       unregisterNetworkForwardingIpcHandlers();
       unregisterArmoryIpcHandlers();
       unregisterSshIpcHandlers();
@@ -3646,6 +3879,7 @@ function unavailableCloudDeploymentController(
     refreshDeployments: () => ({ ok: false, error: message }),
     getProvisioningTranscripts: () => ({ ok: false, error: message }),
     getTerminalRuntime: () => ({ ok: false, error: message }),
+    getServerLogs: () => ({ ok: false, error: message }),
     detectCurrentEgressIpv4: () => ({ ok: false, error: message }),
     chooseSshPrivateKey: () => ({ ok: false, error: message }),
     createCredential: () => ({ ok: false, error: message }),

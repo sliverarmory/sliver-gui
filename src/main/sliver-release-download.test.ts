@@ -134,8 +134,26 @@ describe("Sliver release downloads", () => {
     await expect(downloader.stagePrivate(
       { artifact: "server", os: "linux", arch: "amd64" },
       outputPath,
-    )).rejects.toThrow(/failed Minisign verification/u);
+    )).rejects.toThrow("The Sliver release failed Minisign verification: The Sliver release signature is invalid");
 
+    expect(await readdir(stagingDirectory)).toEqual([]);
+  });
+
+  it("reports a mismatched signed asset name without retaining unverified bytes", async () => {
+    const stagingDirectory = await testDirectory();
+    const outputPath = join(stagingDirectory, "server-stage");
+    const bytes = Buffer.from("authentic release data", "utf8");
+    const fixture = signedFixture(bytes, "sliver-client_linux-amd64");
+    const downloader = new SliverReleaseDownloader({
+      downloadsDirectory: stagingDirectory,
+      fetch: releaseFetch("sliver-server_linux-amd64", bytes, bytes.byteLength, fixture.signature),
+      trustedMinisignPublicKey: fixture.publicKey,
+    });
+
+    await expect(downloader.stagePrivate(
+      { artifact: "server", os: "linux", arch: "amd64" },
+      outputPath,
+    )).rejects.toThrow("The Sliver release failed Minisign verification: The release signature does not match the selected asset");
     expect(await readdir(stagingDirectory)).toEqual([]);
   });
 

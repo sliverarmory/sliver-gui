@@ -101,6 +101,23 @@ beforeEach(() => {
 afterEach(() => unregisterCloudDeploymentIpcHandlers());
 
 describe("Cloud Deployment IPC boundary", () => {
+  it("opens Local only for the current Cloud Deployment main frame with no arguments", async () => {
+    const openLocalDeploymentWindow = vi.fn(async () => ({ ok: true as const }));
+    registerCloudDeploymentIpcHandlers(controllerMock(), CLOUD_RENDERER_URL, authorizeCurrentWindow,
+      undefined, undefined, openLocalDeploymentWindow);
+    const channel = CLOUD_DEPLOYMENT_IPC_INVOKE.openLocalDeploymentWindow;
+    await expect(invoke(channel, invokeEvent(CLOUD_RENDERER_URL, 77).event)).resolves.toEqual({ ok: true });
+    await expect(invoke(channel, invokeEvent(CLOUD_RENDERER_URL, 77).event, null)).resolves.toEqual(REJECTED);
+    await expect(invoke(channel, invokeEvent("sliver://app/index.html", 77).event)).resolves.toEqual(REJECTED);
+    await expect(invoke(channel, invokeEvent(CLOUD_RENDERER_URL, 78).event)).resolves.toEqual(REJECTED);
+    const subframe = invokeEvent(CLOUD_RENDERER_URL, 77);
+    await expect(invoke(channel, { ...subframe.event, senderFrame: { ...subframe.mainFrame, frameToken: "child" } } as IpcMainInvokeEvent))
+      .resolves.toEqual(REJECTED);
+    electronMocks.fromWebContents.mockReturnValueOnce(OTHER_WINDOW);
+    await expect(invoke(channel, invokeEvent(CLOUD_RENDERER_URL, 77).event)).resolves.toEqual(REJECTED);
+    expect(openLocalDeploymentWindow).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["us-west-2", "https://console.aws.amazon.com/"],
     ["cn-north-1", "https://console.amazonaws.cn/"],
@@ -1316,6 +1333,8 @@ describe("Cloud Deployment IPC boundary", () => {
       [CLOUD_DEPLOYMENT_IPC_INVOKE.executeDestroyDeployment, [{ token: "not-a-uuid" }]],
       [CLOUD_DEPLOYMENT_IPC_INVOKE.openSshWindow, [{ deploymentId: "not-a-uuid" }]],
       [CLOUD_DEPLOYMENT_IPC_INVOKE.approveSshHostKey, [{ token: "short" }]],
+      [CLOUD_DEPLOYMENT_IPC_INVOKE.getServerLogs, [{ deploymentId: "not-a-uuid" }]],
+      [CLOUD_DEPLOYMENT_IPC_INVOKE.openServerConfig, [{ deploymentId: CREDENTIAL_ID, path: "/etc/shadow" }]],
     ];
 
     for (const [channel, args] of malformedRequests) {
@@ -1348,6 +1367,36 @@ describe("Cloud Deployment IPC boundary", () => {
     })).resolves.toBe(response);
     expect(open).toHaveBeenCalledExactlyOnceWith(CREDENTIAL_ID);
     expect(approveHostKey).toHaveBeenCalledExactlyOnceWith("r".repeat(43));
+  });
+
+  it("allows bounded cloud server log and config operations only for a validated deployment identity", async () => {
+    const logs = { ok: true as const, value: { text: "server ready\n", truncated: false } };
+    const getServerLogs = vi.fn(async () => logs);
+    const openManagedConfig = vi.fn(async () => ({ ok: true as const }));
+    registerCloudDeploymentIpcHandlers(
+      controllerMock({ getServerLogs }),
+      CLOUD_RENDERER_URL,
+      authorizeCurrentWindow,
+      undefined,
+      undefined,
+      undefined,
+      openManagedConfig,
+    );
+    const owner = invokeEvent(CLOUD_RENDERER_URL, 77).event;
+    const stale = invokeEvent(CLOUD_RENDERER_URL, 78).event;
+
+    await expect(invoke(CLOUD_DEPLOYMENT_IPC_INVOKE.getServerLogs, owner, { deploymentId: CREDENTIAL_ID }))
+      .resolves.toBe(logs);
+    await expect(invoke(CLOUD_DEPLOYMENT_IPC_INVOKE.openServerConfig, owner, { deploymentId: CREDENTIAL_ID }))
+      .resolves.toEqual({ ok: true });
+    expect(getServerLogs).toHaveBeenCalledExactlyOnceWith({ deploymentId: CREDENTIAL_ID });
+    expect(openManagedConfig).toHaveBeenCalledExactlyOnceWith(CREDENTIAL_ID);
+    for (const channel of [CLOUD_DEPLOYMENT_IPC_INVOKE.getServerLogs, CLOUD_DEPLOYMENT_IPC_INVOKE.openServerConfig]) {
+      await expect(invoke(channel, stale, { deploymentId: CREDENTIAL_ID })).resolves.toEqual(REJECTED);
+      await expect(invoke(channel, owner, { deploymentId: CREDENTIAL_ID, path: "/etc/shadow" })).resolves.toEqual(REJECTED);
+    }
+    expect(getServerLogs).toHaveBeenCalledOnce();
+    expect(openManagedConfig).toHaveBeenCalledOnce();
   });
 
   it("validates and forwards AWS option discovery", async () => {
@@ -1610,6 +1659,7 @@ function controllerMock(
     refreshDeployments: vi.fn(unavailable),
     getProvisioningTranscripts: vi.fn(unavailable),
     getTerminalRuntime: vi.fn(unavailable),
+    getServerLogs: vi.fn(unavailable),
     detectCurrentEgressIpv4: vi.fn(unavailable),
     chooseSshPrivateKey: vi.fn(unavailable),
     createCredential: vi.fn(unavailable),

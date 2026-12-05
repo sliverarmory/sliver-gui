@@ -72,6 +72,7 @@ function renderSelector(overrides: Partial<React.ComponentProps<typeof SavedConf
     onConnect: vi.fn(),
     onImport: vi.fn(),
     onOpenCloudDeployment: vi.fn(),
+    onOpenLocalDeployment: vi.fn(),
     onOpenChange: vi.fn(),
     onRefresh: vi.fn(),
     onRemove: vi.fn(),
@@ -146,21 +147,25 @@ describe("SavedConfigSelector", () => {
     expect(onImport).toHaveBeenCalledWith("Production west");
   });
 
-  it("anchors Forget and Cloud Deployment on two explicit action rows", async () => {
+  it("offers Cloud as the default Deploy action and Local from the arrow", async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     const onOpenCloudDeployment = vi.fn();
-    renderSelector({ onOpenChange, onOpenCloudDeployment });
+    const onOpenLocalDeployment = vi.fn();
+    renderSelector({ onOpenChange, onOpenCloudDeployment, onOpenLocalDeployment });
 
     const configurationActions = screen.getByRole("group", { name: "Configuration actions" });
     const dialogActions = screen.getByRole("group", { name: "Dialog actions" });
     expect(within(configurationActions).getAllByRole("button").map((button) => button.textContent?.trim()))
       .toEqual(["Forget", "Import file", "Open file"]);
     expect(within(dialogActions).getAllByRole("button").map((button) => button.textContent?.trim()))
-      .toEqual(["Cloud Deployment", "Cancel", "Connect"]);
+      .toEqual(["Deploy", "", "Cancel", "Connect"]);
 
-    await user.click(within(dialogActions).getByRole("button", { name: "Cloud Deployment" }));
+    await user.click(within(dialogActions).getByRole("button", { name: "Deploy" }));
     expect(onOpenCloudDeployment).toHaveBeenCalledOnce();
+    await user.click(within(dialogActions).getByRole("button", { name: "Choose deployment destination" }));
+    await user.click(screen.getByRole("menuitem", { name: "Local Manager" }));
+    expect(onOpenLocalDeployment).toHaveBeenCalledOnce();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 

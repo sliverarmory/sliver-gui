@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { createHash } from "node:crypto";
 import { lstat, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -189,6 +190,98 @@ async function openWebsiteEditor(text = "original") {
   await manager.openWebsite(source, input);
   return { source, input, binding, load, save };
 }
+
+const cloudDeploymentId = "12345678-1234-4123-8123-123456789abc";
+const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+
+async function openCloudConfigEditor(text = "listener: old\n") {
+  manager.dispose();
+  const load = vi.fn(async () => ({ text, expectedSha256: sha256(text) }));
+  const save = vi.fn(async (_deploymentId: string, _expectedSha256: string, next: string) =>
+    ({ expectedSha256: sha256(next) }));
+  manager = new TextEditorWindows({
+    rendererUrl: URL, preloadPath: "/text-editor.cjs",
+    getApplicationSettings: () => DEFAULT_APPLICATION_SETTINGS_STATE,
+    getEditorSettings: () => DEFAULT_TEXT_EDITOR_SETTINGS_STATE,
+    updateEditorSettings, prepareWindow: vi.fn(), cloudConfig: { load, save },
+  });
+  await manager.openCloudManagedConfig(cloudDeploymentId);
+  return { load, save };
+}
+
+describe("standalone managed cloud config editor host", () => {
+  it("rejects an unverified config before opening a window", async () => {
+    manager.dispose();
+    const load = vi.fn(async () => ({ text: "listener: old\n", expectedSha256: "0".repeat(64) }));
+    manager = new TextEditorWindows({
+      rendererUrl: URL, preloadPath: "/text-editor.cjs",
+      getApplicationSettings: () => DEFAULT_APPLICATION_SETTINGS_STATE,
+      getEditorSettings: () => DEFAULT_TEXT_EDITOR_SETTINGS_STATE,
+      updateEditorSettings, prepareWindow: vi.fn(),
+      cloudConfig: { load, save: vi.fn() },
+    });
+    await expect(manager.openCloudManagedConfig("../other-server")).rejects.toThrow("Invalid managed cloud deployment");
+    expect(load).not.toHaveBeenCalled();
+    await expect(manager.openCloudManagedConfig(cloudDeploymentId)).rejects.toThrow("could not be verified");
+    expect(mocks.windows).toHaveLength(1);
+  });
+
+  it("opens YAML with main-owned identity and no local file actions", async () => {
+    const { load, save } = await openCloudConfigEditor();
+    expect(load).toHaveBeenCalledExactlyOnceWith(cloudDeploymentId);
+    const document = await invoke(TEXT_EDITOR_IPC.getDocument);
+    expect(document).toMatchObject({ ok: true, value: {
+      title: "server.yaml", text: "listener: old\n", language: "yaml", remote: true,
+    } });
+    expect(JSON.stringify(document)).not.toContain(cloudDeploymentId);
+    expect(await invoke(TEXT_EDITOR_IPC.openFile)).toMatchObject({
+      ok: false, error: "Opening local files is unavailable for managed server config",
+    });
+    expect(await invoke(TEXT_EDITOR_IPC.save, { text: "listener: new\n", saveAs: true })).toMatchObject({
+      ok: false, error: "Save As is unavailable for managed server config",
+    });
+    expect(mocks.showOpenDialog).not.toHaveBeenCalled();
+    expect(mocks.showSaveDialog).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    await manager.openCloudManagedConfig(cloudDeploymentId);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(mocks.windows).toHaveLength(2);
+  });
+
+  it("preserves BOM and line endings while advancing the compare-before-write digest", async () => {
+    const initial = "\ufefflistener: old\r\n";
+    const { save } = await openCloudConfigEditor(initial);
+    expect(await invoke(TEXT_EDITOR_IPC.getDocument)).toMatchObject({
+      ok: true, value: { text: "listener: old\r\n" },
+    });
+    expect(await invoke(TEXT_EDITOR_IPC.save, { text: "listener: new\n", saveAs: false })).toEqual({
+      ok: true, value: { title: "server.yaml" },
+    });
+    const firstSaved = "\ufefflistener: new\r\n";
+    expect(save).toHaveBeenLastCalledWith(cloudDeploymentId, sha256(initial), firstSaved);
+    expect(await invoke(TEXT_EDITOR_IPC.save, { text: "listener: newer\n", saveAs: false })).toEqual({
+      ok: true, value: { title: "server.yaml" },
+    });
+    expect(save).toHaveBeenLastCalledWith(cloudDeploymentId, sha256(firstSaved), "\ufefflistener: newer\r\n");
+  });
+
+  it("retains unsaved edits and the original digest after a remote conflict", async () => {
+    const { save } = await openCloudConfigEditor();
+    await invoke(TEXT_EDITOR_IPC.setDirty, true);
+    save.mockRejectedValueOnce(new RemoteTextEditorError("The server config changed outside the editor. Reopen it to review the latest version."));
+    expect(await invoke(TEXT_EDITOR_IPC.save, { text: "listener: new\n", saveAs: false })).toMatchObject({
+      ok: false, error: expect.stringContaining("changed outside the editor"),
+    });
+    expect(manager.allowQuit()).toBe(false);
+    expect(await invoke(TEXT_EDITOR_IPC.getDocument)).toMatchObject({
+      ok: true, value: { text: "listener: old\n" },
+    });
+    expect(await invoke(TEXT_EDITOR_IPC.save, { text: "listener: new\n", saveAs: false })).toEqual({
+      ok: true, value: { title: "server.yaml" },
+    });
+    expect(save).toHaveBeenLastCalledWith(cloudDeploymentId, sha256("listener: old\n"), "listener: new\n");
+  });
+});
 
 describe("standalone website text editor host", () => {
   it.each([

@@ -23,7 +23,7 @@ const rows = {
   "Choose a server VPC": ["Choose a server VPC", "Wählen Sie eine Server-VPC aus", "Elegir una VPC de servidor", "Choisir un serveur VPC", "サーバーVPCを選択", "Escolha uma VPC de servidor", "Виберіть VPC сервера"],
   "Choose an issued certificate": ["Choose an issued certificate", "Wählen Sie ein ausgestelltes Zertifikat aus", "Elija un certificado emitido", "Choisir un certificat délivré", "発行された証明書を選択", "Escolha um certificado emitido", "Виберіть виданий сертифікат"],
   "Choose deployment type": ["Choose deployment type", "Bereitstellungstyp auswählen", "Elegir tipo de despliegue", "Choisir le type de déploiement", "デプロイの種類を選択", "Escolher o tipo de implantação", "Виберіть тип розгортання"],
-  "Cloud Deployment": ["Cloud Deployment", "Cloud-Bereitstellung", "Despliegue en la nube", "Déploiement cloud", "クラウドデプロイ", "Implantação na nuvem", "Розгортання в хмарі"],
+  "Cloud Manager": ["Cloud Manager", "Cloud-Manager", "Gestor de la nube", "Gestionnaire cloud", "クラウドマネージャー", "Gerenciador de nuvem", "Хмарний менеджер"],
   "Cloud Deployment sections": ["Cloud Deployment sections", "Abschnitte zur Cloud-Bereitstellung", "Secciones de implementación en la nube", "Sections relatives au déploiement dans le cloud", "クラウド展開セクション", "Seções de implantação na nuvem", "Розділи розгортання в хмарі"],
   "Crackstation": ["Crackstation", "Crackstation", "Crackstation", "Crackstation", "Crackstation", "Crackstation", "Crackstation"],
   "Credentials": ["Credentials", "Anmeldedaten", "Credenciales", "Identifiants", "認証情報", "Credenciais", "Облікові дані"],

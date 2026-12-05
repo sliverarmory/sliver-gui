@@ -263,6 +263,7 @@ describe("application menu templates", () => {
       newWindow: vi.fn(),
       duplicateConnectedWindow: vi.fn(),
       openCloudDeployment: vi.fn(),
+      openLocalDeployment: vi.fn(),
       openNetwork: vi.fn(),
       openArmory: vi.fn(),
       openDocumentation: vi.fn(),
@@ -279,7 +280,7 @@ describe("application menu templates", () => {
       "Edit",
       "View",
       "Armory",
-      "Cloud",
+      "Deploy",
       "Network",
       "Window",
       "Help",
@@ -312,8 +313,17 @@ describe("application menu templates", () => {
       "togglefullscreen",
       "toggleDevTools",
     ]);
-    const cloudDeployment = menuItems(template, "Cloud")[0];
-    expect(cloudDeployment).toMatchObject({ id: "cloud.deployment", label: "Deployment" });
+    const deploy = menuItems(template, "Deploy");
+    expect(deploy.slice(0, 5).map(({ id, label }) => ({ id, label }))).toEqual([
+      { id: "deploy.local.header", label: "Local" },
+      { id: "deploy.local.open", label: "Local Manager" },
+      { id: undefined, label: undefined },
+      { id: "deploy.cloud.header", label: "Cloud" },
+      { id: "cloud.deployment", label: "Cloud Manager" },
+    ]);
+    clickItem(deploy[1]);
+    expect(actions.openLocalDeployment).toHaveBeenCalledOnce();
+    const cloudDeployment = deploy[4];
     clickItem(cloudDeployment);
     expect(actions.openCloudDeployment).toHaveBeenCalledOnce();
     clickItem(menuItems(template, "Help")[0]);
@@ -451,8 +461,8 @@ describe("application menu templates", () => {
       ],
     );
 
-    const cloud = menuItems(template, "Cloud");
-    expect(itemLabels(cloud)).toEqual(["Deployment", "AWS", "Azure"]);
+    const cloud = menuItems(template, "Deploy");
+    expect(itemLabels(cloud)).toEqual(["Local", "Local Manager", "Cloud", "Cloud Manager", "AWS", "Azure"]);
     const aws = nestedMenuItems(cloud, "AWS");
     expect(aws.map(({ id, label }) => ({ id, label }))).toEqual([
       { id: `cloud.aws.${runningId}`, label: "operator-control" },
@@ -553,7 +563,7 @@ describe("application menu templates", () => {
     });
 
     expect(template.map((item) => item.label)).toEqual([
-      "File", "Edit", "View", "Armory", "Cloud", "Network", "Window", "Help",
+      "File", "Edit", "View", "Armory", "Deploy", "Network", "Window", "Help",
     ]);
     expect(menuRoles(template, "File")).toContain("quit");
     expect(menuRoles(template, "Window")).toContain("close");
@@ -597,7 +607,7 @@ describe("application menu templates", () => {
       "Edit",
       "View",
       "Armory",
-      "Cloud",
+      "Deploy",
       "Network",
       "Terminal",
       "Window",

@@ -66,7 +66,7 @@ test("checks all eight outputs and rejects missing bundles or extracted shared c
   await assert.rejects(verifyPreloadBundles(directory), /exactly the expected standalone/u);
   const expectedBridges = {
     "index.cjs": ["sliver", "applicationZoom", "applicationContextMenu", "ghosttySettings"],
-    "cloud-deployment.cjs": ["cloudDeployment", "applicationContextMenu"],
+    "cloud-deployment.cjs": ["cloudDeployment", "localDeployment", "deploymentManager", "applicationContextMenu"],
     "network.cjs": ["network", "applicationContextMenu"],
     "armory.cjs": ["armory", "applicationContextMenu"],
     "ssh.cjs": ["ssh", "applicationContextMenu", "ghosttySettings"],

@@ -176,7 +176,8 @@ test("sliver protocol serves built assets and isolated windows with strict CSP a
 
     mark("cloud window");
     const cloudOpened = application.waitForEvent("window");
-    await page.getByRole("button", { name: "Cloud Deployment", exact: true }).click();
+    await page.getByRole("dialog", { name: "Saved configurations" })
+      .getByRole("button", { name: "Deploy", exact: true }).click();
     const cloudPage = await cloudOpened;
     cloudPage.on("pageerror", (error) => pageErrors.push(error.message));
     cloudPage.on("console", (message) => {

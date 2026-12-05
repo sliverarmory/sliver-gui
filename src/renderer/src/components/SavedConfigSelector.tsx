@@ -2,8 +2,10 @@ import type { Selection } from "@heroui/react";
 import {
   AlertDialog,
   Button,
+  ButtonGroup,
   Chip,
   Description,
+  Dropdown,
   Input,
   Label,
   ListBox,
@@ -16,6 +18,7 @@ import {
 import { EmptyState } from "@heroui-pro/react/empty-state";
 import {
   faCheck,
+  faChevronDown,
   faCircleExclamation,
   faClock,
   faCloudArrowUp,
@@ -48,6 +51,7 @@ export interface SavedConfigSelectorProps {
   onChooseFile: () => void | Promise<void>;
   onImport: (displayName: string) => void | Promise<void>;
   onOpenCloudDeployment: () => void | Promise<void>;
+  onOpenLocalDeployment: () => void | Promise<void>;
   onRemove: (config: SavedConfigSummary) => void | Promise<void>;
 }
 
@@ -63,6 +67,7 @@ export function SavedConfigSelector({
   onChooseFile,
   onImport,
   onOpenCloudDeployment,
+  onOpenLocalDeployment,
   onRemove,
 }: SavedConfigSelectorProps): React.JSX.Element {
   const language = useApplicationLanguage();
@@ -425,15 +430,34 @@ export function SavedConfigSelector({
               </div>
             </div>
             <div aria-label={t("dialogActions")} className="flex w-full items-center gap-2" role="group">
-              <Button
-                isDisabled={isBusy}
-                size="sm"
-                variant="outline"
-                onPress={() => void onOpenCloudDeployment()}
-              >
-                <FontAwesomeIcon aria-hidden icon={faCloudArrowUp} className="size-3.5" />
-                {t("cloudDeployment")}
-              </Button>
+              <ButtonGroup size="sm" variant="outline">
+                <Button isDisabled={isBusy} onPress={() => void onOpenCloudDeployment()}>
+                  <FontAwesomeIcon aria-hidden icon={faCloudArrowUp} className="size-3.5" />
+                  {t("deploy")}
+                </Button>
+                <Dropdown>
+                  <Tooltip delay={0}>
+                    <Button aria-label={t("chooseDeploymentDestination")} isDisabled={isBusy} isIconOnly size="sm" variant="outline">
+                      <ButtonGroup.Separator />
+                      <FontAwesomeIcon aria-hidden icon={faChevronDown} />
+                    </Button>
+                    <Tooltip.Content>{t("chooseDeploymentDestination")}</Tooltip.Content>
+                  </Tooltip>
+                  <Dropdown.Popover placement="bottom start">
+                    <Dropdown.Menu aria-label={t("chooseDeploymentDestination")} onAction={(key) => {
+                      if (key === "cloud") void onOpenCloudDeployment();
+                      if (key === "local") void onOpenLocalDeployment();
+                    }}>
+                      <Dropdown.Item id="cloud" textValue={t("cloudDeployment")}>
+                        <Label>{t("cloudDeployment")}</Label>
+                      </Dropdown.Item>
+                      <Dropdown.Item id="local" textValue={t("localDeployment")}>
+                        <Label>{t("localDeployment")}</Label>
+                      </Dropdown.Item>
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown>
+              </ButtonGroup>
               <div className="ml-auto flex items-center gap-2">
                 <Button isDisabled={isBusy} size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>
                   {t("cancel")}
