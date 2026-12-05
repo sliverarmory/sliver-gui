@@ -145,6 +145,12 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     await manager.getByRole("button", { name: "Install Sliver Server" }).click();
     const details = manager.getByRole("region", { name: "Deployment details" });
     await details.waitFor();
+    const progress = details.getByRole("progressbar", { name: "Local control installation progress" });
+    const output = details.getByRole("log", { name: "Deployment output" });
+    await progress.waitFor();
+    await output.getByText("Preparing local server installation").waitFor();
+    await nativeManagerWindow.evaluate((window) => window.setSize(900, 600));
+    await manager.waitForFunction(() => (globalThis as unknown as { innerHeight: number }).innerHeight <= 620);
     const managerScroll = manager.getByRole("region", { name: "Local deployment content" });
     const scrollMetrics = await managerScroll.evaluate((element) => ({
       overflowY: element.ownerDocument.defaultView!.getComputedStyle(element).overflowY,
@@ -157,10 +163,7 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     assert.ok(await managerScroll.evaluate((element) => element.scrollTop) > 0,
       "Local manager ScrollShadow must scroll to its content");
     await managerScroll.evaluate((element) => { element.scrollTop = 0; });
-    const progress = details.getByRole("progressbar", { name: "Local control installation progress" });
-    const output = details.getByRole("log", { name: "Deployment output" });
-    await progress.waitFor();
-    await output.getByText("Preparing local server installation").waitFor();
+    await nativeManagerWindow.evaluate((window, size) => window.setSize(size[0]!, size[1]!), originalManagerSize);
     assert.equal(await output.getAttribute("contenteditable"), null, "installation output must be read-only");
     assert.equal(await output.getByRole("textbox").count(), 0, "installation output must have no input field");
     assert.equal(await progress.getAttribute("aria-valuenow"), "5");
