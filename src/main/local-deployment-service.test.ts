@@ -524,4 +524,3 @@ async function stopChild(child: ChildProcess | undefined): Promise<void> {
     child.kill("SIGTERM");
   });
 }
-
