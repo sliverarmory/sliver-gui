@@ -883,7 +883,11 @@ async function assertAwsFirewallDetails(cloudPage: Page, artifactDirectory?: str
     name: E2E_AWS_DEPLOYMENT_NAME,
     exact: true,
   }).waitFor();
+  const sections = cloudPage.getByRole("tablist", { name: "Server detail sections" });
+  assert.equal(await sections.getByRole("tab", { name: "Firewall", exact: true }).getAttribute("aria-selected"), "true");
+  await sections.getByRole("tab", { name: "Information", exact: true }).click();
   await cloudPage.getByRole("button", { name: "Copy Instance ID", exact: true }).waitFor();
+  await sections.getByRole("tab", { name: "Firewall", exact: true }).click();
   await cloudPage.getByRole("heading", { name: "Firewall rules", exact: true }).waitFor();
   const firewallGrid = cloudPage.getByRole("grid", { name: "Inbound firewall rules" });
   await firewallGrid.waitFor();
@@ -911,8 +915,12 @@ async function assertAzureFirewallDetails(cloudPage: Page, artifactDirectory?: s
     name: E2E_AZURE_DEPLOYMENT_NAME,
     exact: true,
   }).waitFor();
-  await cloudPage.getByRole("heading", { name: "Virtual machine summary", exact: true }).waitFor();
+  const sections = cloudPage.getByRole("tablist", { name: "Server detail sections" });
+  assert.equal(await sections.getByRole("tab", { name: "Firewall", exact: true }).getAttribute("aria-selected"), "true");
+  await sections.getByRole("tab", { name: "Information", exact: true }).click();
+  await cloudPage.getByRole("heading", { name: "Virtual machine metadata", exact: true }).waitFor();
   await cloudPage.getByText("Microsoft Azure", { exact: false }).first().waitFor();
+  await sections.getByRole("tab", { name: "Firewall", exact: true }).click();
   await cloudPage.getByRole("heading", { name: "Firewall rules", exact: true }).waitFor();
   const firewallGrid = cloudPage.getByRole("grid", { name: "Inbound firewall rules" });
   await firewallGrid.waitFor();

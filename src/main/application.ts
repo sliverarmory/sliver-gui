@@ -238,6 +238,8 @@ export interface StartApplicationOptions {
 
 export interface ApplicationCloudDeploymentController
   extends CloudDeploymentController, ManagedListenerFirewallController {
+  loadManagedServerConfig?(deploymentId: string): Promise<{ readonly text: string; readonly expectedSha256: string }>;
+  saveManagedServerConfig?(deploymentId: string, expectedSha256: string, text: string): Promise<{ readonly expectedSha256: string }>;
   subscribe?(listener: (scope: CloudDeploymentChangeScope) => void): () => void;
   dispose?(): void;
   listSshTargets?(): Promise<OperationResult<readonly ManagedSshTarget[]>>;
@@ -3282,6 +3284,26 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     updateEditorSettings: (input) => loadedTextEditorSettingsStore.update(input),
     prepareWindow: (window) => trackWindow(window, undefined, undefined, undefined, undefined, "text-editor", false),
     icon: applicationIcons.getIconPath(),
+    cloudConfig: {
+      load: async (deploymentId) => {
+        if (shutdown.isStopping || !activeCloudDeploymentController.loadManagedServerConfig) {
+          throw new RemoteTextEditorError("Managed server configuration is unavailable");
+        }
+        try { return await activeCloudDeploymentController.loadManagedServerConfig(deploymentId); }
+        catch (error) {
+          throw new RemoteTextEditorError(error instanceof Error ? error.message : "Managed server configuration could not be opened");
+        }
+      },
+      save: async (deploymentId, expectedSha256, text) => {
+        if (shutdown.isStopping || !activeCloudDeploymentController.saveManagedServerConfig) {
+          throw new RemoteTextEditorError("Managed server configuration is unavailable");
+        }
+        try { return await activeCloudDeploymentController.saveManagedServerConfig(deploymentId, expectedSha256, text); }
+        catch (error) {
+          throw new RemoteTextEditorError(error instanceof Error ? error.message : "Managed server configuration could not be saved");
+        }
+      },
+    },
     website: {
       load: async (source, input) => {
         try { return await registry.loadWebsiteTextEditor(source, input); }
@@ -3430,6 +3452,17 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     },
     () => loadedApplicationSettingsStore.getState(),
     () => openLocalDeploymentWindow(currentDeploymentWorkspaceContentsId()),
+    async (deploymentId) => {
+      if (!textEditorWindows || shutdown.isStopping || !activeCloudDeploymentController.loadManagedServerConfig) {
+        return { ok: false, error: "Managed server configuration is unavailable" };
+      }
+      try {
+        await textEditorWindows.openCloudManagedConfig(deploymentId);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : "Managed server configuration could not be opened" };
+      }
+    },
   );
   if (localDeploymentService) {
     registerLocalDeploymentIpcHandlers(
@@ -3846,6 +3879,7 @@ function unavailableCloudDeploymentController(
     refreshDeployments: () => ({ ok: false, error: message }),
     getProvisioningTranscripts: () => ({ ok: false, error: message }),
     getTerminalRuntime: () => ({ ok: false, error: message }),
+    getServerLogs: () => ({ ok: false, error: message }),
     detectCurrentEgressIpv4: () => ({ ok: false, error: message }),
     chooseSshPrivateKey: () => ({ ok: false, error: message }),
     createCredential: () => ({ ok: false, error: message }),

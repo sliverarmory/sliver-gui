@@ -48,6 +48,7 @@ import type {
   CloudDeploymentRefreshError,
   CloudProvisioningTranscript,
   CloudProvisioningTranscriptSnapshot,
+  CloudServerLogsSnapshot,
   CreateCloudOperatorConfigInput,
   CurrentEgressIpv4,
   DestroyCloudDeploymentPlan,
@@ -132,7 +133,7 @@ import {
   type SoftwareInstallProgressSnapshot,
   type SoftwareDeploymentState,
 } from "../shared/software-deployment-contracts.js";
-import type { ManagedSshTarget, SshHostKeyReview } from "../shared/ssh-contracts.js";
+import { parseSshDeploymentInput, type ManagedSshTarget, type SshDeploymentInput, type SshHostKeyReview } from "../shared/ssh-contracts.js";
 import type { TerminalRuntimeAsset } from "../shared/stream-contracts.js";
 import type { CloudPermissionEvaluation } from "../shared/cloud-provider-permissions.js";
 import {
@@ -151,6 +152,7 @@ import {
   type DiscoverAzureOptionsInput,
 } from "../shared/cloud-provider-inventory.js";
 import { CloudCredentialVault, type CloudSafeStorageAdapter } from "./cloud-credential-vault.js";
+import { ManagedServerFiles, type ManagedServerConfigSnapshot } from "./cloud/managed-server-files.js";
 import { CloudDeploymentStore } from "./cloud-deployment-store.js";
 import { CrackstationReleaseDownloader } from "./sliver-release-download.js";
 import { CrackstationDeployer, crackstationStationName } from "./cloud/crackstation-deployer.js";
@@ -476,6 +478,7 @@ export interface CloudDeploymentServiceOptions {
   /** Test seam for the bounded Azure public-IP propagation wait. */
   readonly azurePublicIpRefreshDelay?: (milliseconds: number) => Promise<void>;
   readonly sshHostKeyStore?: SshHostKeyStore;
+  readonly managedServerFiles?: Pick<ManagedServerFiles, "readLogs" | "readConfig" | "saveConfig">;
   readonly sshIdentityMaterializer?: SshIdentityMaterializer;
   readonly startSshTerminalRuntime?: CloudSshTerminalStarter;
   /** Generates 32-byte base64url capabilities for explicit host-key reviews. */
@@ -568,6 +571,7 @@ export class CloudDeploymentService {
   readonly #azureLoginGenerations = new Map<number, number>();
   readonly #azurePublicIpRefreshDelay: (milliseconds: number) => Promise<void>;
   readonly #sshHostKeys: SshHostKeyStore;
+  readonly #managedServerFiles: Pick<ManagedServerFiles, "readLogs" | "readConfig" | "saveConfig">;
   readonly #sshIdentities: SshIdentityMaterializer;
   readonly #startSshTerminalRuntime: CloudSshTerminalStarter;
   readonly #opaqueIdFactory: () => string;
@@ -652,6 +656,7 @@ export class CloudDeploymentService {
     });
     this.#azurePublicIpRefreshDelay = options.azurePublicIpRefreshDelay ?? delay;
     this.#sshHostKeys = sshHostKeys;
+    this.#managedServerFiles = options.managedServerFiles ?? new ManagedServerFiles();
     this.#sshIdentities = options.sshIdentityMaterializer ?? new SshIdentityStore(
       join(homedir(), ".ssh", "sliver-gui"),
     );
@@ -740,6 +745,46 @@ export class CloudDeploymentService {
     } catch (error) {
       return failure(error, "Managed software state is unavailable");
     }
+  }
+
+  async getServerLogs(input: SshDeploymentInput): Promise<OperationResult<CloudServerLogsSnapshot>> {
+    try {
+      this.#assertActive();
+      const { deploymentId } = parseSshDeploymentInput(input);
+      const deployment = this.#requireManagedServerForFiles(deploymentId);
+      const value = await this.#withSoftwareSsh(deployment, async (ssh) =>
+        await this.#managedServerFiles.readLogs({ deploymentId, ssh }));
+      this.#assertActive();
+      return { ok: true, value };
+    } catch (error) {
+      return failure(error, "Managed server logs are unavailable");
+    }
+  }
+
+  async loadManagedServerConfig(deploymentId: string): Promise<ManagedServerConfigSnapshot> {
+    this.#assertActive();
+    parseSshDeploymentInput({ deploymentId });
+    const deployment = this.#requireManagedServerForFiles(deploymentId);
+    const config = await this.#withSoftwareSsh(deployment, async (ssh) =>
+      await this.#managedServerFiles.readConfig({ deploymentId, ssh }));
+    this.#assertActive();
+    return config;
+  }
+
+  async saveManagedServerConfig(
+    deploymentId: string,
+    expectedSha256: string,
+    text: string,
+  ): Promise<{ readonly expectedSha256: string }> {
+    this.#assertActive();
+    parseSshDeploymentInput({ deploymentId });
+    return await this.#serializeDeployment(deploymentId, async () => {
+      const deployment = this.#requireManagedServerForFiles(deploymentId);
+      const saved = await this.#withSoftwareSsh(deployment, async (ssh) =>
+        await this.#managedServerFiles.saveConfig({ deploymentId, ssh, expectedSha256, text }));
+      this.#assertActive();
+      return saved;
+    });
   }
 
   getSoftwareInstallProgress(deploymentId: string): OperationResult<SoftwareInstallProgressSnapshot | null> {
@@ -1080,6 +1125,14 @@ export class CloudDeploymentService {
     return deployment;
   }
 
+  #requireManagedServerForFiles(deploymentId: string): CloudDeploymentRecord {
+    const deployment = this.#requireDeployment(deploymentId);
+    if (!hasStableRunningRuntime(deployment)) {
+      throw new Error("Start this managed server before accessing its logs or configuration");
+    }
+    return deployment;
+  }
+
   #requireSoftwarePublicIp(deployment: CloudDeploymentRecord, requested: string | null): string {
     const publicIp = deployment.runtime.publicIpAddress;
     if (!publicIp || isIP(publicIp) !== 4) {
@@ -1207,7 +1260,7 @@ export class CloudDeploymentService {
     const target = managedSshTarget(deployment, credential);
     if (!target.connectable) throw new Error(target.unavailableReason ?? "The managed SSH server is unavailable");
     const fingerprint = this.#sshHostKeys.get(deployment.id);
-    if (!fingerprint) throw new Error("The managed server SSH host key is unavailable");
+    if (!fingerprint) throw new Error("The managed server SSH host key is unavailable. Open SSH and approve the host key first.");
     const withSecret = async (secret: AwsCredentialSecret | AzureCliCredentialSecret): Promise<T> => {
       try {
         const current = this.#requireCurrentSshTarget(

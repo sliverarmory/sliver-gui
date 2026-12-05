@@ -355,6 +355,11 @@ const registry = new ConnectionRegistry({
   },
 });
 
+const fakeCloudConfigs = new Map([
+  [E2E_AWS_DEPLOYMENT_ID, "multiplayer: true\n"],
+  [E2E_AZURE_DEPLOYMENT_ID, "multiplayer: true\n"],
+]);
+
 const cloudDeploymentController: ApplicationCloudDeploymentController = {
   ...createCloudDnsFixture(process.argv.includes("--dns-fixture")),
   ...(overviewCloudDeployment ? {
@@ -420,6 +425,24 @@ const cloudDeploymentController: ApplicationCloudDeploymentController = {
     return { ok: true, value: { target: fakeSshTarget(deploymentId), runtime } };
   },
   getTerminalRuntime: async () => ({ ok: true, value: await loadTerminalRuntime() }),
+  getServerLogs: async ({ deploymentId }) => {
+    if (!fakeCloudConfigs.has(deploymentId)) return { ok: false, error: "Unknown managed server fixture" };
+    return { ok: true, value: { text: `Managed ${deploymentId} server log ready\n`, truncated: false } };
+  },
+  loadManagedServerConfig: async (deploymentId) => {
+    const text = fakeCloudConfigs.get(deploymentId);
+    if (text === undefined) throw new Error("Unknown managed server fixture");
+    return { text, expectedSha256: createHash("sha256").update(text).digest("hex") };
+  },
+  saveManagedServerConfig: async (deploymentId, expectedSha256, text) => {
+    const current = fakeCloudConfigs.get(deploymentId);
+    if (current === undefined) throw new Error("Unknown managed server fixture");
+    if (createHash("sha256").update(current).digest("hex") !== expectedSha256) {
+      throw new Error("The managed server configuration changed outside the editor. Reopen it and try again.");
+    }
+    fakeCloudConfigs.set(deploymentId, text);
+    return { expectedSha256: createHash("sha256").update(text).digest("hex") };
+  },
   detectCurrentEgressIpv4: () => ({
     ok: true,
     value: { address: "198.51.100.77", cidr: "198.51.100.77/32" },

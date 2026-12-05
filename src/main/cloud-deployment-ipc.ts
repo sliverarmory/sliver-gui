@@ -39,6 +39,7 @@ import {
   type CopyCloudInstanceIdInput,
   type CopyCloudIpAddressInput,
   type CloudProvisioningTranscriptSnapshot,
+  type CloudServerLogsSnapshot,
   type CurrentEgressIpv4,
   type DestroyCloudDeploymentPlan,
   type ExecuteDestroyCloudDeploymentInput,
@@ -102,6 +103,7 @@ import type { TerminalRuntimeAsset } from "../shared/stream-contracts.js";
 import {
   parseSshDeploymentInput,
   parseSshHostKeyReviewInput,
+  type SshDeploymentInput,
   type SshOpenTabResult,
 } from "../shared/ssh-contracts.js";
 import {
@@ -159,6 +161,7 @@ export interface CloudDeploymentController {
   refreshDeployments(): MaybePromise<OperationResult<CloudDeploymentRefreshResult>>;
   getProvisioningTranscripts(): MaybePromise<OperationResult<CloudProvisioningTranscriptSnapshot>>;
   getTerminalRuntime(): MaybePromise<OperationResult<TerminalRuntimeAsset>>;
+  getServerLogs(input: SshDeploymentInput): MaybePromise<OperationResult<CloudServerLogsSnapshot>>;
   detectCurrentEgressIpv4(): MaybePromise<OperationResult<CurrentEgressIpv4>>;
   chooseSshPrivateKey(owner: BrowserWindow): MaybePromise<OperationResult<SshPrivateKeySelection>>;
   createCredential(input: CreateCloudCredentialInput, signal?: AbortSignal, ownerId?: number, onPendingAuthorization?: (url: string | null) => void, onProgress?: (phase: AwsLoginProgress["phase"]) => void): MaybePromise<OperationResult<CloudCredentialSummary>>;
@@ -221,6 +224,7 @@ export function registerCloudDeploymentIpcHandlers(
   sshWindows?: CloudSshWindowController,
   getApplicationSettings: () => ApplicationSettingsState = () => DEFAULT_APPLICATION_SETTINGS_STATE,
   openLocalDeploymentWindow?: () => MaybePromise<OperationResult>,
+  openManagedServerConfig?: (deploymentId: string) => MaybePromise<OperationResult>,
 ): void {
   handleCloud(
     CLOUD_DEPLOYMENT_IPC_INVOKE.getApplicationSettings,
@@ -804,6 +808,23 @@ export function registerCloudDeploymentIpcHandlers(
     (_sender, input) => sshWindows?.open(input.deploymentId) ?? {
       ok: false,
       error: "SSH sessions are unavailable",
+    },
+  );
+  handleCloud(
+    CLOUD_DEPLOYMENT_IPC_INVOKE.getServerLogs,
+    exactRendererUrl,
+    authorizeWindow,
+    (args) => singleArgument(parseSshDeploymentInput(requireSingleArgument(args))),
+    (_sender, input) => controller.getServerLogs(input),
+  );
+  handleCloud(
+    CLOUD_DEPLOYMENT_IPC_INVOKE.openServerConfig,
+    exactRendererUrl,
+    authorizeWindow,
+    (args) => singleArgument(parseSshDeploymentInput(requireSingleArgument(args))),
+    (_sender, input) => openManagedServerConfig?.(input.deploymentId) ?? {
+      ok: false,
+      error: "Managed server configuration editing is unavailable",
     },
   );
   handleCloud(

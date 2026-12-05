@@ -114,6 +114,8 @@ const invokeArguments = {
   executeDestroyDeployment: [[{ token: "a".repeat(43) }]],
   openSshWindow: [[{ deploymentId }]],
   approveSshHostKey: [[{ token: "a".repeat(43) }]],
+  getServerLogs: [[{ deploymentId }]],
+  openServerConfig: [[{ deploymentId }]],
 } satisfies InvokeArgumentCases;
 const invokeCases = (Object.keys(CLOUD_DEPLOYMENT_IPC_INVOKE) as CloudDeploymentInvokeMethod[])
   .flatMap((method) => invokeArguments[method].map((args, variant) => ({ method, args, variant })));
@@ -362,6 +364,8 @@ describe("Cloud Deployment preload bridge", () => {
       "executeDestroyDeployment",
       "openSshWindow",
       "approveSshHostKey",
+      "getServerLogs",
+      "openServerConfig",
       "onChanged",
       "onAwsLoginProgress",
       "onSoftwareInstallProgress",

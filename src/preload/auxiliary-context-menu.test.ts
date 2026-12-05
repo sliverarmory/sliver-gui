@@ -45,7 +45,7 @@ interface TestNode {
 describe.each([
   { name: "Armory", surfaces: ["armory", "applicationContextMenu"], load: () => import("./armory.js") },
   { name: "Network", surfaces: ["network", "applicationContextMenu"], load: () => import("./network.js") },
-  { name: "Cloud Deployment", surfaces: ["cloudDeployment", "applicationContextMenu"], load: () => import("./cloud-deployment.js") },
+  { name: "Cloud Deployment", surfaces: ["cloudDeployment", "localDeployment", "deploymentManager", "applicationContextMenu"], load: () => import("./cloud-deployment.js") },
   { name: "Text Editor", surfaces: ["textEditor", "applicationContextMenu"], load: () => import("./text-editor.js") },
   { name: "Main", surfaces: ["sliver", "applicationZoom", "applicationContextMenu", "ghosttySettings"], load: () => import("./index.js") },
   { name: "SSH", surfaces: ["ssh", "applicationContextMenu", "ghosttySettings"], load: () => import("./ssh.js") },

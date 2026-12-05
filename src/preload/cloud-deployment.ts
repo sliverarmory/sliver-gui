@@ -79,6 +79,8 @@ const CHANNELS = Object.freeze({
   executeDestroyDeployment: "sliver:cloud-deployment:destroy:execute",
   openSshWindow: "sliver:cloud-deployment:ssh-window:open",
   approveSshHostKey: "sliver:cloud-deployment:ssh-host-key:approve",
+  getServerLogs: "sliver:cloud-deployment:server-logs:get",
+  openServerConfig: "sliver:cloud-deployment:server-config:open",
   changed: "sliver:cloud-deployment:changed",
   awsLoginProgress: "sliver:cloud-deployment:aws:login:progress",
   softwareInstallProgress: "sliver:cloud-deployment:software:install:progress",
@@ -224,6 +226,8 @@ const api: CloudDeploymentAPI = {
   executeDestroyDeployment: (input) => ipcRenderer.invoke(CHANNELS.executeDestroyDeployment, input),
   openSshWindow: (input) => ipcRenderer.invoke(CHANNELS.openSshWindow, input),
   approveSshHostKey: (input) => ipcRenderer.invoke(CHANNELS.approveSshHostKey, input),
+  getServerLogs: (input) => ipcRenderer.invoke(CHANNELS.getServerLogs, input),
+  openServerConfig: (input) => ipcRenderer.invoke(CHANNELS.openServerConfig, input),
   onChanged: (listener) => {
     if (typeof listener !== "function") throw new TypeError("change listener must be a function");
     const handler = (_event: Electron.IpcRendererEvent, ...payload: unknown[]): void => {
