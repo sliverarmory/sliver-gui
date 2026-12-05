@@ -94,11 +94,13 @@ describe("LocalDeploymentService", () => {
     expect(await fixture.service.resolveServerConfigPath(input)).toEqual({
       ok: false, error: "Managed local server config could not be opened",
     });
-    await rm(configPath);
-    await writeFile(configPath, "logs:\n  level: 4\n", { mode: 0o644 });
-    expect(await fixture.service.resolveServerConfigPath(input)).toEqual({
-      ok: false, error: "Managed local server config could not be opened",
-    });
+    if (process.platform !== "win32") {
+      await rm(configPath);
+      await writeFile(configPath, "logs:\n  level: 4\n", { mode: 0o644 });
+      expect(await fixture.service.resolveServerConfigPath(input)).toEqual({
+        ok: false, error: "Managed local server config could not be opened",
+      });
+    }
   });
 
   it.skipIf(!process.env["SLIVER_LOCAL_E2E_BINARY"])("starts and probes disposable real macOS server and workers", async () => {
@@ -361,7 +363,9 @@ describe("LocalDeploymentService", () => {
     await fixture.service.stop({ id: builder.value.id, expectedRevision: snapshot.value.revision });
     snapshot = await fixture.service.getSnapshot();
     if (!snapshot.ok) throw new Error(snapshot.error);
-    await writeFile(join(fixture.root, "deployments", "deployments", builder.value.id, "bin", "sliver-server"), "changed binary");
+    const builderExecutable = fixture.started.find(({ id }) => id === builder.value.id)?.executable;
+    if (!builderExecutable) throw new Error("Missing staged builder executable");
+    await writeFile(builderExecutable, "changed binary");
     const restart = await fixture.service.start({ id: builder.value.id, expectedRevision: snapshot.value.revision });
     expect(restart).toMatchObject({ ok: false, error: expect.stringContaining("changed after installation") });
   });

@@ -117,7 +117,7 @@ function linuxRunner(home: string): {
 }
 
 describe("LocalDeploymentProcessManager", () => {
-  it("starts a GUI-scoped macOS job once and stops it on normal GUI exit", async () => {
+  it.skipIf(process.platform === "win32")("starts a GUI-scoped macOS job once and stops it on normal GUI exit", async () => {
     const fake = macRunner();
     const deployment = spec({ args: ["daemon", "--name", "local <one>&two"] });
     const manager = new LocalDeploymentProcessManager({
@@ -144,7 +144,7 @@ describe("LocalDeploymentProcessManager", () => {
     await manager.remove(deployment.id);
   });
 
-  it("keeps login-scoped macOS jobs running when GUI-scoped jobs stop", async () => {
+  it.skipIf(process.platform === "win32")("keeps login-scoped macOS jobs running when GUI-scoped jobs stop", async () => {
     const fake = macRunner();
     const deployment = spec({ startAtLogin: true, role: "crackstation" });
     const manager = new LocalDeploymentProcessManager({
@@ -164,7 +164,7 @@ describe("LocalDeploymentProcessManager", () => {
     await manager.remove(deployment.id);
   });
 
-  it("rejects changed ownership and a modified native service definition", async () => {
+  it.skipIf(process.platform === "win32")("rejects changed ownership and a modified native service definition", async () => {
     const fake = macRunner();
     const deployment = spec();
     const manager = new LocalDeploymentProcessManager({
@@ -187,7 +187,7 @@ describe("LocalDeploymentProcessManager", () => {
     await manager.remove(deployment.id);
   });
 
-  it("removes a new login definition when launchd rejects bootstrap", async () => {
+  it.skipIf(process.platform === "win32")("removes a new login definition when launchd rejects bootstrap", async () => {
     const fake = macRunner();
     const deployment = spec({ startAtLogin: true });
     const home = join(workspace, "home");
@@ -205,7 +205,7 @@ describe("LocalDeploymentProcessManager", () => {
     await manager.remove(deployment.id);
   });
 
-  it("registers and disables a Linux user service at login", async () => {
+  it.skipIf(process.platform === "win32")("registers and disables a Linux user service at login", async () => {
     const home = join(workspace, "home");
     const fake = linuxRunner(home);
     const deployment = spec({
