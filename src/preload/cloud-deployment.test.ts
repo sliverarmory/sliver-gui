@@ -202,16 +202,20 @@ describe("Cloud Deployment preload bridge", () => {
     expect(electronMocks.removeListener).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_EVENTS.installProgress, handler);
   });
 
-  it("passes through only bounded managed server logs", async () => {
+  it("passes through only bounded managed deployment logs", async () => {
     const bridge = electronMocks.exposeInMainWorld.mock.calls.find(([name]) => name === "localDeployment")?.[1];
     if (!bridge) throw new Error("Expected Local Deployment bridge");
     const local = bridge as unknown as LocalDeploymentAPI;
     const input = { id: "d9cc39f6-c167-4c7f-a74a-8340cf929bde" };
-    electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "server ready\n", truncated: false } });
-    await expect(local.getServerLogs(input)).resolves.toEqual({ ok: true, value: { text: "server ready\n", truncated: false } });
-    expect(electronMocks.invoke).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_INVOKE.getServerLogs, input);
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "worker ready\n", truncated: false } });
+    await expect(local.getLogs(input)).resolves.toEqual({ ok: true, value: { text: "worker ready\n", truncated: false } });
+    expect(electronMocks.invoke).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_INVOKE.getLogs, input);
     electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "x".repeat(128 * 1024 + 1), truncated: true } });
-    await expect(local.getServerLogs(input)).rejects.toThrow("Invalid local server log snapshot");
+    await expect(local.getLogs(input)).rejects.toThrow("Invalid local deployment log snapshot");
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "worker ready", truncated: false, path: "/private/log" } });
+    await expect(local.getLogs(input)).rejects.toThrow();
+    electronMocks.invoke.mockResolvedValueOnce({ ok: false, error: "Managed logs are unavailable" });
+    await expect(local.getLogs(input)).resolves.toEqual({ ok: false, error: "Managed logs are unavailable" });
   });
 
   it("opens a managed server config by ID without exposing a file path", async () => {

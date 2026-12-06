@@ -844,6 +844,7 @@
   }
 
   .app-content:has(> .targets-page[data-presentation="catalog"]),
+  .app-content:has(> .credentials-page),
   .app-content:has(> .operations-workspace),
   .app-content:has(> .websites-page) {
     overflow: hidden;
@@ -855,6 +856,46 @@
     min-height: 0;
     gap: 0;
     padding-top: 1rem;
+  }
+
+  .credentials-page {
+    height: 100%;
+    min-height: 0;
+    gap: 0;
+    padding-top: 1rem;
+  }
+
+  .credentials-page__tabs {
+    flex: 1;
+    min-height: 0;
+    gap: 0;
+  }
+
+  .credentials-page__tabs > .credentials-page__panel {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .credentials-page__tabs > .credentials-page__panel[inert] {
+    display: none;
+  }
+
+  .crack-workspace__tabs > .crack-workspace__panel[inert] {
+    display: none;
+  }
+
+  .credentials-page__viewport {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: 1rem 5rem;
+  }
+
+  .credentials-page__content {
+    gap: 1rem;
   }
 
   .operations-workspace > .operations-workspace__panel {

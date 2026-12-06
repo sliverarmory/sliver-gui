@@ -11,7 +11,7 @@ import {
   parseLocalDeploymentIdInput,
   parseLocalDeploymentPreflightInput,
   parseLocalServerConfigInput,
-  parseLocalServerLogsInput,
+  parseLocalDeploymentLogsInput,
   type LocalDeploymentAPI,
   type ConfigureLocalRemoteSshInput,
   type LocalRemoteSshKeySelection,
@@ -22,7 +22,7 @@ import type { TrustedWindowIdentity } from "./ipc.js";
 
 type MaybePromise<T> = T | Promise<T>;
 type LocalController = Pick<LocalDeploymentAPI,
-  "snapshot" | "getInstallProgress" | "getServerLogs" | "openServerConfig" |
+  "snapshot" | "getInstallProgress" | "getLogs" | "openServerConfig" |
   "preflight" | "create" | "start" | "stop" | "remove">;
 type LocalWindowAuthorizer = (identity: TrustedWindowIdentity, window: BrowserWindow) => boolean;
 export interface LocalRemoteSshSetupController {
@@ -48,9 +48,9 @@ export function registerLocalDeploymentIpcHandlers(
     noArguments, () => controller.snapshot());
   handle(LOCAL_DEPLOYMENT_IPC_INVOKE.getInstallProgress, exactRendererUrl, authorizeWindow,
     noArguments, () => controller.getInstallProgress());
-  handle(LOCAL_DEPLOYMENT_IPC_INVOKE.getServerLogs, exactRendererUrl, authorizeWindow,
-    (args) => tuple(parseLocalServerLogsInput(single(args))),
-    (input) => controller.getServerLogs(input));
+  handle(LOCAL_DEPLOYMENT_IPC_INVOKE.getLogs, exactRendererUrl, authorizeWindow,
+    (args) => tuple(parseLocalDeploymentLogsInput(single(args))),
+    (input) => controller.getLogs(input));
   handle(LOCAL_DEPLOYMENT_IPC_INVOKE.openServerConfig, exactRendererUrl, authorizeWindow,
     (args) => tuple(parseLocalServerConfigInput(single(args))),
     (input) => controller.openServerConfig(input));

@@ -32,12 +32,13 @@ runtime stdout after installation.
 
 After a successful install, the terminal closes to keep the detail view compact.
 **View installation output** reopens the transcript while it remains in the
-current GUI session. **View server logs** displays the latest 128 KiB of the
-managed server's private `sliver.log` in the same read-only terminal and
-refreshes it while open. ANSI colors are rendered in both views without showing
-raw escape codes. **Hide terminal** closes either view. Server logs are
-available for existing managed servers as well as new installs; worker logs
-are not exposed by this control.
+current GUI session. **View server logs**, **View builder logs**, and
+**View crackstation logs** display the latest 128 KiB of their managed process
+logs in the same read-only terminal and refresh while open. ANSI colors are
+rendered in the terminal without showing raw escape codes. **Hide terminal**
+closes the view. Logs are available for existing managed deployments as well as
+new installs. The Crackstation viewer reads its own log file; status lines
+written only to stdout are not captured.
 
 **Edit server config** opens the selected local server's private
 `server-root/configs/server.yaml` in a standalone Monaco window. The editor

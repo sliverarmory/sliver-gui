@@ -21,7 +21,9 @@ Font Awesome.
   interaction workspaces with Files, Processes, Environment, Registry, and
   Activity panels.
 - Generation, builds and profiles, jobs and listeners, Loot, and Credentials
-  views.
+  views. Credentials includes a [Crack workspace](docs/credential-cracking.md)
+  for selecting hashes, running jobs, monitoring results, and managing
+  Crackstation resources.
 - Hosted Websites with site creation/deletion, standalone Monaco text editing,
   file and recursive directory imports, content replacement/deletion, MIME
   updates, and save-copy actions directly from content rows or source previews.

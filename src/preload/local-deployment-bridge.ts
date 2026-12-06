@@ -5,7 +5,7 @@ import {
   parseLocalDeploymentInstallProgressSnapshot,
   parseLocalDeploymentSnapshot,
   parseLocalServerConfigInput,
-  parseLocalServerLogsSnapshot,
+  parseLocalDeploymentLogsSnapshot,
   type LocalDeploymentAPI,
 } from "../shared/local-deployment-contracts.js";
 
@@ -16,7 +16,7 @@ const CHANNELS = Object.freeze({
   openCloudDeploymentWindow: "sliver:local-deployment:cloud-window:open",
   snapshot: "sliver:local-deployment:snapshot:get",
   getInstallProgress: "sliver:local-deployment:install-progress:get",
-  getServerLogs: "sliver:local-deployment:server-logs:get",
+  getLogs: "sliver:local-deployment:logs:get",
   openServerConfig: "sliver:local-deployment:server-config:open",
   preflight: "sliver:local-deployment:preflight",
   create: "sliver:local-deployment:create",
@@ -36,12 +36,12 @@ export function exposeLocalDeploymentBridge(): void {
     openCloudDeploymentWindow: () => ipcRenderer.invoke(CHANNELS.openCloudDeploymentWindow),
     snapshot: () => ipcRenderer.invoke(CHANNELS.snapshot),
     getInstallProgress: () => ipcRenderer.invoke(CHANNELS.getInstallProgress),
-    getServerLogs: async (input) => {
-      const result: unknown = await ipcRenderer.invoke(CHANNELS.getServerLogs, input);
-      if (!result || typeof result !== "object" || !("ok" in result)) throw new TypeError("Invalid local server log response");
+    getLogs: async (input) => {
+      const result: unknown = await ipcRenderer.invoke(CHANNELS.getLogs, input);
+      if (!result || typeof result !== "object" || !("ok" in result)) throw new TypeError("Invalid local deployment log response");
       if (result.ok === false && "error" in result && typeof result.error === "string") return { ok: false, error: result.error };
-      if (result.ok === true && "value" in result) return { ok: true, value: parseLocalServerLogsSnapshot(result.value) };
-      throw new TypeError("Invalid local server log response");
+      if (result.ok === true && "value" in result) return { ok: true, value: parseLocalDeploymentLogsSnapshot(result.value) };
+      throw new TypeError("Invalid local deployment log response");
     },
     openServerConfig: (input) => ipcRenderer.invoke(CHANNELS.openServerConfig, parseLocalServerConfigInput(input)),
     preflight: (input) => ipcRenderer.invoke(CHANNELS.preflight, input),

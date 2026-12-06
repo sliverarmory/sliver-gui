@@ -6642,7 +6642,7 @@
     {
       "id": "server.crack",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -6827,12 +6827,12 @@
       "testIds": [
         "parity-contract:server.crack"
       ],
-      "notes": "Registered server workflow assigned to M6."
+      "notes": "Credentials Crack workspace implements the pinned root and descendants; live recovery verification awaits a benchmarked Crackstation."
     },
     {
       "id": "server.crack.benchmarks",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -6868,7 +6868,7 @@
     {
       "id": "server.crack.hcstat2",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -6902,7 +6902,7 @@
     {
       "id": "server.crack.hcstat2.add",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -6938,7 +6938,7 @@
     {
       "id": "server.crack.hcstat2.rm",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -6972,7 +6972,7 @@
     {
       "id": "server.crack.job",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7010,7 +7010,7 @@
     {
       "id": "server.crack.job.cancel",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7044,7 +7044,7 @@
     {
       "id": "server.crack.job.pause",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7078,7 +7078,7 @@
     {
       "id": "server.crack.job.resume",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7112,7 +7112,7 @@
     {
       "id": "server.crack.job.rm",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7146,7 +7146,7 @@
     {
       "id": "server.crack.jobs",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7182,7 +7182,7 @@
     {
       "id": "server.crack.rules",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7216,7 +7216,7 @@
     {
       "id": "server.crack.rules.add",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7252,7 +7252,7 @@
     {
       "id": "server.crack.rules.rm",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7286,7 +7286,7 @@
     {
       "id": "server.crack.stations",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7322,7 +7322,7 @@
     {
       "id": "server.crack.top",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7358,7 +7358,7 @@
     {
       "id": "server.crack.wordlists",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7392,7 +7392,7 @@
     {
       "id": "server.crack.wordlists.add",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [
@@ -7428,7 +7428,7 @@
     {
       "id": "server.crack.wordlists.rm",
       "operatorScope": true,
-      "status": "planned",
+      "status": "in-progress",
       "milestone": "M6",
       "restrictionReview": {
         "targetModes": [

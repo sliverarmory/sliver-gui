@@ -39,6 +39,7 @@ import {
 import { parseApplicationUpdateState } from "../shared/application-update-contracts.js";
 import { isResolvedApplicationIcon, parseApplicationSettingsState } from "../shared/application-settings-contracts.js";
 import { parseSliverReleaseDownloadEvent } from "../shared/release-contracts.js";
+import type { CrackDataKind, CrackFileUploadProgress } from "../shared/crack-contracts.js";
 import {
   STREAM_PROTOCOL_VERSION,
   isOpaqueStreamId,
@@ -290,6 +291,26 @@ const api: SliverDesktopAPI = {
     };
     ipcRenderer.on(IPC.releaseDownloadChanged, handler);
     return () => ipcRenderer.removeListener(IPC.releaseDownloadChanged, handler);
+  },
+  onCrackFileUploadProgress: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: CrackFileUploadProgress): void => {
+      if (
+        value && (value.kind === "wordlist" || value.kind === "rules" || value.kind === "hcstat2") &&
+        typeof value.fileName === "string" && Number.isSafeInteger(value.sentBytes) &&
+        Number.isSafeInteger(value.totalBytes) && value.sentBytes >= 0 &&
+        value.totalBytes >= value.sentBytes &&
+        (value.state === "uploading" || value.state === "complete" || value.state === "failed" || value.state === "unknown")
+      ) listener(value);
+    };
+    ipcRenderer.on(IPC.crackFileUploadProgress, handler);
+    return () => ipcRenderer.removeListener(IPC.crackFileUploadProgress, handler);
+  },
+  onCrackDataChanged: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, kind: CrackDataKind): void => {
+      if (kind === "jobs" || kind === "credentials" || kind === "stations" || kind === "files") listener(kind);
+    };
+    ipcRenderer.on(IPC.crackDataChanged, handler);
+    return () => ipcRenderer.removeListener(IPC.crackDataChanged, handler);
   },
   onApplicationUpdateChanged: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, value: unknown) => {

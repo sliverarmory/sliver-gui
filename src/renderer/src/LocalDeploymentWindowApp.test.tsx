@@ -62,7 +62,7 @@ const api: LocalDeploymentAPI = {
   configureRemoteSsh: vi.fn(async () => ({ ok: true as const })),
   snapshot: vi.fn(async () => ({ ok: true as const, value: currentSnapshot })),
   getInstallProgress: vi.fn(async () => ({ ok: true as const, value: { sessions: [] } })),
-  getServerLogs: vi.fn(async () => ({ ok: true as const, value: { text: "Server started\n", truncated: false } })),
+  getLogs: vi.fn(async () => ({ ok: true as const, value: { text: "Server started\n", truncated: false } })),
   openServerConfig: vi.fn(async () => ({ ok: true as const })),
   preflight: vi.fn(async () => ({ ok: true as const, value: serverPreflight })),
   create: vi.fn(async () => ({ ok: true as const, value: server })),
@@ -84,7 +84,7 @@ beforeEach(() => {
   changedListener = undefined;
   progressListener = undefined;
   for (const method of [api.snapshot, api.preflight, api.chooseSshPrivateKey, api.configureRemoteSsh,
-    api.create, api.start, api.stop, api.remove, api.onChanged, api.getInstallProgress, api.getServerLogs,
+    api.create, api.start, api.stop, api.remove, api.onChanged, api.getInstallProgress, api.getLogs,
     api.openServerConfig, api.onInstallProgress]) {
     vi.mocked(method).mockClear();
   }
@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.mocked(api.configureRemoteSsh).mockResolvedValue({ ok: true });
   vi.mocked(api.create).mockResolvedValue({ ok: true, value: server });
   vi.mocked(api.getInstallProgress).mockResolvedValue({ ok: true, value: { sessions: [] } });
-  vi.mocked(api.getServerLogs).mockResolvedValue({ ok: true, value: { text: "Server started\n", truncated: false } });
+  vi.mocked(api.getLogs).mockResolvedValue({ ok: true, value: { text: "Server started\n", truncated: false } });
   vi.mocked(api.openServerConfig).mockResolvedValue({ ok: true });
   vi.mocked(api.start).mockResolvedValue({ ok: true, value: server });
   vi.mocked(api.stop).mockResolvedValue({ ok: true, value: server });
@@ -234,7 +234,7 @@ describe("LocalDeploymentWindowApp", () => {
     await user.click(within(details).getByRole("button", { name: "View installation output" }));
     expect(within(details).getByRole("log", { name: "Deployment output" })).toHaveTextContent("Downloading release");
     await user.click(within(details).getByRole("button", { name: "View server logs" }));
-    await waitFor(() => expect(api.getServerLogs).toHaveBeenCalledWith({ id: SERVER_ID }));
+    await waitFor(() => expect(api.getLogs).toHaveBeenCalledWith({ id: SERVER_ID }));
     expect(within(details).getByRole("log", { name: "Server logs" })).toHaveTextContent("Server started");
     expect(within(details).getByRole("log", { name: "Server logs" })).not.toHaveTextContent("Downloading release");
     await user.click(within(details).getByRole("button", { name: "Hide terminal" }));
@@ -417,6 +417,77 @@ describe("LocalDeploymentWindowApp", () => {
     expect(screen.getByRole("button", { name: "View details" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "View details" }));
     expect(within(screen.getByRole("region", { name: "Deployment details" })).queryByRole("log")).not.toBeInTheDocument();
+  });
+
+  it("never displays another deployment's logs while loading a selected worker", async () => {
+    const user = userEvent.setup();
+    const worker: LocalDeploymentRecord = {
+      ...server,
+      id: WORKER_ID,
+      kind: "builder",
+      name: "Local builder",
+      targetName: "Remote control",
+      multiplayerPort: null,
+    };
+    currentSnapshot = { ...emptySnapshot, records: [server, worker] };
+    let resolveWorker: ((result: Awaited<ReturnType<LocalDeploymentAPI["getLogs"]>>) => void) | undefined;
+    vi.mocked(api.getLogs).mockImplementation(({ id }) => id === SERVER_ID
+      ? Promise.resolve({ ok: true, value: { text: "Server only log\n", truncated: false } })
+      : new Promise((resolve) => { resolveWorker = resolve; }));
+    render(<LocalDeploymentWindowApp />);
+
+    const serverCard = (await screen.findByRole("heading", { name: "Local control" })).closest<HTMLElement>('[data-slot="card"]');
+    if (!serverCard) throw new Error("Missing server card");
+    await user.click(within(serverCard).getByRole("button", { name: "View details" }));
+    let details = screen.getByRole("region", { name: "Deployment details" });
+    await user.click(within(details).getByRole("button", { name: "View server logs" }));
+    expect(await within(details).findByRole("log", { name: "Server logs" })).toHaveTextContent("Server only log");
+    await user.click(within(details).getByRole("button", { name: "Back to deployments" }));
+
+    const workerCard = screen.getByRole("heading", { name: "Local builder" }).closest<HTMLElement>('[data-slot="card"]');
+    if (!workerCard) throw new Error("Missing worker card");
+    await user.click(within(workerCard).getByRole("button", { name: "View details" }));
+    details = screen.getByRole("region", { name: "Deployment details" });
+    await user.click(within(details).getByRole("button", { name: "View builder logs" }));
+    const workerLog = within(details).getByRole("log", { name: "Builder logs" });
+    expect(workerLog).not.toHaveTextContent("Server only log");
+    expect(workerLog).toHaveTextContent("Loading logs…");
+
+    await act(async () => {
+      resolveWorker?.({ ok: true, value: { text: "Builder only log\n", truncated: false } });
+    });
+    expect(workerLog).toHaveTextContent("Builder only log");
+    expect(workerLog).not.toHaveTextContent("Server only log");
+  });
+
+  it.each([
+    ["builder", "Builder", "View builder logs", "Builder logs"],
+    ["crackstation", "Crackstation", "View crackstation logs", "Crackstation logs"],
+  ] as const)("shows read-only logs for an existing %s", async (kind, name, viewLogs, logTitle) => {
+    const user = userEvent.setup();
+    const worker: LocalDeploymentRecord = {
+      ...server,
+      id: WORKER_ID,
+      kind,
+      name,
+      targetName: "Remote control",
+      multiplayerPort: null,
+    };
+    currentSnapshot = { ...emptySnapshot, records: [worker] };
+    vi.mocked(api.getLogs).mockResolvedValue({ ok: true, value: { text: "Worker started\n", truncated: true } });
+    render(<LocalDeploymentWindowApp />);
+    await user.click(await screen.findByRole("button", { name: "View details" }));
+
+    const details = screen.getByRole("region", { name: "Deployment details" });
+    expect(within(details).queryByRole("button", { name: "View server logs" })).not.toBeInTheDocument();
+    await user.click(within(details).getByRole("button", { name: viewLogs }));
+    await waitFor(() => expect(api.getLogs).toHaveBeenCalledWith({ id: WORKER_ID }));
+    const log = within(details).getByRole("log", { name: logTitle });
+    expect(log).toHaveTextContent("Worker started");
+    expect(log.querySelector("input, textarea, [contenteditable='true']")).toBeNull();
+    expect(within(details).getByText("Showing the latest logs.")).toBeInTheDocument();
+    await user.click(within(details).getByRole("button", { name: "Hide terminal" }));
+    expect(within(details).queryByRole("log")).not.toBeInTheDocument();
   });
 
   it("keeps installation details and the failure visible when installation fails", async () => {

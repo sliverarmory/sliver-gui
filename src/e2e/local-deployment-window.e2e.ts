@@ -244,6 +244,24 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     await editor.getByText("Saved", { exact: true }).waitFor();
     assert.equal(await readFile(serverConfigPath, "utf8"), updatedServerConfig,
       "Monaco saves the selected local server config");
+
+    await manager.bringToFront();
+    await details.getByRole("button", { name: "Back to deployments" }).click();
+    for (const [kind, index] of [["builder", 1], ["crackstation", 2]] as const) {
+      const worker = await application.evaluate((_electron, workerKind) =>
+        globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__!.addWorker(workerKind), kind);
+      await manager.getByRole("button", { name: "View details" }).nth(index).click();
+      const workerDetails = manager.getByRole("region", { name: "Deployment details" });
+      const label = kind === "builder" ? "Builder" : "Crackstation";
+      await workerDetails.getByRole("button", { name: `View ${kind} logs` }).click();
+      const workerLog = workerDetails.getByRole("log", { name: `${label} logs` });
+      await workerLog.getByText(`${worker.name} runtime started`).waitFor();
+      assert.equal(await workerLog.getAttribute("contenteditable"), null, "worker logs must be read-only");
+      await application.evaluate((_electron, id) =>
+        globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__!.appendWorkerLog(id, "Worker heartbeat"), worker.id);
+      await workerLog.getByText("Worker heartbeat").waitFor();
+      await workerDetails.getByRole("button", { name: "Back to deployments" }).click();
+    }
     assert.deepEqual(rendererErrors, []);
   } catch (error) {
     failure = error;
@@ -352,7 +370,7 @@ async function assertDeploymentWindowIsolation(application: ElectronApplication,
     };
   });
   assert.deepEqual(bridge, {
-    methods: ["chooseSshPrivateKey", "configureRemoteSsh", "create", "getApplicationSettings", "getInstallProgress", "getServerLogs",
+    methods: ["chooseSshPrivateKey", "configureRemoteSsh", "create", "getApplicationSettings", "getInstallProgress", "getLogs",
       "onApplicationSettingsChanged", "onChanged", "onInstallProgress", "openCloudDeploymentWindow", "preflight",
       "openServerConfig", "remove", "snapshot", "start", "stop"].sort(),
     hasSliver: false, hasCloudDeployment: true, hasDeploymentManager: true, bridgesFrozen: true,

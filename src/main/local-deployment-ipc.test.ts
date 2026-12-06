@@ -38,7 +38,7 @@ function controller() {
   return {
     snapshot: vi.fn(async () => ({ ok: true as const, value: { v: 1 as const, revision: 0, records: [], currentTarget: { status: "none" as const, reason: "offline" } } })),
     getInstallProgress: vi.fn(async () => ({ ok: true as const, value: { sessions: [] } })),
-    getServerLogs: vi.fn(async () => ({ ok: true as const, value: { text: "server ready\n", truncated: false } })),
+    getLogs: vi.fn(async () => ({ ok: true as const, value: { text: "worker ready\n", truncated: false } })),
     openServerConfig: vi.fn(async () => ({ ok: true as const })),
     preflight: vi.fn(async () => ({ ok: false as const, error: "offline" })),
     create: vi.fn(async () => ({ ok: false as const, error: "offline" })),
@@ -89,16 +89,19 @@ describe("Local Deployment IPC boundary", () => {
     expect(local.openServerConfig).toHaveBeenCalledOnce();
   });
 
-  it("only reads logs for a validated deployment ID from the trusted main frame", async () => {
+  it("only reads managed deployment logs for a validated ID from the trusted main frame", async () => {
     const { local } = register();
-    const channel = LOCAL_DEPLOYMENT_IPC_INVOKE.getServerLogs;
+    const channel = LOCAL_DEPLOYMENT_IPC_INVOKE.getLogs;
     const input = { id: "d9cc39f6-c167-4c7f-a74a-8340cf929bde" };
-    await expect(invoke(channel, event(), input)).resolves.toMatchObject({ ok: true, value: { text: "server ready\n" } });
-    expect(local.getServerLogs).toHaveBeenCalledExactlyOnceWith(input);
+    expect(channel).toBe("sliver:local-deployment:logs:get");
+    await expect(invoke(channel, event(), input)).resolves.toMatchObject({ ok: true, value: { text: "worker ready\n" } });
+    expect(local.getLogs).toHaveBeenCalledExactlyOnceWith(input);
     await expect(invoke(channel, event(), { id: "../../secret" })).resolves.toEqual(REJECTED);
     await expect(invoke(channel, event(), { ...input, path: "/private/secret" })).resolves.toEqual(REJECTED);
     await expect(invoke(channel, event(URL, "child"), input)).resolves.toEqual(REJECTED);
-    expect(local.getServerLogs).toHaveBeenCalledTimes(1);
+    electronMocks.fromWebContents.mockReturnValueOnce({});
+    await expect(invoke(channel, event(), input)).resolves.toEqual(REJECTED);
+    expect(local.getLogs).toHaveBeenCalledTimes(1);
   });
 
   it("exposes install progress only to the current Deployment main frame with no arguments", async () => {

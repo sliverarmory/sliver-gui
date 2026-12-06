@@ -179,7 +179,7 @@ async function waitForServerLogLine(manager: Page): Promise<string> {
       if (!state.ok) return state;
       const server = state.value.records.find((record) => record.kind === "server");
       if (!server) throw new Error("The live Local Deployment server is missing");
-      return api.getServerLogs({ id: server.id });
+      return api.getLogs({ id: server.id });
     });
     if (!logs.ok) throw new Error(`Unable to read live server logs: ${logs.error}`);
     const line = stripVTControlCharacters(logs.value.text).split(/\r?\n/u)

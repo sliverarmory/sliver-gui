@@ -4,7 +4,7 @@ import type { ApplicationSettingsState } from "./application-settings-contracts.
 export const LOCAL_DEPLOYMENT_IPC_INVOKE = {
   getApplicationSettings: "sliver:local-deployment:application-settings:get",
   getInstallProgress: "sliver:local-deployment:install-progress:get",
-  getServerLogs: "sliver:local-deployment:server-logs:get",
+  getLogs: "sliver:local-deployment:logs:get",
   openServerConfig: "sliver:local-deployment:server-config:open",
   openCloudDeploymentWindow: "sliver:local-deployment:cloud-window:open",
   snapshot: "sliver:local-deployment:snapshot:get",
@@ -47,13 +47,13 @@ export interface LocalDeploymentInstallProgressSnapshot {
   readonly sessions: readonly LocalDeploymentInstallProgress[];
 }
 
-/** Tail of a managed Sliver server's own runtime log; no path crosses IPC. */
-export interface LocalServerLogsSnapshot {
+/** Tail of a managed local deployment's runtime log; no path crosses IPC. */
+export interface LocalDeploymentLogsSnapshot {
   readonly text: string;
   readonly truncated: boolean;
 }
 
-export interface LocalServerLogsInput {
+export interface LocalDeploymentLogsInput {
   readonly id: string;
 }
 
@@ -152,7 +152,7 @@ export interface ConfigureLocalRemoteSshInput {
 export interface LocalDeploymentAPI {
   getApplicationSettings(): Promise<ApplicationSettingsState>;
   getInstallProgress(): Promise<OperationResult<LocalDeploymentInstallProgressSnapshot>>;
-  getServerLogs(input: LocalServerLogsInput): Promise<OperationResult<LocalServerLogsSnapshot>>;
+  getLogs(input: LocalDeploymentLogsInput): Promise<OperationResult<LocalDeploymentLogsSnapshot>>;
   openServerConfig(input: LocalServerConfigInput): Promise<OperationResult>;
   openCloudDeploymentWindow(): Promise<OperationResult>;
   snapshot(): Promise<OperationResult<LocalDeploymentSnapshot>>;
@@ -229,9 +229,9 @@ export function isLocalDeploymentId(value: unknown): value is string {
   return typeof value === "string" && UUID_V4.test(value);
 }
 
-export function parseLocalServerLogsInput(value: unknown): LocalServerLogsInput {
+export function parseLocalDeploymentLogsInput(value: unknown): LocalDeploymentLogsInput {
   const input = exactRecord(value, ["id"]);
-  if (!isLocalDeploymentId(input["id"])) throw new TypeError("Invalid local server log request");
+  if (!isLocalDeploymentId(input["id"])) throw new TypeError("Invalid local deployment log request");
   return { id: input["id"] };
 }
 
@@ -241,11 +241,11 @@ export function parseLocalServerConfigInput(value: unknown): LocalServerConfigIn
   return { id: input["id"] };
 }
 
-export function parseLocalServerLogsSnapshot(value: unknown): LocalServerLogsSnapshot {
+export function parseLocalDeploymentLogsSnapshot(value: unknown): LocalDeploymentLogsSnapshot {
   const input = exactRecord(value, ["text", "truncated"]);
   if (typeof input["text"] !== "string" || input["text"].length > 128 * 1024 ||
     typeof input["truncated"] !== "boolean") {
-    throw new TypeError("Invalid local server log snapshot");
+    throw new TypeError("Invalid local deployment log snapshot");
   }
   return { text: input["text"], truncated: input["truncated"] };
 }

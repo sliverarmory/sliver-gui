@@ -18,10 +18,12 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   });
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
 });
 
 afterAll(() => {
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
 
 afterEach(() => {
@@ -184,6 +186,138 @@ describe("CredentialsPage", () => {
     await waitFor(() => expect(deleteCredential).toHaveBeenCalledExactlyOnceWith(CREDENTIAL_ID));
     expect(onInventoryChanged).toHaveBeenCalledOnce();
   });
+
+  it("keeps selected hashes across Crack picker searches and clears them after a backend change", async () => {
+    const user = userEvent.setup();
+    const secondId = "71b9a0d8-d280-46ba-aacf-189008e66ab0";
+    const alice = { ...credentialPage().items[0]!, hashType: 0, hashTypeName: "MD5", isCracked: false, hasPlaintext: false };
+    const bob = { ...alice, id: secondId, username: "bob" };
+    const listCredentials = vi.fn().mockImplementation(async (input: { query: string }) => ({
+      ok: true as const,
+      value: { ...credentialPage(), items: input.query === "bob" ? [bob] : [alice], page: { limit: 100, total: 1, truncated: false } },
+    }));
+    installAPI({
+      listCredentials,
+      listCrackStations: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      listCrackFiles: vi.fn().mockResolvedValue({ ok: true, value: { items: [], currentDiskUsage: "0", maxDiskUsage: "1024" } }),
+    });
+    const snapshot = connectedSnapshot();
+    const view = render(<CredentialsPage snapshot={snapshot} />);
+    await user.click(screen.getByRole("tab", { name: "Crack" }));
+    expect(screen.getByRole("tab", { name: "Crack" })).toHaveAttribute("aria-selected", "true");
+    const picker = screen.getByRole("grid", { name: "Crack credential picker" });
+    await waitFor(() => expect(within(picker).getAllByRole("checkbox")).toHaveLength(2));
+    await user.click(within(picker).getAllByRole("checkbox")[1]!);
+    expect(screen.getByRole("button", { name: "Remove from run: alice" })).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox", { name: "Search credentials" }), "bob");
+    await waitFor(() => expect(within(picker).getByText("bob")).toBeInTheDocument());
+    await user.click(within(picker).getAllByRole("checkbox")[1]!);
+    expect(screen.getByRole("button", { name: "Remove from run: alice" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove from run: bob" })).toBeInTheDocument();
+    expect(listCredentials).toHaveBeenCalledWith({ query: "bob", kind: "hash", limit: 100 });
+
+    const nextSnapshot = connectedSnapshot();
+    nextSnapshot.connection.epoch = 8;
+    view.rerender(<CredentialsPage snapshot={nextSnapshot} />);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Inventory" })).toHaveAttribute("aria-selected", "true"));
+    await user.click(screen.getByRole("tab", { name: "Crack" }));
+    expect(screen.queryByRole("button", { name: "Remove from run: alice" })).not.toBeInTheDocument();
+  });
+
+  it("selects only compatible hashes with the Crack picker select-all checkbox", async () => {
+    const user = userEvent.setup();
+    const alice = { ...credentialPage().items[0]!, hashType: 0, hashTypeName: "MD5", isCracked: false, hasPlaintext: false };
+    const bob = { ...alice, id: "71b9a0d8-d280-46ba-aacf-189008e66ab0", username: "bob", hashType: 1000, hashTypeName: "NTLM" };
+    installAPI({
+      listCredentials: vi.fn().mockResolvedValue({ ok: true, value: { ...credentialPage(), items: [alice, bob], page: { limit: 100, total: 2, truncated: false } } }),
+      listCrackStations: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      listCrackFiles: vi.fn().mockResolvedValue({ ok: true, value: { items: [], currentDiskUsage: "0", maxDiskUsage: "1024" } }),
+    });
+    render(<CredentialsPage snapshot={connectedSnapshot()} />);
+    await user.click(screen.getByRole("tab", { name: "Crack" }));
+    const picker = screen.getByRole("grid", { name: "Crack credential picker" });
+    await waitFor(() => expect(within(picker).getAllByRole("checkbox")).toHaveLength(3));
+    await user.click(within(picker).getByLabelText("Select all"));
+    expect(screen.getByRole("button", { name: "Remove from run: alice" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove from run: bob" })).not.toBeInTheDocument();
+  });
+
+  it("retains selected credential IDs while loading another Crack picker page", async () => {
+    const user = userEvent.setup();
+    const alice = { ...credentialPage().items[0]!, hashType: 0, hashTypeName: "MD5", isCracked: false, hasPlaintext: false };
+    const bob = { ...alice, id: "71b9a0d8-d280-46ba-aacf-189008e66ab0", username: "bob" };
+    const listCredentials = vi.fn().mockImplementation(async (input: { kind?: string; cursor?: string }) => ({
+      ok: true as const,
+      value: {
+        ...credentialPage(),
+        items: input.cursor ? [bob] : [alice],
+        page: { limit: 100, total: 2, truncated: !input.cursor, ...(input.cursor ? {} : { nextCursor: "page-two" }) },
+      },
+    }));
+    installAPI({
+      listCredentials,
+      listCrackStations: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      listCrackFiles: vi.fn().mockResolvedValue({ ok: true, value: { items: [], currentDiskUsage: "0", maxDiskUsage: "1024" } }),
+    });
+    render(<CredentialsPage snapshot={connectedSnapshot()} />);
+    await user.click(screen.getByRole("tab", { name: "Crack" }));
+    const picker = screen.getByRole("grid", { name: "Crack credential picker" });
+    await waitFor(() => expect(within(picker).getAllByRole("checkbox")).toHaveLength(2));
+    await user.click(within(picker).getAllByRole("checkbox")[1]!);
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(within(picker).getByText("bob")).toBeInTheDocument());
+    await user.click(within(picker).getAllByRole("checkbox")[2]!);
+    expect(screen.getByRole("button", { name: "Remove from run: alice" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove from run: bob" })).toBeInTheDocument();
+    expect(listCredentials).toHaveBeenCalledWith({ query: "", kind: "hash", cursor: "page-two", limit: 100 });
+  });
+
+  it("keeps Crack entry controls out of Inventory and credential details", async () => {
+    const user = userEvent.setup();
+    installAPI({ listCredentials: vi.fn().mockResolvedValue({ ok: true, value: credentialPage() }) });
+    render(<CredentialsPage snapshot={connectedSnapshot()} />);
+    const inventory = await screen.findByRole("grid", { name: "Sliver credentials" });
+    await waitFor(() => expect(within(inventory).getByText("alice")).toBeInTheDocument());
+    expect(within(inventory).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to run" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "View credential" }));
+    const dialog = await screen.findByRole("dialog", { name: /alice/ });
+    expect(within(dialog).queryByRole("button", { name: "Add to run" })).not.toBeInTheDocument();
+  });
+
+  it("accepts explicit MD5 hash type zero and reviews selected IDs before a crack run", async () => {
+    const user = userEvent.setup();
+    const credential = { ...credentialPage().items[0]!, hashType: 0, hashTypeName: "MD5", isCracked: false, hasPlaintext: false };
+    const previewCrackCredentials = vi.fn().mockResolvedValue({ ok: true, value: {
+      requestedIds: 1, matchedCredentials: 1, eligibleCredentials: 1, excludedNoHash: 0,
+      excludedAlreadyCracked: 0, mismatchedHashType: 0, missingIds: [],
+    } });
+    const executeCrack = vi.fn().mockResolvedValue({ ok: true, value: { keyspace: "", job: {
+      id: "beb9e40b-dddc-489a-9c53-88db7325ca59", status: "in-progress", createdAt: "", updatedAt: "", completedAt: "", resultCount: "0", keyspace: "", error: "",
+    } } });
+    installAPI({
+      listCredentials: vi.fn().mockResolvedValue({ ok: true, value: { ...credentialPage(), items: [credential], hashTypes: [{ value: 0, name: "MD5", label: "MD5" }] } }),
+      listCrackStations: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      listCrackFiles: vi.fn().mockResolvedValue({ ok: true, value: { items: [], currentDiskUsage: "0", maxDiskUsage: "1024" } }),
+      previewCrackCredentials,
+      executeCrack,
+      listCrackJobs: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      getCrackTop: vi.fn().mockResolvedValue({ ok: true, value: { observedAt: "", jobs: [], stations: [] } }),
+    });
+    render(<CredentialsPage snapshot={connectedSnapshot()} />);
+    await user.click(screen.getByRole("tab", { name: "Crack" }));
+    const picker = screen.getByRole("grid", { name: "Crack credential picker" });
+    await waitFor(() => expect(within(picker).getAllByRole("checkbox")).toHaveLength(2));
+    await user.click(within(picker).getAllByRole("checkbox")[1]!);
+    await user.type(screen.getByRole("textbox", { name: "Mask" }), "?d?d?d");
+    await user.click(screen.getByRole("button", { name: "Review run" }));
+    expect(previewCrackCredentials).toHaveBeenCalledWith({ credentialIds: [CREDENTIAL_ID], hashType: 0, includeCracked: false });
+    await user.click(within(await screen.findByRole("dialog", { name: "Review crack run" })).getByRole("button", { name: "Start crack run" }));
+    await waitFor(() => expect(executeCrack).toHaveBeenCalledWith(expect.objectContaining({
+      credentialIds: [CREDENTIAL_ID], hashType: 0, options: expect.objectContaining({ input: ["?d?d?d"] }),
+    })));
+  });
 });
 
 function connectedSnapshot() {
@@ -221,6 +355,6 @@ function credentialPage(): CredentialCatalogPage {
 function installAPI(methods: Partial<SliverDesktopAPI>): void {
   Object.defineProperty(window, "sliver", {
     configurable: true,
-    value: methods as SliverDesktopAPI,
+    value: { onCrackDataChanged: vi.fn(() => vi.fn()), ...methods } as SliverDesktopAPI,
   });
 }

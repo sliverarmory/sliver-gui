@@ -204,6 +204,32 @@ import {
   type RenameLootInput,
   type RevealCredentialSecretInput,
 } from "../shared/operator-data-contracts.js";
+import type {
+  CrackBenchmarkSummary,
+  CrackCredentialPreview,
+  CrackCredentialSelection,
+  CrackDataKind,
+  CrackExecutionResult,
+  CrackFileAddInput,
+  CrackFileAddResult,
+  CrackFileCatalog,
+  CrackFileKind,
+  CrackFileRemoveInput,
+  CrackJobControlInput,
+  CrackJobDetail,
+  CrackJobSummary,
+  CrackKeyboardMappingSelection,
+  CrackResultClipboardResult,
+  CrackResultReveal,
+  CrackResultRevealInput,
+  CrackRunInput,
+  CrackStationSummary,
+  CrackTopSnapshot,
+  CrackTimeoutInput,
+} from "../shared/crack-contracts.js";
+import * as crackService from "./crack-service.js";
+import { uploadCrackFileFromPath } from "./crack-file-upload.js";
+import { crackMutationError, crackMutationOutcomeUnknown } from "./crack-errors.js";
 import {
   artifactFormatFromProto,
   buildImplantConfig,
@@ -759,6 +785,10 @@ export class ConnectionRegistry {
   private dotNetExecutionHistoryOutputBytes = 0;
   private credentialClipboard?: CredentialClipboardState;
   private credentialClipboardTail: Promise<void> = Promise.resolve();
+  private readonly crackKeyboardMappings = new Map<number, {
+    token: string; name: string; data: Buffer; pool: BackendPool; epoch: number; timer: NodeJS.Timeout;
+  }>();
+  private readonly crackUploads = new Map<number, { cancelled: boolean }>();
   private websitePreviews: WebsitePreviewController | undefined;
 
   private readonly configStore: OperatorConfigStore;
@@ -907,6 +937,9 @@ export class ConnectionRegistry {
 
   async unregisterWindow(contentsId: number): Promise<void> {
     this.websitePreviews?.closeOwner(contentsId);
+    this.clearCrackKeyboardMapping(contentsId);
+    const crackUpload = this.crackUploads.get(contentsId);
+    if (crackUpload) crackUpload.cancelled = true;
     const context = this.windows.get(contentsId);
     this.windows.delete(contentsId);
     if (this.windows.size === 0) this.savedConfigWatcher.stop();
@@ -1226,6 +1259,9 @@ export class ConnectionRegistry {
 
   async disconnect(contentsId: number): Promise<OperationResult<SliverSnapshot>> {
     this.websitePreviews?.closeOwner(contentsId);
+    this.clearCrackKeyboardMapping(contentsId);
+    const crackUpload = this.crackUploads.get(contentsId);
+    if (crackUpload) crackUpload.cancelled = true;
     const context = this.requireWindow(contentsId);
     await this.streams.closeWindow(contentsId, "backend-disconnected").catch(() => undefined);
     context.connectionAttempt += 1;
@@ -8287,6 +8323,181 @@ export class ConnectionRegistry {
     return { ok: true };
   }
 
+  async previewCrackCredentials(contentsId: number, input: CrackCredentialSelection): Promise<OperationResult<CrackCredentialPreview>> {
+    return this.withPool(contentsId, async (pool, assertBinding) => {
+      const preview = await crackService.previewCrackCredentials(pool.client, input);
+      assertBinding();
+      return preview;
+    });
+  }
+
+  async executeCrack(contentsId: number, input: CrackRunInput): Promise<OperationResult<CrackExecutionResult>> {
+    return this.withPool(contentsId, async (pool, assertBinding) => {
+      const mappingToken = input.options["keyboard-layout-mapping"];
+      const mapping = typeof mappingToken === "string" ? this.crackKeyboardMappings.get(contentsId) : undefined;
+      if (mappingToken !== undefined && (!mapping || mapping.token !== mappingToken || mapping.pool !== pool || mapping.epoch !== pool.epoch)) {
+        throw new Error("The keyboard layout mapping changed; select it again");
+      }
+      try {
+        const result = await crackService.executeCrack(pool.client, input, mapping?.data);
+        if (result.job) assertCrackMutationBinding(assertBinding, "Crack submission", "refresh jobs");
+        else assertBinding();
+        if (result.job) this.broadcastCrackDataChanged(pool.key, pool.epoch, "jobs");
+        return result;
+      } finally { if (mapping) this.clearCrackKeyboardMapping(contentsId); }
+    }, false);
+  }
+
+  async selectCrackKeyboardMapping(sender: WebContents): Promise<OperationResult<CrackKeyboardMappingSelection | null>> {
+    return this.withPool(sender.id, async (pool, assertBinding) => {
+      const selection = await dialog.showOpenDialog(requireOwnerWindow(sender), {
+        title: "Select keyboard layout mapping",
+        properties: ["openFile"],
+      });
+      assertBinding();
+      if (selection.canceled || selection.filePaths.length !== 1) return null;
+      const filePath = selection.filePaths[0]!;
+      const loaded = await readBoundedRegularFile(filePath, { label: "Keyboard layout mapping", maxBytes: 1024 * 1024 });
+      try {
+        assertBinding();
+        if (loaded.data.length === 0) throw new Error("Keyboard layout mapping cannot be empty");
+        const token = randomUUID();
+        const name = safeArtifactFileName(basename(filePath));
+        this.clearCrackKeyboardMapping(sender.id);
+        const timer = setTimeout(() => this.clearCrackKeyboardMapping(sender.id, token), 5 * 60_000);
+        timer.unref?.();
+        this.crackKeyboardMappings.set(sender.id, { token, name, data: loaded.data, pool, epoch: pool.epoch, timer });
+        return { token, name };
+      } catch (error) { loaded.data.fill(0); throw error; }
+    });
+  }
+
+  private clearCrackKeyboardMapping(contentsId: number, expectedToken?: string): void {
+    const mapping = this.crackKeyboardMappings.get(contentsId);
+    if (!mapping || (expectedToken && mapping.token !== expectedToken)) return;
+    clearTimeout(mapping.timer);
+    mapping.data.fill(0);
+    this.crackKeyboardMappings.delete(contentsId);
+  }
+
+  async listCrackJobs(contentsId: number, input: CrackTimeoutInput = {}): Promise<OperationResult<CrackJobSummary[]>> {
+    return this.withPool(contentsId, async (pool) => crackService.listCrackJobs(pool.client, input.timeoutSeconds));
+  }
+
+  async getCrackJob(contentsId: number, id: string, input: CrackTimeoutInput = {}): Promise<OperationResult<CrackJobDetail>> {
+    return this.withPool(contentsId, async (pool) => crackService.getCrackJob(pool.client, id, input.timeoutSeconds));
+  }
+
+  async controlCrackJob(contentsId: number, input: CrackJobControlInput): Promise<OperationResult<CrackJobSummary | undefined>> {
+    return this.withPool(contentsId, async (pool, assertBinding) => {
+      const result = await crackService.controlCrackJob(pool.client, input.action, input.id);
+      assertCrackMutationBinding(assertBinding, "Crack job action", "refresh the job");
+      this.broadcastCrackDataChanged(pool.key, pool.epoch, "jobs");
+      return result;
+    }, false);
+  }
+
+  async getCrackTop(contentsId: number): Promise<OperationResult<CrackTopSnapshot>> {
+    return this.withPool(contentsId, async (pool) => crackService.getCrackTop(pool.client));
+  }
+
+  async listCrackStations(contentsId: number): Promise<OperationResult<CrackStationSummary[]>> {
+    return this.withPool(contentsId, async (pool) => crackService.listCrackStations(pool.client));
+  }
+
+  async listCrackBenchmarks(contentsId: number, input: { all?: boolean }): Promise<OperationResult<CrackBenchmarkSummary[]>> {
+    return this.withPool(contentsId, async (pool) => crackService.listCrackBenchmarks(pool.client, input.all ?? false));
+  }
+
+  async listCrackFiles(contentsId: number, kind: CrackFileKind): Promise<OperationResult<CrackFileCatalog>> {
+    return this.withPool(contentsId, async (pool) => crackService.listCrackFiles(pool.client, kind));
+  }
+
+  async addCrackFile(sender: WebContents, input: CrackFileAddInput): Promise<OperationResult<CrackFileAddResult>> {
+    return this.withPool(sender.id, async (pool, assertBinding) => {
+      if (this.crackUploads.has(sender.id)) throw new Error("A crack file upload is already active in this window");
+      const state = { cancelled: false };
+      this.crackUploads.set(sender.id, state);
+      const emit = (event: import("../shared/crack-contracts.js").CrackFileUploadProgress): void => {
+        if (!sender.isDestroyed()) sender.send(IPC.crackFileUploadProgress, event);
+      };
+      try {
+        const selection = await dialog.showOpenDialog(requireOwnerWindow(sender), {
+          title: "Select a crack file",
+          properties: ["openFile"],
+        });
+        assertBinding();
+        if (selection.canceled || selection.filePaths.length !== 1) return { selected: false };
+        const fileName = input.name?.trim() || basename(selection.filePaths[0]!);
+        try {
+          const file = await uploadCrackFileFromPath(
+            pool.client, selection.filePaths[0]!, input.kind, input.name, assertBinding,
+            () => state.cancelled, emit,
+          );
+          assertCrackMutationBinding(assertBinding, "Crack file upload", "refresh files");
+          this.broadcastCrackDataChanged(pool.key, pool.epoch, "files");
+          return { selected: true, file };
+        } catch (error) {
+          const unknown = crackMutationOutcomeUnknown(error);
+          emit({ kind: input.kind, fileName, sentBytes: 0, totalBytes: 0, state: unknown ? "unknown" : "failed" });
+          throw error;
+        }
+      } finally { if (this.crackUploads.get(sender.id) === state) this.crackUploads.delete(sender.id); }
+    }, false);
+  }
+
+  async cancelCrackFileUpload(contentsId: number): Promise<OperationResult> {
+    const upload = this.crackUploads.get(contentsId);
+    if (upload) upload.cancelled = true;
+    return { ok: true };
+  }
+
+  async removeCrackFile(contentsId: number, input: CrackFileRemoveInput): Promise<OperationResult> {
+    return this.withPoolWithoutValue(contentsId, async (pool, assertBinding) => {
+      const files = await crackService.listCrackFiles(pool.client, input.kind);
+      assertBinding();
+      const file = files.items.find((item) => item.id === input.id);
+      if (!file) throw new Error("Crack file changed; refresh the file list");
+      const method = pool.client.crackFileDelete;
+      if (!method) throw new Error("The connected Sliver client does not support CrackFileDelete");
+      try { await method(clientpb.CrackFile.create({ ID: file.id, Type: crackService.fileType(input.kind) })); }
+      catch (error) { throw crackMutationError("Crack file removal", error, "refresh files"); }
+      assertCrackMutationBinding(assertBinding, "Crack file removal", "refresh files");
+      this.broadcastCrackDataChanged(pool.key, pool.epoch, "files");
+    }, false);
+  }
+
+  async revealCrackResult(contentsId: number, input: CrackResultRevealInput): Promise<OperationResult<CrackResultReveal>> {
+    return this.withPool(contentsId, async (pool) => crackService.revealCrackResult(pool.client, input));
+  }
+
+  async copyCrackResult(contentsId: number, input: CrackResultRevealInput): Promise<OperationResult<CrackResultClipboardResult>> {
+    return this.withPool(contentsId, async (pool, assertBinding) => {
+      const revealed = await crackService.revealCrackResult(pool.client, input);
+      try {
+        assertBinding();
+        let plain: string;
+        try { plain = new TextDecoder("utf-8", { fatal: true }).decode(revealed.plaintext); }
+        catch { plain = `$HEX[${Buffer.from(revealed.plaintext).toString("hex")}]`; }
+        return await this.queueCredentialClipboardOperation(async () => {
+          assertBinding();
+          await clipboard.writeText(plain);
+          this.cancelCredentialClipboardTimer();
+          const expiresAt = this.now() + CREDENTIAL_CLIPBOARD_TTL_MS;
+          const state: CredentialClipboardState = {
+            digest: clipboardDigest(plain), expiresAt, ownerContentsId: contentsId,
+            timer: setTimeout(() => void this.queueCredentialClipboardOperation(() => this.clearCredentialClipboardState(state)), CREDENTIAL_CLIPBOARD_TTL_MS),
+          };
+          state.timer.unref?.();
+          this.credentialClipboard = state;
+          try { assertBinding(); }
+          catch (error) { await this.clearCredentialClipboardState(state); throw error; }
+          return { expiresAt: new Date(expiresAt).toISOString() };
+        });
+      } finally { revealed.plaintext.fill(0); }
+    });
+  }
+
   private queueCredentialClipboardOperation<T>(operation: () => Promise<T>): Promise<T> {
     // Native clipboard writes are asynchronous. Preserve request order so a
     // clear or owner teardown also covers writes that have not completed yet.
@@ -8457,8 +8668,9 @@ export class ConnectionRegistry {
   private async withPoolWithoutValue(
     contentsId: number,
     operation: (pool: BackendPool, assertBinding: () => void) => Promise<void>,
+    assertAfterOperation = true,
   ): Promise<OperationResult> {
-    const result = await this.withPool(contentsId, operation);
+    const result = await this.withPool(contentsId, operation, assertAfterOperation);
     return result.ok ? { ok: true } : result;
   }
 
@@ -8537,6 +8749,9 @@ export class ConnectionRegistry {
             if (this.pools.get(poolKey) === createdPool) {
               this.broadcastNetworkForwardingChanged(poolKey, epoch);
             }
+          },
+          (kind) => {
+            if (this.pools.get(poolKey) === createdPool) this.broadcastCrackDataChanged(poolKey, epoch, kind);
           },
           this.now,
         );
@@ -8846,6 +9061,18 @@ export class ConnectionRegistry {
     }
   }
 
+  private broadcastCrackDataChanged(poolKey: string, epoch: number, kind: CrackDataKind): void {
+    const pool = this.pools.get(poolKey);
+    if (!pool || pool.epoch !== epoch) return;
+    for (const [contentsId, context] of this.windows) {
+      if (context.poolKey !== poolKey) continue;
+      const contents = webContents.fromId(contentsId);
+      if (!contents || contents.isDestroyed()) continue;
+      try { contents.send(IPC.crackDataChanged, kind); }
+      catch { /* Polling remains a fallback when the renderer closes. */ }
+    }
+  }
+
   private snapshotForWindow(context: WindowContext, snapshot: SliverSnapshot): SliverSnapshot {
     const pool = context.poolKey ? this.pools.get(context.poolKey) : undefined;
     if (pool && context.operationEngine) {
@@ -9030,6 +9257,7 @@ class BackendPool {
     private readonly onSnapshot: (snapshot: SliverSnapshot) => void,
     private readonly onTaskSignal: (reason: PoolTaskSignalReason) => void,
     onNetworkForwardingChanged: () => void,
+    private readonly onCrackDataChanged: (kind: CrackDataKind) => void,
     private readonly now: () => number,
   ) {
     this.targetStore = new TargetStore({ now: this.now });
@@ -9708,6 +9936,8 @@ class BackendPool {
           }
           const domains = invalidatedDomainsForEvent(event.EventType);
           if (domains.length > 0) this.scheduleInvalidation(domains);
+          const crackKind = crackDataKindForEvent(event.EventType);
+          if (crackKind) this.onCrackDataChanged(crackKind);
           if (event.EventType.toLowerCase() === "beacon-taskresult") this.onTaskSignal("server-event");
         },
         error: (error: unknown) => this.markEventStreamFailure(error),
@@ -10260,6 +10490,25 @@ function invalidatedDomainsForEvent(eventType: string): DomainName[] {
     default:
       return [];
   }
+}
+
+function crackDataKindForEvent(eventType: string): CrackDataKind | undefined {
+  switch (eventType.toLowerCase()) {
+    case "credential-cracked": return "credentials";
+    case "crack-job-created":
+    case "crack-job-updated":
+    case "crack-task-status":
+    case "crack-status": return "jobs";
+    case "crackstation-connected":
+    case "crackstation-disconnected": return "stations";
+    case "crack-file-updated": return "files";
+    default: return undefined;
+  }
+}
+
+function assertCrackMutationBinding(assertBinding: () => void, action: string, refresh: string): void {
+  try { assertBinding(); }
+  catch (error) { throw crackMutationError(action, error, refresh); }
 }
 
 function emptyServiceInventory(): DomainCollection<InfrastructureServiceSummary> {

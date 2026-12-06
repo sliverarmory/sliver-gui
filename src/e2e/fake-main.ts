@@ -82,6 +82,8 @@ interface FakeMainState {
   configFactoryCalls: number;
   dialogCalls: number;
   methods: string[];
+  crackRuns: Array<{ credentialIds: string[]; hashType: number; attackMode: number; positionalArguments: string[] }>;
+  crackJobIds: string[];
   portForwards: Array<{ id: string; sessionId: string; requestedBind: { host: string; port: number }; bind: { host: string; port: number };
     target: { host: string; port: number }; closed: boolean }>;
   socks5Starts: Array<{ id: string; sessionId: string; requestedBind: { host: string; port: number }; bind: { host: string; port: number };
@@ -207,6 +209,7 @@ interface FakeMainControl {
   releaseProcessResponseHold(): void;
   holdWebsiteAddContent(afterWrites?: number): void;
   releaseWebsiteAddContentHold(): void;
+  completeCrackJob(id: string): void;
 }
 
 declare global {
@@ -231,6 +234,8 @@ const state: FakeMainState = {
   configFactoryCalls: 0,
   dialogCalls: 0,
   methods: [],
+  crackRuns: [],
+  crackJobIds: [],
   portForwards: [],
   socks5Starts: [],
   rdpConnections: [],
@@ -310,6 +315,7 @@ const beaconResponseDetailsFixture = process.argv.includes("--beacon-response-de
 const beaconManagementDenialFixture = process.argv.includes("--beacon-management-denial-fixture");
 const beaconExecutionFixture = process.argv.includes("--beacon-execution-fixture");
 const beaconBC03Fixture = process.argv.includes("--beacon-bc03-fixture");
+const crackFixture = process.argv.includes("--crack-fixture");
 if (registryLayoutFixture && overviewPivotFixture) {
   throw new Error("The Registry layout and Overview pivot fixtures cannot be enabled together");
 }
@@ -1042,6 +1048,43 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
       Collection: "manual",
     }),
   ];
+  if (crackFixture) {
+    credentialStore.push(clientpb.Credential.create({
+      ID: "bef19990-4371-4b1d-a568-120978c8d418",
+      Username: "crack-e2e-second",
+      Hash: "e2fc714c4727ee9395f324cd2e7f331f",
+      HashType: clientpb.HashType.MD5,
+      Collection: "crack-e2e",
+    }));
+  }
+  const crackStationHostId = "64a678c5-62fb-450f-96db-269791476a7e";
+  const seededCrackJobId = "2f0e61a3-9709-4518-acbe-a9fe65e746e7";
+  const seededCrackResultId = "56a2382e-31bc-4090-b183-4a6bf3123db3";
+  let crackJobStore: clientpb.CrackJob[] = crackFixture ? [clientpb.CrackJob.create({
+    ID: seededCrackJobId,
+    CreatedAt: "1796414400",
+    CompletedAt: "1796414402",
+    UpdatedAt: "1796433602",
+    Status: clientpb.CrackJobStatus.COMPLETED,
+    ResultCount: "1",
+    Keyspace: "100",
+    Command: {
+      AttackMode: clientpb.CrackAttackMode.BRUTEFORCE,
+      HashType: clientpb.HashType.MD5,
+      HashMode: 0,
+      Hashes: ["8f14e45fceea167a5a36dedd4bea2543"],
+      PositionalArguments: ["?d?d"],
+    },
+    Results: [{
+      ID: seededCrackResultId,
+      CrackJobID: seededCrackJobId,
+      Hash: "8f14e45fceea167a5a36dedd4bea2543",
+      Plaintext: Buffer.from("FAKE_CRACK_RESULT_SECRET_DO_NOT_RENDER_BY_DEFAULT"),
+      CreatedAt: "1796414402",
+    }],
+  })] : [];
+  const crackFileStore = new Map<string, clientpb.CrackFile>();
+  const crackFileChunks = new Map<string, Buffer[]>();
   let workspaceFiles = filesLayoutFixture ? Array.from({ length: 105 }, (_, index) => {
     const isDirectory = index < 80;
     const number = String(index + 1).padStart(3, "0");
@@ -1088,6 +1131,24 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
   let heldWebsiteAddContent: (() => void) | undefined;
 
   globalThis.__SLIVER_GUI_E2E_CONTROL__ = {
+    completeCrackJob(id) {
+      const job = crackJobStore.find((candidate) => candidate.ID === id);
+      if (!job || job.Status !== clientpb.CrackJobStatus.IN_PROGRESS) throw new Error("Unknown active fake crack job");
+      job.Status = clientpb.CrackJobStatus.COMPLETED;
+      job.CompletedAt = String(Math.floor(Date.now() / 1_000));
+      job.UpdatedAt = String(Math.floor(Date.now() / 1_000));
+      const credential = credentialStore.find((item) => item.ID === job.Command?.CredentialIDs[0]);
+      if (!credential) throw new Error("Fake crack job has no selected credential");
+      credential.IsCracked = true;
+      credential.Plaintext = "FAKE_CRACK_COMPLETED_SECRET_DO_NOT_RENDER_BY_DEFAULT";
+      job.Results = [clientpb.CrackResult.create({
+        ID: randomUUID(), CrackJobID: job.ID, CredentialID: credential.ID,
+        Hash: credential.Hash, Plaintext: Buffer.from(credential.Plaintext), CreatedAt: job.CompletedAt,
+      })];
+      job.ResultCount = "1";
+      eventSubject.next(fakeEvent("credential-cracked"));
+      eventSubject.next(fakeEvent("crack-job-updated"));
+    },
     setEventStreamStatus(status) {
       eventStreamState.next(status === "connected" || status === "connecting"
         ? { status, attempt: 0 }
@@ -1497,7 +1558,20 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
     },
     async getCrackstations() {
       record("getCrackstations");
-      return clientpb.Crackstations.create({ Crackstations: overviewPivotFixture ? [
+      return clientpb.Crackstations.create({ Crackstations: crackFixture ? [
+        {
+          ID: "9ed8446c-b3b9-4494-84d2-a11126038924",
+          Name: "e2e-crackstation",
+          HostUUID: crackStationHostId,
+          OperatorName: config.operator,
+          GOOS: "darwin",
+          GOARCH: "arm64",
+          HashcatVersion: "v7.1.2-e2e",
+          Benchmarks: { 0: "1000000" },
+          Status: { State: clientpb.States.IDLE, HostUUID: crackStationHostId, Name: "e2e-crackstation" },
+          Capabilities: ["crack-query-v1"],
+        },
+      ] : overviewPivotFixture ? [
         {
           Name: "overview-crackstation", HostUUID: "8fd48f35-c2c2-4d62-8584-8cd274486301",
           OperatorName: config.operator, GOOS: "linux", GOARCH: "amd64", Version: "fixture-1.0",
@@ -1622,6 +1696,136 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
       record("credentialSniffHashType");
       if (/^[0-9a-f]{32}$/iu.test(hash)) return clientpb.HashType.MD5;
       return clientpb.HashType.INVALID;
+    },
+    async crack(command) {
+      record("crack");
+      if (!crackFixture) return unsupported("crack");
+      if (command.Keyspace || command.TotalCandidates || command.Lookup || command.IdentifyMode || command.HashInfo) {
+        const mode = command.Keyspace ? clientpb.CrackQueryMode.CRACK_QUERY_KEYSPACE
+          : command.TotalCandidates ? clientpb.CrackQueryMode.CRACK_QUERY_TOTAL_CANDIDATES
+            : command.Lookup ? clientpb.CrackQueryMode.CRACK_QUERY_LOOKUP
+              : command.IdentifyMode ? clientpb.CrackQueryMode.CRACK_QUERY_IDENTIFY
+                : clientpb.CrackQueryMode.CRACK_QUERY_HASH_INFO;
+        return clientpb.CrackResponse.create({ Query: {
+          Mode: mode, Value: "10000", CrackstationHostUUID: crackStationHostId,
+          CrackstationName: "e2e-crackstation", HashcatVersion: "v7.1.2-e2e",
+        } });
+      }
+      testState.crackRuns.push({
+        credentialIds: [...command.CredentialIDs], hashType: command.HashType,
+        attackMode: command.AttackMode, positionalArguments: [...command.PositionalArguments],
+      });
+      const job = clientpb.CrackJob.create({
+        ID: randomUUID(), CreatedAt: String(Math.floor(Date.now() / 1_000)), Status: clientpb.CrackJobStatus.IN_PROGRESS,
+        UpdatedAt: String(Math.floor(Date.now() / 1_000)), Command: command,
+        Keyspace: "10000", ResultCount: "0", Tasks: [{
+          ID: randomUUID(), HostUUID: crackStationHostId, State: clientpb.CrackTaskState.CRACK_TASK_QUEUED,
+        }],
+      });
+      crackJobStore = [job, ...crackJobStore];
+      testState.crackJobIds.push(job.ID);
+      eventSubject.next(fakeEvent("crack-job-created"));
+      return clientpb.CrackResponse.create({ Job: job, Keyspace: "10000" });
+    },
+    async crackJobs() {
+      record("crackJobs");
+      return clientpb.CrackJobs.create({ Jobs: crackJobStore.map((job) => ({
+        ID: job.ID, CreatedAt: job.CreatedAt, CompletedAt: job.CompletedAt, Status: job.Status,
+        Err: job.Err, UpdatedAt: job.UpdatedAt, ResultCount: job.ResultCount, Keyspace: job.Keyspace,
+      })) });
+    },
+    async crackJobById(id) {
+      record("crackJobById");
+      const job = crackJobStore.find((candidate) => candidate.ID === id);
+      if (!job) throw new Error("Unknown deterministic crack job");
+      // RPC responses own their byte buffers. Keep the fixture store separate from
+      // the response so the main process can zeroize returned plaintext safely.
+      return clientpb.CrackJob.decode(clientpb.CrackJob.encode(job).finish());
+    },
+    async crackJobControl(action, id) {
+      record(`crackJob${action[0]!.toUpperCase()}${action.slice(1)}`);
+      const job = crackJobStore.find((candidate) => candidate.ID === id);
+      if (!job) throw new Error("Unknown deterministic crack job");
+      if (action === "remove") {
+        crackJobStore = crackJobStore.filter((candidate) => candidate.ID !== id);
+        eventSubject.next(fakeEvent("crack-job-updated"));
+        return undefined;
+      }
+      job.Status = action === "cancel" ? clientpb.CrackJobStatus.CANCELLED
+        : action === "pause" ? clientpb.CrackJobStatus.PAUSED : clientpb.CrackJobStatus.IN_PROGRESS;
+      job.UpdatedAt = String(Math.floor(Date.now() / 1_000));
+      eventSubject.next(fakeEvent("crack-job-updated"));
+      return clientpb.CrackJob.decode(clientpb.CrackJob.encode(job).finish());
+    },
+    async crackTop() {
+      record("crackTop");
+      return clientpb.CrackTopSnapshot.create({
+        ObservedAt: String(Math.floor(Date.now() / 1_000)),
+        Crackstations: crackFixture ? [{
+          ID: "9ed8446c-b3b9-4494-84d2-a11126038924", Name: "e2e-crackstation",
+          HostUUID: crackStationHostId, State: clientpb.States.IDLE, StatusAvailable: true,
+        }] : [],
+        Jobs: crackJobStore.map((job) => ({
+          ID: job.ID, CreatedAt: job.CreatedAt, CompletedAt: job.CompletedAt,
+          UpdatedAt: job.UpdatedAt, ResultCount: job.ResultCount, Status: job.Status,
+          AttackMode: job.Command?.AttackMode ?? clientpb.CrackAttackMode.STRAIGHT,
+          HashType: job.Command?.HashType ?? clientpb.HashType.MD5,
+          Tasks: [],
+        })),
+      });
+    },
+    async crackstationBenchmarks() {
+      record("crackstationBenchmarks");
+      return clientpb.CrackBenchmarkSnapshots.create({ Snapshots: crackFixture ? [{
+        Name: "e2e-crackstation", HostUUID: crackStationHostId, OperatorName: config.operator,
+        CurrentHashcatVersion: "v7.1.2-e2e", BenchmarkHashcatVersion: "v7.1.2-e2e",
+        BenchmarkSchemaVersion: 1, BenchmarkedAt: "2026-12-04T20:00:00Z",
+        Online: true, Fresh: true, Benchmarks: { 0: "1000000" },
+      }] : [] });
+    },
+    async crackFilesList(type) {
+      record("crackFilesList");
+      return clientpb.CrackFiles.create({
+        Files: [...crackFileStore.values()].filter((file) => file.Type === type),
+        CurrentDiskUsage: String([...crackFileStore.values()].reduce((sum, file) => sum + Number(file.UncompressedSize), 0)),
+        MaxDiskUsage: String(50 * 1024 * 1024),
+      });
+    },
+    async crackFileCreate(file) {
+      record("crackFileCreate");
+      const created = clientpb.CrackFile.create({ ...file, ID: randomUUID(),
+        CreatedAt: String(Math.floor(Date.now() / 1_000)), LastModified: String(Math.floor(Date.now() / 1_000)),
+        MaxFileSize: String(10 * 1024 * 1024), ChunkSize: String(1024 * 1024),
+      });
+      crackFileStore.set(created.ID, created);
+      crackFileChunks.set(created.ID, []);
+      return clientpb.CrackFile.create(created);
+    },
+    async crackFileChunkUpload(chunk) {
+      record("crackFileChunkUpload");
+      const chunks = crackFileChunks.get(chunk.CrackFileID);
+      if (!chunks) throw new Error("Unknown deterministic crack file");
+      chunks.push(Buffer.from(chunk.Data));
+    },
+    async crackFileComplete(file) {
+      record("crackFileComplete");
+      const uploaded = crackFileStore.get(file.ID);
+      const chunks = crackFileChunks.get(file.ID);
+      if (!uploaded || !chunks) throw new Error("Unknown deterministic crack file");
+      const bytes = Buffer.concat(chunks);
+      if (bytes.length !== Number(uploaded.UncompressedSize)) throw new Error("Incomplete deterministic crack file");
+      if (createHash("sha256").update(bytes).digest("hex") !== file.Sha2256) {
+        throw new Error("Deterministic crack file digest mismatch");
+      }
+      uploaded.Sha2256 = file.Sha2256;
+      uploaded.LastModified = String(Math.floor(Date.now() / 1_000));
+      eventSubject.next(fakeEvent("crack-file-updated"));
+    },
+    async crackFileDelete(file) {
+      record("crackFileDelete");
+      crackFileStore.delete(file.ID);
+      crackFileChunks.delete(file.ID);
+      eventSubject.next(fakeEvent("crack-file-updated"));
     },
     async renameSession(sessionId: string, name: string) {
       record("renameSession");

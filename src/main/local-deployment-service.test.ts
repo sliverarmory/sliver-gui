@@ -44,13 +44,13 @@ describe("LocalDeploymentService", () => {
     });
     if (!installed.ok) throw new Error(installed.error);
     const input = { id: installed.value.id };
-    expect(await fixture.service.getServerLogs(input)).toEqual({ ok: true, value: { text: "", truncated: false } });
+    expect(await fixture.service.getLogs(input)).toEqual({ ok: true, value: { text: "", truncated: false } });
 
     const logsDirectory = join(fixture.started[0]!.cwd, "server-root", "logs");
     await mkdir(logsDirectory, { mode: 0o700 });
     const logPath = join(logsDirectory, "sliver.log");
     await writeFile(logPath, `${"a".repeat(128 * 1024)}\nlatest event\n`, { mode: 0o600 });
-    const logs = await fixture.service.getServerLogs(input);
+    const logs = await fixture.service.getLogs(input);
     expect(logs).toMatchObject({ ok: true, value: { truncated: true } });
     if (!logs.ok) throw new Error(logs.error);
     expect(logs.value.text).toHaveLength(128 * 1024);
@@ -60,8 +60,49 @@ describe("LocalDeploymentService", () => {
     const other = join(fixture.root, "private-other.log");
     await writeFile(other, "not a managed server log", { mode: 0o600 });
     await symlink(other, logPath);
-    expect(await fixture.service.getServerLogs(input)).toEqual({ ok: false, error: "Managed local server logs could not be read" });
-    expect(await fixture.service.getServerLogs({ id: "../../private-other.log" })).toEqual({ ok: false, error: "Invalid local server log request" });
+    expect(await fixture.service.getLogs(input)).toEqual({ ok: false, error: "Managed local deployment logs could not be read" });
+    expect(await fixture.service.getLogs({ id: "../../private-other.log" })).toEqual({ ok: false, error: "Invalid local deployment log request" });
+    expect(await fixture.service.getLogs({ id: randomUUID() })).toEqual({ ok: false, error: "Managed local deployment logs are unavailable" });
+  });
+
+  it.each(["builder", "crackstation"] as const)("reads only the managed %s log", async (kind) => {
+    const fixture = await createFixture({ remoteAvailable: true });
+    fixture.service.setTargetSource(17);
+    fixture.activeConfig = { configName: "Remote", configBytes: profile("operator", "remote.example", 31337) };
+    const preflight = await fixture.service.preflight({ kind });
+    if (!preflight.ok || !preflight.value.targetToken) throw new Error("missing worker target token");
+    const installed = await fixture.service.create({
+      kind, requestId: randomUUID(), expectedRevision: 0,
+      name: "Worker log test", targetToken: preflight.value.targetToken, mode: "app",
+    });
+    if (!installed.ok) throw new Error(installed.error);
+    const input = { id: installed.value.id };
+    expect(await fixture.service.getLogs(input)).toEqual({ ok: true, value: { text: "", truncated: false } });
+
+    const runtimeRoot = join(fixture.started[0]!.cwd, "worker-root");
+    const logPath = kind === "builder"
+      ? join(runtimeRoot, "logs", "sliver.log")
+      : join(runtimeRoot, "crackstation.log");
+    await mkdir(dirname(logPath), { recursive: true, mode: 0o700 });
+    await writeFile(logPath, `${kind} ready\n`, { mode: 0o600 });
+    expect(await fixture.service.getLogs(input)).toEqual({
+      ok: true, value: { text: `${kind} ready\n`, truncated: false },
+    });
+    if (process.platform !== "win32") {
+      await chmod(logPath, 0o644);
+      expect(await fixture.service.getLogs(input)).toEqual({
+        ok: false, error: "Managed local deployment logs could not be read",
+      });
+      await chmod(logPath, 0o600);
+    }
+
+    await rm(logPath);
+    const other = join(fixture.root, `outside-${kind}.log`);
+    await writeFile(other, "not a managed worker log", { mode: 0o600 });
+    await symlink(other, logPath);
+    expect(await fixture.service.getLogs(input)).toEqual({
+      ok: false, error: "Managed local deployment logs could not be read",
+    });
   });
 
   it("resolves only the selected server's private YAML config for main-owned editing", async () => {

@@ -13,6 +13,8 @@ export interface FakeLocalInstallControl {
   advance(): { phase: LocalDeploymentInstallPhase; percent: number };
   complete(): void;
   appendServerLog(line: string): void;
+  addWorker(kind: "builder" | "crackstation"): { id: string; name: string };
+  appendWorkerLog(id: string, line: string): void;
 }
 
 /** Drive the real isolated window and IPC from a controlled main-process install. */
@@ -26,6 +28,8 @@ export function createFakeLocalDeploymentFixture(serverConfigPath: string): {
   const now = new Date().toISOString();
   let revision = 0;
   let record: LocalDeploymentRecord | null = null;
+  const workers: LocalDeploymentRecord[] = [];
+  const workerLogs = new Map<string, string>();
   let progress: LocalDeploymentInstallProgress | null = null;
   let serverLogs = "";
   let resolveCreate: ((result: OperationResult<LocalDeploymentRecord>) => void) | null = null;
@@ -34,7 +38,7 @@ export function createFakeLocalDeploymentFixture(serverConfigPath: string): {
   const snapshot = (): LocalDeploymentSnapshot => ({
     v: 1,
     revision,
-    records: record ? [record] : [],
+    records: record ? [record, ...workers] : [],
     currentTarget,
   });
   const emitChanged = (): void => { for (const listener of changedListeners) listener(); };
@@ -66,9 +70,15 @@ export function createFakeLocalDeploymentFixture(serverConfigPath: string): {
     },
     getSnapshot: async () => ({ ok: true, value: snapshot() }),
     getInstallProgress: () => ({ sessions: progress ? [progress] : [] }),
-    getServerLogs: async ({ id }) => record?.id === id && record.kind === "server" && record.status === "running"
-      ? { ok: true, value: { text: serverLogs, truncated: false } }
-      : { ok: false, error: "Server logs are unavailable" },
+    getLogs: async ({ id }) => {
+      if (record?.id === id && record.status === "running") {
+        return { ok: true, value: { text: serverLogs, truncated: false } };
+      }
+      const worker = workers.find((item) => item.id === id && item.status === "running");
+      return worker
+        ? { ok: true, value: { text: workerLogs.get(id) ?? "", truncated: false } }
+        : { ok: false, error: "Deployment logs are unavailable" };
+    },
     resolveServerConfigPath: async ({ id }) => record?.id === id && record.kind === "server" && record.status === "running"
       ? { ok: true, value: serverConfigPath }
       : { ok: false, error: "Server config has not been generated yet" },
@@ -142,6 +152,24 @@ export function createFakeLocalDeploymentFixture(serverConfigPath: string): {
     appendServerLog: (line) => {
       if (!record || record.status !== "running") throw new Error("Local server is not running");
       serverLogs += `${line}\n`;
+    },
+    addWorker: (kind) => {
+      if (!record || record.status !== "running") throw new Error("Local server is not running");
+      const id = randomUUID();
+      const name = kind === "builder" ? "Local builder" : "Local crackstation";
+      workers.push({
+        id, kind, name, mode: "app", status: "running", version: "v1.2.3",
+        targetName: record.name, multiplayerPort: null, createdAt: now,
+        updatedAt: new Date().toISOString(), lastError: null,
+      });
+      workerLogs.set(id, `${name} runtime started\n`);
+      revision += 1;
+      emitChanged();
+      return { id, name };
+    },
+    appendWorkerLog: (id, line) => {
+      if (!workers.some((item) => item.id === id)) throw new Error("Local worker is unavailable");
+      workerLogs.set(id, `${workerLogs.get(id) ?? ""}${line}\n`);
     },
   };
 

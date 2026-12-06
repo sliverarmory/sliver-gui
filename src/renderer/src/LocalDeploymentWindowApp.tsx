@@ -42,7 +42,7 @@ import { DeploymentDestinationHeading } from "./components/DeploymentDestination
 import { useLocalDeploymentText, type LocalDeploymentPhrase } from "./i18n/local-deployment-copy";
 
 type WizardStep = "details" | "review";
-type TerminalView = "installation" | "server" | null;
+type TerminalView = "installation" | "logs" | null;
 type Feedback = { readonly tone: "success" | "error"; readonly message: string };
 type DeploymentView = {
   readonly requestId: string | null;
@@ -68,6 +68,37 @@ const KIND_ICONS = {
   builder: faComputer,
   crackstation: faMicrochip,
 } as const;
+
+type LogCopyKeys = Record<"button" | "title" | "description" | "loading" | "unavailable" | "truncated" | "loadFailed", LocalDeploymentPhrase>;
+const LOG_COPY_KEYS = {
+  server: {
+    button: "viewServerLogs",
+    title: "serverLogs",
+    description: "serverLogDescription",
+    loading: "serverLogLoading",
+    unavailable: "serverLogUnavailable",
+    truncated: "serverLogTruncated",
+    loadFailed: "serverLogLoadFailed",
+  },
+  builder: {
+    button: "viewBuilderLogs",
+    title: "builderLogs",
+    description: "builderLogDescription",
+    loading: "logLoading",
+    unavailable: "logUnavailable",
+    truncated: "logTruncated",
+    loadFailed: "logLoadFailed",
+  },
+  crackstation: {
+    button: "viewCrackstationLogs",
+    title: "crackstationLogs",
+    description: "crackstationLogDescription",
+    loading: "logLoading",
+    unavailable: "logUnavailable",
+    truncated: "logTruncated",
+    loadFailed: "logLoadFailed",
+  },
+} as const satisfies Record<LocalDeploymentKind, LogCopyKeys>;
 
 const INSTALL_PHASE_LABELS: Record<LocalDeploymentInstallPhase, LocalDeploymentPhrase> = {
   preparing: "phasePreparing",
@@ -152,9 +183,9 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
   const [installError, setInstallError] = useState<string | null>(null);
   const [installProgress, setInstallProgress] = useState<readonly LocalDeploymentInstallProgress[]>([]);
   const [terminalView, setTerminalView] = useState<TerminalView>(null);
-  const [serverLogs, setServerLogs] = useState<{ readonly text: string; readonly truncated: boolean } | null>(null);
-  const [serverLogsLoading, setServerLogsLoading] = useState(false);
-  const [serverLogsError, setServerLogsError] = useState<string | null>(null);
+  const [logs, setLogs] = useState<{ readonly text: string; readonly truncated: boolean } | null>(null);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState<string | null>(null);
   const [pendingRecordId, setPendingRecordId] = useState<string | null>(null);
   const [openingConfigId, setOpeningConfigId] = useState<string | null>(null);
   const [removeCandidateId, setRemoveCandidateId] = useState<string | null>(null);
@@ -495,46 +526,53 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
     : item.deploymentId === selectedView.recordId) : undefined;
   const selectedRecordId = selectedView?.recordId ?? selectedProgress?.deploymentId;
   const selectedRecord = snapshot?.records.find((item) => item.id === selectedRecordId);
+  const logCopy = LOG_COPY_KEYS[selectedRecord?.kind ?? selectedView?.kind ?? "server"];
+  const terminalLabel = t(terminalView === "logs" ? logCopy.title : "deploymentOutput");
   const outputChunks = useMemo(() => decodedOutputChunks(selectedProgress), [selectedProgress]);
   const outputText = useMemo(() => outputChunks.map(({ text }) => text).join(""), [outputChunks]);
   useEffect(() => {
-    if (terminalView !== "server" || !api || !selectedRecordId) return;
+    if (terminalView !== "logs" || !api || !selectedRecordId) return;
     let active = true;
     let pending = false;
-    setServerLogs(null);
-    setServerLogsError(null);
-    setServerLogsLoading(true);
+    setLogs(null);
+    setLogsError(null);
+    setLogsLoading(true);
     const load = async (): Promise<void> => {
       if (pending) return;
       pending = true;
       try {
-        const result = await api.getServerLogs({ id: selectedRecordId });
+        const result = await api.getLogs({ id: selectedRecordId });
         if (!active) return;
         if (result.ok) {
-          setServerLogs(result.value);
-          setServerLogsError(null);
+          setLogs(result.value);
+          setLogsError(null);
         } else {
-          setServerLogsError(result.error);
+          setLogsError(result.error);
         }
       } catch (error) {
-        if (active) setServerLogsError(failureMessage(error, t("serverLogLoadFailed")));
+        if (active) setLogsError(failureMessage(error, t(logCopy.loadFailed)));
       } finally {
         pending = false;
-        if (active) setServerLogsLoading(false);
+        if (active) setLogsLoading(false);
       }
     };
     void load();
     const timer = setInterval(() => void load(), 2_000);
     return () => { active = false; clearInterval(timer); };
-  }, [api, selectedRecordId, t, terminalView]);
+  }, [api, logCopy.loadFailed, selectedRecordId, t, terminalView]);
 
   useEffect(() => {
     const output = outputRef.current;
     if (output && followOutputRef.current) output.scrollTop = output.scrollHeight;
-  }, [outputChunks, serverLogs?.text, terminalView]);
+  }, [logs?.text, outputChunks, terminalView]);
 
   const showTerminal = (view: Exclude<TerminalView, null>): void => {
     followOutputRef.current = true;
+    if (view === "logs" && terminalView !== "logs") {
+      setLogs(null);
+      setLogsError(null);
+      setLogsLoading(true);
+    }
     setTerminalView(view);
   };
 
@@ -632,13 +670,13 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                     {installError ?? selectedRecord?.lastError}
                   </div>
                 ) : null}
-                {!isInstalling && selectedRecord?.status !== "installing" && (selectedProgress || selectedRecord?.kind === "server") ? (
+                {!isInstalling && selectedRecord?.status !== "installing" && (selectedProgress || selectedRecord) ? (
                   <div aria-label={t("deploymentActions")} className="flex flex-wrap items-center gap-2" role="group">
                     {selectedProgress ? (
                       <Button size="sm" variant={terminalView === "installation" ? "secondary" : "outline"} onPress={() => showTerminal("installation")}>{t("viewInstallationOutput")}</Button>
                     ) : null}
-                    {selectedRecord?.kind === "server" ? (
-                      <Button size="sm" variant={terminalView === "server" ? "secondary" : "outline"} onPress={() => showTerminal("server")}>{t("viewServerLogs")}</Button>
+                    {selectedRecord ? (
+                      <Button size="sm" variant={terminalView === "logs" ? "secondary" : "outline"} onPress={() => showTerminal("logs")}>{t(logCopy.button)}</Button>
                     ) : null}
                     {selectedRecord?.kind === "server" ? (
                       <Button isDisabled={pendingRecordId !== null} isPending={openingConfigId === selectedRecord.id} size="sm" variant="outline" onPress={() => void editServerConfig(selectedRecord)}>{t("editServerConfig")}</Button>
@@ -647,22 +685,22 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                   </div>
                 ) : null}
                 {terminalView ? (
-                  <section aria-label={t(terminalView === "server" ? "serverLogs" : "deploymentOutput")} className="space-y-2">
+                  <section aria-label={terminalLabel} className="space-y-2">
                     <div>
-                      <h3 className="text-sm font-semibold">{t(terminalView === "server" ? "serverLogs" : "deploymentOutput")}</h3>
-                      <p className="mt-1 text-xs leading-5 text-muted">{t(terminalView === "server" ? "serverLogDescription" : "outputDescription")}</p>
+                      <h3 className="text-sm font-semibold">{terminalLabel}</h3>
+                      <p className="mt-1 text-xs leading-5 text-muted">{t(terminalView === "logs" ? logCopy.description : "outputDescription")}</p>
                     </div>
-                    {terminalView === "server" && serverLogs?.truncated ? <p className="text-xs text-warning">{t("serverLogTruncated")}</p> : null}
+                    {terminalView === "logs" && logs?.truncated ? <p className="text-xs text-warning">{t(logCopy.truncated)}</p> : null}
                     {terminalView === "installation" && selectedProgress?.truncated ? <p className="text-xs text-warning">{t("outputTruncated")}</p> : null}
-                    <div aria-label={t(terminalView === "server" ? "serverLogs" : "deploymentOutput")} aria-live={terminalView === "installation" ? "polite" : "off"} aria-relevant="additions" className="h-64 overflow-auto rounded-xl border border-default bg-black p-4 font-mono text-xs leading-5 text-zinc-200 [overflow-wrap:anywhere] whitespace-pre-wrap" ref={outputRef} role="log" tabIndex={0}
+                    <div aria-label={terminalLabel} aria-live={terminalView === "installation" ? "polite" : "off"} aria-relevant="additions" className="h-64 overflow-auto rounded-xl border border-default bg-black p-4 font-mono text-xs leading-5 text-zinc-200 [overflow-wrap:anywhere] whitespace-pre-wrap" ref={outputRef} role="log" tabIndex={0}
                       onScroll={(event) => {
                         const output = event.currentTarget;
                         followOutputRef.current = output.scrollHeight - output.scrollTop - output.clientHeight < 48;
                       }}>
-                      {terminalView === "server" ? (
-                        serverLogsError ? <span className="text-red-300">{serverLogsError}</span> :
-                          serverLogs?.text ? <AnsiTerminalText text={serverLogs.text} /> :
-                            <span className="text-zinc-400">{serverLogsLoading ? t("serverLogLoading") : t("serverLogUnavailable")}</span>
+                      {terminalView === "logs" ? (
+                        logsError ? <span className="text-red-300">{logsError}</span> :
+                          logs?.text ? <AnsiTerminalText text={logs.text} /> :
+                            <span className="text-zinc-400">{logsLoading ? t(logCopy.loading) : t(logCopy.unavailable)}</span>
                       ) : outputChunks.length ? <AnsiTerminalText text={outputText} /> : (
                         <span className="text-zinc-400">{isInstalling || selectedProgress?.status === "running" ? t("outputWaiting") : t("outputUnavailable")}</span>
                       )}

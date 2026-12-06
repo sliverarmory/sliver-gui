@@ -15,7 +15,7 @@ import {
   parseLocalDeploymentIdInput,
   parseLocalDeploymentPreflightInput,
   parseLocalServerConfigInput,
-  parseLocalServerLogsInput,
+  parseLocalDeploymentLogsInput,
   type CreateLocalDeploymentInput,
   type LocalDeploymentHostOs,
   type LocalDeploymentIdInput,
@@ -29,8 +29,8 @@ import {
   type LocalDeploymentSnapshot,
   type LocalDeploymentTarget,
   type LocalServerConfigInput,
-  type LocalServerLogsInput,
-  type LocalServerLogsSnapshot,
+  type LocalDeploymentLogsInput,
+  type LocalDeploymentLogsSnapshot,
 } from "../shared/local-deployment-contracts.js";
 import type { SliverReleaseCatalog } from "./sliver-release-download.js";
 import { CrackstationReleaseDownloader, SliverReleaseDownloader } from "./sliver-release-download.js";
@@ -48,7 +48,7 @@ const INSTALL_OUTPUT_LIMIT = 256 * 1024;
 const INSTALL_OUTPUT_CHUNKS_LIMIT = 512;
 const INSTALL_SESSION_LIMIT = 8;
 const INSTALL_PROGRESS_EMIT_INTERVAL_MS = 100;
-const SERVER_LOG_TAIL_BYTES = 128 * 1024;
+const LOG_TAIL_BYTES = 128 * 1024;
 
 interface MutableInstallProgress {
   requestId: string;
@@ -241,24 +241,27 @@ export class LocalDeploymentService {
     }
   }
 
-  async getServerLogs(value: LocalServerLogsInput): Promise<OperationResult<LocalServerLogsSnapshot>> {
-    let input: LocalServerLogsInput;
-    try { input = parseLocalServerLogsInput(value); }
-    catch { return { ok: false, error: "Invalid local server log request" }; }
+  async getLogs(value: LocalDeploymentLogsInput): Promise<OperationResult<LocalDeploymentLogsSnapshot>> {
+    let input: LocalDeploymentLogsInput;
+    try { input = parseLocalDeploymentLogsInput(value); }
+    catch { return { ok: false, error: "Invalid local deployment log request" }; }
     const record = this.#store.getState().records.find(({ id }) => id === input.id);
-    if (!record || record.kind !== "server" || !record.binarySha256) {
-      return { ok: false, error: "Managed local server logs are unavailable" };
+    if (!record?.binarySha256) {
+      return { ok: false, error: "Managed local deployment logs are unavailable" };
     }
     const paths = deploymentPaths(this.#store.rootDirectory, record);
+    const runtimeRoot = record.kind === "server" ? paths.serverRoot : paths.workerRoot;
+    const logPath = record.kind === "crackstation"
+      ? join(runtimeRoot, "crackstation.log")
+      : join(runtimeRoot, "logs", "sliver.log");
     try {
       await assertPrivateDirectory(paths.base);
-      await assertPrivateDirectory(paths.serverRoot);
-      const logsDirectory = join(paths.serverRoot, "logs");
-      await assertPrivateDirectory(logsDirectory);
-      return { ok: true, value: await readPrivateServerLogTail(join(logsDirectory, "sliver.log")) };
+      await assertPrivateDirectory(runtimeRoot);
+      if (record.kind !== "crackstation") await assertPrivateDirectory(join(runtimeRoot, "logs"));
+      return { ok: true, value: await readPrivateLogTail(logPath) };
     } catch (error) {
       if (isNotFound(error)) return { ok: true, value: { text: "", truncated: false } };
-      return { ok: false, error: "Managed local server logs could not be read" };
+      return { ok: false, error: "Managed local deployment logs could not be read" };
     }
   }
 
@@ -820,7 +823,7 @@ export class LocalDeploymentService {
 async function assertPrivateDirectory(path: string): Promise<void> {
   const stats = await lstat(path);
   if (stats.isSymbolicLink() || !stats.isDirectory() || process.platform !== "win32" && (stats.mode & 0o077) !== 0) {
-    throw new Error("Managed local server directory is not private");
+    throw new Error("Managed local deployment directory is not private");
   }
 }
 
@@ -828,20 +831,20 @@ function isNotFound(error: unknown): boolean {
   return !!error && typeof error === "object" && "code" in error && error.code === "ENOENT";
 }
 
-async function readPrivateServerLogTail(path: string): Promise<LocalServerLogsSnapshot> {
+async function readPrivateLogTail(path: string): Promise<LocalDeploymentLogsSnapshot> {
   const before = await lstat(path);
-  if (before.isSymbolicLink() || !before.isFile()) throw new Error("Managed local server log is not a regular file");
-  assertPrivateMode(before.mode, { label: "Managed local server log", maxBytes: SERVER_LOG_TAIL_BYTES, requirePrivateMode: true });
+  if (before.isSymbolicLink() || !before.isFile()) throw new Error("Managed local deployment log is not a regular file");
+  assertPrivateMode(before.mode, { label: "Managed local deployment log", maxBytes: LOG_TAIL_BYTES, requirePrivateMode: true });
   const noFollow = process.platform === "win32" ? 0 : constants.O_NOFOLLOW;
   const handle = await open(path, constants.O_RDONLY | noFollow);
   try {
     const opened = await handle.stat();
     if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino ||
       !Number.isSafeInteger(opened.size) || opened.size < 0) {
-      throw new Error("Managed local server log changed while opening");
+      throw new Error("Managed local deployment log changed while opening");
     }
-    assertPrivateMode(opened.mode, { label: "Managed local server log", maxBytes: SERVER_LOG_TAIL_BYTES, requirePrivateMode: true });
-    const start = Math.max(0, opened.size - SERVER_LOG_TAIL_BYTES);
+    assertPrivateMode(opened.mode, { label: "Managed local deployment log", maxBytes: LOG_TAIL_BYTES, requirePrivateMode: true });
+    const start = Math.max(0, opened.size - LOG_TAIL_BYTES);
     const length = opened.size - start;
     const data = Buffer.alloc(length);
     try {
@@ -853,7 +856,7 @@ async function readPrivateServerLogTail(path: string): Promise<LocalServerLogsSn
       }
       const after = await handle.stat();
       if (opened.dev !== after.dev || opened.ino !== after.ino || after.size < start + total) {
-        throw new Error("Managed local server log changed while reading");
+        throw new Error("Managed local deployment log changed while reading");
       }
       return { text: new TextDecoder().decode(data.subarray(0, total)), truncated: start > 0 };
     } finally {

@@ -255,7 +255,7 @@ export interface ApplicationCloudDeploymentController
 export type ApplicationLocalDeploymentController = Pick<LocalDeploymentService,
   "setTargetSource" | "beginShutdown" | "reconcileProcessStates" | "subscribe" |
   "subscribeInstallProgress" | "getSnapshot" | "getInstallProgress" | "preflight" |
-  "getServerLogs" | "resolveServerConfigPath" | "create" | "start" | "stop" | "remove" |
+  "getLogs" | "resolveServerConfigPath" | "create" | "start" | "stop" | "remove" |
   "getRemoteTargetForSshSetup">;
 
 export interface ApplicationHandle {
@@ -3469,7 +3469,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       {
         snapshot: () => localDeploymentService!.getSnapshot(),
         getInstallProgress: async () => ({ ok: true, value: localDeploymentService!.getInstallProgress() }),
-        getServerLogs: (input) => localDeploymentService!.getServerLogs(input),
+        getLogs: (input) => localDeploymentService!.getLogs(input),
         openServerConfig: async (input) => {
           if (!textEditorWindows || !localDeploymentService || shutdown.isStopping) {
             return { ok: false, error: "Managed local server config is unavailable" };

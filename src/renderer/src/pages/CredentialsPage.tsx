@@ -27,8 +27,10 @@ import {
   Modal,
   SearchField,
   Select,
+  ScrollShadow,
   TextField,
   Tooltip,
+  Tabs,
   toast,
 } from "@heroui/react";
 import { DataGrid } from "@heroui-pro/react/data-grid";
@@ -50,7 +52,9 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { CREDENTIALS_COPY, type CredentialsCopy } from "../i18n/credentials-copy";
+import { CRACK_COPY } from "../i18n/crack-copy";
 import { formatMessage } from "../i18n/messages";
+import { CrackWorkspace } from "./CrackWorkspace";
 
 interface CredentialsPageProps {
   snapshot: SliverSnapshot;
@@ -91,6 +95,7 @@ const SECRET_DECODER = new TextDecoder();
 
 export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged }: CredentialsPageProps): React.JSX.Element {
   const copy = useLocalizedCopy(CREDENTIALS_COPY);
+  const crackCopy = useLocalizedCopy(CRACK_COPY);
   const language = useApplicationLanguage();
   const number = new Intl.NumberFormat(language);
   const [query, setQuery] = useState("");
@@ -109,6 +114,8 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
   const [revealPending, setRevealPending] = useState<CredentialSecretField>();
   const [revealedSecret, setRevealedSecret] = useState<CredentialSecretReveal>();
   const [clipboardNotice, setClipboardNotice] = useState<ClipboardNotice>();
+  const [activeTab, setActiveTab] = useState<"inventory" | "crack">("inventory");
+  const [crackSelection, setCrackSelection] = useState<Map<string, CredentialSummary>>(() => new Map());
 
   const usernameInputRef = useRef<HTMLInputElement>(null);
   const collectionInputRef = useRef<HTMLInputElement>(null);
@@ -207,7 +214,18 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
     setClipboardNotice(undefined);
     clearAddInputs();
     setIsCreateOpen(false);
+    setCrackSelection(new Map());
+    setActiveTab("inventory");
   }, [backendIdentity, clearAddInputs, clearRevealedSecret]);
+
+  useEffect(() => {
+    if (!isConnected) return;
+    return window.sliver.onCrackDataChanged((kind) => {
+      if (kind !== "credentials") return;
+      setRefreshSequence((current) => current + 1);
+      onInventoryChanged?.();
+    });
+  }, [backendIdentity, isConnected, onInventoryChanged]);
 
   useEffect(() => {
     const onBlur = () => clearRevealedSecret();
@@ -435,6 +453,11 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
         return false;
       }
       if (selectedCredentialRef.current?.id === target.id) closeCredential();
+      setCrackSelection((current) => {
+        const next = new Map(current);
+        next.delete(target.id);
+        return next;
+      });
       setDeleteTarget(undefined);
       setRefreshSequence((current) => current + 1);
       onInventoryChanged?.();
@@ -521,129 +544,191 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
     },
   ];
 
-  return (
-    <div className="page-stack">
-      <section className="page-heading">
-        <div>
-          <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={faKey} /> {copy.credentialStore}</div>
-          <h1>{copy.credentials}</h1>
-          <p>{copy.pageDescription}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Tooltip delay={350}>
-            <Button
-              aria-label={copy.refreshCredentials}
-              isIconOnly
-              isPending={isLoading}
-              variant="secondary"
-              onPress={() => {
-                setRefreshSequence((current) => current + 1);
-                onInventoryChanged?.();
-              }}
-            >
-              <FontAwesomeIcon aria-hidden icon={faRotate} />
-            </Button>
-            <Tooltip.Content placement="bottom">{copy.refreshCredentials}</Tooltip.Content>
-          </Tooltip>
-          <Button isDisabled={!isConnected} onPress={() => setIsCreateOpen(true)}>
-            <FontAwesomeIcon aria-hidden icon={faPlus} /> {copy.addCredential}
-          </Button>
-        </div>
-      </section>
-
-      <Card variant="secondary" className="overflow-hidden">
-        <Card.Header className="flex-row items-center gap-3">
-          <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faShieldHalved} /></span>
-          <div className="min-w-0 flex-1">
-            <Card.Title>{copy.credentialInventory}</Card.Title>
-            <Card.Description>
-              {inventoryCountLabel(visibleInventory.items.length, visibleInventory.page.total, copy, number)}. {copy.redacted}
-            </Card.Description>
-          </div>
-        </Card.Header>
-
-        <Card.Content className="p-0">
-          <div className="flex flex-col gap-3 border-b border-separator px-4 py-4 lg:flex-row lg:items-end lg:justify-between">
-            <SearchField
-              aria-label={copy.searchCredentials}
-              className="w-full lg:max-w-md"
-              value={query}
-              variant="secondary"
-              onChange={setQuery}
-            >
-              <SearchField.Group>
-                <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
-                <SearchField.Input
-                  maxLength={OPERATOR_DATA_LIMITS.queryCharacters}
-                  placeholder={copy.searchPlaceholder}
-                />
-                <SearchField.ClearButton />
-              </SearchField.Group>
-            </SearchField>
-
-            <Select
-              aria-label={copy.filterType}
-              className="w-full lg:w-56"
-              value={kind}
-              variant="secondary"
-              onChange={(value) => {
-                if (isCredentialKind(value)) setKind(value);
-              }}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator><FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} /></Select.Indicator>
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {KIND_OPTIONS.map((option) => (
-                    <ListBox.Item id={option} key={option} textValue={kindOptionLabel(option, copy)}>
-                      {kindOptionLabel(option, copy)}
-                      <ListBox.ItemIndicator />
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </div>
-
-          {inventoryError ? (
-            <div className="border-b border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground" role="alert">
-              <p className="font-medium">{copy.inventoryUnavailable}</p>
-              <p className="mt-0.5 text-xs opacity-85">{inventoryError}</p>
-            </div>
-          ) : null}
-
-          <DataGrid
-            aria-label={copy.sliverCredentials}
-            columns={columns}
-            contentClassName="min-w-[940px]"
-            data={visibleInventory.items}
-            getRowId={(credential) => credential.id}
-            scrollContainerClassName="max-h-[620px] overflow-auto"
+  const renderPageHeading = () => (
+    <section className="page-heading">
+      <div>
+        <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={faKey} /> {copy.credentialStore}</div>
+        <h1>{copy.credentials}</h1>
+        <p>{copy.pageDescription}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Tooltip delay={350}>
+          <Button
+            aria-label={copy.refreshCredentials}
+            isIconOnly
+            isPending={isLoading}
             variant="secondary"
-            renderEmptyState={() => (
-              <CredentialEmptyState
-                copy={copy}
-                error={inventoryError}
-                filtered={query.length > 0 || kind !== "all"}
-                loading={isLoading}
-              />
-            )}
-          />
-        </Card.Content>
+            onPress={() => {
+              setRefreshSequence((current) => current + 1);
+              onInventoryChanged?.();
+            }}
+          >
+            <FontAwesomeIcon aria-hidden icon={faRotate} />
+          </Button>
+          <Tooltip.Content placement="bottom">{copy.refreshCredentials}</Tooltip.Content>
+        </Tooltip>
+        <Button isDisabled={!isConnected} onPress={() => setIsCreateOpen(true)}>
+          <FontAwesomeIcon aria-hidden icon={faPlus} /> {copy.addCredential}
+        </Button>
+      </div>
+    </section>
+  );
 
-        {visibleInventory.page.nextCursor ? (
-          <Card.Footer className="flex items-center justify-between border-t border-separator px-4 py-3">
-            <p className="text-xs text-muted">
-              {formatMessage(copy.showing, { visible: number.format(visibleInventory.items.length), total: number.format(visibleInventory.page.total) })}
-            </p>
-            <Button size="sm" variant="tertiary" isPending={isLoadingMore} onPress={() => void loadMore()}>
-              {copy.loadMore}
-            </Button>
-          </Card.Footer>
-        ) : null}
-      </Card>
+  return (
+    <div className="page-stack credentials-page">
+      <Tabs className="credentials-page__tabs" selectedKey={activeTab} variant="secondary" onSelectionChange={(key) => {
+        if (key === "inventory" || key === "crack") setActiveTab(key);
+      }}>
+        <Tabs.ListContainer className="w-fit max-w-full shrink-0">
+          <Tabs.List aria-label={crackCopy.credentialViews}>
+            <Tabs.Tab className="w-auto shrink-0 whitespace-nowrap" id="inventory">{crackCopy.inventory}<Tabs.Indicator /></Tabs.Tab>
+            <Tabs.Tab className="w-auto shrink-0 whitespace-nowrap" id="crack">{crackCopy.crack}<Tabs.Indicator /></Tabs.Tab>
+          </Tabs.List>
+        </Tabs.ListContainer>
+        <Tabs.Panel className="credentials-page__panel" id="inventory">
+          <ScrollShadow
+            aria-label={copy.credentialInventory}
+            className="credentials-page__viewport"
+            hideScrollBar={false}
+            orientation="vertical"
+            role="region"
+            size={28}
+            tabIndex={0}
+          >
+            <div className="page-stack credentials-page__content">
+              {renderPageHeading()}
+              <Card variant="secondary" className="overflow-hidden">
+                <Card.Header className="flex-row items-center gap-3">
+                  <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faShieldHalved} /></span>
+                  <div className="min-w-0 flex-1">
+                    <Card.Title>{copy.credentialInventory}</Card.Title>
+                    <Card.Description>
+                      {inventoryCountLabel(visibleInventory.items.length, visibleInventory.page.total, copy, number)}. {copy.redacted}
+                    </Card.Description>
+                  </div>
+                </Card.Header>
+
+                <Card.Content className="p-0">
+                  <div className="flex flex-col gap-3 border-b border-separator px-4 py-4 lg:flex-row lg:items-end lg:justify-between">
+                    <SearchField
+                      aria-label={copy.searchCredentials}
+                      className="w-full lg:max-w-md"
+                      value={query}
+                      variant="secondary"
+                      onChange={setQuery}
+                    >
+                      <SearchField.Group>
+                        <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
+                        <SearchField.Input
+                          maxLength={OPERATOR_DATA_LIMITS.queryCharacters}
+                          placeholder={copy.searchPlaceholder}
+                        />
+                        <SearchField.ClearButton />
+                      </SearchField.Group>
+                    </SearchField>
+
+                    <Select
+                      aria-label={copy.filterType}
+                      className="w-full lg:w-56"
+                      value={kind}
+                      variant="secondary"
+                      onChange={(value) => {
+                        if (isCredentialKind(value)) setKind(value);
+                      }}
+                    >
+                      <Select.Trigger>
+                        <Select.Value />
+                        <Select.Indicator><FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} /></Select.Indicator>
+                      </Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          {KIND_OPTIONS.map((option) => (
+                            <ListBox.Item id={option} key={option} textValue={kindOptionLabel(option, copy)}>
+                              {kindOptionLabel(option, copy)}
+                              <ListBox.ItemIndicator />
+                            </ListBox.Item>
+                          ))}
+                        </ListBox>
+                      </Select.Popover>
+                    </Select>
+                  </div>
+
+                  {inventoryError ? (
+                    <div className="border-b border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground" role="alert">
+                      <p className="font-medium">{copy.inventoryUnavailable}</p>
+                      <p className="mt-0.5 text-xs opacity-85">{inventoryError}</p>
+                    </div>
+                  ) : null}
+
+                  <DataGrid
+                    aria-label={copy.sliverCredentials}
+                    columns={columns}
+                    contentClassName="min-w-[940px]"
+                    data={visibleInventory.items}
+                    getRowId={(credential) => credential.id}
+                    scrollContainerClassName="max-h-[620px] overflow-auto"
+                    variant="secondary"
+                    renderEmptyState={() => (
+                      <CredentialEmptyState
+                        copy={copy}
+                        error={inventoryError}
+                        filtered={query.length > 0 || kind !== "all"}
+                        loading={isLoading}
+                      />
+                    )}
+                  />
+                </Card.Content>
+
+                {visibleInventory.page.nextCursor ? (
+                  <Card.Footer className="flex items-center justify-between border-t border-separator px-4 py-3">
+                    <p className="text-xs text-muted">
+                      {formatMessage(copy.showing, { visible: number.format(visibleInventory.items.length), total: number.format(visibleInventory.page.total) })}
+                    </p>
+                    <Button size="sm" variant="tertiary" isPending={isLoadingMore} onPress={() => void loadMore()}>
+                      {copy.loadMore}
+                    </Button>
+                  </Card.Footer>
+                ) : null}
+              </Card>
+            </div>
+          </ScrollShadow>
+        </Tabs.Panel>
+        <Tabs.Panel className="credentials-page__panel" id="crack" shouldForceMount>
+          <ScrollShadow
+            aria-label={crackCopy.crack}
+            className="credentials-page__viewport"
+            hideScrollBar={false}
+            orientation="vertical"
+            role="region"
+            size={28}
+            tabIndex={0}
+          >
+            <div className="page-stack credentials-page__content">
+              {activeTab === "crack" ? renderPageHeading() : null}
+              <CrackWorkspace
+                key={backendIdentity}
+                backendIdentity={backendIdentity}
+                collections={visibleInventory.collections}
+                hashTypes={visibleInventory.hashTypes}
+                isConnected={isConnected}
+                isActive={activeTab === "crack"}
+                selectedCredentials={[...crackSelection.values()]}
+                onClearSelection={() => setCrackSelection(new Map())}
+                onSetCredentials={(credentials) => setCrackSelection(new Map(credentials.map((credential) => [credential.id, credential])))}
+                onInventoryChanged={() => {
+                  setRefreshSequence((current) => current + 1);
+                  onInventoryChanged?.();
+                }}
+                onRemoveCredential={(id) => setCrackSelection((current) => {
+                  const next = new Map(current);
+                  next.delete(id);
+                  return next;
+                })}
+              />
+            </div>
+          </ScrollShadow>
+        </Tabs.Panel>
+      </Tabs>
 
       <CredentialDetailModal
         copy={copy}
