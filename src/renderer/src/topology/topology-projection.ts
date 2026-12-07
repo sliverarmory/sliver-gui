@@ -27,13 +27,14 @@ function aggregateStatus(members: readonly TopologyNode[]): TopologyStatus {
 }
 
 /** View-only projection: never mutates source identities or invents routes. */
-export function projectTopology(source: TopologyDocument, filters: TopologyFilters): {
+export function projectTopology(source: TopologyDocument, filters: TopologyFilters, searchDocument: TopologyDocument = source): {
   document: TopologyDocument;
   groups: ReadonlyMap<string, readonly TopologyNode[]>;
   matchCount: number;
 } {
   const query = filters.query.trim().toLocaleLowerCase();
   const byId = new Map(source.nodes.map((node) => [node.id, node]));
+  const searchById = new Map(searchDocument.nodes.map((node) => [node.id, node]));
   // Categorical selections are a hard visibility boundary. Search context can
   // only add nodes that satisfy both selected dimensions.
   const permitted = source.nodes.filter((node) => {
@@ -62,10 +63,12 @@ export function projectTopology(source: TopologyDocument, filters: TopologyFilte
     return true;
   });
   const filtering = Boolean(query || (filters.kinds !== "all" && filters.kinds !== "default") || filters.statuses !== "all");
-  const matches = permitted.filter((node) =>
-    !query || [node.label, node.subtitle, node.kind, node.provider,
-      ...node.properties.map((property) => `${property.label} ${property.value ?? ""}`)]
-      .join(" ").toLocaleLowerCase().includes(query));
+  const matches = permitted.filter((node) => {
+    const display = searchById.get(node.id) ?? node;
+    return !query || [display.label, display.subtitle, display.kind, display.provider,
+      ...display.properties.map((property) => `${property.label} ${property.value ?? ""}`)]
+      .join(" ").toLocaleLowerCase().includes(query);
+  });
   const matchedIds = new Set(matches.map((node) => node.id));
   const included = new Set(matches.map((node) => node.id));
   // Matching an enclosure retains its contents, but those contents do not

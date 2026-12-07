@@ -63,7 +63,11 @@ import {
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { AuxiliaryWindowFrame } from "./components/AuxiliaryWindowFrame";
 import { ConnectionProvider } from "./components/ConnectionProvider";
+import { useApplicationLanguage, useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
+import { formatMessage } from "./i18n/messages";
+import { networkWindowCopy } from "./i18n/network-window-copy";
 
+type NetworkCopy = (typeof networkWindowCopy)["en"];
 type CreateKind = "port-forward" | "reverse-port-forward" | "socks5";
 type StopTarget =
   | { readonly kind: "port-forward"; readonly value: NetworkPortForwardSummary }
@@ -71,6 +75,9 @@ type StopTarget =
   | { readonly kind: "socks5"; readonly value: NetworkSocks5ProxySummary };
 
 export function NetworkWindowApp(): React.JSX.Element {
+  const copy = useLocalizedCopy(networkWindowCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const api = window.network;
   const [selectedTab, setSelectedTab] = useState<NetworkTabId>("port-forward");
   const [context, setContext] = useState<NetworkWindowContext>();
@@ -98,7 +105,7 @@ export function NetworkWindowApp(): React.JSX.Element {
           if (!contextResult.ok || !contextResult.value) {
             setContext(undefined);
             setSnapshot(undefined);
-            setLoadError(contextResult.error ?? "The Network context is unavailable.");
+            setLoadError(contextResult.error ?? copyRef.current.contextUnavailable);
             continue;
           }
 
@@ -109,7 +116,7 @@ export function NetworkWindowApp(): React.JSX.Element {
           const forwardsResult = await api.list({ reverseTargets: activeSessions.map(({ ref }) => ref) });
           if (!forwardsResult.ok || !forwardsResult.value) {
             setSnapshot(undefined);
-            setLoadError(forwardsResult.error ?? "The forwarding inventory is unavailable.");
+            setLoadError(forwardsResult.error ?? copyRef.current.inventoryUnavailable);
             continue;
           }
           setSnapshot(forwardsResult.value);
@@ -134,7 +141,7 @@ export function NetworkWindowApp(): React.JSX.Element {
   useEffect(() => {
     if (!api) {
       setIsRefreshing(false);
-      setLoadError("The Network bridge is unavailable in this window.");
+      setLoadError(copyRef.current.bridgeUnavailable);
       return;
     }
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -164,7 +171,7 @@ export function NetworkWindowApp(): React.JSX.Element {
   const connected = isUsableConnection(context?.connection.status);
   const canCreate = connected && activeSessions.length > 0 && !isRefreshing && !loadError;
 
-  const stopDescription = stopTarget ? stopTargetDescription(stopTarget, sessionNames) : "";
+  const stopDescription = stopTarget ? stopTargetDescription(stopTarget, sessionNames, copy) : "";
   const confirmStop = async (): Promise<boolean> => {
     if (!api || !stopTarget) return false;
     setIsStopping(true);
@@ -173,8 +180,8 @@ export function NetworkWindowApp(): React.JSX.Element {
         ? selectedSessionForId(sessions, stopTarget.value.sessionId)
         : undefined;
       if (stopTarget.kind === "reverse-port-forward" && !reverseSession) {
-        toast.danger("Could not stop forward", {
-          description: "The listener session is no longer active; refresh the inventory.",
+        toast.danger(copy.stopFailed, {
+          description: copy.listenerInactive,
         });
         return false;
       }
@@ -189,15 +196,15 @@ export function NetworkWindowApp(): React.JSX.Element {
               expectedDestination: stopTarget.value.destination,
             });
       if (!result.ok) {
-        toast.danger("Could not stop forward", { description: result.error });
+        toast.danger(copy.stopFailed, { description: result.error });
         return false;
       }
-      toast.success("Forward stopped");
+      toast.success(copy.stopped);
       setStopTarget(undefined);
       await refresh(false);
       return true;
     } catch (error) {
-      toast.danger("Could not stop forward", { description: errorMessage(error) });
+      toast.danger(copy.stopFailed, { description: errorMessage(error) });
       return false;
     } finally {
       setIsStopping(false);
@@ -214,11 +221,11 @@ export function NetworkWindowApp(): React.JSX.Element {
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">Network</h1>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground">{copy.network}</h1>
                 <ConnectionChip status={context?.connection.status} />
               </div>
               <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
-                Route local traffic through active sessions and manage implant-side reverse listeners.
+                {copy.networkDescription}
               </p>
               {context?.connection.server ? (
                 <p className="mt-1 truncate font-mono text-xs text-muted">
@@ -234,25 +241,25 @@ export function NetworkWindowApp(): React.JSX.Element {
             onPress={() => void refresh(true)}
           >
             <FontAwesomeIcon aria-hidden icon={faRotate} className="size-3" />
-            Refresh
+            {copy.refresh}
           </Button>
         </header>
 
-        {loadError ? <Message tone="danger" title="Network inventory unavailable" detail={loadError} /> : null}
+        {loadError ? <Message tone="danger" title={copy.networkInventoryUnavailable} detail={loadError} /> : null}
         {context?.sessions.error ? (
-          <Message tone="warning" title="Session inventory incomplete" detail={context.sessions.error} />
+          <Message tone="warning" title={copy.sessionInventoryIncomplete} detail={context.sessions.error} />
         ) : null}
         {!connected && context ? (
           <Message
             tone="warning"
-            title="Operator connection unavailable"
-            detail="This window remains bound to its original backend and will resume when that connection recovers."
+            title={copy.operatorUnavailable}
+            detail={copy.boundBackendHint}
           />
         ) : null}
 
         {!context && isRefreshing ? (
           <div className="flex min-h-80 items-center justify-center gap-2 text-sm text-muted">
-            <Spinner size="sm" /> Loading Network…
+            <Spinner size="sm" /> {copy.loadingNetwork}
           </div>
         ) : (
           <Tabs
@@ -262,19 +269,19 @@ export function NetworkWindowApp(): React.JSX.Element {
             onSelectionChange={(key) => setSelectedTab(key as NetworkTabId)}
           >
             <Tabs.ListContainer className="network-window-tabs__nav max-w-full">
-              <Tabs.List aria-label="Network forwarding features">
+              <Tabs.List aria-label={copy.forwardingFeatures}>
                 <Tabs.Tab className="whitespace-nowrap" id="port-forward">
-                  Port Forward
+                  {copy.portForward}
                   <Chip className="ml-1" size="sm" variant="soft">{snapshot?.portForwards.length ?? 0}</Chip>
                   <Tabs.Indicator />
                 </Tabs.Tab>
                 <Tabs.Tab className="whitespace-nowrap" id="reverse-port-forward">
-                  Reverse Port Forward
+                  {copy.reversePortForward}
                   <Chip className="ml-1" size="sm" variant="soft">{snapshot?.reversePortForwards.items.length ?? 0}</Chip>
                   <Tabs.Indicator />
                 </Tabs.Tab>
                 <Tabs.Tab className="whitespace-nowrap" id="socks5">
-                  SOCKS5
+                  {copy.socks5Proxy}
                   <Chip className="ml-1" size="sm" variant="soft">{snapshot?.socks5Proxies.length ?? 0}</Chip>
                   <Tabs.Indicator />
                 </Tabs.Tab>
@@ -327,9 +334,9 @@ export function NetworkWindowApp(): React.JSX.Element {
       <ConfirmDialog
         scrollShadow
         isOpen={Boolean(stopTarget)}
-        title={stopTarget ? stopTargetTitle(stopTarget) : "Stop forward?"}
+        title={stopTarget ? stopTargetTitle(stopTarget, copy) : copy.stopForwardQuestion}
         description={stopDescription}
-        confirmLabel="Stop forward"
+        confirmLabel={copy.stopForward}
         isPending={isStopping}
         onOpenChange={(open) => { if (!open && !isStopping) setStopTarget(undefined); }}
         onConfirm={confirmStop}
@@ -353,34 +360,36 @@ function PortForwardPanel({
   readonly onCreate: () => void;
   readonly onStop: (item: NetworkPortForwardSummary) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(networkWindowCopy);
+  const language = useApplicationLanguage();
   const columns = useMemo<DataGridColumn<NetworkPortForwardSummary>[]>(() => [
-    sessionColumn(sessionNames),
-    endpointColumn("bind", "Local bind", (item) => item.bind),
-    endpointColumn("destination", "Implant destination", (item) => item.destination),
-    localStateColumn(),
-    trafficColumn(),
-    actionColumn("port forward", onStop, (item) => (
-      `Stop port forward ${formatEndpoint(item.bind)} to ${formatEndpoint(item.destination)} through ${sessionNames.get(item.sessionId) ?? item.sessionId}`
-    )),
-  ], [onStop, sessionNames]);
+    sessionColumn(sessionNames, copy),
+    endpointColumn("bind", copy.localBind, (item) => item.bind, copy),
+    endpointColumn("destination", copy.implantDestination, (item) => item.destination, copy),
+    localStateColumn(copy, language),
+    trafficColumn(copy, language),
+    actionColumn(copy.stopPortForward, onStop, (item) => formatMessage(copy.stopPortAction, {
+      bind: formatEndpoint(item.bind, copy), destination: formatEndpoint(item.destination, copy), session: sessionNames.get(item.sessionId) ?? item.sessionId,
+    }), copy),
+  ], [copy, language, onStop, sessionNames]);
   return (
     <InventoryCard
-      title="Local port forwards"
-      description="Accept TCP connections on this computer and open each destination from its chosen implant."
+      title={copy.localPortForwards}
+      description={copy.localPortForwardsDescription}
       icon={faArrowRightArrowLeft}
-      createLabel="Add port forward"
+      createLabel={copy.addPortForward}
       canCreate={canCreate}
       onCreate={onCreate}
     >
       <DataGrid
-        aria-label="Local port forwards"
+        aria-label={copy.localPortForwards}
         columns={columns}
         contentClassName="min-w-[1040px]"
         data={[...items]}
         getRowId={(item) => item.id}
         scrollContainerClassName="max-h-[560px] overflow-auto"
         variant="secondary"
-        renderEmptyState={() => <ForwardEmptyState icon={faArrowRightArrowLeft} title="No port forwards" detail="Start a local listener to route TCP traffic through a session." />}
+        renderEmptyState={() => <ForwardEmptyState icon={faArrowRightArrowLeft} title={copy.noPortForwards} detail={copy.noPortForwardsHint} />}
       />
     </InventoryCard>
   );
@@ -399,39 +408,41 @@ function Socks5Panel({
   readonly onCreate: () => void;
   readonly onStop: (item: NetworkSocks5ProxySummary) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(networkWindowCopy);
+  const language = useApplicationLanguage();
   const columns = useMemo<DataGridColumn<NetworkSocks5ProxySummary>[]>(() => [
-    sessionColumn(sessionNames),
-    endpointColumn("bind", "Local bind", (item) => item.bind),
+    sessionColumn(sessionNames, copy),
+    endpointColumn("bind", copy.localBind, (item) => item.bind, copy),
     {
       id: "authentication",
-      header: "Authentication",
+      header: copy.authentication,
       minWidth: 150,
-      cell: (item) => <Chip size="sm" variant="soft">{item.authentication === "none" ? "None" : "Username + password"}</Chip>,
+      cell: (item) => <Chip size="sm" variant="soft">{item.authentication === "none" ? copy.none : copy.usernamePassword}</Chip>,
     },
-    localStateColumn(),
-    trafficColumn(),
-    actionColumn("SOCKS5 proxy", onStop, (item) => (
-      `Stop SOCKS5 proxy ${formatEndpoint(item.bind)} through ${sessionNames.get(item.sessionId) ?? item.sessionId}`
-    )),
-  ], [onStop, sessionNames]);
+    localStateColumn(copy, language),
+    trafficColumn(copy, language),
+    actionColumn(copy.stopSocks, onStop, (item) => formatMessage(copy.stopSocksAction, {
+      bind: formatEndpoint(item.bind, copy), session: sessionNames.get(item.sessionId) ?? item.sessionId,
+    }), copy),
+  ], [copy, language, onStop, sessionNames]);
   return (
     <InventoryCard
-      title="Local SOCKS5 proxies"
-      description="Expose bounded SOCKS5 listeners backed by active Sliver sessions."
+      title={copy.localSocks}
+      description={copy.localSocksDescription}
       icon={faRoute}
-      createLabel="Add SOCKS5 proxy"
+      createLabel={copy.addSocks}
       canCreate={canCreate}
       onCreate={onCreate}
     >
       <DataGrid
-        aria-label="Local SOCKS5 proxies"
+        aria-label={copy.localSocks}
         columns={columns}
         contentClassName="min-w-[1040px]"
         data={[...items]}
         getRowId={(item) => item.id}
         scrollContainerClassName="max-h-[560px] overflow-auto"
         variant="secondary"
-        renderEmptyState={() => <ForwardEmptyState icon={faRoute} title="No SOCKS5 proxies" detail="Start a local proxy to route compatible applications through a session." />}
+        renderEmptyState={() => <ForwardEmptyState icon={faRoute} title={copy.noSocks} detail={copy.noSocksHint} />}
       />
     </InventoryCard>
   );
@@ -450,48 +461,49 @@ function ReversePortForwardPanel({
   readonly onCreate: () => void;
   readonly onStop: (item: NetworkReversePortForwardSummary) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(networkWindowCopy);
   const columns = useMemo<DataGridColumn<NetworkReversePortForwardSummary>[]>(() => [
     {
       id: "listener",
-      header: "Listener",
+      header: copy.listener,
       minWidth: 92,
       cell: (item) => <span className="font-mono text-xs tabular-nums">#{item.listenerId}</span>,
     },
-    sessionColumn(sessionNames),
-    endpointColumn("bind", "Implant bind", (item) => item.bind),
-    endpointColumn("destination", "Server destination", (item) => item.destination),
+    sessionColumn(sessionNames, copy),
+    endpointColumn("bind", copy.implantBind, (item) => item.bind, copy),
+    endpointColumn("destination", copy.serverDestination, (item) => item.destination, copy),
     {
       id: "status",
-      header: "Status",
+      header: copy.status,
       minWidth: 112,
-      cell: () => <Chip color="success" size="sm" variant="soft">Listening</Chip>,
+      cell: () => <Chip color="success" size="sm" variant="soft">{copy.listening}</Chip>,
     },
-    actionColumn("reverse port forward", onStop, (item) => (
-      `Stop reverse port forward ${formatEndpoint(item.bind)} to ${formatEndpoint(item.destination)} through ${sessionNames.get(item.sessionId) ?? item.sessionId}`
-    )),
-  ], [onStop, sessionNames]);
+    actionColumn(copy.stopReverse, onStop, (item) => formatMessage(copy.stopReverseAction, {
+      bind: formatEndpoint(item.bind, copy), destination: formatEndpoint(item.destination, copy), session: sessionNames.get(item.sessionId) ?? item.sessionId,
+    }), copy),
+  ], [copy, onStop, sessionNames]);
   return (
     <div className="space-y-4">
       {inventory?.status === "error" ? (
-        <Message tone="warning" title="Reverse inventory incomplete" detail={inventory.error ?? "Refresh and try again."} />
+        <Message tone="warning" title={copy.reverseInventoryIncomplete} detail={inventory.error ?? copy.refreshTryAgain} />
       ) : null}
       <InventoryCard
-        title="Reverse port forwards"
-        description="Listen on the implant and relay each connection to a destination reachable from the teamserver."
+        title={copy.reversePortForwards}
+        description={copy.reversePortForwardsDescription}
         icon={faArrowsLeftRightToLine}
-        createLabel="Add reverse port forward"
+        createLabel={copy.addReverse}
         canCreate={canCreate}
         onCreate={onCreate}
       >
         <DataGrid
-          aria-label="Reverse port forwards"
+          aria-label={copy.reversePortForwards}
           columns={columns}
           contentClassName="min-w-[940px]"
           data={[...(inventory?.items ?? [])]}
           getRowId={(item) => `${item.sessionId}:${item.listenerId}`}
           scrollContainerClassName="max-h-[560px] overflow-auto"
           variant="secondary"
-          renderEmptyState={() => <ForwardEmptyState icon={faArrowsLeftRightToLine} title="No reverse port forwards" detail="Create an implant-side listener for an active session." />}
+          renderEmptyState={() => <ForwardEmptyState icon={faArrowsLeftRightToLine} title={copy.noReverse} detail={copy.noReverseHint} />}
         />
       </InventoryCard>
     </div>
@@ -548,6 +560,7 @@ function CreateForwardModal({
   readonly onCreated: () => void | Promise<void>;
   readonly onOpenChange: (open: boolean) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(networkWindowCopy);
   const isReverse = kind === "reverse-port-forward";
   const isSocks = kind === "socks5";
   const [selectedSessionId, setSelectedSessionId] = useState(sessions[0]?.session.id ?? "");
@@ -581,7 +594,7 @@ function CreateForwardModal({
   const start = async (): Promise<void> => {
     if (isStarting) return;
     if (!session) {
-      setFormError("Select an active session.");
+      setFormError(copy.selectActiveSession);
       return;
     }
     setIsStarting(true);
@@ -619,8 +632,8 @@ function CreateForwardModal({
         setFormError(result.error);
         return;
       }
-      toast.success(`${createTitle(kind)} started`, {
-        description: formatEndpoint(result.value?.bind ?? null),
+      toast.success(formatMessage(copy.started, { title: createTitle(kind, copy) }), {
+        description: formatEndpoint(result.value?.bind ?? null, copy),
       });
       await onCreated();
     } catch (error) {
@@ -642,9 +655,9 @@ function CreateForwardModal({
                 <FontAwesomeIcon aria-hidden icon={kind === "socks5" ? faRoute : kind === "reverse-port-forward" ? faArrowsLeftRightToLine : faArrowRightArrowLeft} className="size-4" />
               </Modal.Icon>
               <div className="min-w-0">
-                <Modal.Heading>{createTitle(kind)}</Modal.Heading>
+                <Modal.Heading>{createTitle(kind, copy)}</Modal.Heading>
                 <p className="mt-0.5 text-xs font-normal leading-5 text-muted">
-                  Choose the active session and configure the forwarding endpoints.
+                  {copy.configureForward}
                 </p>
               </div>
             </Modal.Header>
@@ -652,9 +665,9 @@ function CreateForwardModal({
               className="flex flex-col gap-5 [&>*]:shrink-0"
               render={(props) => <ScrollShadow {...props} hideScrollBar={false} size={28} />}
             >
-              {formError ? <Message tone="danger" title="Could not start forward" detail={formError} /> : null}
+              {formError ? <Message tone="danger" title={copy.startFailed} detail={formError} /> : null}
               <section className="space-y-3">
-                <SectionLabel icon={faNetworkWired} title="Target session" />
+                <SectionLabel icon={faNetworkWired} title={copy.targetSession} />
                 <Select
                   fullWidth
                   isRequired
@@ -664,10 +677,10 @@ function CreateForwardModal({
                     if (value !== null) setSelectedSessionId(String(value));
                   }}
                 >
-                  <Label>Session</Label>
+                  <Label>{copy.session}</Label>
                   <Select.Trigger>
                     <Select.Value>
-                      {session ? sessionLabel(session) : "Select an active session"}
+                      {session ? sessionLabel(session) : copy.selectActiveSessionShort}
                     </Select.Value>
                     <Select.Indicator><FontAwesomeIcon aria-hidden icon={faChevronDown} className="size-3" /></Select.Indicator>
                   </Select.Trigger>
@@ -684,16 +697,16 @@ function CreateForwardModal({
                       ))}
                     </ListBox>
                   </Select.Popover>
-                  <Description>The selected session opens the remote side of this route.</Description>
+                  <Description>{copy.selectedSessionHint}</Description>
                 </Select>
               </section>
               <section className="space-y-3">
-                <SectionLabel icon={isReverse ? faGlobe : faNetworkWired} title={isReverse ? "Implant listener" : "Local listener"} />
+                <SectionLabel icon={isReverse ? faGlobe : faNetworkWired} title={isReverse ? copy.implantListener : copy.localListener} />
                 <AddressFields
                   host={bindHost}
-                  hostLabel={isReverse ? "Implant bind host" : "Local bind host"}
+                  hostLabel={isReverse ? copy.implantBindHost : copy.localBindHost}
                   port={bindPort}
-                  portLabel={isReverse ? "Implant bind port" : "Local bind port"}
+                  portLabel={isReverse ? copy.implantBindPort : copy.localBindPort}
                   allowZeroPort={!isReverse}
                   onHostChange={setBindHost}
                   onPortChange={setBindPort}
@@ -701,12 +714,12 @@ function CreateForwardModal({
               </section>
               {!isSocks ? (
                 <section className="space-y-3">
-                  <SectionLabel icon={faRoute} title={isReverse ? "Teamserver destination" : "Implant destination"} />
+                  <SectionLabel icon={faRoute} title={isReverse ? copy.teamserverDestination : copy.implantDestination} />
                   <AddressFields
                     host={destinationHost}
-                    hostLabel="Destination host"
+                    hostLabel={copy.destinationHost}
                     port={destinationPort}
-                    portLabel="Destination port"
+                    portLabel={copy.destinationPort}
                     allowZeroPort={false}
                     onHostChange={setDestinationHost}
                     onPortChange={setDestinationPort}
@@ -728,26 +741,26 @@ function CreateForwardModal({
                     <Switch.Content className="min-w-0 flex-1">
                       <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                         <FontAwesomeIcon aria-hidden icon={faShieldHalved} className="size-3.5 text-muted" />
-                        Require authentication
+                        {copy.requireAuth}
                       </span>
-                      <span className="mt-0.5 block text-xs leading-5 text-muted">Clients must provide this username and password.</span>
+                      <span className="mt-0.5 block text-xs leading-5 text-muted">{copy.authHint}</span>
                     </Switch.Content>
                     <Switch.Control className="ml-3 shrink-0"><Switch.Thumb /></Switch.Control>
                   </Switch>
                   {!authenticationEnabled && isWildcardBindHost(bindHost) ? (
                     <Message
                       tone="warning"
-                      title="Unauthenticated network exposure"
-                      detail="This wildcard listener accepts SOCKS5 connections from every reachable interface. Enable authentication or bind to a loopback address."
+                      title={copy.unauthExposure}
+                      detail={copy.unauthExposureHint}
                     />
                   ) : null}
                   {authenticationEnabled ? (
                     <div className="space-y-2">
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <TextControl label="Username" value={username} autoComplete="off" onChange={setUsername} />
-                        <TextControl label="Password" value={password} type="password" autoComplete="new-password" onChange={setPassword} />
+                        <TextControl label={copy.username} value={username} autoComplete="off" onChange={setUsername} />
+                        <TextControl label={copy.password} value={password} type="password" autoComplete="new-password" onChange={setPassword} />
                       </div>
-                      <p className="text-xs text-muted">Each credential may use up to 255 UTF-8 bytes.</p>
+                      <p className="text-xs text-muted">{copy.credentialLimit}</p>
                     </div>
                   ) : null}
                 </section>
@@ -755,21 +768,21 @@ function CreateForwardModal({
               <Disclosure className="rounded-xl bg-surface-secondary">
                 <Disclosure.Heading>
                   <Disclosure.Trigger className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-foreground">
-                    <span className="flex items-center gap-2"><FontAwesomeIcon aria-hidden icon={faGaugeHigh} className="size-3.5 text-muted" />Advanced</span>
+                    <span className="flex items-center gap-2"><FontAwesomeIcon aria-hidden icon={faGaugeHigh} className="size-3.5 text-muted" />{copy.advanced}</span>
                     <Disclosure.Indicator><FontAwesomeIcon aria-hidden icon={faChevronDown} className="size-3 text-muted" /></Disclosure.Indicator>
                   </Disclosure.Trigger>
                 </Disclosure.Heading>
                 <Disclosure.Content>
                   <Disclosure.Body className="grid gap-3 px-4 pb-4 sm:grid-cols-2">
                     {!isSocks ? (
-                      <NumberControl label="Keepalive seconds" value={keepAliveSeconds} minValue={-1} onChange={setKeepAliveSeconds} description="Use -1 to disable." />
+                      <NumberControl label={copy.keepaliveSeconds} value={keepAliveSeconds} minValue={-1} onChange={setKeepAliveSeconds} description={copy.disableWithMinusOne} />
                     ) : null}
                     {!isReverse ? (
                       <>
-                        <NumberControl label="Connect timeout" value={connectTimeoutSeconds} minValue={1} maxValue={NETWORK_FORWARDING_LIMITS.operationTimeoutSeconds} onChange={setConnectTimeoutSeconds} />
-                        <NumberControl label="Close timeout" value={closeTimeoutSeconds} minValue={1} maxValue={NETWORK_FORWARDING_LIMITS.operationTimeoutSeconds} onChange={setCloseTimeoutSeconds} />
-                        <NumberControl label="Maximum connections" value={maxConnections} minValue={1} maxValue={isSocks ? NETWORK_FORWARDING_LIMITS.socks5Connections : NETWORK_FORWARDING_LIMITS.portForwardConnections} onChange={setMaxConnections} />
-                        <NumberControl label="Buffer per connection (KiB)" value={bufferKib} minValue={1} maxValue={(isSocks ? NETWORK_FORWARDING_LIMITS.socks5BufferBytes : NETWORK_FORWARDING_LIMITS.portForwardBufferBytes) / 1024} onChange={setBufferKib} />
+                        <NumberControl label={copy.connectTimeout} value={connectTimeoutSeconds} minValue={1} maxValue={NETWORK_FORWARDING_LIMITS.operationTimeoutSeconds} onChange={setConnectTimeoutSeconds} />
+                        <NumberControl label={copy.closeTimeout} value={closeTimeoutSeconds} minValue={1} maxValue={NETWORK_FORWARDING_LIMITS.operationTimeoutSeconds} onChange={setCloseTimeoutSeconds} />
+                        <NumberControl label={copy.maxConnections} value={maxConnections} minValue={1} maxValue={isSocks ? NETWORK_FORWARDING_LIMITS.socks5Connections : NETWORK_FORWARDING_LIMITS.portForwardConnections} onChange={setMaxConnections} />
+                        <NumberControl label={copy.bufferPerConnection} value={bufferKib} minValue={1} maxValue={(isSocks ? NETWORK_FORWARDING_LIMITS.socks5BufferBytes : NETWORK_FORWARDING_LIMITS.portForwardBufferBytes) / 1024} onChange={setBufferKib} />
                       </>
                     ) : null}
                   </Disclosure.Body>
@@ -777,10 +790,10 @@ function CreateForwardModal({
               </Disclosure>
             </Modal.Body>
             <Modal.Footer>
-              <Button isDisabled={isStarting} type="button" variant="tertiary" onPress={() => onOpenChange(false)}>Cancel</Button>
+              <Button isDisabled={isStarting} type="button" variant="tertiary" onPress={() => onOpenChange(false)}>{copy.cancel}</Button>
               <Button isDisabled={!session} isPending={isStarting} type="submit">
                 <FontAwesomeIcon aria-hidden icon={faPlus} className="size-3" />
-                Start
+                {copy.start}
               </Button>
             </Modal.Footer>
           </form>
@@ -807,6 +820,7 @@ function AddressFields({
   readonly onHostChange: (value: string) => void;
   readonly onPortChange: (value: number) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(networkWindowCopy);
   return (
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
       <TextControl label={hostLabel} value={host} onChange={onHostChange} />
@@ -815,7 +829,7 @@ function AddressFields({
         value={port}
         minValue={allowZeroPort ? 0 : 1}
         maxValue={65_535}
-        {...(allowZeroPort ? { description: "Use 0 for an automatic port." } : {})}
+        {...(allowZeroPort ? { description: copy.automaticPort } : {})}
         onChange={onPortChange}
       />
     </div>
@@ -932,16 +946,18 @@ function Message({
 }
 
 function ConnectionChip({ status }: { readonly status: ConnectionStatus | undefined }): React.JSX.Element {
+  const copy = useLocalizedCopy(networkWindowCopy);
   const color = status === "connected" ? "success" : status === "degraded" || status === "reconnecting" ? "warning" : "default";
-  return <Chip color={color} size="sm" variant="soft">{connectionLabel(status)}</Chip>;
+  return <Chip color={color} size="sm" variant="soft">{connectionLabel(status, copy)}</Chip>;
 }
 
 function sessionColumn<T extends { readonly sessionId: string }>(
   sessionNames: ReadonlyMap<string, string>,
+  copy: NetworkCopy,
 ): DataGridColumn<T> {
   return {
     id: "session",
-    header: "Session",
+    header: copy.session,
     isRowHeader: true,
     minWidth: 170,
     cell: (item) => (
@@ -957,39 +973,40 @@ function endpointColumn<T>(
   id: string,
   header: string,
   value: (item: T) => { readonly host: string; readonly port: number } | null,
+  copy: NetworkCopy,
 ): DataGridColumn<T> {
   return {
     id,
     header,
     minWidth: 180,
-    cell: (item) => <span className="font-mono text-xs tabular-nums text-foreground">{formatEndpoint(value(item))}</span>,
+    cell: (item) => <span className="font-mono text-xs tabular-nums text-foreground">{formatEndpoint(value(item), copy)}</span>,
   };
 }
 
-function localStateColumn<T extends { readonly state: NetworkPortForwardSummary["state"] }>(): DataGridColumn<T> {
+function localStateColumn<T extends { readonly state: NetworkPortForwardSummary["state"] }>(copy: NetworkCopy, language: string): DataGridColumn<T> {
   return {
     id: "state",
-    header: "State",
+    header: copy.state,
     minWidth: 160,
     cell: (item) => (
       <div className="space-y-1">
-        <Chip color={stateColor(item.state.status)} size="sm" variant="soft">{titleCase(item.state.status)}</Chip>
-        <p className="text-[11px] tabular-nums text-muted">{item.state.activeConnections} active · {item.state.totalConnections} total</p>
-        {item.state.reason ? <p className="text-[11px] text-muted">{titleCase(item.state.reason)}</p> : null}
+        <Chip color={stateColor(item.state.status)} size="sm" variant="soft">{localStateLabel(item.state.status, copy)}</Chip>
+        <p className="text-[11px] tabular-nums text-muted">{formatMessage(copy.activeTotal, { active: item.state.activeConnections.toLocaleString(language), total: item.state.totalConnections.toLocaleString(language) })}</p>
+        {item.state.reason ? <p className="text-[11px] text-muted">{localReasonLabel(item.state.reason, copy)}</p> : null}
       </div>
     ),
   };
 }
 
-function trafficColumn<T extends { readonly state: NetworkPortForwardSummary["state"] }>(): DataGridColumn<T> {
+function trafficColumn<T extends { readonly state: NetworkPortForwardSummary["state"] }>(copy: NetworkCopy, language: string): DataGridColumn<T> {
   return {
     id: "traffic",
-    header: "Traffic",
+    header: copy.traffic,
     minWidth: 145,
     cell: (item) => (
       <div className="font-mono text-[11px] leading-5 tabular-nums text-muted">
-        <p>↑ {formatBytes(item.state.bytesToTarget)}</p>
-        <p>↓ {formatBytes(item.state.bytesFromTarget)}</p>
+        <p>↑ {formatBytes(item.state.bytesToTarget, language)}</p>
+        <p>↓ {formatBytes(item.state.bytesFromTarget, language)}</p>
       </div>
     ),
   };
@@ -999,10 +1016,11 @@ function actionColumn<T>(
   label: string,
   onStop: (item: T) => void,
   accessibleName: (item: T) => string,
+  copy: NetworkCopy,
 ): DataGridColumn<T> {
   return {
     id: "actions",
-    header: <span className="sr-only">Actions</span>,
+    header: <span className="sr-only">{copy.actions}</span>,
     align: "center",
     width: 68,
     minWidth: 68,
@@ -1012,7 +1030,7 @@ function actionColumn<T>(
         <Button aria-label={accessibleName(item)} isIconOnly size="sm" variant="danger-soft" onPress={() => onStop(item)}>
           <FontAwesomeIcon aria-hidden icon={faStop} className="size-3" />
         </Button>
-        <Tooltip.Content>Stop {label}</Tooltip.Content>
+        <Tooltip.Content>{label}</Tooltip.Content>
       </Tooltip>
     ),
   };
@@ -1025,31 +1043,31 @@ function selectedSessionForId(
   return sessions.find(({ session }) => session.id === sessionId && session.liveness === "active");
 }
 
-function stopTargetTitle(target: StopTarget): string {
+function stopTargetTitle(target: StopTarget, copy: NetworkCopy): string {
   return target.kind === "port-forward"
-    ? "Stop port forward?"
+    ? copy.stopPortForwardQuestion
     : target.kind === "socks5"
-      ? "Stop SOCKS5 proxy?"
-      : `Stop reverse listener #${target.value.listenerId}?`;
+      ? copy.stopSocksQuestion
+      : formatMessage(copy.stopReverseQuestion, { id: String(target.value.listenerId) });
 }
 
-function stopTargetDescription(target: StopTarget, sessions: ReadonlyMap<string, string>): string {
+function stopTargetDescription(target: StopTarget, sessions: ReadonlyMap<string, string>, copy: NetworkCopy): string {
   const session = sessions.get(target.value.sessionId) ?? target.value.sessionId;
   if (target.kind === "reverse-port-forward") {
-    return `${session}: ${formatEndpoint(target.value.bind)} on the implant to ${formatEndpoint(target.value.destination)} on the teamserver. Active connections may be interrupted.`;
+    return formatMessage(copy.stopReverseDescription, { session, bind: formatEndpoint(target.value.bind, copy), destination: formatEndpoint(target.value.destination, copy) });
   }
   if (target.kind === "socks5") {
-    return `${session}: stop the local SOCKS5 listener at ${formatEndpoint(target.value.bind)}. Active connections will close.`;
+    return formatMessage(copy.stopSocksDescription, { session, bind: formatEndpoint(target.value.bind, copy) });
   }
-  return `${session}: stop ${formatEndpoint(target.value.bind)} to ${formatEndpoint(target.value.destination)}. Active connections will close.`;
+  return formatMessage(copy.stopPortDescription, { session, bind: formatEndpoint(target.value.bind, copy), destination: formatEndpoint(target.value.destination, copy) });
 }
 
-function createTitle(kind: CreateKind): string {
+function createTitle(kind: CreateKind, copy: NetworkCopy): string {
   return kind === "port-forward"
-    ? "Port Forward"
+    ? copy.portForward
     : kind === "reverse-port-forward"
-      ? "Reverse Port Forward"
-      : "SOCKS5 Proxy";
+      ? copy.reversePortForward
+      : copy.socks5Proxy;
 }
 
 function sessionLabel(entry: NetworkSessionEntry): string {
@@ -1057,18 +1075,19 @@ function sessionLabel(entry: NetworkSessionEntry): string {
   return `${name} · ${entry.session.username}@${entry.session.hostname}`;
 }
 
-function formatEndpoint(value: { readonly host: string; readonly port: number } | null): string {
-  if (!value) return "Legacy metadata unavailable";
+function formatEndpoint(value: { readonly host: string; readonly port: number } | null, copy: NetworkCopy): string {
+  if (!value) return copy.legacyMetadataUnavailable;
   const host = value.host.includes(":") ? `[${value.host}]` : value.host;
   return `${host}:${value.port}`;
 }
 
-function formatBytes(value: number): string {
+function formatBytes(value: number, language: string): string {
   if (!Number.isFinite(value) || value <= 0) return "0 B";
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   const exponent = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
   const amount = value / 1024 ** exponent;
-  return `${amount >= 10 || exponent === 0 ? amount.toFixed(0) : amount.toFixed(1)} ${units[exponent]}`;
+  const digits = amount >= 10 || exponent === 0 ? 0 : 1;
+  return `${amount.toLocaleString(language, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${units[exponent]}`;
 }
 
 function stateColor(status: NetworkPortForwardSummary["state"]["status"]): "success" | "warning" | "danger" | "default" {
@@ -1078,9 +1097,16 @@ function stateColor(status: NetworkPortForwardSummary["state"]["status"]): "succ
   return "default";
 }
 
-function connectionLabel(status: ConnectionStatus | undefined): string {
-  if (!status) return "Loading";
-  return titleCase(status);
+function connectionLabel(status: ConnectionStatus | undefined, copy: NetworkCopy): string {
+  if (!status) return copy.loading;
+  switch (status) {
+    case "connected": return copy.statusConnected;
+    case "degraded": return copy.statusDegraded;
+    case "reconnecting": return copy.statusReconnecting;
+    case "disconnected": return copy.statusDisconnected;
+    case "connecting": return copy.statusConnecting;
+    case "incompatible": return copy.statusIncompatible;
+  }
 }
 
 function isUsableConnection(status: ConnectionStatus | undefined): boolean {
@@ -1092,8 +1118,24 @@ function isWildcardBindHost(host: string): boolean {
   return normalized === "0.0.0.0" || normalized === "::" || normalized === "[::]";
 }
 
-function titleCase(value: string): string {
-  return value.replaceAll("-", " ").replace(/^./u, (first) => first.toLocaleUpperCase());
+function localStateLabel(status: NetworkPortForwardSummary["state"]["status"], copy: NetworkCopy): string {
+  switch (status) {
+    case "starting": return copy.statusStarting;
+    case "listening": return copy.listening;
+    case "closing": return copy.statusClosing;
+    case "closed": return copy.statusClosed;
+    case "failed": return copy.statusFailed;
+  }
+}
+
+function localReasonLabel(reason: NonNullable<NetworkPortForwardSummary["state"]["reason"]>, copy: NetworkCopy): string {
+  switch (reason) {
+    case "requested": return copy.reasonRequested;
+    case "aborted": return copy.reasonAborted;
+    case "client-disconnected": return copy.reasonClientDisconnected;
+    case "listener-error": return copy.reasonListenerError;
+    case "transport-disconnected": return copy.reasonTransportDisconnected;
+  }
 }
 
 function errorMessage(error: unknown): string {

@@ -1,6 +1,6 @@
 # Managed software on cloud servers
 
-Open **Cloud Deployment → Servers**, then choose **Software** on a
+Open **Cloud Manager → Servers**, then choose **Software** on a
 running AWS or Azure server. You can also right-click its server node in
 Overview and choose **Deploy Redirector (Local)** to open that view. Use
 **Add software** there to install a local HTTP redirector. The first recipes are Caddy and
@@ -61,7 +61,7 @@ pins the stored SSH host key, bounds commands and output, and does not accept a
 script from the renderer. Its recipes live in
 `src/main/cloud/local-redirector-recipes.ts`, separate from the initial Sliver
 provisioner. Installation state lives in a separate private `software.json`
-file under the Cloud Deployment data directory. New recipe kinds can reuse the
+file under the Cloud Manager data directory. New recipe kinds can reuse the
 runner and store; they still need an explicit typed contract and UI entry.
 
 ## Removal and recovery

@@ -685,10 +685,10 @@ async function verifyCloudDeploymentWindow(
 ): Promise<void> {
   const dialog = workspacePage.getByRole("dialog", { name: "Saved configurations" });
   const forget = dialog.getByRole("button", { name: "Forget" });
-  const cloudDeployment = dialog.getByRole("button", { name: "Cloud Deployment" });
+  const deploy = dialog.getByRole("button", { name: "Deploy", exact: true });
   const cancel = dialog.getByRole("button", { name: "Cancel" });
   const connect = dialog.getByRole("button", { name: "Connect", exact: true });
-  const actionButtons = [forget, cloudDeployment, cancel, connect];
+  const actionButtons = [forget, deploy, cancel, connect];
   await Promise.all(actionButtons.map((button) => button.waitFor({ state: "visible" })));
   // The buttons are visible while HeroUI still scales their modal container.
   // Wait for that entrance state to clear, then read every rectangle in one evaluation.
@@ -699,20 +699,20 @@ async function verifyCloudDeploymentWindow(
       animation.finished.catch(() => undefined)));
   });
   const buttonHandles = await Promise.all(actionButtons.map((button) => button.elementHandle()));
-  const [forgetBox, cloudBox, cancelBox, connectBox] = await workspacePage.evaluate((buttons) => buttons.map((button) => {
+  const [forgetBox, deployBox, cancelBox, connectBox] = await workspacePage.evaluate((buttons) => buttons.map((button) => {
     if (!button) return null;
     const { x, y, width, height } = button.getBoundingClientRect();
     return width > 0 && height > 0 ? { x, y, width, height } : null;
   }), buttonHandles).finally(async () => {
     await Promise.all(buttonHandles.map((button) => button?.dispose()));
   });
-  if (!forgetBox || !cloudBox || !cancelBox || !connectBox) {
+  if (!forgetBox || !deployBox || !cancelBox || !connectBox) {
     throw new Error("Expected both saved-configuration action rows to be visible");
   }
-  assert.ok(Math.abs(forgetBox.x - cloudBox.x) < 1, "Forget and Cloud Deployment must share a left edge");
-  assert.ok(cloudBox.y > forgetBox.y, "Cloud Deployment must be below Forget");
-  assert.ok(Math.abs(cloudBox.y - cancelBox.y) < 1, "Cloud Deployment and Cancel must share a row");
-  assert.ok(Math.abs(cloudBox.y - connectBox.y) < 1, "Cloud Deployment and Connect must share a row");
+  assert.ok(Math.abs(forgetBox.x - deployBox.x) < 1, "Forget and Deploy must share a left edge");
+  assert.ok(deployBox.y > forgetBox.y, "Deploy must be below Forget");
+  assert.ok(Math.abs(deployBox.y - cancelBox.y) < 1, "Deploy and Cancel must share a row");
+  assert.ok(Math.abs(deployBox.y - connectBox.y) < 1, "Deploy and Connect must share a row");
 
   const initialWindowCount = electronApplication.windows().filter((candidate) => !candidate.isClosed()).length;
   await invokeApplicationMenuItem(
@@ -735,7 +735,7 @@ async function verifyCloudDeploymentWindow(
   await coldFirewallPage.close();
   await waitForWindowCount(electronApplication, initialWindowCount);
 
-  await cloudDeployment.click();
+  await deploy.click();
   await waitForWindowCount(electronApplication, initialWindowCount + 1);
   const firstCloudPage = await cloudDeploymentPage(electronApplication);
   await assertCloudDeploymentSurface(electronApplication, firstCloudPage);
@@ -747,7 +747,7 @@ async function verifyCloudDeploymentWindow(
   );
   await assertAwsFirewallDetails(firstCloudPage, artifactDirectory);
   await firstCloudPage.getByRole("button", { name: "Back to managed servers" }).click();
-  await firstCloudPage.getByRole("heading", { name: "Cloud Deployment", exact: true }).waitFor();
+  await firstCloudPage.getByRole("heading", { name: "Cloud Manager", exact: true }).waitFor();
   await verifyAwsDeploymentWizard(firstCloudPage, artifactDirectory);
   await assertCloudDeploymentThemeSync(electronApplication, workspacePage, firstCloudPage);
   await verifySshTerminalClipboard(
@@ -762,7 +762,7 @@ async function verifyCloudDeploymentWindow(
   assert.equal(await cloudDeploymentWindowId(electronApplication), firstWindowId);
 
   await workspacePage.bringToFront();
-  await cloudDeployment.click();
+  await deploy.click();
   await waitForWindowCount(electronApplication, initialWindowCount + 1);
   assert.equal(await cloudDeploymentWindowId(electronApplication), firstWindowId);
 
@@ -883,7 +883,11 @@ async function assertAwsFirewallDetails(cloudPage: Page, artifactDirectory?: str
     name: E2E_AWS_DEPLOYMENT_NAME,
     exact: true,
   }).waitFor();
+  const sections = cloudPage.getByRole("tablist", { name: "Server detail sections" });
+  assert.equal(await sections.getByRole("tab", { name: "Firewall", exact: true }).getAttribute("aria-selected"), "true");
+  await sections.getByRole("tab", { name: "Information", exact: true }).click();
   await cloudPage.getByRole("button", { name: "Copy Instance ID", exact: true }).waitFor();
+  await sections.getByRole("tab", { name: "Firewall", exact: true }).click();
   await cloudPage.getByRole("heading", { name: "Firewall rules", exact: true }).waitFor();
   const firewallGrid = cloudPage.getByRole("grid", { name: "Inbound firewall rules" });
   await firewallGrid.waitFor();
@@ -899,7 +903,7 @@ async function assertAwsFirewallDetails(cloudPage: Page, artifactDirectory?: str
   await outboundGrid.waitFor();
   await assertFirewallAccentRendered(outboundGrid, "danger", "AWS all-IPv4 rule");
   assert.equal(
-    await cloudPage.getByRole("heading", { name: "Cloud Deployment", exact: true }).count(),
+    await cloudPage.getByRole("heading", { name: "Cloud Manager", exact: true }).count(),
     0,
     "native Firewall navigation must not stop at the Cloud Deployment dashboard",
   );
@@ -911,8 +915,12 @@ async function assertAzureFirewallDetails(cloudPage: Page, artifactDirectory?: s
     name: E2E_AZURE_DEPLOYMENT_NAME,
     exact: true,
   }).waitFor();
-  await cloudPage.getByRole("heading", { name: "Virtual machine summary", exact: true }).waitFor();
+  const sections = cloudPage.getByRole("tablist", { name: "Server detail sections" });
+  assert.equal(await sections.getByRole("tab", { name: "Firewall", exact: true }).getAttribute("aria-selected"), "true");
+  await sections.getByRole("tab", { name: "Information", exact: true }).click();
+  await cloudPage.getByRole("heading", { name: "Virtual machine metadata", exact: true }).waitFor();
   await cloudPage.getByText("Microsoft Azure", { exact: false }).first().waitFor();
+  await sections.getByRole("tab", { name: "Firewall", exact: true }).click();
   await cloudPage.getByRole("heading", { name: "Firewall rules", exact: true }).waitFor();
   const firewallGrid = cloudPage.getByRole("grid", { name: "Inbound firewall rules" });
   await firewallGrid.waitFor();
@@ -1082,7 +1090,7 @@ async function assertCloudDeploymentSurface(
   electronApplication: ElectronApplication,
   cloudPage: Page,
 ): Promise<void> {
-  await cloudPage.getByRole("heading", { name: "Cloud Deployment", exact: true }).waitFor();
+  await cloudPage.getByRole("heading", { name: "Cloud Manager", exact: true }).waitFor();
   const deploymentsTab = cloudPage.getByRole("tab", { name: /^Deployments\b/u });
   const credentialsTab = cloudPage.getByRole("tab", { name: /^Credentials\b/ });
   await Promise.all([deploymentsTab.waitFor(), credentialsTab.waitFor()]);
@@ -1102,7 +1110,7 @@ async function assertCloudDeploymentSurface(
     }).count(),
     0,
   );
-  assert.equal(await cloudPage.title(), "Cloud Deployment");
+  assert.equal(await cloudPage.title(), "Cloud Manager");
   assert.equal(await cloudPage.getByText("Jobs & listeners", { exact: true }).count(), 0);
   const url = new URL(cloudPage.url());
   assert.equal(url.search, "?surface=cloud-deployment");
@@ -1126,6 +1134,7 @@ async function assertCloudDeploymentSurface(
     frozen: true,
     keys: [
       ...Object.keys(CLOUD_DEPLOYMENT_IPC_INVOKE),
+      "onApplicationSettingsChanged",
       "onAwsLoginProgress",
       "onChanged",
       "onNavigationRequested",
@@ -1274,7 +1283,7 @@ async function assertCloudDeploymentSurface(
     };
   });
   assert.deepEqual(state, {
-    title: "Cloud Deployment",
+    title: "Cloud Manager",
     parent: null,
     modal: false,
     visible: true,
@@ -1674,7 +1683,8 @@ async function verifyApplicationSettings(
   await commandPalette.getByRole("menuitem", { name: /^AD Explorer\b/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Go back\b/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Go forward\b/u }).waitFor();
-  await commandPalette.getByRole("menuitem", { name: /Cloud Deployment/u }).waitFor();
+  await commandPalette.getByRole("menuitem", { name: /Cloud Manager/u }).waitFor();
+  await commandPalette.getByRole("menuitem", { name: /Local Manager/u }).waitFor();
   await commandPalette.getByRole("menuitem", { name: /^Remote Desktop\b/u }).waitFor();
   await page.keyboard.press("Escape");
   await commandPalette.waitFor({ state: "hidden" });

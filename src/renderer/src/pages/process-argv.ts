@@ -1,3 +1,6 @@
+import type { ApplicationLanguage } from "../../../shared/application-settings-contracts";
+import { executionText } from "../i18n/target-execution-copy";
+
 const DOUBLE_QUOTE_ESCAPES = new Set(["$", "`", '"', "\\", "\n"]);
 
 function isSeparator(character: string): boolean {
@@ -9,7 +12,7 @@ function isSeparator(character: string): boolean {
  * pinned Sliver console's go-shellquote parser. This only builds argv: it does
  * not invoke a shell, expand variables, or interpret metacharacters.
  */
-export function parseProcessArgv(input: string): string[] {
+export function parseProcessArgv(input: string, language: ApplicationLanguage = "en"): string[] {
   const arguments_: string[] = [];
   let word = "";
   let wordStarted = false;
@@ -54,7 +57,7 @@ export function parseProcessArgv(input: string): string[] {
 
     if (character === "\\") {
       if (index + 1 >= input.length) {
-        throw new Error("Arguments end with a backslash escape. Add a character after the backslash or remove it.");
+        throw new Error(executionText(language, "Arguments end with a backslash escape. Add a character after the backslash or remove it."));
       }
       const escaped = input.charAt(++index);
       if (escaped !== "\n") {
@@ -69,10 +72,10 @@ export function parseProcessArgv(input: string): string[] {
   }
 
   if (quote === "single") {
-    throw new Error("Unterminated single-quoted argument. Add a closing ' character.");
+    throw new Error(executionText(language, "Unterminated single-quoted argument. Add a closing ' character."));
   }
   if (quote === "double") {
-    throw new Error('Unterminated double-quoted argument. Add a closing " character.');
+    throw new Error(executionText(language, 'Unterminated double-quoted argument. Add a closing " character.'));
   }
   if (wordStarted) arguments_.push(word);
 

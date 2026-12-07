@@ -1,5 +1,4 @@
 import {
-  createHash,
   createPublicKey,
   timingSafeEqual,
   verify,
@@ -7,6 +6,7 @@ import {
 } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { basename } from "node:path";
+import { blake2b } from "@noble/hashes/blake2.js";
 
 // This is Sliver's release-signing key. Keep it in sync with
 // scripts/buildSliverConsole.mjs, which embeds the same trust root in the
@@ -184,10 +184,13 @@ function decodeCanonicalBase64(value: string, expectedBytes: number, label: stri
 }
 
 async function hashFileBlake2b512(path: string): Promise<Buffer> {
-  const hash = createHash("blake2b512");
+  // Electron's embedded OpenSSL may omit BLAKE2b even when the host Node
+  // runtime supports it. Use the same audited implementation as Armory
+  // Minisign verification and keep the artifact streaming and bounded.
+  const hash = blake2b.create({ dkLen: 64 });
   try {
     for await (const chunk of createReadStream(path)) hash.update(chunk);
-    return hash.digest();
+    return Buffer.from(hash.digest());
   } catch {
     throw new SliverReleaseSignatureError("The staged Sliver release could not be verified");
   }

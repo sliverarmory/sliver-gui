@@ -26,8 +26,10 @@ import type {
 } from "../../shared/cloud-deployment-ipc";
 import type { AwsAlbRedirectorOptions, AwsCrackstationOptions, AwsDeploymentOptions, AzureDeploymentOptions, DiscoverAwsOptionsInput } from "../../shared/cloud-provider-inventory";
 import type { OperationResult } from "../../shared/contracts";
+import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../shared/application-settings-contracts";
 import type { SshHostKeyReview, SshOpenTabResult } from "../../shared/ssh-contracts";
 import { CloudDeploymentWindowApp } from "./CloudDeploymentWindowApp";
+import { ApplicationLocaleProvider } from "./i18n/ApplicationLocaleProvider";
 
 vi.mock("./components/CloudProvisioningTerminal", () => ({
   CloudProvisioningTerminal: ({ transcript }: {
@@ -54,7 +56,6 @@ const AZURE_LOGIN_TOKEN = "c9b06d16-8a57-427f-a9de-c762c3f45f8c";
 const SSH_REVIEW_TOKEN = "r".repeat(43);
 
 let currentSnapshot: CloudDeploymentSnapshot;
-let themeListener: ((dark: boolean) => void) | undefined;
 let changedListener: ((scope: CloudDeploymentChangeScope) => void) | undefined;
 let navigationListener: ((request: CloudDeploymentNavigationRequest) => void) | undefined;
 let capturedCredential: CreateCloudCredentialInput | undefined;
@@ -447,6 +448,9 @@ const detectCurrentEgressIpv4 = vi.fn(async (): Promise<OperationResult<CurrentE
 }));
 
 const api: CloudDeploymentAPI = {
+  getApplicationSettings: vi.fn(async () => DEFAULT_APPLICATION_SETTINGS_STATE),
+  onApplicationSettingsChanged: vi.fn(() => () => undefined),
+  openLocalDeploymentWindow: vi.fn(async () => ({ ok: true as const })),
   getSnapshot: vi.fn(async () => ({ ok: true as const, value: currentSnapshot })),
   refreshDeployments: vi.fn(async () => ({ ok: true as const, value: { state: currentSnapshot.state, refreshErrors: currentSnapshot.refreshErrors } })),
   getProvisioningTranscripts: vi.fn(async () => ({
@@ -565,6 +569,8 @@ const api: CloudDeploymentAPI = {
     ok: true,
     value: { status: "opened", tabId: "t".repeat(43), created: true },
   })),
+  getServerLogs: vi.fn(async () => ({ ok: true as const, value: { text: "\u001b[36mServer started\u001b[0m\n", truncated: false } })),
+  openServerConfig: vi.fn(async () => ({ ok: true as const })),
   approveSshHostKey: vi.fn(async (): Promise<OperationResult<SshOpenTabResult>> => ({
     ok: true,
     value: { status: "opened", tabId: "t".repeat(43), created: true },
@@ -578,10 +584,7 @@ const api: CloudDeploymentAPI = {
     navigationListener = listener;
     return unsubscribeNavigation;
   }),
-  onThemeChanged: vi.fn((listener) => {
-    themeListener = listener;
-    return unsubscribeTheme;
-  }),
+  onThemeChanged: vi.fn(() => unsubscribeTheme),
 };
 
 beforeAll(() => {
@@ -619,7 +622,6 @@ afterAll(() => {
 beforeEach(() => {
   toast.clear();
   currentSnapshot = emptySnapshot;
-  themeListener = undefined;
   changedListener = undefined;
   navigationListener = undefined;
   capturedCredential = undefined;
@@ -629,6 +631,7 @@ beforeEach(() => {
   unsubscribeChanged.mockClear();
   unsubscribeNavigation.mockClear();
   vi.mocked(api.getSnapshot).mockClear();
+  vi.mocked(api.openLocalDeploymentWindow).mockReset().mockResolvedValue({ ok: true });
   vi.mocked(api.refreshDeployments).mockClear();
   vi.mocked(api.getProvisioningTranscripts).mockClear();
   vi.mocked(api.chooseSshPrivateKey).mockClear();
@@ -678,6 +681,8 @@ beforeEach(() => {
   vi.mocked(api.prepareDestroyDeployment).mockClear();
   vi.mocked(api.executeDestroyDeployment).mockClear();
   vi.mocked(api.openSshWindow).mockClear();
+  vi.mocked(api.getServerLogs).mockReset().mockResolvedValue({ ok: true, value: { text: "\u001b[36mServer started\u001b[0m\n", truncated: false } });
+  vi.mocked(api.openServerConfig).mockReset().mockResolvedValue({ ok: true });
   vi.mocked(api.approveSshHostKey).mockClear();
   Object.defineProperty(window, "cloudDeployment", { configurable: true, value: Object.freeze(api) });
   document.documentElement.className = "";
@@ -713,6 +718,45 @@ async function openServerActions(
 }
 
 describe("CloudDeploymentWindowApp", () => {
+  it("switches to Local Manager from the title menu without closing the cloud view", async () => {
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+
+    await user.click(await screen.findByRole("button", { name: "Cloud Manager" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitemradio", { name: "Cloud Manager" })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Local Manager" }));
+
+    await waitFor(() => expect(api.openLocalDeploymentWindow).toHaveBeenCalledOnce());
+    expect(screen.getByRole("heading", { name: "Cloud Manager" })).toBeInTheDocument();
+  });
+
+  it("shows a failure when Local Manager cannot open", async () => {
+    vi.mocked(api.openLocalDeploymentWindow).mockResolvedValueOnce({ ok: false, error: "Local window unavailable" });
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+
+    await user.click(await screen.findByRole("button", { name: "Cloud Manager" }));
+    await user.click(within(await screen.findByRole("menu"))
+      .getByRole("menuitemradio", { name: "Local Manager" }));
+
+    expect(await screen.findByText("Local window unavailable")).toBeInTheDocument();
+  });
+
+  it("switches credential setup from German to Brazilian Portuguese without remounting", async () => {
+    const user = userEvent.setup();
+    const view = render(
+      <ApplicationLocaleProvider language="de"><CloudDeploymentWindowApp /></ApplicationLocaleProvider>,
+    );
+    await user.click(await screen.findByRole("tab", { name: /Anmeldedaten/u }));
+    expect(screen.getByRole("heading", { name: "Anbieter-Anmeldeinformationen" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Anbieter-Anmeldeinformationen hinzufügen" })).toBeInTheDocument();
+
+    view.rerender(<ApplicationLocaleProvider language="pt-BR"><CloudDeploymentWindowApp /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Credenciais do provedor" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Adicionar credencial do provedor" })).toBeInTheDocument();
+  });
+
   it("keeps the main deployment action on Sliver Server and explains dependent prerequisites", async () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
@@ -966,28 +1010,24 @@ describe("CloudDeploymentWindowApp", () => {
     expect(screen.queryByRole("button", { name: "Server actions for gpu-worker" })).not.toBeInTheDocument();
   });
 
-  it("loads an accessible standalone dashboard and responds to bounded native events", async () => {
+  it("loads an accessible standalone dashboard and responds to bounded change events", async () => {
     const view = renderCloudDeploymentApp();
 
-    expect(await screen.findByRole("heading", { name: "Cloud Deployment" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Cloud Manager" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Deployments\s*0$/u })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: /^DNS\s*0$/u })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Credentials/i })).toBeInTheDocument();
     expect(screen.getByText("No Managed Deployments")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New Deployment" })).toBeInTheDocument();
     expect(screen.queryByText("Encrypted credentials")).not.toBeInTheDocument();
-    expect(document.title).toBe("Cloud Deployment");
-
-    act(() => themeListener?.(false));
-    expect(document.documentElement).toHaveClass("light");
-    act(() => themeListener?.(true));
-    expect(document.documentElement).toHaveClass("dark");
+    expect(document.title).toBe("Cloud Manager");
 
     act(() => changedListener?.("snapshot"));
     await waitFor(() => expect(api.getSnapshot).toHaveBeenCalledTimes(2));
 
     view.unmount();
-    expect(unsubscribeTheme).toHaveBeenCalledOnce();
+    expect(api.onThemeChanged).not.toHaveBeenCalled();
+    expect(unsubscribeTheme).not.toHaveBeenCalled();
     expect(unsubscribeChanged).toHaveBeenCalledOnce();
     expect(unsubscribeNavigation).toHaveBeenCalledOnce();
   });
@@ -1048,7 +1088,8 @@ describe("CloudDeploymentWindowApp", () => {
     expect(within(serverActions).getByRole("menuitem", { name: "Start" })).toBeEnabled();
     await user.keyboard("{Escape}");
     expect(screen.getByText(/198\.51\.100\.25/u)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(screen.getByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     await user.click(await screen.findByRole("button", { name: "Add rule" }));
     const sheet = await screen.findByRole("dialog", { name: "Add firewall rule" });
     await user.type(within(sheet).getByRole("textbox", { name: "Description" }), "Unsaved firewall edit");
@@ -2773,7 +2814,7 @@ describe("CloudDeploymentWindowApp", () => {
       "aria-disabled",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Edit firewall for range-control" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Details for range-control" })).toBeDisabled();
 
     const readyForSsh: AwsCloudDeploymentRecord = {
       ...waitingDeployment,
@@ -2947,7 +2988,8 @@ describe("CloudDeploymentWindowApp", () => {
     await user.click(stopItem);
     await waitFor(() => expect(api.runLifecycleAction).toHaveBeenCalledWith({ deploymentId: DEPLOYMENT_ID, expectedRevision: 9, action: "stop" }));
 
-    await user.click(screen.getByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(screen.getByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     expect(await screen.findByRole("heading", { name: "Firewall rules" })).toBeInTheDocument();
     await waitFor(() => expect(api.listFirewallRules).toHaveBeenCalledWith({ deploymentId: DEPLOYMENT_ID }));
     await user.click(screen.getByRole("button", { name: "Back to managed servers" }));
@@ -3009,11 +3051,10 @@ describe("CloudDeploymentWindowApp", () => {
       .map((button) => button.getAttribute("aria-label"))
       .filter((label): label is string => label !== null);
 
-    expect(within(connectionActions).getAllByRole("button")).toHaveLength(4);
+    expect(within(connectionActions).getAllByRole("button")).toHaveLength(3);
     expect(connectionLabels).toEqual([
       "SSH to range-control",
-      "Edit firewall for range-control",
-      "Software for range-control",
+      "Details for range-control",
       "New Operator for range-control",
     ]);
     expect(lifecycleLabels).toEqual(["Server actions for range-control"]);
@@ -3026,6 +3067,24 @@ describe("CloudDeploymentWindowApp", () => {
       "Terminate",
     ]);
     expect(within(serverActions).getByRole("menuitem", { name: "Terminate" })).toHaveClass("menu-item--danger");
+  });
+
+  it("keeps Details available for a running server without tracked assets", async () => {
+    const snapshot = runningCloudSnapshot();
+    currentSnapshot = {
+      ...snapshot,
+      state: {
+        ...snapshot.state,
+        deployments: [{ ...runningDeployment, managedAssets: [] }],
+      },
+    };
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+
+    const details = await screen.findByRole("button", { name: "Details for range-control" });
+    expect(details).toBeEnabled();
+    await user.click(details);
+    expect(screen.getByRole("tab", { name: "Information" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("supports keyboard navigation and focus restoration for the icon-only server menu", async () => {
@@ -4005,6 +4064,7 @@ describe("CloudDeploymentWindowApp", () => {
     act(() => navigationListener?.({ view: "firewall", deploymentId: DEPLOYMENT_ID }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "range-control" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Firewall" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("heading", { name: "Firewall rules" })).toBeInTheDocument();
     expect(api.listFirewallRules).toHaveBeenCalledWith({ deploymentId: DEPLOYMENT_ID });
   });
@@ -4012,7 +4072,7 @@ describe("CloudDeploymentWindowApp", () => {
   it.each([
     { provider: "aws", name: "range-control" },
     { provider: "azure", name: "azure-control" },
-  ] as const)("opens dedicated Managed software from the $provider server card", async ({ provider, name }) => {
+  ] as const)("opens $provider details on Information and switches to Software", async ({ provider, name }) => {
     currentSnapshot = provider === "aws" ? runningCloudSnapshot() : {
       ...emptySnapshot,
       state: { v: 2, dependentDeployments: [], revision: 9, deployments: [runningAzureDeployment] },
@@ -4023,23 +4083,31 @@ describe("CloudDeploymentWindowApp", () => {
 
     const actions = await screen.findByRole("group", { name: `Access and operator actions for ${name}` });
     expect(within(actions).getByRole("button", { name: `SSH to ${name}` })).toBeInTheDocument();
-    expect(within(actions).getByRole("button", { name: `Edit firewall for ${name}` })).toBeInTheDocument();
+    expect(within(actions).getByRole("button", { name: `Details for ${name}` })).toBeInTheDocument();
     expect(within(actions).getByRole("button", { name: `New Operator for ${name}` })).toBeInTheDocument();
-    await user.click(within(actions).getByRole("button", { name: `Software for ${name}` }));
+    expect(within(actions).queryByRole("button", { name: `Software for ${name}` })).not.toBeInTheDocument();
+    await user.click(within(actions).getByRole("button", { name: `Details for ${name}` }));
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Managed software" })).toBeInTheDocument();
-    expect(screen.getByText(name)).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Managed software content" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add software" })).toBeInTheDocument();
+    const details = screen.getByRole("region", { name: provider === "aws" ? "Instance details content" : "Virtual machine details content" });
+    const tablist = screen.getByRole("tablist", { name: "Server detail sections" });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(["Information", "Software", "Firewall"]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    const metadata = within(details).getByRole("heading", { name: provider === "aws" ? "Instance metadata" : "Virtual machine metadata" });
+    const access = within(details).getByRole("heading", { name: "Server access" });
+    expect(metadata.compareDocumentPosition(access) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(details).queryByRole("heading", { name: "Firewall rules" })).not.toBeInTheDocument();
+
+    await user.click(within(tablist).getByRole("tab", { name: "Software" }));
+    expect(await within(details).findByRole("heading", { name: "Managed software" })).toBeInTheDocument();
+    expect(within(details).getByRole("button", { name: "Add software" })).toBeInTheDocument();
     expect(api.getSoftwareState).toHaveBeenCalled();
-    expect(api.listFirewallRules).not.toHaveBeenCalled();
-    expect(screen.queryByRole("heading", { name: "Firewall rules" })).not.toBeInTheDocument();
+    expect(within(details).queryByRole("heading", { name: "Server access" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back to managed servers" }));
     expect(screen.getByRole("heading", { name: "Managed Deployments" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Managed software content" })).not.toBeInTheDocument();
     expect(within(await screen.findByRole("group", { name: `Access and operator actions for ${name}` }))
-      .getByRole("button", { name: `Software for ${name}` })).toBeInTheDocument();
+      .queryByRole("button", { name: `Software for ${name}` })).not.toBeInTheDocument();
   });
 
   it("opens the selected server's software view from native navigation", async () => {
@@ -4048,10 +4116,9 @@ describe("CloudDeploymentWindowApp", () => {
     await screen.findByText("range-control");
 
     act(() => navigationListener?.({ view: "software", deploymentId: DEPLOYMENT_ID }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Managed software" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Managed software content" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Software" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("heading", { name: "Managed software" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Firewall rules" })).not.toBeInTheDocument();
-    expect(api.listFirewallRules).not.toHaveBeenCalled();
   });
 
   it("opens the requested Azure firewall view and surfaces persistent errors for stale native targets", async () => {
@@ -4068,10 +4135,12 @@ describe("CloudDeploymentWindowApp", () => {
     await screen.findByRole("heading", { name: "azure-control" });
     act(() => navigationListener?.({ view: "firewall", deploymentId: AZURE_DEPLOYMENT_ID }));
     expect(await screen.findByRole("heading", { level: 1, name: "azure-control" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Firewall" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("heading", { name: "Firewall rules" })).toBeInTheDocument();
     expect(api.listFirewallRules).toHaveBeenCalledWith({ deploymentId: AZURE_DEPLOYMENT_ID });
     expect(dangerToast).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole("tab", { name: "Information" }));
     for (const kind of ["public", "private"] as const) {
       const label = kind === "public" ? "Public IP" : "Private IP";
       await user.click(screen.getByRole("button", { name: `Copy ${label}` }));
@@ -4097,10 +4166,9 @@ describe("CloudDeploymentWindowApp", () => {
     const { container } = renderCloudDeploymentApp();
 
     expect(await screen.findByText("range-control")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(screen.getByRole("button", { name: "Details for range-control" }));
 
     const instanceHeading = await screen.findByRole("heading", { level: 1, name: "range-control" });
-    await waitFor(() => expect(api.listFirewallRules).toHaveBeenCalledWith({ deploymentId: DEPLOYMENT_ID }));
     const backButton = screen.getByRole("button", { name: "Back to managed servers" });
     const stickyHeader = screen.getByTestId("aws-instance-sticky-header");
     const scrollRegion = screen.getByRole("region", { name: "Instance details content" });
@@ -4114,11 +4182,14 @@ describe("CloudDeploymentWindowApp", () => {
     expect(scrollRegion).toHaveAttribute("data-scroll-shadow-size", "48");
     expect(scrollRegion).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
     expect(backButton.compareDocumentPosition(instanceHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Cloud Deployment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Cloud Manager" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Deployments/u })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Credentials/u })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Instance summary" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Compute and network identifiers for this managed server.")).not.toBeInTheDocument();
+    const metadataHeading = within(scrollRegion).getByRole("heading", { name: "Instance metadata" });
+    const accessHeading = within(scrollRegion).getByRole("heading", { name: "Server access" });
+    expect(metadataHeading.compareDocumentPosition(accessHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Information" })).toHaveAttribute("aria-selected", "true");
+    expect(within(scrollRegion).queryByRole("heading", { name: "Firewall rules" })).not.toBeInTheDocument();
     await user.click(within(scrollRegion).getByRole("button", { name: "Copy Instance ID" }));
     expect(api.copyInstanceId).toHaveBeenCalledExactlyOnceWith({ deploymentId: DEPLOYMENT_ID });
     expect(await screen.findByText("Instance ID copied")).toBeInTheDocument();
@@ -4128,8 +4199,10 @@ describe("CloudDeploymentWindowApp", () => {
       expect(api.copyIpAddress).toHaveBeenLastCalledWith({ deploymentId: DEPLOYMENT_ID, kind });
       expect(await screen.findByText(`${label} copied`)).toBeInTheDocument();
     }
-    expect(within(scrollRegion).getByRole("heading", { name: "Firewall rules" })).toBeInTheDocument();
     expect(screen.getByText("sg-abc123")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
+    expect(await within(scrollRegion).findByRole("heading", { name: "Firewall rules" })).toBeInTheDocument();
+    await waitFor(() => expect(api.listFirewallRules).toHaveBeenCalledWith({ deploymentId: DEPLOYMENT_ID }));
     expect(screen.queryByText(/Managed provenance identifies/u)).not.toBeInTheDocument();
 
     const inboundTab = screen.getByRole("tab", { name: /Inbound/u });
@@ -4161,7 +4234,121 @@ describe("CloudDeploymentWindowApp", () => {
     expect(container.querySelector("main")).not.toHaveClass("overflow-hidden");
     expect(screen.queryByRole("region", { name: "Instance details content" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Managed Deployments" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit firewall for range-control" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Details for range-control" })).toBeInTheDocument();
+  });
+
+  it.each([
+    { deployment: runningDeployment, credential: awsCredential, firewall: firewallSnapshot },
+    { deployment: runningAzureDeployment, credential: azureCredential, firewall: azureFirewallSnapshot },
+  ])("shows live logs and opens only the selected $deployment.provider server config", async ({ deployment, credential, firewall }) => {
+    currentSnapshot = {
+      ...runningCloudSnapshot(),
+      state: { v: 2, dependentDeployments: [], revision: 9, deployments: [deployment] },
+      credentials: [credential],
+    };
+    currentFirewallSnapshot = firewall;
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+
+    await user.click(await screen.findByRole("button", { name: `Details for ${deployment.name}` }));
+    const details = screen.getByRole("region", { name: deployment.provider === "aws" ? "Instance details content" : "Virtual machine details content" });
+    const actions = within(details).getByRole("group", { name: "Server actions" });
+    expect(within(details).queryByRole("log", { name: "Server logs" })).not.toBeInTheDocument();
+
+    await user.click(within(actions).getByRole("button", { name: "View server logs" }));
+    await waitFor(() => expect(api.getServerLogs).toHaveBeenCalledExactlyOnceWith({ deploymentId: deployment.id }));
+    const log = within(details).getByRole("log", { name: "Server logs" });
+    expect(log).toHaveAttribute("aria-live", "off");
+    expect(log).toHaveTextContent("Server started");
+    expect(log).not.toHaveTextContent("\u001b[36m");
+    expect(log.querySelector("input, textarea, [contenteditable='true']")).toBeNull();
+
+    await user.click(within(actions).getByRole("button", { name: "Edit server config" }));
+    await waitFor(() => expect(api.openServerConfig).toHaveBeenCalledExactlyOnceWith({ deploymentId: deployment.id }));
+
+    vi.mocked(api.openServerConfig).mockResolvedValueOnce({ ok: false, error: "Remote config is unavailable" });
+    await user.click(within(actions).getByRole("button", { name: "Edit server config" }));
+    expect(await screen.findByText("Remote config is unavailable")).toBeInTheDocument();
+  });
+
+  it("polls one SSH log request at a time and stops when the terminal is hidden", async () => {
+    currentSnapshot = runningCloudSnapshot();
+    const first = deferred<Awaited<ReturnType<CloudDeploymentAPI["getServerLogs"]>>>();
+    vi.mocked(api.getServerLogs).mockReturnValueOnce(first.promise);
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "View server logs" }));
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getServerLogs).toHaveBeenCalledOnce();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    expect(api.getServerLogs).toHaveBeenCalledOnce();
+    await act(async () => first.resolve({ ok: true, value: { text: "first\n", truncated: true } }));
+    expect(screen.getByRole("log", { name: "Server logs" })).toHaveTextContent("first");
+    expect(screen.getByText("Showing the latest server logs.")).toBeInTheDocument();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(api.getServerLogs).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Hide terminal" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    expect(api.getServerLogs).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("log", { name: "Server logs" })).not.toBeInTheDocument();
+  });
+
+  it("pauses SSH log polling while the manager or window is hidden", async () => {
+    currentSnapshot = runningCloudSnapshot();
+    const user = userEvent.setup();
+    const view = render(<CloudDeploymentWindowApp active />);
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "View server logs" }));
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getServerLogs).toHaveBeenCalledOnce();
+
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    fireEvent(document, new Event("visibilitychange"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    expect(api.getServerLogs).toHaveBeenCalledOnce();
+
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    fireEvent(document, new Event("visibilitychange"));
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getServerLogs).toHaveBeenCalledTimes(2);
+
+    view.rerender(<CloudDeploymentWindowApp active={false} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    expect(api.getServerLogs).toHaveBeenCalledTimes(2);
+  });
+
+  it("disables SSH server tools when the managed SSH credential is unavailable", async () => {
+    currentSnapshot = { ...runningCloudSnapshot(), credentials: [] };
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    expect(screen.getByRole("button", { name: "View server logs" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Edit server config" })).toBeDisabled();
+    expect(screen.getByText("No stored SSH private key is available for this server.")).toBeInTheDocument();
+    expect(api.getServerLogs).not.toHaveBeenCalled();
+    expect(api.openServerConfig).not.toHaveBeenCalled();
+  });
+
+  it("shows an SSH log error and retries when the terminal is reopened", async () => {
+    currentSnapshot = runningCloudSnapshot();
+    vi.mocked(api.getServerLogs).mockResolvedValueOnce({ ok: false, error: "SSH host key needs review" });
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("button", { name: "View server logs" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("SSH host key needs review");
+    expect(screen.getByRole("log", { name: "Server logs" })).toHaveTextContent("Server logs could not be loaded.");
+
+    await user.click(screen.getByRole("button", { name: "Hide terminal" }));
+    await user.click(screen.getByRole("button", { name: "View server logs" }));
+    await waitFor(() => expect(api.getServerLogs).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("log", { name: "Server logs" })).toHaveTextContent("Server started");
+    expect(screen.queryByText("SSH host key needs review")).not.toBeInTheDocument();
   });
 
   it("accents the current IPv4 CIDR and gives public IPv4 rules danger precedence", async () => {
@@ -4180,7 +4367,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     const currentIpRow = within(inboundGrid).getByText("sgr-11111111111111111").closest('[role="row"]');
     if (!(currentIpRow instanceof HTMLElement)) throw new Error("Expected current IP firewall row");
@@ -4207,7 +4395,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     await screen.findByRole("grid", { name: "Inbound firewall rules" });
     const allowCurrentIp = await screen.findByRole("button", {
       name: "Allow current IP 198.51.100.77/32",
@@ -4262,7 +4451,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     const publicHttpRow = within(inboundGrid).getByText("sgr-33333333333333333").closest('[role="row"]');
     if (!(publicHttpRow instanceof HTMLElement)) throw new Error("Expected public HTTP firewall row");
@@ -4299,7 +4489,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for azure-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for azure-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     const publicHttpRow = within(inboundGrid).getByText("allow-public-http").closest('[role="row"]');
     if (!(publicHttpRow instanceof HTMLElement)) throw new Error("Expected Azure public HTTP firewall row");
@@ -4322,7 +4513,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     const allowCurrentIp = await screen.findByRole("button", {
       name: "Allow current IP 198.51.100.77/32",
     });
@@ -4352,7 +4544,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for azure-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for azure-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     await user.click(await screen.findByRole("button", {
       name: "Allow current IP 198.51.100.77/32",
     }));
@@ -4395,7 +4588,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for azure-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for azure-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     const currentIpRow = within(inboundGrid).getByText("allow-admin").closest('[role="row"]');
     const publicRow = within(inboundGrid).getByText("allow-public").closest('[role="row"]');
@@ -4416,7 +4610,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     const ruleRow = within(inboundGrid).getByText("sgr-11111111111111111").closest('[role="row"]');
     if (!(ruleRow instanceof HTMLElement)) throw new Error("Firewall rule row was not rendered");
@@ -4443,7 +4638,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     await screen.findByRole("grid", { name: "Inbound firewall rules" });
     await user.click(screen.getByRole("button", { name: "Add rule" }));
 
@@ -4479,7 +4675,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     await user.click(within(inboundGrid).getByRole("button", { name: "Edit firewall rule sgr-11111111111111111" }));
 
@@ -4520,7 +4717,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for range-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for range-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     await screen.findByRole("grid", { name: "Inbound firewall rules" });
     await user.click(screen.getByRole("tab", { name: /Outbound/u }));
     const outboundGrid = await screen.findByRole("grid", { name: "Outbound firewall rules" });
@@ -4549,7 +4747,8 @@ describe("CloudDeploymentWindowApp", () => {
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit firewall for azure-control" }));
+    await user.click(await screen.findByRole("button", { name: "Details for azure-control" }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     expect(within(inboundGrid).getByText("allow-admin")).toBeInTheDocument();
     expect(within(inboundGrid).getByRole("button", { name: "Edit firewall rule sliver-gui-ssh-001" })).toBeDisabled();

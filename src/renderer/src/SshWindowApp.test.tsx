@@ -227,6 +227,33 @@ describe("SshWindowApp", () => {
     expect(document.title).toBe("SSH — test1 — ubuntu@44.240.136.251:22");
   });
 
+  it("uses the selected language across the SSH window and responds to a live language change", async () => {
+    openSshTransport.mockResolvedValue(fakeTransport());
+    const api = installAPI();
+    vi.mocked(api.getApplicationSettings).mockResolvedValue({
+      ...DEFAULT_APPLICATION_SETTINGS_STATE,
+      language: "de",
+    });
+
+    renderWithApplicationContextMenu(
+      <ApplicationSettingsProvider api={api}>
+        <SshWindowApp />
+      </ApplicationSettingsProvider>,
+    );
+
+    expect(await screen.findByRole("main", { name: "Fenster für verwalteten SSH-Client" })).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: "Tabs für verwaltetes SSH" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Neuer SSH-Tab" })).toBeInTheDocument();
+
+    act(() => api.listeners.applicationSettings?.({
+      ...DEFAULT_APPLICATION_SETTINGS_STATE,
+      revision: 1,
+      language: "pt-BR",
+    }));
+    expect(await screen.findByRole("main", { name: "Janela do cliente SSH gerenciado" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nova aba SSH" })).toBeInTheDocument();
+  });
+
   it("opens an accessible managed-server picker and keeps different servers mounted per tab", async () => {
     const firstTransport = fakeTransport();
     const secondTransport = fakeTransport();

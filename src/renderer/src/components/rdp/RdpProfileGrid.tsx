@@ -3,6 +3,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faDesktop, faPen, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { rdpNetworkingKey, type RdpProfile, type RdpTab } from "../../../../shared/rdp-contracts";
 import { useApplicationContextMenuScope } from "../ApplicationContextMenu";
+import { formatMessage } from "../../i18n/messages";
+import { useRdpWindowText } from "../../i18n/rdp-window-copy";
 
 interface RdpProfileGridProps {
   readonly profiles: readonly RdpProfile[];
@@ -14,8 +16,9 @@ interface RdpProfileGridProps {
 }
 
 export function RdpProfileGrid({ profiles, tabs, disabled, onConnect, onEdit, onDelete }: RdpProfileGridProps): React.JSX.Element {
+  const t = useRdpWindowText();
   if (profiles.length === 0) {
-    return <p className="py-4 text-sm text-muted">Save a connection profile to find it here. A preview appears after your first session.</p>;
+    return <p className="py-4 text-sm text-muted">{t("profileEmpty")}</p>;
   }
 
   return <div className="rdp-profile-grid">
@@ -34,42 +37,43 @@ function RdpProfileCard({ profile, connected, disabled, onConnect, onEdit, onDel
   readonly profile: RdpProfile;
   readonly connected: boolean;
 }): React.JSX.Element {
+  const t = useRdpWindowText();
   const connect = (): void => { if (!disabled) onConnect(profile); };
   const scope = useApplicationContextMenuScope({
     builtInPolicy: "inspect-only",
     actions: [
-      { id: "rdp-profile.connect", label: "Connect", icon: faDesktop, isDisabled: disabled, onAction: connect },
-      { id: "rdp-profile.edit", label: "Edit", icon: faPen, onAction: () => onEdit(profile) },
-      { id: "rdp-profile.delete", label: "Delete", icon: faTrash, variant: "danger", separatorBefore: true, onAction: () => onDelete(profile) },
+      { id: "rdp-profile.connect", label: t("connect"), icon: faDesktop, isDisabled: disabled, onAction: connect },
+      { id: "rdp-profile.edit", label: t("edit"), icon: faPen, onAction: () => onEdit(profile) },
+      { id: "rdp-profile.delete", label: t("delete"), icon: faTrash, variant: "danger", separatorBefore: true, onAction: () => onDelete(profile) },
     ],
   });
-  const account = profile.signInMode === "remote-screen" ? "Sign in on the remote screen" : profile.domain ? `${profile.domain}\\${profile.username}` : profile.username;
+  const account = profile.signInMode === "remote-screen" ? t("remoteScreenSignIn") : profile.domain ? `${profile.domain}\\${profile.username}` : profile.username;
   return <Card {...scope} className="rdp-profile-card" data-connected={connected} data-has-preview={Boolean(profile.preview)}>
     {profile.preview ? <img
       className="rdp-profile-card__image"
       src={profile.preview.dataUrl}
-      alt={`Last saved desktop for ${profile.label}`}
+      alt={formatMessage(t("lastSavedDesktop"), { name: profile.label })}
       loading="lazy"
       draggable={false}
     /> : <div className="rdp-profile-card__placeholder">
       <FontAwesomeIcon aria-hidden icon={faDesktop} />
-      <span>No preview yet</span>
+      <span>{t("noPreview")}</span>
     </div>}
     {/* Keep focus and the native context menu available when only Connect is disabled. */}
     <Button
       className="rdp-profile-card__connect"
       variant="ghost"
-      aria-label={`Connect to ${profile.label}`}
+      aria-label={formatMessage(t("connectTo"), { name: profile.label })}
       aria-disabled={disabled}
       onPress={connect}
     >
       <span className="rdp-profile-card__badge">
         {connected && <span className="rdp-profile-card__status" />}
-        {connected ? "Connected" : "PC connection"}
+        {connected ? t("connected") : t("pcConnection")}
       </span>
       <span className="rdp-profile-card__identity">
         <span className="rdp-profile-card__name" title={profile.label}>{profile.label}</span>
-        <span className="rdp-profile-card__account" title={account}>{account || "No credentials"}</span>
+        <span className="rdp-profile-card__account" title={account}>{account || t("noCredentials")}</span>
         <span className="rdp-profile-card__host" title={`${profile.host}:${profile.port}`}>{profile.host}{profile.port !== 3389 ? `:${profile.port}` : ""}</span>
       </span>
     </Button>
@@ -79,10 +83,10 @@ function RdpProfileCard({ profile, connected, disabled, onConnect, onEdit, onDel
         isIconOnly
         size="sm"
         variant="ghost"
-        aria-label={`Delete ${profile.label}`}
+        aria-label={formatMessage(t("deleteNamed"), { name: profile.label })}
         onPress={() => onDelete(profile)}
       ><FontAwesomeIcon aria-hidden icon={faTrash} /></Button>
-      <Tooltip.Content>Delete {profile.label}</Tooltip.Content>
+      <Tooltip.Content>{formatMessage(t("deleteNamed"), { name: profile.label })}</Tooltip.Content>
     </Tooltip>
   </Card>;
 }

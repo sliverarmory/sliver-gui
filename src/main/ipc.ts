@@ -54,6 +54,18 @@ import {
   parseTargetOperationInput,
 } from "../shared/operation-contracts.js";
 import {
+  parseCrackBenchmarksInput,
+  parseCrackCredentialSelection,
+  parseCrackFileAddInput,
+  parseCrackFileKind,
+  parseCrackFileRemoveInput,
+  parseCrackJobControlInput,
+  parseCrackJobId,
+  parseCrackResultRevealInput,
+  parseCrackRunInput,
+  parseCrackTimeoutInput,
+} from "../shared/crack-contracts.js";
+import {
   SESSION_DROPPED_UPLOAD_IPC_CHANNEL,
   parseSessionDroppedUploadIpcRequest,
   parseExecuteSessionDestructiveActionPlanInput,
@@ -174,6 +186,10 @@ export interface CloudDeploymentWindowController {
   open(source: TrustedWindowIdentity, request?: CloudDeploymentNavigationRequest): MaybePromise<OperationResult>;
 }
 
+export interface LocalDeploymentWindowController {
+  open(source: TrustedWindowIdentity): MaybePromise<OperationResult>;
+}
+
 export interface RdpWindowController {
   open(source: TrustedWindowIdentity): MaybePromise<OperationResult>;
   openTarget?(source: TrustedWindowIdentity, target: TargetRef): MaybePromise<OperationResult>;
@@ -268,6 +284,21 @@ export type IpcConnectionRegistry = Pick<
   | "deleteCredential"
   | "copyCredentialSecret"
   | "clearCredentialClipboard"
+  | "previewCrackCredentials"
+  | "executeCrack"
+  | "listCrackJobs"
+  | "getCrackJob"
+  | "controlCrackJob"
+  | "getCrackTop"
+  | "listCrackStations"
+  | "listCrackBenchmarks"
+  | "listCrackFiles"
+  | "addCrackFile"
+  | "cancelCrackFileUpload"
+  | "removeCrackFile"
+  | "revealCrackResult"
+  | "copyCrackResult"
+  | "selectCrackKeyboardMapping"
   | "listTargets"
   | "selectTarget"
   | "backgroundTarget"
@@ -359,6 +390,7 @@ export function registerIpcHandlers(
   remoteTextEditor?: RemoteTextEditorController,
   sessionPanelWindows?: SessionPanelWindowController,
   rdpWindows?: RdpWindowController,
+  localDeploymentWindows?: LocalDeploymentWindowController,
 ): void {
   handleTrusted(IPC.chooseConfig, rendererUrl, parseNoArguments, ({ sender }) => registry.chooseAndConnect(sender));
   handleTrusted(IPC.importConfig, rendererUrl, parseImportConfigArguments, ({ sender }, input) =>
@@ -415,6 +447,11 @@ export function registerIpcHandlers(
       const source = { contentsId, rendererProcessId, rendererFrameToken };
       return request ? cloudDeploymentWindows.open(source, request) : cloudDeploymentWindows.open(source);
     },
+  );
+  handleTrusted(IPC.openLocalDeploymentWindow, rendererUrl, parseNoArguments,
+    ({ contentsId, rendererProcessId, rendererFrameToken }) =>
+      localDeploymentWindows?.open({ contentsId, rendererProcessId, rendererFrameToken }) ??
+      { ok: false, error: "Local Deployment is unavailable" },
   );
   handleTrusted(
     IPC.copyManagedServerSshCommand,
@@ -767,6 +804,44 @@ export function registerIpcHandlers(
   handleTrusted(IPC.clearCredentialClipboard, rendererUrl, parseNoArguments, () =>
     registry.clearCredentialClipboard(),
   );
+  handleTrusted(IPC.previewCrackCredentials, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackCredentialSelection, "crack credential selection"),
+    ({ contentsId }, input) => registry.previewCrackCredentials(contentsId, input));
+  handleTrusted(IPC.executeCrack, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackRunInput, "crack run"),
+    ({ contentsId }, input) => registry.executeCrack(contentsId, input));
+  handleTrusted(IPC.listCrackJobs, rendererUrl, parseOptionalCrackTimeoutArguments,
+    ({ contentsId }, input) => registry.listCrackJobs(contentsId, input));
+  handleTrusted(IPC.getCrackJob, rendererUrl,
+    parseCrackJobArguments,
+    ({ contentsId }, id, input) => registry.getCrackJob(contentsId, id, input));
+  handleTrusted(IPC.controlCrackJob, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackJobControlInput, "crack job action"),
+    ({ contentsId }, input) => registry.controlCrackJob(contentsId, input));
+  handleTrusted(IPC.getCrackTop, rendererUrl, parseNoArguments, ({ contentsId }) => registry.getCrackTop(contentsId));
+  handleTrusted(IPC.listCrackStations, rendererUrl, parseNoArguments, ({ contentsId }) => registry.listCrackStations(contentsId));
+  handleTrusted(IPC.listCrackBenchmarks, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackBenchmarksInput, "crack benchmarks"),
+    ({ contentsId }, input) => registry.listCrackBenchmarks(contentsId, input));
+  handleTrusted(IPC.listCrackFiles, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackFileKind, "crack file kind"),
+    ({ contentsId }, kind) => registry.listCrackFiles(contentsId, kind));
+  handleTrusted(IPC.addCrackFile, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackFileAddInput, "crack file upload"),
+    ({ sender }, input) => registry.addCrackFile(sender, input));
+  handleTrusted(IPC.cancelCrackFileUpload, rendererUrl, parseNoArguments,
+    ({ contentsId }) => registry.cancelCrackFileUpload(contentsId));
+  handleTrusted(IPC.removeCrackFile, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackFileRemoveInput, "crack file remove"),
+    ({ contentsId }, input) => registry.removeCrackFile(contentsId, input));
+  handleTrusted(IPC.revealCrackResult, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackResultRevealInput, "crack result reveal"),
+    ({ contentsId }, input) => registry.revealCrackResult(contentsId, input));
+  handleTrusted(IPC.copyCrackResult, rendererUrl,
+    (args) => parseCrackArguments(args, parseCrackResultRevealInput, "crack result copy"),
+    ({ contentsId }, input) => registry.copyCrackResult(contentsId, input));
+  handleTrusted(IPC.selectCrackKeyboardMapping, rendererUrl, parseNoArguments,
+    ({ sender }) => registry.selectCrackKeyboardMapping(sender));
   handleTrusted(IPC.listTargets, rendererUrl, parseTargetCatalogPageArguments, ({ contentsId }, request) =>
     registry.listTargets(contentsId, request),
   );
@@ -1139,6 +1214,27 @@ function handleTrusted<Channel extends keyof TrustedInvokeContract>(
 function parseNoArguments(args: readonly unknown[]): [] {
   requireArgumentCount(args, 0, "arguments");
   return [];
+}
+
+function parseCrackArguments<T>(args: readonly unknown[], parser: (value: unknown) => T, label: string): [input: T] {
+  const value = requireSingleArgument(args, label);
+  try { return [parser(value)]; }
+  catch { throw invalidArguments(label); }
+}
+
+function parseOptionalCrackTimeoutArguments(args: readonly unknown[]): [input?: ReturnType<typeof parseCrackTimeoutInput>] {
+  if (args.length === 0) return [];
+  if (args.length !== 1) throw invalidArguments("crack timeout");
+  try { return [parseCrackTimeoutInput(args[0])]; }
+  catch { throw invalidArguments("crack timeout"); }
+}
+
+function parseCrackJobArguments(args: readonly unknown[]): [id: string, input?: ReturnType<typeof parseCrackTimeoutInput>] {
+  if (args.length !== 1 && args.length !== 2) throw invalidArguments("crack job request");
+  try {
+    const id = parseCrackJobId(args[0]);
+    return args.length === 1 ? [id] : [id, parseCrackTimeoutInput(args[1])];
+  } catch { throw invalidArguments("crack job request"); }
 }
 
 function parseCloudDeploymentWindowArguments(

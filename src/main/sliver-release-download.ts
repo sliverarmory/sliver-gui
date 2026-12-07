@@ -8,6 +8,7 @@ import type {
 } from "../shared/release-contracts.js";
 import {
   SLIVER_RELEASE_MINISIGN_PUBLIC_KEY,
+  SliverReleaseSignatureError,
   verifySliverReleaseMinisign,
 } from "./sliver-release-signature.js";
 
@@ -285,8 +286,13 @@ export class SliverReleaseDownloader {
             asset.fileName,
             this.trustedMinisignPublicKey,
           );
-        } catch {
-          throw new ReleaseDownloadError("The Sliver release failed Minisign verification");
+        } catch (error) {
+          // Signature errors are fixed, public diagnostics from the verifier.
+          // Never surface an arbitrary exception, which may include a local path.
+          if (error instanceof SliverReleaseSignatureError) {
+            throw new ReleaseDownloadError(`The Sliver release failed Minisign verification: ${error.message}`);
+          }
+          throw new ReleaseDownloadError("The staged Sliver release could not be verified");
         }
       }
       if (sha256 && sha256.digest("hex") !== asset.sha256) {

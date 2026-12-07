@@ -70,6 +70,18 @@ import { defaultSessionWorkspacePanels } from "./session-workbench-panels";
 import { SessionTerminalPanel } from "./SessionTerminalPanel";
 import { TargetExecutionWorkbench } from "./TargetExecutionWorkbench";
 import { RenameSessionModal } from "../components/RenameSessionModal";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { sessionWorkspaceText, type SessionWorkspaceCopyKey } from "../i18n/session-workspace-copy";
+import { TARGETS_COPY } from "../i18n/targets-copy";
+
+function useWorkspaceText() {
+  const language = useApplicationLanguage();
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const text = useCallback((key: SessionWorkspaceCopyKey, values?: Record<string, string | number>) =>
+    sessionWorkspaceText(languageRef.current, key, values), []);
+  return { language, languageRef, text };
+}
 
 const sessionOperatingSystemIcons = new Map([
   ["windows", faWindows],
@@ -80,6 +92,8 @@ const sessionOperatingSystemIcons = new Map([
 
 const OVERVIEW_OPERATION_IDS = ["target.ping"] as const satisfies readonly TargetOperationId[];
 const SESSION_ACTIVITY_PAGE_SIZE = 100;
+const ACTIVITY_CURSOR_ERROR = "\0activityCursorRepeated";
+const ACTIVITY_UNAVAILABLE_ERROR = "\0activityUnavailable";
 
 export interface SessionWorkspaceRoute {
   sessionId: string;
@@ -141,6 +155,7 @@ export function SessionWorkspacePage({
   presentation = "embedded",
   panels = {},
 }: SessionWorkspacePageProps): React.JSX.Element {
+  const { language, languageRef, text } = useWorkspaceText();
   const routeIdentity = sessionWorkspaceRouteIdentity(route);
   const routeIdentityRef = useRef(routeIdentity);
   routeIdentityRef.current = routeIdentity;
@@ -243,7 +258,7 @@ export function SessionWorkspacePage({
       ) {
         if (pageCursor !== undefined) {
           if (visitedCursors.has(pageCursor)) {
-            commit("Session activity pagination repeated a cursor");
+            commit(ACTIVITY_CURSOR_ERROR);
             return;
           }
           visitedCursors.add(pageCursor);
@@ -255,7 +270,7 @@ export function SessionWorkspacePage({
         });
         if (!requestIsCurrent()) return;
         if (!result.ok || !result.value) {
-          commit(result.error ?? "Session activity is unavailable");
+          commit(result.error ?? ACTIVITY_UNAVAILABLE_ERROR);
           return;
         }
         matching = mergeUniqueOperations(
@@ -276,7 +291,7 @@ export function SessionWorkspacePage({
         else setIsLoadingOperations(false);
       }
     }
-  }, [route.backendEpoch, route.sessionId, route.targetFingerprint, routeIdentity]);
+  }, [route.backendEpoch, route.sessionId, route.targetFingerprint, routeIdentity, text]);
 
   useEffect(() => {
     operationsRequestSequence.current += 1;
@@ -349,18 +364,18 @@ export function SessionWorkspacePage({
       const result = await window.sliver.prepareTargetAction({ actionId });
       if (expectedRouteIdentity !== routeIdentityRef.current) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not review action", { description: result.error });
+        toast.danger(text("reviewFailed"), { description: result.error });
         return;
       }
       setReviewPlan(result.value);
     } catch (error) {
       if (expectedRouteIdentity === routeIdentityRef.current) {
-        toast.danger("Could not review action", { description: errorMessage(error) });
+        toast.danger(text("reviewFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (expectedRouteIdentity === routeIdentityRef.current) setIsPreparingAction(false);
     }
-  }, [routeIdentity]);
+  }, [routeIdentity, text]);
 
   const executeAction = useCallback(async () => {
     if (!reviewPlan || !isCurrentRef.current) return;
@@ -370,18 +385,20 @@ export function SessionWorkspacePage({
       const result = await window.sliver.executeTargetActionPlan({ token: reviewPlan.token });
       if (expectedRouteIdentity !== routeIdentityRef.current) return;
       if (!result.ok || !result.value) {
-        toast.danger("Target action failed", { description: result.error });
+        toast.danger(text("targetActionFailed"), { description: result.error });
         return;
       }
       setActionResult(result.value);
       const failures = result.value.outcomes.filter((outcome) => outcome.status !== "succeeded");
       if (failures.length === 0) {
-        toast.success("Target action complete", {
-          description: `${result.value.outcomes.length} target result recorded.`,
+        const plural = new Intl.PluralRules(languageRef.current).select(result.value.outcomes.length);
+        toast.success(text("targetActionComplete"), {
+          description: text(plural === "one" ? "targetResultOne" : plural === "few" ? "targetResultFew" : "targetResultMany", { count: result.value.outcomes.length }),
         });
       } else {
-        toast.warning("Target action needs review", {
-          description: `${failures.length} outcome${failures.length === 1 ? "" : "s"} were not confirmed.`,
+        const plural = new Intl.PluralRules(languageRef.current).select(failures.length);
+        toast.warning(text("targetActionReview"), {
+          description: text(plural === "one" ? "outcomeOne" : plural === "few" ? "outcomeFew" : "outcomeMany", { count: failures.length }),
         });
       }
       const refreshed = await window.sliver.refresh();
@@ -392,20 +409,20 @@ export function SessionWorkspacePage({
       ) onSnapshot(refreshed.value);
     } catch (error) {
       if (expectedRouteIdentity === routeIdentityRef.current) {
-        toast.danger("Target action failed", { description: errorMessage(error) });
+        toast.danger(text("targetActionFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (expectedRouteIdentity === routeIdentityRef.current) setIsExecutingAction(false);
     }
-  }, [onSnapshot, reviewPlan, routeIdentity]);
+  }, [onSnapshot, reviewPlan, routeIdentity, text]);
 
   const popOutManagedShells = useCallback(async (preferredResourceId?: string): Promise<void> => {
-    if (!isCurrentRef.current) throw new Error("The active session changed before managed shells could be popped out");
+    if (!isCurrentRef.current) throw new Error(text("shellsChangedBeforePopout"));
     const result = await window.sliver.openSessionShellWindow(
       preferredResourceId === undefined ? {} : { preferredResourceId },
     );
-    if (!result.ok) throw new Error(result.error ?? "Managed shells could not be popped out");
-  }, []);
+    if (!result.ok) throw new Error(result.error ?? text("shellsPopoutFailed"));
+  }, [text]);
 
   const sessionMenu = useMemo(
     () => buildSessionMenu(snapshot),
@@ -439,21 +456,21 @@ export function SessionWorkspacePage({
       const result = await window.sliver.selectTarget(option.ref);
       if (!requestCanCommit()) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not switch session", { description: result.error });
+        toast.danger(text("switchFailed"), { description: result.error });
         return;
       }
       const nextRoute = routeFromExactSessionSelection(result.value, option.ref);
       if (!nextRoute) {
         onSnapshot(result.value);
-        toast.warning("Session changed", {
-          description: "The main process did not confirm the exact selected session. Return to the live inventory and select it again.",
+        toast.warning(text("sessionChanged"), {
+          description: text("exactSelectionFailed"),
         });
         return;
       }
       onSessionChange(result.value, nextRoute);
     } catch (error) {
       if (requestCanCommit()) {
-        toast.danger("Could not switch session", { description: errorMessage(error) });
+        toast.danger(text("switchFailed"), { description: errorMessage(error) });
       }
     } finally {
       if (pendingSessionSelectionRef.current?.requestSequence === requestSequence) {
@@ -464,7 +481,7 @@ export function SessionWorkspacePage({
         expectedRouteIdentity === routeIdentityRef.current
       ) setIsSwitchingSession(false);
     }
-  }, [onSessionChange, onSnapshot, route.sessionId, routeIdentity]);
+  }, [onSessionChange, onSnapshot, route.sessionId, routeIdentity, text]);
 
   const requestSessionSwitch = useCallback(async (option: SessionSwitchOption): Promise<void> => {
     if (!isCurrentRef.current || !onSessionChange || option.ref.id === route.sessionId) return;
@@ -479,8 +496,8 @@ export function SessionWorkspacePage({
         !isCurrentRef.current
       ) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not inspect managed shells", {
-          description: result.error ?? "The session was not changed because open shell state could not be confirmed.",
+        toast.danger(text("inspectShellsFailed"), {
+          description: result.error ?? text("shellStateUnconfirmed"),
         });
         return;
       }
@@ -495,8 +512,8 @@ export function SessionWorkspacePage({
         expectedRouteIdentity === routeIdentityRef.current &&
         isCurrentRef.current
       ) {
-        toast.danger("Could not inspect managed shells", {
-          description: `${errorMessage(error)} The session was not changed.`,
+        toast.danger(text("inspectShellsFailed"), {
+          description: `${errorMessage(error)} ${text("sessionNotChanged")}`,
         });
       }
     } finally {
@@ -505,7 +522,7 @@ export function SessionWorkspacePage({
         expectedRouteIdentity === routeIdentityRef.current
       ) setIsCheckingSessionShells(false);
     }
-  }, [onSessionChange, route.sessionId, routeIdentity, selectSession]);
+  }, [onSessionChange, route.sessionId, routeIdentity, selectSession, text]);
 
   const popOutInteraction = useCallback(async (): Promise<void> => {
     if (!isCurrentRef.current || !allowPopOut) return;
@@ -520,30 +537,30 @@ export function SessionWorkspacePage({
         !isCurrentRef.current
       ) return;
       if (!result.ok) {
-        toast.danger("Could not pop out interaction", { description: result.error });
+        toast.danger(text("popOutFailed"), { description: result.error });
       }
     } catch (error) {
       if (
         requestSequence === interactionWindowRequestSequence.current &&
         expectedRouteIdentity === routeIdentityRef.current &&
         isCurrentRef.current
-      ) toast.danger("Could not pop out interaction", { description: errorMessage(error) });
+      ) toast.danger(text("popOutFailed"), { description: errorMessage(error) });
     } finally {
       if (
         requestSequence === interactionWindowRequestSequence.current &&
         expectedRouteIdentity === routeIdentityRef.current
       ) setIsPoppingOutInteraction(false);
     }
-  }, [allowPopOut, routeIdentity]);
+  }, [allowPopOut, routeIdentity, text]);
 
   const popOutSessionPanel = useCallback(async (panel: SessionPanelWindowKind): Promise<void> => {
     if (
       !isCurrentRef.current || targetTransitionPendingRef.current ||
       routeIdentity !== routeIdentityRef.current
-    ) throw new Error("The active session changed before the panel could be popped out");
+    ) throw new Error(text("panelChangedBeforePopout"));
     const result = await window.sliver.openSessionPanelWindow({ panel });
-    if (!result.ok) throw new Error(result.error ?? "The session panel could not be opened");
-  }, [routeIdentity]);
+    if (!result.ok) throw new Error(result.error ?? text("panelOpenFailed"));
+  }, [routeIdentity, text]);
 
   const goToProcess = useCallback((pid: number) => {
     if (
@@ -570,14 +587,14 @@ export function SessionWorkspacePage({
               <EmptyState.Media variant="icon">
                 <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} />
               </EmptyState.Media>
-              <EmptyState.Title id="session-workspace-unavailable-heading">Session workspace unavailable</EmptyState.Title>
+              <EmptyState.Title id="session-workspace-unavailable-heading">{text("workspaceUnavailable")}</EmptyState.Title>
               <EmptyState.Description className="max-w-md text-pretty">
-                This route no longer matches the main process&apos;s active session or connection. Return to the live inventory and select it again.
+                {text("workspaceUnavailableDescription")}
               </EmptyState.Description>
             </EmptyState.Header>
             {onBack ? (
               <EmptyState.Content>
-                <Button variant="outline" onPress={onBack}>Back to sessions</Button>
+                <Button variant="outline" onPress={onBack}>{text("backToSessions")}</Button>
               </EmptyState.Content>
             ) : null}
           </EmptyState>
@@ -586,7 +603,7 @@ export function SessionWorkspacePage({
     );
   }
 
-  const status = targetStatus(currentSession);
+  const status = targetStatus(currentSession, undefined, TARGETS_COPY[language]);
   const context: SessionWorkspacePanelContext = {
     route,
     session: currentSession,
@@ -664,61 +681,61 @@ export function SessionWorkspacePage({
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2">
-                    <h1 className="truncate text-base font-semibold text-foreground" id="session-workspace-heading" title={currentSession.name || currentSession.hostname || "Unnamed session"}>
-                      {currentSession.name || currentSession.hostname || "Unnamed session"}
+                    <h1 className="truncate text-base font-semibold text-foreground" id="session-workspace-heading" title={currentSession.name || currentSession.hostname || text("unnamedSession")}>
+                      {currentSession.name || currentSession.hostname || text("unnamedSession")}
                     </h1>
                     <Chip className="shrink-0" color={status.color} size="sm" variant="soft">{status.label}</Chip>
                   </div>
                   <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                    <p className="min-w-0 truncate" title={`${currentSession.username || "Unknown user"} on ${currentSession.hostname || "unknown host"}`}>
-                      {currentSession.username || "Unknown user"} on {currentSession.hostname || "unknown host"}
+                    <p className="min-w-0 truncate" title={text("userOnHost", { user: currentSession.username || text("unknownUser"), host: currentSession.hostname || text("unknownHost") })}>
+                      {text("userOnHost", { user: currentSession.username || text("unknownUser"), host: currentSession.hostname || text("unknownHost") })}
                     </p>
                     <p className="min-w-0 truncate font-mono text-[11px]" title={currentSession.id}>{currentSession.id}</p>
                   </div>
                 </div>
               </div>
               <dl className="flex max-w-full flex-wrap items-center gap-x-5 gap-y-2">
-                <CompactDetail label="Platform" value={`${currentSession.os || "unknown"}/${currentSession.arch || "unknown"}`} mono />
-                <CompactDetail label="Process" value={currentSession.pid === undefined ? "Not reported" : String(currentSession.pid)} mono />
-                <CompactDetail label="Last check-in" value={formatTimestamp(currentSession.lastCheckinAt)} />
+                <CompactDetail label={text("platform")} value={`${currentSession.os || text("unknown")}/${currentSession.arch || text("unknown")}`} mono />
+                <CompactDetail label={text("process")} value={currentSession.pid === undefined ? text("notReported") : String(currentSession.pid)} mono />
+                <CompactDetail label={text("lastCheckin")} value={formatTimestamp(currentSession.lastCheckinAt, language, text("notReported"))} />
               </dl>
               <Dropdown>
                 <Tooltip delay={250}>
-                  <Button aria-label="Session actions" className="shrink-0" isIconOnly size="sm" variant="ghost">
+                  <Button aria-label={text("sessionActions")} className="shrink-0" isIconOnly size="sm" variant="ghost">
                     <FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} />
                   </Button>
-                  <Tooltip.Content>Session actions</Tooltip.Content>
+                  <Tooltip.Content>{text("sessionActions")}</Tooltip.Content>
                 </Tooltip>
                 <Dropdown.Popover placement="bottom end">
-                  <Dropdown.Menu aria-label="Session actions" onAction={(key) => {
+                  <Dropdown.Menu aria-label={text("sessionActions")} onAction={(key) => {
                     if (key === "rename") setRenameRouteIdentity(routeIdentity);
                     if (key === "target.kill" || key === "session.close") void prepareAction(key);
                   }}>
                     <Dropdown.Item
                       id="rename"
                       isDisabled={!capabilityFor(snapshot.targetContext.capabilities, "target.rename")?.available}
-                      textValue="Rename"
+                      textValue={text("rename")}
                     >
                       <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faPen} />
-                      <Label>Rename</Label>
+                      <Label>{text("rename")}</Label>
                     </Dropdown.Item>
                     <Dropdown.Item
                       id="session.close"
                       isDisabled={isPreparingAction || isExecutingAction || close?.available !== true}
-                      textValue="Close Session"
+                      textValue={text("closeSession")}
                       variant="danger"
                     >
                       <FontAwesomeIcon aria-hidden className="size-3.5 text-danger" icon={faStop} />
-                      <Label>Close Session</Label>
+                      <Label>{text("closeSession")}</Label>
                     </Dropdown.Item>
                     <Dropdown.Item
                       id="target.kill"
                       isDisabled={isPreparingAction || isExecutingAction || terminate?.available !== true}
-                      textValue="Kill Session"
+                      textValue={text("killSession")}
                       variant="danger"
                     >
                       <FontAwesomeIcon aria-hidden className="size-3.5 text-danger" icon={faSkullCrossbones} />
-                      <Label>Kill Session</Label>
+                      <Label>{text("killSession")}</Label>
                     </Dropdown.Item>
                   </Dropdown.Menu>
                 </Dropdown.Popover>
@@ -727,16 +744,16 @@ export function SessionWorkspacePage({
           </div>
           <div className="session-workspace__tabs-frame tabs--secondary" data-orientation="horizontal">
             <Tabs.ListContainer>
-              <Tabs.List aria-label="Session interaction sections">
-                <WorkspaceTab id="overview" label="Overview" />
-                <WorkspaceTab id="execution" label="Execution" />
-                <WorkspaceTab id="files" label="Files" />
-                <WorkspaceTab id="processes" label="Processes" />
-                <WorkspaceTab id="network" label="Network" />
-                <WorkspaceTab id="environment" label="Environment" />
-                {isWindows ? <WorkspaceTab id="registry" label="Registry" /> : null}
-                <WorkspaceTab id="terminal" label="Shell" />
-                <WorkspaceTab id="activity" label="Activity" />
+              <Tabs.List aria-label={text("sections")}>
+                <WorkspaceTab id="overview" label={text("overview")} />
+                <WorkspaceTab id="execution" label={text("execution")} />
+                <WorkspaceTab id="files" label={text("files")} />
+                <WorkspaceTab id="processes" label={text("processes")} />
+                <WorkspaceTab id="network" label={text("network")} />
+                <WorkspaceTab id="environment" label={text("environment")} />
+                {isWindows ? <WorkspaceTab id="registry" label={text("registry")} /> : null}
+                <WorkspaceTab id="terminal" label={text("shell")} />
+                <WorkspaceTab id="activity" label={text("activity")} />
               </Tabs.List>
             </Tabs.ListContainer>
           </div>
@@ -746,10 +763,10 @@ export function SessionWorkspacePage({
           <Tabs.Panel className="pt-6" id="overview">
             {renderPanel(resolvedPanels.overview, context, {
               icon: faComputer,
-              title: "Session overview unavailable",
-              description: "Identity and screenshot details are not available for this workspace adapter.",
+              title: text("overviewUnavailable"),
+              description: text("overviewUnavailableDescription"),
             })}
-            <section className="mt-6 rounded-2xl bg-surface p-5 sm:p-6" aria-label="Quick actions">
+            <section className="mt-6 rounded-2xl bg-surface p-5 sm:p-6" aria-label={text("quickActions")}>
               <OperationComposer
                 key={`${routeIdentity}:overview`}
                 active={currentSession}
@@ -772,44 +789,44 @@ export function SessionWorkspacePage({
                   />
                 : renderPanel(undefined, context, {
                     icon: faTriangleExclamation,
-                    title: "Execution workbench unavailable",
-                    description: "The exact main-issued target reference is no longer available.",
+                    title: text("executionUnavailable"),
+                    description: text("exactTargetUnavailable"),
                   })}
           </Tabs.Panel>
           <Tabs.Panel className="session-workspace__files-panel pt-6" id="files">
             {renderPanel(resolvedPanels.files, context, {
               icon: faFolderOpen,
-              title: "No file inventory loaded",
-              description: "Browse a directory to inspect bounded remote filesystem results for this session.",
+              title: text("noFileInventory"),
+              description: text("noFileInventoryDescription"),
             })}
           </Tabs.Panel>
           <Tabs.Panel className="session-workspace__processes-panel pt-6" id="processes">
             {renderPanel(resolvedPanels.processes, context, {
               icon: faMicrochip,
-              title: "No process inventory loaded",
-              description: "Process details and filters will appear here after the session returns an inventory.",
+              title: text("noProcessInventory"),
+              description: text("noProcessInventoryDescription"),
             })}
           </Tabs.Panel>
           <Tabs.Panel className="pt-6" id="network">
             {renderPanel(resolvedPanels.network, context, {
               icon: faNetworkWired,
-              title: "No network inventory loaded",
-              description: "Network interfaces and current connections will appear here when requested.",
+              title: text("noNetworkInventory"),
+              description: text("noNetworkInventoryDescription"),
             })}
           </Tabs.Panel>
           <Tabs.Panel className="pt-6" id="environment">
             {renderPanel(resolvedPanels.environment, context, {
               icon: faCode,
-              title: "No environment inventory loaded",
-              description: "Environment names and protected values will appear here when requested.",
+              title: text("noEnvironmentInventory"),
+              description: text("noEnvironmentInventoryDescription"),
             })}
           </Tabs.Panel>
           {isWindows ? (
             <Tabs.Panel className="session-workspace__registry-panel pt-6" id="registry">
               {renderPanel(resolvedPanels.registry, context, {
                 icon: faList,
-                title: "No registry location loaded",
-                description: "Choose a hive and path to inspect Windows registry values for this session.",
+                title: text("noRegistryLocation"),
+                description: text("noRegistryLocationDescription"),
               })}
             </Tabs.Panel>
           ) : null}
@@ -832,7 +849,7 @@ export function SessionWorkspacePage({
           </Tabs.Panel>
           <Tabs.Panel className="pt-6" id="activity">
             <SessionActivity
-              error={operationsError}
+              error={operationsError === ACTIVITY_CURSOR_ERROR ? text("activityCursorRepeated") : operationsError === ACTIVITY_UNAVAILABLE_ERROR ? text("activityUnavailable") : operationsError}
               hasMore={operations.length > visibleOperationLimit || nextOperationCursor !== undefined}
               isLoading={isLoadingOperations}
               isLoadingMore={isLoadingMoreOperations}
@@ -906,6 +923,7 @@ function WorkspacePanelViewport({ children, presentation, scrollKey }: {
   presentation: "embedded" | "dedicated";
   scrollKey: string;
 }): React.JSX.Element {
+  const { text } = useWorkspaceText();
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -932,7 +950,7 @@ function WorkspacePanelViewport({ children, presentation, scrollKey }: {
   return (
     <ScrollShadow
       ref={viewportRef}
-      aria-label="Session interaction content"
+      aria-label={text("interactionContent")}
       className="session-workspace__viewport min-h-0 flex-1 overflow-y-auto overscroll-contain"
       hideScrollBar={false}
       role="region"
@@ -987,13 +1005,14 @@ function WorkspaceTrail({
   onPopOutInteraction?: (() => void) | undefined;
   onSelectSession?: ((option: SessionSwitchOption) => void) | undefined;
 }): React.JSX.Element {
+  const { language, text } = useWorkspaceText();
   const optionByKey = new Map(
     sessionMenu?.options.map((option) => [sessionMenuItemKey(option.ref.id), option]) ?? [],
   );
   const currentKey = currentSessionId ? sessionMenuItemKey(currentSessionId) : undefined;
   const hasSessionMenu = Boolean(sessionMenu && onSelectSession);
   const viewAllDescription = sessionMenu
-    ? `Showing ${sessionMenu.options.length} of ${sessionMenu.total} available sessions`
+    ? text("showingAvailableSessions", { shown: sessionMenu.options.length, total: sessionMenu.total })
     : undefined;
 
   return (
@@ -1001,32 +1020,32 @@ function WorkspaceTrail({
       <div className="flex min-w-0 items-center gap-2">
         {onBack ? (
           <Tooltip delay={250}>
-            <Button aria-label="Back to live sessions" isIconOnly size="sm" variant="ghost" onPress={onBack}>
+            <Button aria-label={text("backToLiveSessions")} isIconOnly size="sm" variant="ghost" onPress={onBack}>
               <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
             </Button>
-            <Tooltip.Content>Back to live sessions</Tooltip.Content>
+            <Tooltip.Content>{text("backToLiveSessions")}</Tooltip.Content>
           </Tooltip>
         ) : null}
-        <nav aria-label="Session workspace breadcrumbs" className="min-w-0">
-          <Breadcrumbs aria-label="Breadcrumb items" className="min-w-0">
+        <nav aria-label={text("breadcrumbs")} className="min-w-0">
+          <Breadcrumbs aria-label={text("breadcrumbItems")} className="min-w-0">
             {hasSessionMenu && sessionMenu ? (
               <Breadcrumbs.Item>
                 {() => (
                   <>
                     <Dropdown>
                       <Button
-                        aria-label="Sessions, switch session"
+                        aria-label={text("sessionsSwitch")}
                         className="-mx-2 px-2 text-muted"
                         isPending={isSessionMenuBusy}
                         size="sm"
                         variant="ghost"
                       >
-                        Sessions
+                        {text("sessions")}
                         <FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} />
                       </Button>
                       <Dropdown.Popover className="max-h-96 min-w-80" placement="bottom start">
                         <Dropdown.Menu
-                          aria-label="Switch session"
+                          aria-label={text("switchSession")}
                           selectionMode="single"
                           {...(currentKey ? { selectedKeys: new Set([currentKey]) } : {})}
                           onAction={(key) => {
@@ -1036,19 +1055,19 @@ function WorkspaceTrail({
                         >
                           {sessionMenu.options.map((option) => {
                             const name = sessionDisplayName(option.summary);
-                            const status = targetStatus(option.summary);
+                            const status = targetStatus(option.summary, undefined, TARGETS_COPY[language]);
                             const isCurrent = option.ref.id === currentSessionId;
                             return (
                               <Dropdown.Item
                                 id={sessionMenuItemKey(option.ref.id)}
                                 key={sessionMenuItemKey(option.ref.id)}
-                                textValue={`${name}, ${option.summary.hostname || "unknown host"}, ${status.label}`}
+                                textValue={`${name}, ${option.summary.hostname || text("unknownHost")}, ${status.label}`}
                               >
                                 <Dropdown.ItemIndicator className="shrink-0 text-accent" />
                                 <div className="min-w-0">
-                                  <Label className="block truncate">{name}{isCurrent ? " — Current" : ""}</Label>
+                                  <Label className="block truncate">{name}{isCurrent ? ` — ${text("current")}` : ""}</Label>
                                   <Description className="block truncate">
-                                    {option.summary.username || "Unknown user"} · {option.summary.hostname || "unknown host"} · {status.label}
+                                    {option.summary.username || text("unknownUser")} · {option.summary.hostname || text("unknownHost")} · {status.label}
                                   </Description>
                                 </div>
                               </Dropdown.Item>
@@ -1065,13 +1084,13 @@ function WorkspaceTrail({
                             >
                               <FontAwesomeIcon aria-hidden className="size-3.5 shrink-0 text-muted" icon={faList} />
                               <span className="min-w-0">
-                                <span className="block text-sm font-medium">View all sessions</span>
+                                <span className="block text-sm font-medium">{text("viewAllSessions")}</span>
                                 <span className="block truncate text-xs font-normal text-muted">{viewAllDescription}</span>
                               </span>
                             </Button>
                           ) : (
                             <p className="border-t border-separator px-3 py-2 text-xs text-muted">
-                              {viewAllDescription}. Additional sessions are available in the main window.
+                              {viewAllDescription}. {text("moreSessionsMainWindow")}
                             </p>
                           )
                         ) : null}
@@ -1087,7 +1106,7 @@ function WorkspaceTrail({
                 )}
               </Breadcrumbs.Item>
             ) : (
-              <Breadcrumbs.Item className="no-underline">Sessions</Breadcrumbs.Item>
+              <Breadcrumbs.Item className="no-underline">{text("sessions")}</Breadcrumbs.Item>
             )}
             <Breadcrumbs.Item className="max-w-72 truncate no-underline">{sessionName}</Breadcrumbs.Item>
           </Breadcrumbs>
@@ -1096,7 +1115,7 @@ function WorkspaceTrail({
       {onPopOutInteraction ? (
         <Tooltip delay={250}>
           <Button
-            aria-label="Pop out interaction"
+            aria-label={text("popOutInteraction")}
             isIconOnly
             isPending={isPoppingOutInteraction}
             size="sm"
@@ -1105,7 +1124,7 @@ function WorkspaceTrail({
           >
             <FontAwesomeIcon aria-hidden icon={faArrowUpRightFromSquare} />
           </Button>
-          <Tooltip.Content>Pop out interaction into a new window</Tooltip.Content>
+          <Tooltip.Content>{text("popOutInteractionTooltip")}</Tooltip.Content>
         </Tooltip>
       ) : null}
     </div>
@@ -1123,6 +1142,7 @@ function SessionSwitchDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }): React.JSX.Element {
+  const { text } = useWorkspaceText();
   const shellCount = pending?.shellCount ?? 0;
   return (
     <AlertDialog.Backdrop
@@ -1138,17 +1158,17 @@ function SessionSwitchDialog({
             <AlertDialog.Icon status="warning">
               <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} />
             </AlertDialog.Icon>
-            <AlertDialog.Heading>Switch sessions and close managed shells?</AlertDialog.Heading>
+            <AlertDialog.Heading>{text("switchShellsQuestion")}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             <p className="text-sm leading-relaxed text-muted">
-              Switching to <strong className="text-foreground">{pending ? sessionDisplayName(pending.option.summary) : "this session"}</strong> closes {shellCount} managed shell {shellCount === 1 ? "stream" : "streams"} owned by this window as the target changes. Detached scrollback cannot be recovered, and remote process termination is not confirmed. Cancel and use <strong className="text-foreground">Pop out managed shells</strong> from the Shell tab first if you want to keep those shells open in their own window.
+              {text(shellCount === 1 ? "switchShellWarningOne" : "switchShellWarningMany", { name: pending ? sessionDisplayName(pending.option.summary) : text("thisSession"), count: shellCount })}
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button isDisabled={isSwitching} size="sm" variant="tertiary" onPress={onCancel}>Cancel</Button>
+            <Button isDisabled={isSwitching} size="sm" variant="tertiary" onPress={onCancel}>{text("cancel")}</Button>
             <Button isPending={isSwitching} size="sm" variant="danger" onPress={onConfirm}>
-              Close {shellCount === 1 ? "shell" : "shells"} and switch
+              {text(shellCount === 1 ? "closeShellSwitchOne" : "closeShellSwitchMany")}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
@@ -1183,45 +1203,46 @@ function SessionActivity({
   onLoadMore: () => void;
   onOpen: (operation: TargetOperationRecord) => void;
 }): React.JSX.Element {
+  const { language, text } = useWorkspaceText();
   const columns = useMemo<DataGridColumn<TargetOperationRecord>[]>(() => [
     {
       id: "operation",
-      header: "Operation",
+      header: text("operation"),
       isRowHeader: true,
       minWidth: 220,
       cell: (operation) => (
         <div className="min-w-0 py-1">
-          <p className="truncate text-sm font-medium text-foreground">{operationLabel(operation.operationId)}</p>
+          <p className="truncate text-sm font-medium text-foreground">{operationLabel(operation.operationId, language)}</p>
           <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{operation.requestId}</p>
         </div>
       ),
     },
     {
       id: "state",
-      header: "State",
+      header: text("state"),
       accessorKey: "state",
       minWidth: 150,
       cell: (operation) => (
         <Chip color={operationStateColor(operation.state)} size="sm" variant="soft">
-          {operationStateLabel(operation.state)}
+          {operationStateLabel(operation.state, TARGETS_COPY[language])}
         </Chip>
       ),
     },
     {
       id: "origin",
-      header: "Origin",
+      header: text("origin"),
       minWidth: 130,
-      cell: (operation) => <span className="text-xs text-muted">{operation.ownership.origin === "local" ? "This window" : "External"}</span>,
+      cell: (operation) => <span className="text-xs text-muted">{operation.ownership.origin === "local" ? text("thisWindow") : text("external")}</span>,
     },
     {
       id: "updated",
-      header: "Updated",
+      header: text("updated"),
       accessorKey: "updatedAt",
       allowsSorting: true,
       minWidth: 200,
-      cell: (operation) => <span className="text-xs tabular-nums text-muted">{formatTimestamp(operation.updatedAt)}</span>,
+      cell: (operation) => <span className="text-xs tabular-nums text-muted">{formatTimestamp(operation.updatedAt, language, text("notReported"))}</span>,
     },
-  ], []);
+  ], [language, text]);
 
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl bg-surface" aria-labelledby="m1-operations-heading">
@@ -1229,14 +1250,14 @@ function SessionActivity({
         <div className="flex min-w-0 items-center gap-3">
           <span className="section-icon"><FontAwesomeIcon aria-hidden icon={faClockRotateLeft} /></span>
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-foreground" id="m1-operations-heading">Activity</h2>
-            <p className="text-xs text-muted">M1 and session workbench activity for this exact session.</p>
+            <h2 className="text-base font-semibold text-foreground" id="m1-operations-heading">{text("activity")}</h2>
+            <p className="text-xs text-muted">{text("activityDescription")}</p>
           </div>
         </div>
       </div>
       {error ? <p className="bg-danger-soft px-5 py-3 text-xs text-danger-soft-foreground sm:px-6" role="alert">{error}</p> : null}
       <DataGrid
-        aria-label="Session activity"
+        aria-label={text("sessionActivity")}
         columns={columns}
         contentClassName="min-w-[720px]"
         data={operations}
@@ -1251,19 +1272,19 @@ function SessionActivity({
           <EmptyState className="min-h-64 px-6 py-12" size="sm">
             <EmptyState.Header>
               <EmptyState.Media variant="icon"><FontAwesomeIcon aria-hidden icon={faClockRotateLeft} /></EmptyState.Media>
-              <EmptyState.Title>{isLoading ? "Loading activity" : "No session activity"}</EmptyState.Title>
+              <EmptyState.Title>{isLoading ? text("loadingActivity") : text("noActivity")}</EmptyState.Title>
               <EmptyState.Description>
-                {isLoading ? "Reading the bounded operation history…" : "M1 and workbench operations for this session will appear here."}
+                {isLoading ? text("readingHistory") : text("operationsAppear")}
               </EmptyState.Description>
             </EmptyState.Header>
           </EmptyState>
         )}
       />
       <div className="flex min-h-12 items-center justify-between gap-3 px-5 py-2.5 sm:px-6">
-        <p className="text-xs tabular-nums text-muted">{operations.length} matching operations loaded</p>
+        <p className="text-xs tabular-nums text-muted">{text("matchingOperations", { count: operations.length })}</p>
         {hasMore ? (
           <Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={onLoadMore}>
-            Load older activity
+            {text("loadOlderActivity")}
           </Button>
         ) : null}
       </div>

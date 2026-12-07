@@ -61,6 +61,7 @@ export interface ApplicationSettingsAPI {
     input: ApplicationSettingsUpdateInput,
   ): Promise<OperationResult<ApplicationSettingsState>>;
   onApplicationSettingsChanged(listener: (state: ApplicationSettingsState) => void): () => void;
+  onThemeChanged?(listener: (dark: boolean) => void): () => void;
   getApplicationIcon?(): Promise<ResolvedApplicationIcon>;
   onApplicationIconChanged?(listener: (icon: ResolvedApplicationIcon) => void): () => void;
 }
@@ -83,7 +84,7 @@ export function ApplicationSettingsProvider({
   readonly api?: ApplicationSettingsAPI;
   readonly children: ReactNode;
 }): React.JSX.Element {
-  const settingsApi = api ?? window.sliver;
+  const settingsApi: ApplicationSettingsAPI = api ?? window.sliver;
   const [ghosttyConfig, setGhosttyConfig] = useState<GhosttySettingsSnapshot>();
   useEffect(() => {
     const bridge = window.ghosttySettings;
@@ -184,13 +185,19 @@ export function ApplicationSettingsProvider({
   }, [settingsApi]);
 
   useEffect(() => {
+    if (!settingsApi.onThemeChanged) return;
+    return settingsApi.onThemeChanged(setSystemDark);
+  }, [settingsApi]);
+
+  useEffect(() => {
+    if (settingsApi.onThemeChanged) return;
     const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media) return;
     const update = (event: MediaQueryListEvent): void => setSystemDark(event.matches);
     setSystemDark(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
-  }, []);
+  }, [settingsApi]);
 
   const resolvedTheme: ResolvedApplicationTheme = settings.theme === "system"
     ? systemDark ? "dark" : "light"

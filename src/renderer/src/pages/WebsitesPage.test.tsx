@@ -8,6 +8,7 @@ import { disconnectedSnapshot } from "../../../shared/contracts";
 import type { OperationResult, SliverDesktopAPI, SliverSnapshot } from "../../../shared/contracts";
 import { WEBSITE_LIMITS, type ListWebsitesInput, type WebsiteCatalogPage, type WebsiteContentDetail, type WebsiteContentSummary, type WebsiteDetail } from "../../../shared/website-contracts";
 import { renderWithApplicationContextMenu as render, type ApplicationContextMenuTestRender } from "../application-context-menu-test-utils";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { WebsitesPage } from "./WebsitesPage";
 
 vi.mock("../components/WebsiteSourceEditor", () => ({
@@ -114,6 +115,18 @@ function websiteDropTarget(name: string): HTMLElement {
 }
 
 describe("WebsitesPage", () => {
+  it("switches website management copy between German and Brazilian Portuguese", () => {
+    const snapshot = disconnectedSnapshot();
+    const { rerender } = render(<ApplicationLocaleProvider language="de"><WebsitesPage snapshot={snapshot} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Websites" })).toBeInTheDocument();
+    expect(screen.getByText("Mit einem Server verbinden")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lokale Vorschau" })).toBeInTheDocument();
+
+    rerender(<ApplicationLocaleProvider language="pt-BR"><WebsitesPage snapshot={snapshot} /></ApplicationLocaleProvider>);
+    expect(screen.getByRole("heading", { name: "Sites" })).toBeInTheDocument();
+    expect(screen.getByText("Conectar a um servidor")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Prévia local" })).toBeInTheDocument();
+  });
   it("shows loading indicators until the website catalog and selected content arrive", async () => {
     const websites = deferred<OperationResult<WebsiteCatalogPage>>();
     const content = deferred<OperationResult<WebsiteDetail>>();

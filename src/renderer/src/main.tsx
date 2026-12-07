@@ -11,7 +11,7 @@ import { InteractionWindowApp } from "./InteractionWindowApp";
 import { SessionShellWindowApp } from "./SessionShellWindowApp";
 import { SessionPanelWindowApp } from "./SessionPanelWindowApp";
 import { ConsoleWindowApp } from "./ConsoleWindowApp";
-import { CloudDeploymentWindowApp } from "./CloudDeploymentWindowApp";
+import { DeploymentManagerWindowApp } from "./DeploymentManagerWindowApp";
 import { SshWindowApp } from "./SshWindowApp";
 import { NetworkWindowApp } from "./NetworkWindowApp";
 import { TextEditorWindowApp } from "./TextEditorWindowApp";
@@ -71,9 +71,15 @@ function ApplicationRoot(): React.JSX.Element {
       </ApplicationSettingsProvider>
     ) : <NetworkWindowApp />;
   }
-  return surface === "cloud-deployment" ? (
-    <CloudDeploymentWindowApp />
-  ) : surface === "ssh" ? (
+  if (surface === "cloud-deployment") {
+    const api = window.cloudDeployment ?? window.localDeployment;
+    return api ? (
+      <ApplicationSettingsProvider api={api}>
+        <DeploymentManagerWindowApp />
+      </ApplicationSettingsProvider>
+    ) : <DeploymentManagerWindowApp />;
+  }
+  return surface === "ssh" ? (
     window.ssh ? (
       <ApplicationSettingsProvider api={window.ssh}>
         <RendererSurface />

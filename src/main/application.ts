@@ -60,6 +60,7 @@ import type {
   ApplicationSettingsState,
   ApplicationSettingsUpdateInput,
 } from "../shared/application-settings-contracts.js";
+import { resolveApplicationLanguage } from "../shared/application-settings-contracts.js";
 import {
   SSH_MAX_TABS_PER_WINDOW,
   type ManagedSshTarget,
@@ -92,6 +93,7 @@ import {
   resolveKeyboardShortcut,
 } from "../shared/keyboard-shortcuts.js";
 import { ApplicationContextMenuController } from "./application-context-menu.js";
+import { formatNativeMessage, nativeMessagesForLanguage } from "./native-messages.js";
 import {
   createApplicationUpdater,
   type ApplicationUpdater,
@@ -138,6 +140,13 @@ import {
   type CloudDeploymentController,
 } from "./cloud-deployment-ipc.js";
 import { CloudDeploymentService } from "./cloud-deployment-service.js";
+import { LocalDeploymentService } from "./local-deployment-service.js";
+import { LocalDeploymentProcessManager } from "./local-deployment-process.js";
+import { LocalCloudProfileProvider } from "./local-cloud-profile.js";
+import { LocalRemoteProfileProvider } from "./local-remote-profile.js";
+import { LOCAL_DEPLOYMENT_IPC_EVENTS } from "../shared/local-deployment-contracts.js";
+import { registerLocalDeploymentIpcHandlers, unregisterLocalDeploymentIpcHandlers } from "./local-deployment-ipc.js";
+import { PrivateKeyCapabilities } from "./cloud/private-key-capabilities.js";
 import { detectCurrentEgressIpv4 } from "./cloud/current-egress-ipv4.js";
 import type { MaterializedSshIdentity } from "./ssh-identity-store.js";
 import { formatSshCommand } from "./ssh-command.js";
@@ -235,10 +244,14 @@ export interface StartApplicationOptions {
   startConsoleRuntime?: typeof SliverConsoleRuntime.start;
   /** Test/embedding override. Production creates the main-owned service. */
   cloudDeploymentController?: ApplicationCloudDeploymentController;
+  /** Test/embedding override. Production creates the main-owned Local service. */
+  localDeploymentController?: ApplicationLocalDeploymentController;
 }
 
 export interface ApplicationCloudDeploymentController
   extends CloudDeploymentController, ManagedListenerFirewallController {
+  loadManagedServerConfig?(deploymentId: string): Promise<{ readonly text: string; readonly expectedSha256: string }>;
+  saveManagedServerConfig?(deploymentId: string, expectedSha256: string, text: string): Promise<{ readonly expectedSha256: string }>;
   subscribe?(listener: (scope: CloudDeploymentChangeScope) => void): () => void;
   dispose?(): void;
   listSshTargets?(): Promise<OperationResult<readonly ManagedSshTarget[]>>;
@@ -251,7 +264,14 @@ export interface ApplicationCloudDeploymentController
   ): Promise<OperationResult<MaterializedSshIdentity>>;
 }
 
+export type ApplicationLocalDeploymentController = Pick<LocalDeploymentService,
+  "setTargetSource" | "beginShutdown" | "reconcileProcessStates" | "subscribe" |
+  "subscribeInstallProgress" | "getSnapshot" | "getInstallProgress" | "preflight" |
+  "getLogs" | "resolveServerConfigPath" | "create" | "start" | "stop" | "remove" |
+  "getRemoteTargetForSshSetup">;
+
 export interface ApplicationHandle {
+  getLanguage(): string;
   openRdpFiles(paths: readonly string[]): Promise<void>;
   createWindow(inheritFromContentsId?: number): BrowserWindow;
   stop(): Promise<void>;
@@ -426,6 +446,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   const networkWindowsByKey = new Map<string, NetworkWindowRecord>();
   const networkWindowsByContentsId = new Map<number, NetworkWindowRecord>();
   let cloudDeploymentWindow: BrowserWindow | undefined;
+  let deploymentDestination: "cloud" | "local" = "cloud";
   let cloudDeploymentRendererReady = false;
   let pendingCloudDeploymentNavigationRequest: CloudDeploymentNavigationRequest | undefined;
   const pendingWindowCleanup = new Set<Promise<void>>();
@@ -436,6 +457,11 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   let applicationUpdater: ApplicationUpdater | undefined;
   let applicationUpdateState: ApplicationUpdateState | undefined;
   let applicationSettingsStore: ApplicationSettingsStore | undefined;
+  const currentNativeLanguage = () => {
+    const state = applicationSettingsStore?.getState();
+    return state ? resolveApplicationLanguage(state) : "en";
+  };
+  const nativeCopy = () => nativeMessagesForLanguage(currentNativeLanguage());
   let ghosttyConfigStore: GhosttyConfigStore | undefined;
   let ghosttySettingsIpc: ReturnType<typeof registerGhosttySettingsIpc> | undefined;
   let textEditorWindows: TextEditorWindows | undefined;
@@ -446,6 +472,13 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   const shortcutRecordingWindows = new Set<BrowserWindow>();
   let applicationContextMenus: ApplicationContextMenuController | undefined;
   let cloudDeploymentController = options.cloudDeploymentController;
+  let localDeploymentService: ApplicationLocalDeploymentController | undefined;
+  let localDeploymentProcessManager: LocalDeploymentProcessManager | undefined;
+  let localRemoteProfileProvider: LocalRemoteProfileProvider | undefined;
+  let localSshKeyCapabilities: PrivateKeyCapabilities | undefined;
+  let unsubscribeLocalDeployment: (() => void) | undefined;
+  let unsubscribeLocalInstallProgress: (() => void) | undefined;
+  let localDeploymentPublishSequence = 0;
   let sshWindow: BrowserWindow | undefined;
   let sshWindowClaimedBy: TrustedWindowIdentity | undefined;
   let sshWindowClaimChain: Promise<void> = Promise.resolve();
@@ -489,6 +522,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     const request = pendingCloudDeploymentNavigationRequest;
     if (
       !request ||
+      deploymentDestination !== "cloud" ||
       !cloudDeploymentRendererReady ||
       window !== cloudDeploymentWindow ||
       window.isDestroyed() ||
@@ -542,8 +576,8 @@ export async function startApplication(options: StartApplicationOptions = {}): P
             : "workspace"
     );
     const retireFailedCloudDeploymentWindow = (): void => {
-      if (surface !== "cloud-deployment") return;
-      if (cloudDeploymentWindow === window) cloudDeploymentWindow = undefined;
+      if (surface !== "cloud-deployment" || cloudDeploymentWindow !== window) return;
+      cloudDeploymentWindow = undefined;
       if (!window.isDestroyed()) window.destroy();
     };
     windows.add(window);
@@ -733,10 +767,10 @@ export async function startApplication(options: StartApplicationOptions = {}): P
           window.focus();
           void dialog.showMessageBox(window, {
             type: "warning",
-            title: "Managed shells are still open",
-            message: "Managed shells could not be returned to the session workspace.",
-            detail: "The source window does not currently have enough managed-shell capacity. Close an unneeded source shell, then close this window again.",
-            buttons: ["OK"],
+            title: nativeCopy().managedShellsOpen,
+            message: nativeCopy().managedShellsReturnFailed,
+            detail: nativeCopy().managedShellsCapacity,
+            buttons: [nativeCopy().ok],
             defaultId: 0,
             noLink: true,
           });
@@ -921,7 +955,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       window.webContents.on("did-finish-load", () => {
         if (armoryWindow !== window || window.isDestroyed() || window.webContents.isDestroyed()) return;
         armoryRendererReady = true;
-        window.setTitle("Armory");
+        window.setTitle(nativeCopy().armory);
         window.webContents.send(ARMORY_IPC_EVENTS.navigationRequested, armoryTab);
       });
       window.webContents.on("render-process-gone", () => { if (!window.isDestroyed()) window.destroy(); });
@@ -930,7 +964,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     } catch {
       if (armoryWindow === createdWindow) armoryWindow = undefined;
       if (createdWindow && !createdWindow.isDestroyed()) createdWindow.destroy();
-      if (!shutdown.isStopping) dialog.showErrorBox("Armory unavailable", "The Armory window could not be opened");
+      if (!shutdown.isStopping) dialog.showErrorBox(nativeCopy().armoryUnavailable, nativeCopy().armoryOpenFailed);
     }
   }
 
@@ -1050,7 +1084,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
           window.webContents.isDestroyed()
         ) return;
         record.rendererReady = true;
-        window.setTitle("Network");
+        window.setTitle(nativeCopy().network);
         flushNetworkNavigation(record);
       });
       const retireFailedNetworkWindow = (): void => {
@@ -1069,7 +1103,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       if (window.isDestroyed()) throw new Error("The Network window closed while loading");
       if (!record.rendererReady) {
         record.rendererReady = true;
-        window.setTitle("Network");
+        window.setTitle(nativeCopy().network);
       }
       flushNetworkNavigation(record);
       return { ok: true };
@@ -1085,15 +1119,18 @@ export async function startApplication(options: StartApplicationOptions = {}): P
 
   async function openCloudDeploymentWindow(
     navigationRequest?: CloudDeploymentNavigationRequest,
+    destination: "cloud" | "local" = "cloud",
   ): Promise<OperationResult> {
     if (shutdown.isStopping) {
-      return { ok: false, error: "Cloud Deployment is unavailable while the application is closing" };
+      return { ok: false, error: `${destination === "cloud" ? "Cloud" : "Local"} Deployment is unavailable while the application is closing` };
     }
+    deploymentDestination = destination;
     if (navigationRequest) pendingCloudDeploymentNavigationRequest = navigationRequest;
     let createdWindow: BrowserWindow | undefined;
     try {
       const existing = cloudDeploymentWindow;
       if (existing && !existing.isDestroyed() && !existing.webContents.isDestroyed()) {
+        publishDeploymentDestination(existing);
         if (existing.isMinimized()) existing.restore();
         existing.show();
         existing.focus();
@@ -1127,7 +1164,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
           window.webContents.isDestroyed()
         ) return;
         cloudDeploymentRendererReady = true;
-        window.setTitle("Cloud Deployment");
+        publishDeploymentDestination(window);
         window.webContents.send(
           CLOUD_DEPLOYMENT_IPC_EVENTS.themeChanged,
           nativeTheme.shouldUseDarkColors,
@@ -1149,7 +1186,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       }
       if (!cloudDeploymentRendererReady) {
         cloudDeploymentRendererReady = true;
-        window.setTitle("Cloud Deployment");
+        publishDeploymentDestination(window);
         window.webContents.send(
           CLOUD_DEPLOYMENT_IPC_EVENTS.themeChanged,
           nativeTheme.shouldUseDarkColors,
@@ -1166,8 +1203,16 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       if (createdWindow && !createdWindow.isDestroyed()) createdWindow.destroy();
       return {
         ok: false,
-        error: applicationErrorMessage(error, "Cloud Deployment could not be opened"),
+        error: applicationErrorMessage(error, `${destination === "cloud" ? "Cloud" : "Local"} Deployment could not be opened`),
       };
+    }
+  }
+
+  function publishDeploymentDestination(window: BrowserWindow): void {
+    const copy = nativeCopy();
+    window.setTitle(deploymentDestination === "cloud" ? copy.cloudDeploymentTitle : copy.localDeploymentTitle);
+    if (cloudDeploymentRendererReady) {
+      window.webContents.send("sliver:deployment:destination-changed", deploymentDestination);
     }
   }
 
@@ -1185,6 +1230,35 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       return { ok: false, error: "Cloud Deployment can only be opened from a workspace window" };
     }
     return openCloudDeploymentWindow(request);
+  }
+
+  async function openLocalDeploymentWindow(sourceContentsId: number | null): Promise<OperationResult> {
+    if (shutdown.isStopping || !localDeploymentService) {
+      return { ok: false, error: "Local Deployment is unavailable" };
+    }
+    localDeploymentService.setTargetSource(sourceContentsId);
+    return openCloudDeploymentWindow(undefined, "local");
+  }
+
+  function currentDeploymentWorkspaceContentsId(preferred?: BrowserWindow): number | null {
+    const workspaces = [...nativeWindowSurfaces].filter(([window, surface]) =>
+      surface === "workspace" && !window.isDestroyed() && !window.webContents.isDestroyed());
+    const current = preferred && workspaces.some(([window]) => window === preferred)
+      ? preferred
+      : lastFocusedWorkspace && workspaces.some(([window]) => window === lastFocusedWorkspace)
+        ? lastFocusedWorkspace
+        : workspaces.length === 1 ? workspaces[0]![0] : undefined;
+    return current?.webContents.id ?? null;
+  }
+
+  function openLocalDeploymentWindowFromRenderer(source: TrustedWindowIdentity): Promise<OperationResult> | OperationResult {
+    const sourceWindow = windowsByContentsId.get(source.contentsId);
+    if (!sourceWindow || sourceWindow.isDestroyed() ||
+      !sameWindowIdentity(source, identityForWindow(sourceWindow)) ||
+      nativeWindowSurfaces.get(sourceWindow) !== "workspace") {
+      return { ok: false, error: "Local Deployment can only be opened from a workspace window" };
+    }
+    return openLocalDeploymentWindow(source.contentsId);
   }
 
   async function openManagedSshWindow(
@@ -1392,7 +1466,10 @@ export async function startApplication(options: StartApplicationOptions = {}): P
 
   function trackPendingCleanup(cleanup: Promise<void>): void {
     pendingWindowCleanup.add(cleanup);
-    void cleanup.finally(() => pendingWindowCleanup.delete(cleanup));
+    void cleanup.then(
+      () => pendingWindowCleanup.delete(cleanup),
+      () => pendingWindowCleanup.delete(cleanup),
+    );
   }
 
   async function openInteractionWindow(source: TrustedWindowIdentity): Promise<OperationResult> {
@@ -1451,7 +1528,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       interactionRecord.target = selectedTarget;
       interactionRecord.connectionIncarnation = selected.value.connection.incarnation ?? 0;
       const targetName = selectedSummary.name || selectedSummary.hostname || selectedSummary.id;
-      window.setTitle(`Interact — ${targetName}`);
+      window.setTitle(`${nativeCopy().interactTitle} — ${targetName}`);
       await loadRenderer(window, "interaction");
       if (
         interactionWindowsByContentsId.get(window.webContents.id) !== interactionRecord ||
@@ -1554,7 +1631,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
             (input.panel === "registry" && !selectedSummary.os.toLocaleLowerCase().includes("windows"))
           ) throw new Error("The session changed before the panel window was ready");
           record.target = selectedTarget;
-          window.setTitle(`${sessionPanelWindowTitle(input.panel)} — ${selectedSummary.name || selectedSummary.hostname || selectedSummary.id}`);
+          window.setTitle(`${sessionPanelWindowTitle(input.panel, nativeCopy())} — ${selectedSummary.name || selectedSummary.hostname || selectedSummary.id}`);
           await loadRenderer(window, "session-panel");
           if (sessionPanelWindowsByContentsId.get(window.webContents.id) !== record || window.isDestroyed()) {
             throw new Error("The session panel closed while its renderer was loading");
@@ -1682,7 +1759,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
 
       record.target = selectedTarget;
       record.claimedBy = destination;
-      setInteractionWindowTitle(record.window, selected.value);
+      setInteractionWindowTitle(record.window, selected.value, nativeCopy().interactTitle);
       return {
         ok: true,
         value: Object.freeze({
@@ -1752,7 +1829,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
 
       record.target = selectedTarget;
       record.claimedBy = destination;
-      setInteractionWindowTitle(record.window, selected.value);
+      setInteractionWindowTitle(record.window, selected.value, nativeCopy().interactTitle);
       return selected;
     }).catch((): OperationResult<SliverSnapshot> => ({
       ok: false,
@@ -1887,7 +1964,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     record.claimedContext = result.value;
     sourceWindow.webContents.send(IPC.sessionShellsChanged);
     const sessionName = result.value.snapshot.targetContext.activeTargetSummary?.name;
-    record.window.setTitle(sessionName ? `Managed Shells — ${sessionName}` : "Managed Shells");
+    record.window.setTitle(sessionName ? `${nativeCopy().managedShellsTitle} — ${sessionName}` : nativeCopy().managedShellsTitle);
     return result;
   }
 
@@ -2141,7 +2218,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       record.configName = initialTab.configName;
       record.claimedBy = destination;
       record.claimedContext = context;
-      record.window.setTitle(`Sliver Console — ${initialTab.configName}`);
+      record.window.setTitle(`${nativeCopy().sliverConsoleTitle} — ${initialTab.configName}`);
       return { ok: true, value: context };
     } catch {
       retireConsoleWindow(record, "transport-error");
@@ -2467,13 +2544,13 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         openTextEditor: () => {
           if (shutdown.isStopping) return;
           void textEditorWindows?.open().catch(() => {
-            dialog.showErrorBox("Text Editor unavailable", "The text editor window could not be opened.");
+            dialog.showErrorBox(nativeCopy().textEditorUnavailable, nativeCopy().textEditorOpenFailed);
           });
         },
         openRdp: () => {
           if (shutdown.isStopping) return;
           void openRdpWindow().then((result) => {
-            if (!result.ok && !shutdown.isStopping) dialog.showErrorBox("Remote Desktop unavailable", result.error);
+            if (!result.ok && !shutdown.isStopping) dialog.showErrorBox(nativeCopy().remoteDesktopUnavailable, result.error);
           });
         },
         duplicateConnectedWindow: () => createWindow(BrowserWindow.getFocusedWindow()?.webContents.id),
@@ -2481,18 +2558,23 @@ export async function startApplication(options: StartApplicationOptions = {}): P
           void reportScreenshot().then((result) => {
             if (shutdown.isStopping) return;
             if (!result.ok) {
-              dialog.showErrorBox("Report Screenshot failed", result.error);
+              dialog.showErrorBox(nativeCopy().reportScreenshotFailed, result.error);
               return;
             }
             void dialog.showMessageBox({
               type: "info",
-              title: "Report Screenshot",
-              message: `Saved ${result.value.files.length} screenshot${result.value.files.length === 1 ? "" : "s"}`,
+              title: nativeCopy().reportScreenshot,
+              message: result.value.files.length === 1 ? nativeCopy().screenshotsSavedOne : formatNativeMessage(nativeCopy().screenshotsSavedMany, { count: result.value.files.length }),
               detail: result.value.directory,
             });
           });
         },
         openCloudDeployment: (request) => void openCloudDeploymentWindow(request),
+        openLocalDeployment: (sourceWindow) => {
+          void openLocalDeploymentWindow(currentDeploymentWorkspaceContentsId(
+            sourceWindow instanceof BrowserWindow ? sourceWindow : undefined,
+          ));
+        },
         openBeagle: () => void openBeagleWindow().catch((error: unknown) => {
           if (!shutdown.isStopping) dialog.showErrorBox("AD Explorer unavailable", error instanceof Error ? error.message : "The AD Explorer window could not be opened");
         }),
@@ -2503,7 +2585,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
             sourceWindow instanceof BrowserWindow ? sourceWindow : undefined,
           ).then((result) => {
             if (!result.ok && !shutdown.isStopping) {
-              dialog.showErrorBox("Network unavailable", result.error);
+              dialog.showErrorBox(nativeCopy().networkUnavailable, result.error);
             }
           });
         },
@@ -2522,6 +2604,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       true,
       crackstationReleaseCatalog,
       applicationSettingsStore?.getState(),
+      currentNativeLanguage(),
     );
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   }
@@ -2607,6 +2690,12 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     ghosttySettingsIpc?.dispose();
     systemIconAppearance.dispose();
     if (!shutdown.isStopping) {
+      localRemoteProfileProvider?.dispose();
+      localSshKeyCapabilities?.dispose();
+      if (localDeploymentService) {
+        const drained = localDeploymentService.beginShutdown();
+        trackPendingCleanup(drained.then(() => localDeploymentProcessManager?.stopAppScoped()));
+      }
       const rdpCleanup = rdpWindows?.dispose();
       if (rdpCleanup) trackPendingCleanup(rdpCleanup);
       armoryService.dispose();
@@ -2699,6 +2788,38 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     }
   }
 
+  function refreshNativeWindowTitles(): void {
+    const copy = nativeCopy();
+    const withCurrentSuffix = (window: BrowserWindow, prefix: string): string => {
+      const title = window.getTitle();
+      const separator = title.indexOf(" — ");
+      return `${prefix}${separator < 0 ? "" : title.slice(separator)}`;
+    };
+    for (const [window, surface] of nativeWindowSurfaces) {
+      if (window.isDestroyed()) continue;
+      switch (surface) {
+        case "armory": window.setTitle(copy.armory); break;
+        case "cloud-deployment": window.setTitle(deploymentDestination === "cloud" ? copy.cloudDeploymentTitle : copy.localDeploymentTitle); break;
+        case "network": window.setTitle(copy.network); break;
+        case "managed-shells": window.setTitle(withCurrentSuffix(window, copy.managedShellsTitle)); break;
+        case "console": window.setTitle(withCurrentSuffix(window, copy.sliverConsoleTitle)); break;
+        case "interaction": window.setTitle(withCurrentSuffix(window, copy.interactTitle)); break;
+        case "session-panel": {
+          const panel = sessionPanelWindowsByContentsId.get(window.webContents.id)?.panel;
+          window.setTitle(withCurrentSuffix(window, panel ? sessionPanelWindowTitle(panel, copy) : copy.sessionPanelTitle));
+          break;
+        }
+        case "text-editor":
+        case "rdp":
+        case "workspace":
+        case "ssh":
+          break;
+      }
+    }
+    textEditorWindows?.refreshLanguage();
+    rdpWindows?.refreshLanguage();
+  }
+
   function applyApplicationIcon(): void {
     if (shutdown.isStopping) return;
     applicationIcons.update(applicationSettingsStore?.getState().appIcon ?? "auto", systemIconAppearance.isDark());
@@ -2746,6 +2867,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     nativeTheme.themeSource = result.value.theme;
     applyApplicationIcon();
     applyNativeWindowTheme();
+    refreshNativeWindowTitles();
     installMenu();
     publishApplicationSettingsState(result.value);
     return result;
@@ -2763,7 +2885,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
 
     try {
       const selected = await dialog.showOpenDialog(owner, {
-        title: "Choose screenshot directory",
+        title: nativeCopy().chooseScreenshotDirectory,
         defaultPath: applicationSettingsStore?.getState().reportScreenshotDirectory ?? app.getPath("desktop"),
         properties: ["openDirectory", "createDirectory"],
       });
@@ -2855,10 +2977,10 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     const window = BrowserWindow.getFocusedWindow();
     const options = {
       type: "warning" as const,
-      title: "Restart to apply the update?",
-      message: "Restart Sliver Desktop and apply the downloaded update?",
-      detail: "Restarting closes every Sliver Desktop window and all managed shells. Save any terminal output and finish in-flight work before continuing.",
-      buttons: ["Later", "Restart and Update"],
+      title: nativeCopy().restartUpdateTitle,
+      message: nativeCopy().restartUpdateMessage,
+      detail: nativeCopy().restartUpdateDetail,
+      buttons: [nativeCopy().later, nativeCopy().restartAndUpdate],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -3062,7 +3184,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   };
 
   await app.whenReady();
-  applicationContextMenus = new ApplicationContextMenuController();
+  applicationContextMenus = new ApplicationContextMenuController(currentNativeLanguage);
   const loadedApplicationSettingsStore = await ApplicationSettingsStore.load(
     join(consoleClientRootDirectory, "gui", APPLICATION_SETTINGS_FILE_NAME),
     detectApplicationSystemLanguage(() => app.getPreferredSystemLanguages()),
@@ -3074,6 +3196,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     join(consoleClientRootDirectory, "gui", WORKSPACE_ZOOM_FILE_NAME),
   );
   applicationSettingsStore = loadedApplicationSettingsStore;
+  registry.setNativeLanguageResolver(currentNativeLanguage);
   ghosttyConfigStore = await GhosttyConfigStore.load({ directory: join(consoleClientRootDirectory, "gui", "ghostty") });
   systemIconAppearance.start(applyApplicationIcon);
   applyApplicationIcon();
@@ -3103,6 +3226,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         rootDirectory: join(consoleClientRootDirectory, "gui", "cloud-deployment", "v1"),
         operatorConfigDirectory: join(consoleClientRootDirectory, "configs"),
         safeStorage,
+        privateKeyCapabilities: new PrivateKeyCapabilities({ getLanguage: currentNativeLanguage }),
         openExternal: (url) => shell.openExternal(url),
         egressIpv4Detector: () => detectCurrentEgressIpv4(
           (input, init) => net.fetch(input instanceof URL ? input.href : input, init),
@@ -3117,6 +3241,64 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   const activeCloudDeploymentController = cloudDeploymentController;
   registry.setManagedServerResolver((digest) => activeCloudDeploymentController.resolveManagedServer?.(digest) ?? null);
   registry.setManagedListenerFirewallController(activeCloudDeploymentController);
+  try {
+    if (options.localDeploymentController) {
+      localDeploymentService = options.localDeploymentController;
+    } else {
+      const localDeploymentRoot = join(consoleClientRootDirectory, "gui", "local-deployment", "v1");
+      localDeploymentProcessManager = new LocalDeploymentProcessManager({ rootDirectory: localDeploymentRoot });
+      await localDeploymentProcessManager.stopAppScoped();
+      localRemoteProfileProvider = new LocalRemoteProfileProvider();
+      localSshKeyCapabilities = new PrivateKeyCapabilities({ getLanguage: currentNativeLanguage });
+      const cloudProfileProvider = new LocalCloudProfileProvider(activeCloudDeploymentController);
+      localDeploymentService = await LocalDeploymentService.create({
+        rootDirectory: localDeploymentRoot,
+        operatorConfigDirectory: join(consoleClientRootDirectory, "configs"),
+        processManager: localDeploymentProcessManager,
+        releaseDownloader: releaseDownloader!,
+        crackstationReleaseDownloader: crackstationReleaseDownloader!,
+        copyActiveConfig: (contentsId) => registry.copyActiveConfig(contentsId),
+        resolveCloudManagedServer: (digest) => activeCloudDeploymentController.resolveManagedServer?.(digest) ?? null,
+        remoteProfileProvider: {
+          availability: async (target) => await cloudProfileProvider.availability(target) ||
+            await localRemoteProfileProvider!.availability(target),
+          create: async (input) => await cloudProfileProvider.availability(input)
+            ? cloudProfileProvider.create(input) : localRemoteProfileProvider!.create(input),
+        },
+      });
+    }
+    await localDeploymentService.reconcileProcessStates();
+    unsubscribeLocalDeployment = localDeploymentService.subscribe(() => {
+      const window = cloudDeploymentWindow;
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed() ||
+        nativeWindowSurfaces.get(window) !== "cloud-deployment") return;
+      const sequence = ++localDeploymentPublishSequence;
+      void localDeploymentService?.getSnapshot().then((snapshot) => {
+        if (snapshot?.ok && sequence === localDeploymentPublishSequence &&
+          window === cloudDeploymentWindow && !window.isDestroyed() &&
+          !window.webContents.isDestroyed()) {
+          window.webContents.send(LOCAL_DEPLOYMENT_IPC_EVENTS.changed, snapshot.value);
+        }
+      });
+    });
+    unsubscribeLocalInstallProgress = localDeploymentService.subscribeInstallProgress(() => {
+      const window = cloudDeploymentWindow;
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed() ||
+        !cloudDeploymentRendererReady || nativeWindowSurfaces.get(window) !== "cloud-deployment") return;
+      try {
+        window.webContents.send(LOCAL_DEPLOYMENT_IPC_EVENTS.installProgress,
+          localDeploymentService!.getInstallProgress());
+      } catch {
+        // The renderer can recover the latest bounded snapshot through IPC.
+      }
+    });
+  } catch (error) {
+    localRemoteProfileProvider?.dispose();
+    localSshKeyCapabilities?.dispose();
+    localDeploymentProcessManager = undefined;
+    localDeploymentService = undefined;
+    console.error("Local Deployment could not be initialized", error);
+  }
   sshSessions = new SshSessionRegistry({
     listSshTargets: async () => activeCloudDeploymentController.listSshTargets?.() ?? {
       ok: false,
@@ -3215,6 +3397,26 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     updateEditorSettings: (input) => loadedTextEditorSettingsStore.update(input),
     prepareWindow: (window) => trackWindow(window, undefined, undefined, undefined, undefined, "text-editor", false),
     icon: applicationIcons.getIconPath(),
+    cloudConfig: {
+      load: async (deploymentId) => {
+        if (shutdown.isStopping || !activeCloudDeploymentController.loadManagedServerConfig) {
+          throw new RemoteTextEditorError("Managed server configuration is unavailable");
+        }
+        try { return await activeCloudDeploymentController.loadManagedServerConfig(deploymentId); }
+        catch (error) {
+          throw new RemoteTextEditorError(error instanceof Error ? error.message : "Managed server configuration could not be opened");
+        }
+      },
+      save: async (deploymentId, expectedSha256, text) => {
+        if (shutdown.isStopping || !activeCloudDeploymentController.saveManagedServerConfig) {
+          throw new RemoteTextEditorError("Managed server configuration is unavailable");
+        }
+        try { return await activeCloudDeploymentController.saveManagedServerConfig(deploymentId, expectedSha256, text); }
+        catch (error) {
+          throw new RemoteTextEditorError(error instanceof Error ? error.message : "Managed server configuration could not be saved");
+        }
+      },
+    },
     website: {
       load: async (source, input) => {
         try { return await registry.loadWebsiteTextEditor(source, input); }
@@ -3348,6 +3550,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       claim: claimSessionPanelWindow,
     },
     { open: openRdpWindowFromRenderer, openTarget: openTargetRdpWindow },
+    { open: openLocalDeploymentWindowFromRenderer },
   );
   registerCloudDeploymentIpcHandlers(
     cloudDeploymentController,
@@ -3359,6 +3562,19 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     {
       open: openManagedSshWindow,
       approveHostKey: approveManagedSshHostKey,
+    },
+    () => loadedApplicationSettingsStore.getState(),
+    () => openLocalDeploymentWindow(currentDeploymentWorkspaceContentsId()),
+    async (deploymentId) => {
+      if (!textEditorWindows || shutdown.isStopping || !activeCloudDeploymentController.loadManagedServerConfig) {
+        return { ok: false, error: "Managed server configuration is unavailable" };
+      }
+      try {
+        await textEditorWindows.openCloudManagedConfig(deploymentId);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : "Managed server configuration could not be opened" };
+      }
     },
   );
   registerBeagleIpcHandlers({
@@ -3390,6 +3606,64 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     windowsByContentsId.get(identity.contentsId) === window &&
     sameWindowIdentity(identity, identityForWindow(window)),
   );
+  if (localDeploymentService) {
+    registerLocalDeploymentIpcHandlers(
+      {
+        snapshot: () => localDeploymentService!.getSnapshot(),
+        getInstallProgress: async () => ({ ok: true, value: localDeploymentService!.getInstallProgress() }),
+        getLogs: (input) => localDeploymentService!.getLogs(input),
+        openServerConfig: async (input) => {
+          if (!textEditorWindows || !localDeploymentService || shutdown.isStopping) {
+            return { ok: false, error: "Managed local server config is unavailable" };
+          }
+          const resolved = await localDeploymentService.resolveServerConfigPath(input);
+          if (!resolved.ok) return resolved;
+          try {
+            await textEditorWindows.openLocalFile(resolved.value, "yaml");
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Managed local server config could not be opened" };
+          }
+        },
+        preflight: (input) => localDeploymentService!.preflight(input),
+        create: (input) => localDeploymentService!.create(input),
+        start: (input) => localDeploymentService!.start(input),
+        stop: (input) => localDeploymentService!.stop(input),
+        remove: (input) => localDeploymentService!.remove(input),
+      },
+      cloudDeploymentRendererUrl,
+      (identity, window) =>
+        cloudDeploymentWindow === window &&
+        !shutdown.isStopping &&
+        nativeWindowSurfaces.get(window) === "cloud-deployment" &&
+        sameWindowIdentity(identity, identityForWindow(window)),
+      () => loadedApplicationSettingsStore.getState(),
+      {
+        choosePrivateKey: (owner) => localSshKeyCapabilities!.choose(owner),
+        configure: async (input) => {
+          try {
+            const target = await localDeploymentService!.getRemoteTargetForSshSetup();
+            if (!target) return { ok: false, error: "Connect to a remote Sliver server first" };
+            const credential = localSshKeyCapabilities!.consume(input.keyToken, input.passphrase);
+            await localRemoteProfileProvider!.configure(target.targetDigest, {
+              host: input.sshHost,
+              port: input.sshPort,
+              username: input.sshUser,
+              hostKeySha256: input.hostKeySha256,
+              privateKey: credential.privateKey,
+              ...(input.passphrase ? { passphrase: input.passphrase } : {}),
+              serverBinaryPath: input.serverExecutable,
+              serverRootDirectory: input.serverRoot,
+            });
+            return { ok: true };
+          } catch (error) {
+            return { ok: false, error: applicationErrorMessage(error, "Remote SSH setup failed") };
+          }
+        },
+      },
+      () => openCloudDeploymentWindow(),
+    );
+  }
   registerArmoryIpcHandlers({
     manager: armoryService,
     writeClipboardText: (text) => clipboard.writeText(text),
@@ -3468,6 +3742,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   applicationUpdater.start();
 
   return {
+    getLanguage: currentNativeLanguage,
     createWindow,
     async openRdpFiles(paths) {
       if (!rdpWindows) throw new Error("Remote Desktop is unavailable");
@@ -3494,6 +3769,11 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       applicationContextMenus?.dispose();
       applicationContextMenus = undefined;
       unregisterCloudDeploymentIpcHandlers();
+      unregisterLocalDeploymentIpcHandlers();
+      unsubscribeLocalDeployment?.();
+      unsubscribeLocalDeployment = undefined;
+      unsubscribeLocalInstallProgress?.();
+      unsubscribeLocalInstallProgress = undefined;
       unregisterNetworkForwardingIpcHandlers();
       unregisterArmoryIpcHandlers();
       unregisterAdExplorerIpcHandlers();
@@ -3587,13 +3867,13 @@ function sessionShellWindowKey(sourceContentsId: number, target: TargetRef): str
   return `${sourceContentsId}:${target.backendEpoch}:${target.id.length}:${target.id}:${target.fingerprint}`;
 }
 
-function sessionPanelWindowTitle(panel: SessionPanelWindowKind): string {
+function sessionPanelWindowTitle(panel: SessionPanelWindowKind, copy: ReturnType<typeof nativeMessagesForLanguage>): string {
   switch (panel) {
-    case "execution": return "Execution";
-    case "files": return "Files";
-    case "processes": return "Processes";
-    case "network": return "Network";
-    case "registry": return "Registry Editor";
+    case "execution": return copy.executionTitle;
+    case "files": return copy.filesTitle;
+    case "processes": return copy.processesTitle;
+    case "network": return copy.network;
+    case "registry": return copy.registryEditorTitle;
   }
 }
 
@@ -3729,11 +4009,11 @@ function serializeInteractionTransition<T>(
   return result;
 }
 
-function setInteractionWindowTitle(window: BrowserWindow, snapshot: SliverSnapshot): void {
+function setInteractionWindowTitle(window: BrowserWindow, snapshot: SliverSnapshot, title: string): void {
   if (window.isDestroyed()) return;
   const summary = snapshot.targetContext.activeTargetSummary;
   if (!summary) return;
-  window.setTitle(`Interact — ${summary.name || summary.hostname || summary.id}`);
+  window.setTitle(`${title} — ${summary.name || summary.hostname || summary.id}`);
 }
 
 function unavailableCloudDeploymentController(
@@ -3744,6 +4024,7 @@ function unavailableCloudDeploymentController(
     refreshDeployments: () => ({ ok: false, error: message }),
     getProvisioningTranscripts: () => ({ ok: false, error: message }),
     getTerminalRuntime: () => ({ ok: false, error: message }),
+    getServerLogs: () => ({ ok: false, error: message }),
     detectCurrentEgressIpv4: () => ({ ok: false, error: message }),
     chooseSshPrivateKey: () => ({ ok: false, error: message }),
     createCredential: () => ({ ok: false, error: message }),

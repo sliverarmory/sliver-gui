@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { isSafeExternalWebUrl, openExternalWebUrl } from "./external-web-url.js";
+import { nativeMessagesForLanguage, type NativeMessages } from "./native-messages.js";
 
 import {
   BrowserWindow,
@@ -77,6 +78,7 @@ interface BuiltContextMenu {
  * can never supply the text, URL, spelling replacement, or inspection coordinates.
  */
 export class ApplicationContextMenuController {
+  readonly #getLanguage: () => string;
   readonly #installations = new Map<number, InstalledWebContents>();
   readonly #onRestrictedTarget = (
     event: IpcMainEvent,
@@ -84,7 +86,8 @@ export class ApplicationContextMenuController {
   ): void => this.#markRestrictedTarget(event, rawArguments);
   #disposed = false;
 
-  public constructor() {
+  public constructor(getLanguage: () => string = () => "en") {
+    this.#getLanguage = getLanguage;
     ipcMain.handle(
       APPLICATION_CONTEXT_MENU_IPC.executeAction,
       (event, ...rawArguments: unknown[]) => this.#executeAction(event, rawArguments),
@@ -178,7 +181,7 @@ export class ApplicationContextMenuController {
     focusOwningWindow(webContents);
     let built: BuiltContextMenu;
     try {
-      built = buildContextMenuRequest(webContents, params, restrictedTarget);
+      built = buildContextMenuRequest(webContents, params, restrictedTarget, nativeMessagesForLanguage(this.#getLanguage()));
     } catch {
       return;
     }
@@ -365,6 +368,7 @@ function buildContextMenuRequest(
   webContents: WebContents,
   params: ContextMenuParams,
   restrictedTarget: boolean,
+  copy: NativeMessages,
 ): BuiltContextMenu {
   const { linkURL, x, y } = params;
   // Ghostty (and any future raw contenteditable/canvas surface) is deliberately
@@ -410,7 +414,7 @@ function buildContextMenuRequest(
         }))
       : [actionItem({
           kind: "replace-misspelling",
-          label: "No Spelling Suggestions",
+          label: copy.noSpellingSuggestions,
           enabled: false,
           action: () => undefined,
         })]);
@@ -420,14 +424,14 @@ function buildContextMenuRequest(
     groups.push([
       actionItem({
         kind: "undo",
-        label: "Undo",
+        label: copy.undo,
         enabled: params.editFlags.canUndo,
         shortcut: "mod+z",
         action: () => webContents.undo(),
       }),
       actionItem({
         kind: "redo",
-        label: "Redo",
+        label: copy.redo,
         enabled: params.editFlags.canRedo,
         shortcut: "mod+shift+z",
         action: () => webContents.redo(),
@@ -435,42 +439,42 @@ function buildContextMenuRequest(
       { type: "separator" },
       actionItem({
         kind: "cut",
-        label: "Cut",
+        label: copy.cut,
         enabled: params.editFlags.canCut,
         shortcut: "mod+x",
         action: () => webContents.cut(),
       }),
       actionItem({
         kind: "copy",
-        label: "Copy",
+        label: copy.copy,
         enabled: params.editFlags.canCopy,
         shortcut: "mod+c",
         action: () => webContents.copy(),
       }),
       actionItem({
         kind: "paste",
-        label: "Paste",
+        label: copy.paste,
         enabled: params.editFlags.canPaste,
         shortcut: "mod+v",
         action: () => webContents.paste(),
       }),
       actionItem({
         kind: "paste-and-match-style",
-        label: "Paste and Match Style",
+        label: copy.pasteMatchStyle,
         enabled: params.editFlags.canPaste,
         shortcut: "mod+shift+v",
         action: () => webContents.pasteAndMatchStyle(),
       }),
       actionItem({
         kind: "delete",
-        label: "Delete",
+        label: copy.delete,
         enabled: params.editFlags.canDelete,
         action: () => webContents.delete(),
       }),
       { type: "separator" },
       actionItem({
         kind: "select-all",
-        label: "Select All",
+        label: copy.selectAll,
         enabled: params.editFlags.canSelectAll,
         shortcut: "mod+a",
         action: () => undefined,
@@ -480,14 +484,14 @@ function buildContextMenuRequest(
     groups.push([
       actionItem({
         kind: "copy",
-        label: "Copy",
+        label: copy.copy,
         enabled: params.editFlags.canCopy,
         shortcut: "mod+c",
         action: () => clipboard.writeText(params.selectionText),
       }),
       actionItem({
         kind: "select-all",
-        label: "Select All",
+        label: copy.selectAll,
         enabled: params.editFlags.canSelectAll,
         shortcut: "mod+a",
         action: () => webContents.selectAll(),
@@ -496,7 +500,7 @@ function buildContextMenuRequest(
   } else if (!isRestrictedSurface) {
     groups.push([actionItem({
       kind: "select-all",
-      label: "Select All",
+      label: copy.selectAll,
       enabled: params.editFlags.canSelectAll,
       shortcut: "mod+a",
       action: () => webContents.selectAll(),
@@ -508,14 +512,14 @@ function buildContextMenuRequest(
       ...(isSafeExternalWebUrl(linkURL)
         ? [actionItem({
             kind: "open-link",
-            label: "Open Link in Browser",
+            label: copy.openLink,
             enabled: true,
             action: () => openExternalWebUrl(linkURL, (url) => shell.openExternal(url)),
           })]
         : []),
       actionItem({
         kind: "copy-link",
-        label: "Copy Link Address",
+        label: copy.copyLink,
         enabled: true,
         action: () => clipboard.writeText(linkURL),
       }),
@@ -529,7 +533,7 @@ function buildContextMenuRequest(
   ) {
     groups.push([actionItem({
       kind: "copy-image",
-      label: "Copy Image",
+      label: copy.copyImage,
       enabled: true,
       action: () => webContents.copyImageAt(x, y),
     })]);
@@ -537,7 +541,7 @@ function buildContextMenuRequest(
 
   groups.push([actionItem({
     kind: "inspect",
-    label: "Inspect Element",
+    label: copy.inspectElement,
     enabled: true,
     action: () => webContents.inspectElement(x, y),
   })]);

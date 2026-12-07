@@ -14,6 +14,9 @@ import {
   TERMINAL_TAB_LABEL_MAX_LENGTH,
   normalizeTerminalTabLabel,
 } from "../../../shared/terminal-tab-label";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { commonDialogCopy } from "../i18n/common-dialog-copy";
+import { formatMessage } from "../i18n/messages";
 
 export const TERMINAL_TAB_NAME_MAX_LENGTH = TERMINAL_TAB_LABEL_MAX_LENGTH;
 
@@ -40,6 +43,7 @@ export function RenameTabDialog({
   onOpenChange,
   onRename,
 }: RenameTabDialogProps): React.JSX.Element {
+  const copy = useLocalizedCopy(commonDialogCopy);
   const formId = `rename-tab-${useId()}`;
   const selectedOnOpenRef = useRef(false);
   useEffect(() => {
@@ -47,7 +51,7 @@ export function RenameTabDialog({
   }, [isOpen]);
   const normalizedName = normalizeTerminalTabName(name);
   const localError = isOpen && normalizedName === undefined
-    ? `Use 1–${TERMINAL_TAB_NAME_MAX_LENGTH} visible characters.`
+    ? formatMessage(copy.tabVisibleCharacters, { max: String(TERMINAL_TAB_NAME_MAX_LENGTH) })
     : undefined;
   const validationError = error ?? localError;
   const canRename = normalizedName !== undefined && normalizedName !== originalName && !isPending;
@@ -72,7 +76,7 @@ export function RenameTabDialog({
               <FontAwesomeIcon aria-hidden className="size-4" icon={faPen} />
             </Modal.Icon>
             <div className="min-w-0">
-              <Modal.Heading>Rename tab</Modal.Heading>
+              <Modal.Heading>{copy.renameTab}</Modal.Heading>
               <p className="mt-1 text-sm leading-5 text-muted">{description}</p>
             </div>
           </Modal.Header>
@@ -87,7 +91,7 @@ export function RenameTabDialog({
                 variant="secondary"
                 onChange={onNameChange}
               >
-                <Label>Tab name</Label>
+                <Label>{copy.tabName}</Label>
                 <Input
                   autoFocus
                   maxLength={TERMINAL_TAB_NAME_MAX_LENGTH}
@@ -99,7 +103,7 @@ export function RenameTabDialog({
                 />
                 {validationError
                   ? <FieldError>{validationError}</FieldError>
-                  : <Description>Up to {TERMINAL_TAB_NAME_MAX_LENGTH} characters.</Description>}
+                  : <Description>{formatMessage(copy.tabMaxCharacters, { max: String(TERMINAL_TAB_NAME_MAX_LENGTH) })}</Description>}
               </TextField>
             </form>
           </Modal.Body>
@@ -110,7 +114,7 @@ export function RenameTabDialog({
               variant="secondary"
               onPress={() => onOpenChange(false)}
             >
-              Cancel
+              {copy.cancel}
             </Button>
             <Button
               form={formId}
@@ -119,7 +123,7 @@ export function RenameTabDialog({
               size="sm"
               type="submit"
             >
-              Rename
+              {copy.rename}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>

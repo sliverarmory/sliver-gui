@@ -8,6 +8,13 @@ import {
   type CloudDeploymentAPI,
   type CloudDeploymentInvokeMethod,
 } from "../shared/cloud-deployment-ipc.js";
+import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../shared/application-settings-contracts.js";
+import {
+  LOCAL_DEPLOYMENT_IPC_EVENTS,
+  LOCAL_DEPLOYMENT_IPC_INVOKE,
+  type LocalDeploymentAPI,
+} from "../shared/local-deployment-contracts.js";
+import { DEPLOYMENT_MANAGER_IPC_EVENTS, type DeploymentManagerAPI } from "../shared/deployment-manager-contracts.js";
 
 type InvokeArgumentCases = {
   [Method in CloudDeploymentInvokeMethod]: readonly Parameters<CloudDeploymentAPI[Method]>[];
@@ -25,6 +32,8 @@ const dnsExisting = { ...dnsIdentity, recordId: "www.example.test.|A", expectedV
 const dnsRecord = { name: "www", type: "A" as const, ttl: 300, values: ["203.0.113.10"] };
 // Exhaustiveness and argument shapes are checked independently against the shared API.
 const invokeArguments = {
+  getApplicationSettings: [[]],
+  openLocalDeploymentWindow: [[]],
   getSnapshot: [[]],
   refreshDeployments: [[]],
   copyInstanceId: [[{ deploymentId }]],
@@ -105,6 +114,8 @@ const invokeArguments = {
   executeDestroyDeployment: [[{ token: "a".repeat(43) }]],
   openSshWindow: [[{ deploymentId }]],
   approveSshHostKey: [[{ token: "a".repeat(43) }]],
+  getServerLogs: [[{ deploymentId }]],
+  openServerConfig: [[{ deploymentId }]],
 } satisfies InvokeArgumentCases;
 const invokeCases = (Object.keys(CLOUD_DEPLOYMENT_IPC_INVOKE) as CloudDeploymentInvokeMethod[])
   .flatMap((method) => invokeArguments[method].map((args, variant) => ({ method, args, variant })));
@@ -130,6 +141,114 @@ vi.mock("electron", () => ({
 await import("./cloud-deployment.js");
 
 describe("Cloud Deployment preload bridge", () => {
+  it("exposes the fixed Local API and one validated, replayable destination bridge", async () => {
+    const exposed = electronMocks.exposeInMainWorld.mock.calls;
+    expect(exposed.map(([name]) => name)).toEqual([
+      "cloudDeployment", "localDeployment", "deploymentManager", "applicationContextMenu",
+    ]);
+    const local = exposed.find(([name]) => name === "localDeployment")?.[1] as unknown as LocalDeploymentAPI;
+    const manager = exposed.find(([name]) => name === "deploymentManager")?.[1] as unknown as DeploymentManagerAPI;
+    expect(Object.isFrozen(local)).toBe(true);
+    expect(Object.isFrozen(manager)).toBe(true);
+
+    const reply = { ok: true };
+    electronMocks.invoke.mockResolvedValueOnce(reply);
+    await expect(local.openCloudDeploymentWindow()).resolves.toBe(reply);
+    expect(electronMocks.invoke).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_INVOKE.openCloudDeploymentWindow);
+
+    const handler = eventRegistration(DEPLOYMENT_MANAGER_IPC_EVENTS.destinationChanged)[1] as
+      (_event: unknown, ...payload: unknown[]) => void;
+    const first = vi.fn();
+    const unsubscribe = manager.onDestinationChanged(first);
+    handler({}, "local", "extra");
+    handler({}, "remote");
+    handler({}, { destination: "cloud" });
+    expect(first).not.toHaveBeenCalled();
+    handler({}, "local");
+    expect(first).toHaveBeenCalledExactlyOnceWith("local");
+    unsubscribe();
+    handler({}, "cloud");
+    const second = vi.fn();
+    manager.onDestinationChanged(second);
+    await Promise.resolve();
+    expect(second).toHaveBeenCalledExactlyOnceWith("cloud");
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards bounded Local install progress through the shared preload", async () => {
+    const bridge = electronMocks.exposeInMainWorld.mock.calls.find(([name]) => name === "localDeployment")?.[1];
+    if (!bridge) throw new Error("Expected Local Deployment bridge");
+    const local = bridge as unknown as LocalDeploymentAPI;
+    const reply = { ok: true, value: { sessions: [] } };
+    electronMocks.invoke.mockResolvedValueOnce(reply);
+    await expect(local.getInstallProgress()).resolves.toBe(reply);
+    expect(electronMocks.invoke).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_INVOKE.getInstallProgress);
+
+    const listener = vi.fn();
+    const unsubscribe = local.onInstallProgress(listener);
+    const handler = eventRegistration(LOCAL_DEPLOYMENT_IPC_EVENTS.installProgress)[1] as
+      (_event: unknown, ...payload: unknown[]) => void;
+    const progress = { sessions: [{
+      requestId: "11111111-1111-4111-8111-111111111111", deploymentId: null,
+      kind: "server", phase: "preparing", percent: 0, status: "running", truncated: false, chunks: [],
+    }] };
+    handler({}, progress, "extra");
+    handler({}, { sessions: [{ ...progress.sessions[0], percent: 101 }] });
+    expect(listener).not.toHaveBeenCalled();
+    handler({}, progress);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener.mock.calls[0]?.[0]).toMatchObject(progress);
+    unsubscribe();
+    expect(electronMocks.removeListener).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_EVENTS.installProgress, handler);
+  });
+
+  it("passes through only bounded managed deployment logs", async () => {
+    const bridge = electronMocks.exposeInMainWorld.mock.calls.find(([name]) => name === "localDeployment")?.[1];
+    if (!bridge) throw new Error("Expected Local Deployment bridge");
+    const local = bridge as unknown as LocalDeploymentAPI;
+    const input = { id: "d9cc39f6-c167-4c7f-a74a-8340cf929bde" };
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "worker ready\n", truncated: false } });
+    await expect(local.getLogs(input)).resolves.toEqual({ ok: true, value: { text: "worker ready\n", truncated: false } });
+    expect(electronMocks.invoke).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_INVOKE.getLogs, input);
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "x".repeat(128 * 1024 + 1), truncated: true } });
+    await expect(local.getLogs(input)).rejects.toThrow("Invalid local deployment log snapshot");
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true, value: { text: "worker ready", truncated: false, path: "/private/log" } });
+    await expect(local.getLogs(input)).rejects.toThrow();
+    electronMocks.invoke.mockResolvedValueOnce({ ok: false, error: "Managed logs are unavailable" });
+    await expect(local.getLogs(input)).resolves.toEqual({ ok: false, error: "Managed logs are unavailable" });
+  });
+
+  it("opens a managed server config by ID without exposing a file path", async () => {
+    const bridge = electronMocks.exposeInMainWorld.mock.calls.find(([name]) => name === "localDeployment")?.[1];
+    if (!bridge) throw new Error("Expected Local Deployment bridge");
+    const local = bridge as unknown as LocalDeploymentAPI;
+    const input = { id: "d9cc39f6-c167-4c7f-a74a-8340cf929bde" };
+    electronMocks.invoke.mockResolvedValueOnce({ ok: true });
+    await expect(local.openServerConfig(input)).resolves.toEqual({ ok: true });
+    expect(electronMocks.invoke).toHaveBeenCalledWith(LOCAL_DEPLOYMENT_IPC_INVOKE.openServerConfig, input);
+    electronMocks.invoke.mockClear();
+    expect(() => local.openServerConfig({ id: "../../secret" })).toThrow("Invalid local server config request");
+    expect(electronMocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("forwards only valid application settings changes and replays the latest state", async () => {
+    const api = exposedApi();
+    const first = vi.fn();
+    const unsubscribe = api.onApplicationSettingsChanged(first);
+    const handler = eventRegistration(CLOUD_DEPLOYMENT_IPC_EVENTS.applicationSettingsChanged)[1] as
+      (_event: unknown, ...payload: unknown[]) => void;
+    handler({}, { ...DEFAULT_APPLICATION_SETTINGS_STATE, language: "unsupported" });
+    expect(first).not.toHaveBeenCalled();
+    const updated = { ...DEFAULT_APPLICATION_SETTINGS_STATE, language: "de", revision: 3 };
+    handler({}, updated);
+    expect(first).toHaveBeenCalledWith(expect.objectContaining(updated));
+    unsubscribe();
+    const second = vi.fn();
+    api.onApplicationSettingsChanged(second);
+    await Promise.resolve();
+    expect(second).toHaveBeenCalledWith(expect.objectContaining(updated));
+  });
+
   it.each(invokeCases)("preserves $method arguments, replies, and rejections (case $variant)", async ({ method, args }) => {
     const api = exposedApi();
     const channel = CLOUD_DEPLOYMENT_IPC_INVOKE[method];
@@ -197,6 +316,9 @@ describe("Cloud Deployment preload bridge", () => {
   it("exposes only the narrow frozen cloud API", () => {
     const api = exposedApi();
     expect(Object.keys(api)).toEqual([
+      "getApplicationSettings",
+      "openLocalDeploymentWindow",
+      "onApplicationSettingsChanged",
       "getSnapshot",
       "refreshDeployments",
       "copyInstanceId",
@@ -246,6 +368,8 @@ describe("Cloud Deployment preload bridge", () => {
       "executeDestroyDeployment",
       "openSshWindow",
       "approveSshHostKey",
+      "getServerLogs",
+      "openServerConfig",
       "onChanged",
       "onAwsLoginProgress",
       "onSoftwareInstallProgress",

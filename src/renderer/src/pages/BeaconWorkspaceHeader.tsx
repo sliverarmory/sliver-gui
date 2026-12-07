@@ -6,6 +6,10 @@ import { faChevronDown, faComputer } from "@fortawesome/free-solid-svg-icons";
 
 import type { BeaconSummary } from "../../../shared/target-contracts";
 import { beaconCheckinTiming, formatTimestamp } from "./target-page-model";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { beaconOutputCopy } from "../i18n/beacon-output-copy";
+import { TARGETS_COPY } from "../i18n/targets-copy";
+import { formatMessage } from "../i18n/messages";
 
 const operatingSystemIcons = new Map([
   ["windows", faWindows],
@@ -25,9 +29,12 @@ export function BeaconWorkspaceHeader({
   details: ReactNode;
   children: ReactNode;
 }): React.JSX.Element {
-  const name = beacon.name || beacon.hostname || "Unnamed beacon";
-  const hostUser = `${beacon.username || "Unknown user"} on ${beacon.hostname || "unknown host"}`;
-  const timing = beaconCheckinTiming(beacon, nowMs);
+  const copy = useLocalizedCopy(beaconOutputCopy);
+  const targetCopy = useLocalizedCopy(TARGETS_COPY);
+  const language = useApplicationLanguage();
+  const name = beacon.name || beacon.hostname || copy.unnamedBeacon;
+  const hostUser = formatMessage(copy.userOnHost, { user: beacon.username || copy.unknownUser, host: beacon.hostname || copy.unknownHost });
+  const timing = beaconCheckinTiming(beacon, nowMs, targetCopy);
   const status = timing.status;
   const markerRef = useRef<HTMLDivElement>(null);
   const [isStuck, setIsStuck] = useState(false);
@@ -51,7 +58,7 @@ export function BeaconWorkspaceHeader({
           <div aria-hidden="true" className="beacon-workspace__scroll-marker" ref={markerRef} />
           <div className="beacon-workspace__sticky" data-stuck={isStuck}>
             <div className="beacon-workspace__summary-frame">
-              <header aria-label="Beacon summary" className="beacon-workspace__summary flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-surface px-4 py-3">
+              <header aria-label={copy.beaconSummary} className="beacon-workspace__summary flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-surface px-4 py-3">
                 <div className="flex min-w-0 flex-1 basis-80 items-center gap-3">
                   <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-default text-muted">
                     <FontAwesomeIcon aria-hidden icon={operatingSystemIcons.get(beacon.os.trim().toLowerCase()) ?? faComputer} />
@@ -68,27 +75,27 @@ export function BeaconWorkspaceHeader({
                   </div>
                 </div>
                 <dl className="flex max-w-full flex-wrap items-center gap-x-5 gap-y-2">
-                  <SummaryDetail label="Platform" value={`${beacon.os || "unknown"}/${beacon.arch || "unknown"}`} mono />
-                  <SummaryDetail label="Process" value={beacon.pid === undefined ? "Not reported" : String(beacon.pid)} mono />
-                  <SummaryDetail label="Last check-in" value={formatTimestamp(beacon.lastCheckinAt)} />
+                  <SummaryDetail label={copy.platform} value={`${beacon.os || copy.unknown}/${beacon.arch || copy.unknown}`} mono />
+                  <SummaryDetail label={copy.process} value={beacon.pid === undefined ? copy.notReported : String(beacon.pid)} mono />
+                  <SummaryDetail label={copy.lastCheckin} value={formatTimestamp(beacon.lastCheckinAt, language, copy.notReported)} />
                   <div className="min-w-0">
-                    <dt className="text-[11px] text-muted">Next check-in</dt>
+                    <dt className="text-[11px] text-muted">{copy.nextCheckin}</dt>
                     <dd
                       className={`mt-0.5 truncate font-mono text-xs tabular-nums ${status.color === "warning" ? "text-warning" : "text-foreground"}`}
-                      title={timing.countdown === "Not reported" ? undefined : formatTimestamp(beacon.nextCheckinAt)}
+                      title={timing.countdown === targetCopy.notReported ? undefined : formatTimestamp(beacon.nextCheckinAt, language, copy.notReported)}
                     >
-                      {timing.countdown.replace(/^In /u, "")}
+                      {language === "en" ? timing.countdown.replace(/^In /u, "") : timing.countdown}
                     </dd>
                   </div>
                 </dl>
                 <Disclosure.Heading className="ml-auto shrink-0">
                   <Tooltip delay={250}>
-                    <Button aria-label="Beacon details" isIconOnly size="sm" slot="trigger" variant="ghost">
+                    <Button aria-label={copy.beaconDetails} isIconOnly size="sm" slot="trigger" variant="ghost">
                       <Disclosure.Indicator>
                         <FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} />
                       </Disclosure.Indicator>
                     </Button>
-                    <Tooltip.Content>{isExpanded ? "Hide beacon details" : "Show beacon details"}</Tooltip.Content>
+                    <Tooltip.Content>{isExpanded ? copy.hideBeaconDetails : copy.showBeaconDetails}</Tooltip.Content>
                   </Tooltip>
                 </Disclosure.Heading>
               </header>

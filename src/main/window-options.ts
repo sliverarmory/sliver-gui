@@ -146,7 +146,7 @@ export function cloudDeploymentWindowOptions(
     minWidth: 800,
     minHeight: 600,
     show: false,
-    title: "Cloud Deployment",
+    title: "Cloud Manager",
     backgroundColor: nativeWindowBackgroundColor(dark),
     ...(platform === "darwin" ? { titleBarStyle: "hiddenInset" as const } : {}),
     ...(platform !== "darwin" && icon ? { icon } : {}),

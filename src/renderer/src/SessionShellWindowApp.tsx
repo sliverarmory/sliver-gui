@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@heroui/react";
 import { EmptyState } from "@heroui-pro/react/empty-state";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -10,6 +10,8 @@ import type {
   WindowLaunchContext,
 } from "../../shared/contracts";
 import type { SessionSummary } from "../../shared/target-contracts";
+import { useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
+import { dedicatedWindowCopy } from "./i18n/dedicated-window-copy";
 import { ConnectionProvider } from "./components/ConnectionProvider";
 import {
   SessionTerminalPanel,
@@ -26,6 +28,9 @@ interface ReadySessionShellWindow {
 let pendingLaunchContext: Promise<OperationResult<WindowLaunchContext>> | undefined;
 
 export function SessionShellWindowApp(): React.JSX.Element {
+  const copy = useLocalizedCopy(dedicatedWindowCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const [launchContext, setLaunchContext] = useState<WindowLaunchContext>();
   const [snapshot, setSnapshot] = useState<SliverSnapshot>();
   const [error, setError] = useState<string>();
@@ -40,14 +45,14 @@ export function SessionShellWindowApp(): React.JSX.Element {
     void claimLaunchContext().then((result) => {
       if (!mounted) return;
       if (!result.ok || !result.value || result.value.kind !== "session-shell") {
-        setError(result.error ?? "This window is not authorized to host managed shells");
+        setError(result.error ?? copyRef.current.shellUnauthorized);
         return;
       }
       setLaunchContext(result.value);
       if (!receivedEvent) setSnapshot(result.value.snapshot);
       setError(undefined);
     }).catch(() => {
-      if (mounted) setError("Managed shells could not be transferred to this window");
+      if (mounted) setError(copyRef.current.shellTransferFailed);
     });
     return () => {
       mounted = false;
@@ -62,13 +67,13 @@ export function SessionShellWindowApp(): React.JSX.Element {
     [launchContext, snapshot],
   );
 
-  if (error) return <DedicatedWindowState title="Managed shells unavailable" description={error} danger />;
+  if (error) return <DedicatedWindowState title={copy.shellUnavailable} description={error} danger />;
   if (!launchContext || !snapshot) {
     return (
       <main className="grid min-h-screen place-items-center bg-background" aria-busy="true">
         <div className="flex items-center gap-3 text-sm text-muted" role="status">
           <Spinner size="sm" />
-          <span>Transferring managed shells…</span>
+          <span>{copy.transferringShells}</span>
         </div>
       </main>
     );
@@ -76,8 +81,8 @@ export function SessionShellWindowApp(): React.JSX.Element {
   if (!ready) {
     return (
       <DedicatedWindowState
-        title="Session no longer available"
-        description="The exact session or backend connection changed. Managed shell access was closed for this window."
+        title={copy.sessionUnavailable}
+        description={copy.shellSessionChanged}
         danger
       />
     );
@@ -85,7 +90,7 @@ export function SessionShellWindowApp(): React.JSX.Element {
 
   return (
     <ConnectionProvider connection={snapshot.connection}>
-      <main className="h-screen min-h-0 overflow-hidden bg-background" aria-label="Managed shell window">
+      <main className="h-screen min-h-0 overflow-hidden bg-background" aria-label={copy.managedShellWindow}>
         <SessionTerminalPanel
           presentation="dedicated"
           route={ready.route}

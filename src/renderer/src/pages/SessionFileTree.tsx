@@ -5,6 +5,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFolder, faFolderOpen } from "@fortawesome/free-solid-svg-icons";
 
 import type { SessionFileEntry } from "../../../shared/session-contracts";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { sessionCommonText } from "../i18n/session-common-copy";
 
 interface FileTreeNode {
   id: string;
@@ -43,6 +45,7 @@ export function sessionFileTreePathKey(path: string, windows: boolean): string {
 }
 
 export function SessionFileTree({ path, breadcrumbs, snapshots, windows, isDisabled, onNavigate }: SessionFileTreeProps): React.JSX.Element {
+  const language = useApplicationLanguage();
   const { roots, nodes, ancestry } = useMemo(() => {
     const nodeDetails = new Map<string, Omit<FileTreeNode, "children">>();
     const childIds = new Map<string, Set<string>>();
@@ -145,9 +148,9 @@ export function SessionFileTree({ path, breadcrumbs, snapshots, windows, isDisab
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2">
-      <h3 className="px-3 py-2 text-xs font-medium text-foreground">Folders</h3>
+      <h3 className="px-3 py-2 text-xs font-medium text-foreground">{sessionCommonText(language, "folders")}</h3>
       <FileTree
-        aria-label="Remote folders"
+        aria-label={sessionCommonText(language, "remoteFolders")}
         className="max-h-full min-w-0 overflow-visible"
         disabledKeys={isDisabled ? [...nodes.keys()].filter((key) => key !== selectedPathKey) : []}
         expandedKeys={expandedKeys}

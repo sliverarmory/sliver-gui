@@ -42,13 +42,14 @@ describe("SettingsPage", () => {
     const onLanguageChange = vi.fn();
     const props = settingsProps({ onLanguageChange });
     const { rerender } = render(<SettingsPage {...props} />);
-    const language = screen.getByRole("button", { name: /Application language/u });
+    const language = screen.getByRole("button", { name: /Language$/u });
     expect(language).toHaveTextContent("System language");
-    expect(screen.getByText(messagesForLanguage("en").settings.systemLanguageDescription)).toBeInTheDocument();
+    expect(screen.queryByText("Applies immediately to Settings and navigation.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Uses the first supported language in your system preferences, or English if none match.")).not.toBeInTheDocument();
     await user.click(language);
     expect(screen.getByRole("option", { name: "System language" })).toHaveAttribute("aria-selected", "true");
     for (const [id, label] of [
-      ["en", "English"], ["es", "Español"], ["fr", "Français"], ["ja", "日本語"], ["uk", "Українська"],
+      ["en", "English"], ["de", "Deutsch"], ["es", "Español"], ["fr", "Français"], ["ja", "日本語"], ["pt-BR", "Português (Brasil)"], ["uk", "Українська"],
     ] as const) {
       expect(screen.getByRole("option", { name: label }).querySelector("span[lang]")).toHaveAttribute("lang", id);
     }

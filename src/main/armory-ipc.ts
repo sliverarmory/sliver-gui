@@ -1,5 +1,5 @@
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
-import { DEFAULT_APPLICATION_SETTINGS_STATE, type ApplicationSettingsState } from "../shared/application-settings-contracts.js";
+import { DEFAULT_APPLICATION_SETTINGS_STATE, resolveApplicationLanguage, type ApplicationSettingsState } from "../shared/application-settings-contracts.js";
 import {
   ARMORY_IPC_EVENTS,
   ARMORY_IPC_INVOKE,
@@ -19,6 +19,7 @@ import { normalizeArmoryPublicKey } from "./armory-signature.js";
 import type { TrustedWindowIdentity } from "./ipc.js";
 import { isSameRendererDocument } from "./security.js";
 import { externalWebHref } from "./external-web-url.js";
+import { nativeMessagesForLanguage } from "./native-messages.js";
 
 export interface ArmoryIpcServices {
   readonly manager: Pick<ArmoryService, "snapshot" | "refreshCatalog" | "updateAll" | "install" | "installBundle" | "uninstall" | "saveSource" | "removeSource" | "installLocal">;
@@ -35,6 +36,7 @@ export function registerArmoryIpcHandlers(
   authorizeWindow: (identity: TrustedWindowIdentity, window: BrowserWindow) => boolean,
 ): void {
   let mutationPending = false;
+  const copy = () => nativeMessagesForLanguage(resolveApplicationLanguage(services.getApplicationSettings()));
   function trustedWindow(event: IpcMainInvokeEvent): BrowserWindow {
     const { sender, senderFrame } = event;
     const window = BrowserWindow.fromWebContents(sender);
@@ -104,13 +106,13 @@ export function registerArmoryIpcHandlers(
   }, false, true);
   handle(ARMORY_IPC_INVOKE.installLocal, one(parseArmoryChooseLocalInput), async (input, window, event) => {
     const archive = await dialog.showOpenDialog(window, {
-      title: "Choose Armory Package", properties: ["openFile"], filters: [{ name: "Package Archive", extensions: ["gz"] }],
+      title: copy().chooseArmoryPackage, properties: ["openFile"], filters: [{ name: copy().packageArchive, extensions: ["gz"] }],
     });
     if (archive.canceled) return undefined;
     if (archive.filePaths.length !== 1) throw new Error("Choose one Armory archive");
     trustedWindow(event);
     const signature = await dialog.showOpenDialog(window, {
-      title: "Choose Package Signature", properties: ["openFile"], filters: [{ name: "Minisign Signature", extensions: ["minisig"] }],
+      title: copy().choosePackageSignature, properties: ["openFile"], filters: [{ name: copy().minisignSignature, extensions: ["minisig"] }],
     });
     if (signature.canceled) return undefined;
     if (signature.filePaths.length !== 1) throw new Error("Choose one Armory signature");

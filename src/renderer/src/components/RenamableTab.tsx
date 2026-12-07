@@ -6,6 +6,8 @@ import {
   useApplicationContextMenuScope,
   type ApplicationContextMenuAction,
 } from "./ApplicationContextMenu";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { commonDialogCopy } from "../i18n/common-dialog-copy";
 
 export interface RenamableTabProps {
   readonly ariaLabel: string;
@@ -25,17 +27,18 @@ export function RenamableTab({
   id,
   onRename,
 }: RenamableTabProps): React.JSX.Element {
+  const copy = useLocalizedCopy(commonDialogCopy);
   const scopeOptions = useMemo(() => ({
     actions: [
       {
         id: "terminal-tab.rename",
-        label: "Rename",
+        label: copy.rename,
         icon: faPen,
         onAction: () => onRename(id),
       },
       ...(contextMenuActions ?? []),
     ],
-  }), [contextMenuActions, id, onRename]);
+  }), [contextMenuActions, copy, id, onRename]);
   const scope = useApplicationContextMenuScope(scopeOptions);
 
   return (

@@ -33,3 +33,8 @@ export function useApplicationLanguage(): ApplicationLanguage {
 export function useMessages(): ReturnType<typeof messagesForLanguage> {
   return messagesForLanguage(useApplicationLanguage());
 }
+
+/** Select a feature catalog with the same language as the application shell. */
+export function useLocalizedCopy<T>(catalogs: Readonly<Record<ApplicationLanguage, T>>): T {
+  return catalogs[useApplicationLanguage()];
+}

@@ -51,6 +51,10 @@ import type {
   TargetOperationRecord,
 } from "../../../shared/operation-contracts";
 import { AreaField, Field } from "../components/FormControls";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { beaconInteractionCopy, type BeaconInteractionCopy } from "../i18n/beacon-interaction-copy";
+import { formatMessage } from "../i18n/messages";
+import { TARGETS_COPY } from "../i18n/targets-copy";
 import { BeaconExecutionCommand, type BeaconExecutionCommandState, type BeaconExecutionSelection } from "./BeaconExecutionCommand";
 import { BeaconExecutionTaskOutput } from "./BeaconExecutionTaskOutput";
 import { BeaconTaskDetails } from "./BeaconTaskDetails";
@@ -311,6 +315,18 @@ const NETSTAT_OPTION_LABELS = {
   listen: "Include listening sockets",
 } as const;
 
+type BeaconCopyKey = keyof BeaconInteractionCopy;
+type BeaconTranslator = (key: BeaconCopyKey) => string;
+
+function useBeaconTranslator(): BeaconTranslator {
+  const copy = useLocalizedCopy(beaconInteractionCopy);
+  return (key) => copy[key];
+}
+
+function beaconMessage(t: BeaconTranslator, key: BeaconCopyKey, values: Record<string, string | number>): string {
+  return formatMessage(t(key), Object.fromEntries(Object.entries(values).map(([name, value]) => [name, String(value)])));
+}
+
 type BeaconMetadataCommandId = "beacon.identity.pid" | "beacon.identity.uid" | "beacon.identity.gid";
 
 const COMMAND_CAPABILITIES: Readonly<Record<Exclude<BeaconInteractionCommandId, BeaconExecutionSelection | BeaconMetadataCommandId>, TargetCapabilityId>> = {
@@ -384,6 +400,8 @@ export function BeaconInteractionWorkspace({
   onCancelTask,
   operationUpdates,
 }: BeaconInteractionWorkspaceProps): React.JSX.Element {
+  const t = useBeaconTranslator();
+  const language = useApplicationLanguage();
   const [commandId, setCommandId] = useState<BeaconInteractionCommandId>("beacon.filesystem.pwd");
   const [path, setPath] = useState(".");
   const [fullInfo, setFullInfo] = useState(false);
@@ -413,7 +431,8 @@ export function BeaconInteractionWorkspace({
   const executingMutationRef = useRef(false);
   const { entries: outputs, loadOutput } = useBeaconTaskOutputs(targetIdentity, tasks, taskView === "output", false);
   const { contains } = useFilter({ sensitivity: "base" });
-  const command = BEACON_COMMANDS.find((item) => item.id === commandId) ?? BEACON_COMMANDS[0]!;
+  const commandMetadata = BEACON_COMMANDS.find((item) => item.id === commandId) ?? BEACON_COMMANDS[0]!;
+  const command = { ...commandMetadata, label: t(commandMetadata.label as BeaconCopyKey), description: t(commandMetadata.description as BeaconCopyKey) };
   const isExecutionCommand = isBeaconExecutionCommandId(commandId);
   const isManagementCommand = isBeaconManagementCommandId(commandId);
   const metadataFact = beaconMetadataFact(commandId, beacon, expectedTarget);
@@ -491,7 +510,7 @@ export function BeaconInteractionWorkspace({
       input = beaconCommandInput(commandId, path, fullInfo, managementDraft, readDraft, windowsDraft);
       setSubmitError(undefined);
     } catch (validationError) {
-      setSubmitError(errorMessage(validationError));
+      setSubmitError(localizeBeaconValidation(errorMessage(validationError), t));
       return;
     }
 
@@ -504,11 +523,11 @@ export function BeaconInteractionWorkspace({
           if (prepared.ok && prepared.value) discardBeaconMutationPlan(prepared.value);
           return;
         }
-        if (!prepared.ok || !prepared.value) throw new Error(prepared.error ?? "The beacon mutation could not be reviewed.");
+        if (!prepared.ok || !prepared.value) throw new Error(prepared.error ?? t("The beacon mutation could not be reviewed."));
         if (prepared.value.operationId !== submittedCommand || !sameReviewTarget(prepared.value.target, expectedTarget) ||
           prepared.value.backend.epoch !== expectedTarget.backendEpoch) {
           discardBeaconMutationPlan(prepared.value);
-          throw new Error("The review no longer matches this command and beacon.");
+          throw new Error(t("The review no longer matches this command and beacon."));
         }
         reviewPlanRef.current = prepared.value;
         setReviewPlan(prepared.value);
@@ -517,7 +536,7 @@ export function BeaconInteractionWorkspace({
       const result = await window.sliver.submitTargetOperation(input);
       if (identityRef.current !== submittedIdentity) return;
       if (!result.ok || !result.value) {
-        setSubmitError(result.error ?? "The beacon task was rejected");
+        setSubmitError(result.error ?? t("The beacon task was rejected"));
         return;
       }
       if (!onSubmitted(result.value)) return;
@@ -528,20 +547,20 @@ export function BeaconInteractionWorkspace({
           setQueuedTaskId(result.value.taskId);
           onRefresh();
         } else if (result.value.state !== "completed" && result.value.state !== "failed" && result.value.state !== "target-disappeared") {
-          setSubmitError(result.value.message ?? "The operation has no exact beacon task ID, so queue insertion was not confirmed.");
+          setSubmitError(result.value.message ?? t("The operation has no exact beacon task ID, so queue insertion was not confirmed."));
         }
         return;
       }
       if (!result.value.taskId) {
         setSubmitError(
           result.value.message ??
-          "The operation finished without an exact beacon task ID, so queue insertion was not confirmed.",
+          t("The operation finished without an exact beacon task ID, so queue insertion was not confirmed."),
         );
         return;
       }
       setQueuedTaskId(result.value.taskId);
-      toast.success("Task queued", {
-        description: `${command.label} will run after the beacon checks in.`,
+      toast.success(t("Task queued"), {
+        description: `${command.label} ${t("will run after the beacon checks in.")}`,
       });
       onRefresh();
     } catch (submissionError) {
@@ -573,18 +592,18 @@ export function BeaconInteractionWorkspace({
       if (!mountedRef.current || identityRef.current !== submittedIdentity || reviewPlanRef.current?.token !== plan.token) return;
       reviewPlanRef.current = undefined;
       setReviewPlan(undefined);
-      if (!result.ok || !result.value) throw new Error(result.error ?? "The reviewed beacon mutation could not be queued.");
+      if (!result.ok || !result.value) throw new Error(result.error ?? t("The reviewed beacon mutation could not be queued."));
       if (result.value.operationId !== plan.operationId || !sameTarget(result.value.target, plan.target)) {
-        throw new Error("The queued result did not match the reviewed command and beacon.");
+        throw new Error(t("The queued result did not match the reviewed command and beacon."));
       }
       if (!onSubmitted(result.value)) return;
       setSubmittedOperation(result.value);
       if (!result.value.taskId) {
-        setSubmitError(result.value.message ?? "The operation has no exact beacon task ID, so queue insertion was not confirmed.");
+        setSubmitError(result.value.message ?? t("The operation has no exact beacon task ID, so queue insertion was not confirmed."));
         return;
       }
       setQueuedTaskId(result.value.taskId);
-      toast.success("Task queued", { description: "The mutation result will appear after the beacon checks in." });
+      toast.success(t("Task queued"), { description: t("The mutation result will appear after the beacon checks in.") });
       onRefresh();
     } catch (submissionError) {
       if (reviewPlanRef.current?.token === plan.token) {
@@ -623,8 +642,8 @@ export function BeaconInteractionWorkspace({
           <div className="flex items-start gap-3 px-5 py-4">
             <span className="section-icon"><FontAwesomeIcon aria-hidden icon={faSatellite} /></span>
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-foreground" id="beacon-command-heading">Beacon command</h2>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted">Choose a command, configure it, and follow its result.</p>
+              <h2 className="text-sm font-semibold text-foreground" id="beacon-command-heading">{t("Beacon command")}</h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted">{t("Choose a command, configure it, and follow its result.")}</p>
             </div>
           </div>
 
@@ -637,11 +656,11 @@ export function BeaconInteractionWorkspace({
               isPending={isExecutionCommand ? executionState.isPending : isSubmitting || isExecutingMutation}
               {...(isExecutionCommand ? {} : { onPress: () => void submit() })}
             >
-              <FontAwesomeIcon aria-hidden icon={faListCheck} /> {commandId === "target.rename" ? "Rename beacon" : isBeaconMutationCommandId(commandId) ? "Review task" : "Queue task"}
+              <FontAwesomeIcon aria-hidden icon={faListCheck} /> {commandId === "target.rename" ? t("Rename beacon") : isBeaconMutationCommandId(commandId) ? t("Review task") : t("Queue task")}
             </Button> : null}
             <Autocomplete
               fullWidth
-              placeholder="Search beacon commands"
+              placeholder={t("Search beacon commands")}
               selectionMode="single"
               value={commandId}
               variant="secondary"
@@ -658,7 +677,7 @@ export function BeaconInteractionWorkspace({
                 setSubmitError(undefined);
               }}
             >
-              <Label>Command</Label>
+              <Label>{t("Command")}</Label>
               <Autocomplete.Trigger>
                 <Autocomplete.Value />
                 <Autocomplete.ClearButton />
@@ -666,24 +685,24 @@ export function BeaconInteractionWorkspace({
               </Autocomplete.Trigger>
               <Autocomplete.Popover>
                 <Autocomplete.Filter filter={contains}>
-                  <SearchField autoFocus aria-label="Search beacon commands" name="beacon-command-search" variant="secondary">
+                  <SearchField autoFocus aria-label={t("Search beacon commands")} name="beacon-command-search" variant="secondary">
                     <SearchField.Group>
                       <SearchField.SearchIcon />
-                      <SearchField.Input placeholder="Search commands…" />
+                      <SearchField.Input placeholder={t("Search commands…")} />
                       <SearchField.ClearButton />
                     </SearchField.Group>
                   </SearchField>
-                  <ListBox renderEmptyState={() => <p className="px-3 py-6 text-center text-sm text-muted">No matching beacon commands.</p>}>
+                  <ListBox renderEmptyState={() => <p className="px-3 py-6 text-center text-sm text-muted">{t("No matching beacon commands.")}</p>}>
                     {BEACON_COMMANDS.map((item) => (
                       <ListBox.Item
                         id={item.id}
                         key={item.id}
-                        textValue={`${item.label} ${item.group} ${item.keywords.join(" ")}`}
+                        textValue={`${t(item.label as BeaconCopyKey)} ${t(item.group)} ${item.keywords.join(" ")}`}
                       >
                         <FontAwesomeIcon aria-hidden className="size-4 shrink-0 text-muted" icon={item.icon} />
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="text-sm font-medium text-foreground">{item.label}</span>
-                          <span className="truncate text-xs text-muted">{item.group} · {item.description}</span>
+                          <span className="text-sm font-medium text-foreground">{t(item.label as BeaconCopyKey)}</span>
+                          <span className="truncate text-xs text-muted">{t(item.group)} · {t(item.description as BeaconCopyKey)}</span>
                         </span>
                         <ListBox.ItemIndicator />
                       </ListBox.Item>
@@ -718,9 +737,9 @@ export function BeaconInteractionWorkspace({
 
               {metadataFact ? (
                 <div className="mt-4 rounded-xl border border-separator bg-surface px-4 py-3" role="status">
-                  <p className="text-xs text-muted">{metadataFact.label} · latest server target inventory</p>
-                  <p className="mt-1 break-all font-mono text-sm text-foreground">{metadataFact.exact ? metadataFact.value ?? "Not reported" : "Waiting for selected beacon inventory"}</p>
-                  {metadataFact.exact ? <p className="mt-2 text-xs text-muted">Last check-in: {formatTimestamp(beacon.lastCheckinAt)}. This value was reported by the server and is not a new task result.</p> : null}
+                  <p className="text-xs text-muted">{t(metadataFact.label as BeaconCopyKey)} · {t("latest server target inventory")}</p>
+                  <p className="mt-1 break-all font-mono text-sm text-foreground">{metadataFact.exact ? metadataFact.value ?? t("Not reported") : t("Waiting for selected beacon inventory")}</p>
+                  {metadataFact.exact ? <p className="mt-2 text-xs text-muted">{t("Last check-in")}: {formatTimestamp(beacon.lastCheckinAt, language, t("Not reported"))}. {t("This value was reported by the server and is not a new task result.")}</p> : null}
                 </div>
               ) : null}
 
@@ -728,7 +747,7 @@ export function BeaconInteractionWorkspace({
                 <div className="mt-4">
                   {commandId === "beacon.filesystem.ls" ? (
                     <Field
-                      label="Path"
+                      label={t("Path")}
                       mono
                       required
                       value={path}
@@ -736,64 +755,64 @@ export function BeaconInteractionWorkspace({
                     />
                   ) : null}
                   {commandId === "beacon.process.list" ? (
-                    <Switch aria-label="Include full process details" isSelected={fullInfo} onChange={setFullInfo}>
+                    <Switch aria-label={t("Include full process details")} isSelected={fullInfo} onChange={setFullInfo}>
                       <Switch.Content className="min-w-0 flex-1">
-                        <span className="block text-sm font-medium text-foreground">Include full process details</span>
+                        <span className="block text-sm font-medium text-foreground">{t("Include full process details")}</span>
                       </Switch.Content>
                       <Switch.Control><Switch.Thumb /></Switch.Control>
                     </Switch>
                   ) : null}
                   {commandId === "target.rename" ? (
-                    <Field label="New target name" value={managementDraft.name} onChange={(name) => setManagementDraft((current) => ({ ...current, name }))} />
+                    <Field label={t("New target name")} value={managementDraft.name} onChange={(name) => setManagementDraft((current) => ({ ...current, name }))} />
                   ) : null}
                   {commandId === "target.env-set" ? (
                     <div className="flex flex-col gap-3">
-                      <Field label="Variable name" mono value={managementDraft.name} onChange={(name) => setManagementDraft((current) => ({ ...current, name }))} />
-                      <AreaField label="Variable value" mono rows={3} value={managementDraft.value} onChange={(value) => setManagementDraft((current) => ({ ...current, value }))} />
+                      <Field label={t("Variable name")} mono value={managementDraft.name} onChange={(name) => setManagementDraft((current) => ({ ...current, name }))} />
+                      <AreaField label={t("Variable value")} mono rows={3} value={managementDraft.value} onChange={(value) => setManagementDraft((current) => ({ ...current, value }))} />
                     </div>
                   ) : null}
                   {commandId === "target.env-unset" ? (
-                    <Field label="Variable name" mono value={managementDraft.name} onChange={(name) => setManagementDraft((current) => ({ ...current, name }))} />
+                    <Field label={t("Variable name")} mono value={managementDraft.name} onChange={(name) => setManagementDraft((current) => ({ ...current, name }))} />
                   ) : null}
                   {commandId === "beacon.reconfigure" ? (
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <Field label="Reconnect seconds" type="number" min={1} value={managementDraft.reconnectIntervalSeconds} onChange={(value) => setManagementDraft((current) => ({ ...current, reconnectIntervalSeconds: value }))} />
-                      <Field label="Interval seconds" type="number" min={1} value={managementDraft.intervalSeconds} onChange={(value) => setManagementDraft((current) => ({ ...current, intervalSeconds: value }))} />
-                      <Field label="Jitter seconds" type="number" min={1} value={managementDraft.jitterSeconds} onChange={(value) => setManagementDraft((current) => ({ ...current, jitterSeconds: value }))} />
+                      <Field label={t("Reconnect seconds")} type="number" min={1} value={managementDraft.reconnectIntervalSeconds} onChange={(value) => setManagementDraft((current) => ({ ...current, reconnectIntervalSeconds: value }))} />
+                      <Field label={t("Interval seconds")} type="number" min={1} value={managementDraft.intervalSeconds} onChange={(value) => setManagementDraft((current) => ({ ...current, intervalSeconds: value }))} />
+                      <Field label={t("Jitter seconds")} type="number" min={1} value={managementDraft.jitterSeconds} onChange={(value) => setManagementDraft((current) => ({ ...current, jitterSeconds: value }))} />
                     </div>
                   ) : null}
                   {commandId === "beacon.open-session" ? (
-                    <Field label="Delay seconds" type="number" min={0} value={managementDraft.delaySeconds} onChange={(value) => setManagementDraft((current) => ({ ...current, delaySeconds: value }))} />
+                    <Field label={t("Delay seconds")} type="number" min={0} value={managementDraft.delaySeconds} onChange={(value) => setManagementDraft((current) => ({ ...current, delaySeconds: value }))} />
                   ) : null}
                   {commandId === "beacon.environment.list" ? (
                     <div className="space-y-2">
-                      <Field label="Filter by variable name (optional)" mono value={readDraft.environmentName} onChange={(environmentName) => setReadDraft((current) => ({ ...current, environmentName }))} />
-                      <p className="text-xs text-muted">Variables with recognized sensitive names are masked in task history.</p>
+                      <Field label={t("Filter by variable name (optional)")} mono value={readDraft.environmentName} onChange={(environmentName) => setReadDraft((current) => ({ ...current, environmentName }))} />
+                      <p className="text-xs text-muted">{t("Variables with recognized sensitive names are masked in task history.")}</p>
                     </div>
                   ) : null}
                   {commandId === "beacon.filesystem.cat" || commandId === "beacon.filesystem.head" || commandId === "beacon.filesystem.tail" || commandId === "beacon.filesystem.grep" ? (
-                    <Field label={commandId === "beacon.filesystem.grep" ? "Search path" : "File path"} mono required value={readDraft.path} onChange={(value) => setReadDraft((current) => ({ ...current, path: value }))} />
+                    <Field label={commandId === "beacon.filesystem.grep" ? t("Search path") : t("File path")} mono required value={readDraft.path} onChange={(value) => setReadDraft((current) => ({ ...current, path: value }))} />
                   ) : null}
                   {commandId === "beacon.filesystem.head" || commandId === "beacon.filesystem.tail" ? (
                     <div className="mt-3 flex flex-col gap-3">
                       {commandId === "beacon.filesystem.head" ? (
-                        <Switch aria-label="Count bytes instead of lines" isSelected={readDraft.countBytes} onChange={(countBytes) => setReadDraft((current) => ({ ...current, countBytes, count: countBytes ? "4096" : "10" }))}>
-                          <Switch.Content className="min-w-0 flex-1"><span className="block text-sm font-medium text-foreground">Count bytes instead of lines</span></Switch.Content>
+                        <Switch aria-label={t("Count bytes instead of lines")} isSelected={readDraft.countBytes} onChange={(countBytes) => setReadDraft((current) => ({ ...current, countBytes, count: countBytes ? "4096" : "10" }))}>
+                          <Switch.Content className="min-w-0 flex-1"><span className="block text-sm font-medium text-foreground">{t("Count bytes instead of lines")}</span></Switch.Content>
                           <Switch.Control><Switch.Thumb /></Switch.Control>
                         </Switch>
                       ) : null}
-                      <Field label={commandId === "beacon.filesystem.tail" || readDraft.countBytes ? "Bytes" : "Lines"} type="number" min={1} max={commandId === "beacon.filesystem.head" && !readDraft.countBytes ? 4096 : 65536} value={readDraft.count} onChange={(value) => setReadDraft((current) => ({ ...current, count: value }))} />
+                      <Field label={commandId === "beacon.filesystem.tail" || readDraft.countBytes ? t("Bytes") : t("Lines")} type="number" min={1} max={commandId === "beacon.filesystem.head" && !readDraft.countBytes ? 4096 : 65536} value={readDraft.count} onChange={(value) => setReadDraft((current) => ({ ...current, count: value }))} />
                     </div>
                   ) : null}
                   {commandId === "beacon.filesystem.grep" ? (
                     <div className="mt-3 flex flex-col gap-3">
-                      <Field label="Search pattern" mono required value={readDraft.pattern} onChange={(value) => setReadDraft((current) => ({ ...current, pattern: value }))} />
+                      <Field label={t("Search pattern")} mono required value={readDraft.pattern} onChange={(value) => setReadDraft((current) => ({ ...current, pattern: value }))} />
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <Field label="Lines before" type="number" min={0} max={64} value={readDraft.before} onChange={(value) => setReadDraft((current) => ({ ...current, before: value }))} />
-                        <Field label="Lines after" type="number" min={0} max={64} value={readDraft.after} onChange={(value) => setReadDraft((current) => ({ ...current, after: value }))} />
+                        <Field label={t("Lines before")} type="number" min={0} max={64} value={readDraft.before} onChange={(value) => setReadDraft((current) => ({ ...current, before: value }))} />
+                        <Field label={t("Lines after")} type="number" min={0} max={64} value={readDraft.after} onChange={(value) => setReadDraft((current) => ({ ...current, after: value }))} />
                       </div>
-                      <Switch aria-label="Search recursively" isSelected={readDraft.recursive} onChange={(recursive) => setReadDraft((current) => ({ ...current, recursive }))}>
-                        <Switch.Content className="min-w-0 flex-1"><span className="block text-sm font-medium text-foreground">Search recursively</span></Switch.Content>
+                      <Switch aria-label={t("Search recursively")} isSelected={readDraft.recursive} onChange={(recursive) => setReadDraft((current) => ({ ...current, recursive }))}>
+                        <Switch.Content className="min-w-0 flex-1"><span className="block text-sm font-medium text-foreground">{t("Search recursively")}</span></Switch.Content>
                         <Switch.Control><Switch.Thumb /></Switch.Control>
                       </Switch>
                     </div>
@@ -801,8 +820,8 @@ export function BeaconInteractionWorkspace({
                   {commandId === "beacon.network.netstat" ? (
                     <div className="grid gap-3 sm:grid-cols-2">
                       {(["tcp", "udp", "ip4", "ip6", "listen"] as const).map((option) => (
-                        <Switch aria-label={NETSTAT_OPTION_LABELS[option]} isSelected={readDraft[option]} key={option} onChange={(selected) => setReadDraft((current) => ({ ...current, [option]: selected }))}>
-                          <Switch.Content className="min-w-0 flex-1"><span className="block text-sm font-medium text-foreground">{NETSTAT_OPTION_LABELS[option]}</span></Switch.Content>
+                        <Switch aria-label={option === "listen" ? t("Include listening sockets") : NETSTAT_OPTION_LABELS[option]} isSelected={readDraft[option]} key={option} onChange={(selected) => setReadDraft((current) => ({ ...current, [option]: selected }))}>
+                          <Switch.Content className="min-w-0 flex-1"><span className="block text-sm font-medium text-foreground">{option === "listen" ? t("Include listening sockets") : NETSTAT_OPTION_LABELS[option]}</span></Switch.Content>
                           <Switch.Control><Switch.Thumb /></Switch.Control>
                         </Switch>
                       ))}
@@ -818,22 +837,22 @@ export function BeaconInteractionWorkspace({
             {!isExecutionCommand && !metadataFact && !commandAvailable ? (
               <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground" role="status">
                 {beacon.id !== expectedTarget.id
-                  ? "Wait for the selected beacon inventory to refresh."
+                  ? t("Wait for the selected beacon inventory to refresh.")
                   : commandId === "beacon.filesystem.memfiles" && beacon.os.toLocaleLowerCase() !== "linux"
-                  ? "Memory files require a Linux beacon."
+                  ? t("Memory files require a Linux beacon.")
                   : commandId === "beacon.identity.whoami" && beacon.os.toLocaleLowerCase() !== "windows"
-                    ? "A token-owner task requires a Windows beacon."
+                    ? t("A token-owner task requires a Windows beacon.")
                     : isBeaconWindowsCommandId(commandId) && beacon.os.toLocaleLowerCase() !== "windows"
-                      ? "Registry and service commands require a Windows beacon."
+                      ? t("Registry and service commands require a Windows beacon.")
                     : isManagementCommand
-                  ? capability?.reason?.message ?? "This command is unavailable for the selected beacon."
-                  : unavailableReason ?? capability?.reason?.message ?? "Task execution is unavailable for this beacon."}
+                  ? capability?.reason?.message ?? t("This command is unavailable for the selected beacon.")
+                  : unavailableReason ?? capability?.reason?.message ?? t("Task execution is unavailable for this beacon.")}
               </p>
             ) : null}
             {submitError ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-xs text-danger-soft-foreground" role="alert">{submitError}</p> : null}
             {(isManagementCommand || isBeaconMutationCommandId(commandId)) && latestOperation?.operationId === commandId ? (
               <p
-                aria-label="Beacon command status"
+                aria-label={t("Beacon command status")}
                 className={`text-xs leading-relaxed ${latestOperation.state === "failed" || latestOperation.state === "target-disappeared"
                   ? "text-danger"
                   : latestOperation.state === "partial" || latestOperation.state === "outcome-unknown"
@@ -841,22 +860,22 @@ export function BeaconInteractionWorkspace({
                     : "text-muted"}`}
                 role="status"
               >
-                {command.label} · {operationStateLabel(latestOperation.state)} · Request ID: {latestOperation.requestId}
-                {latestOperation.taskId ? ` · Task ID: ${latestOperation.taskId}` : ""}
+                {command.label} · {operationStateLabel(latestOperation.state, TARGETS_COPY[language])} · {t("Request ID")}: {latestOperation.requestId}
+                {latestOperation.taskId ? ` · ${t("Task ID")}: ${latestOperation.taskId}` : ""}
                 {latestOperation.message ? ` · ${latestOperation.message}` : ""}
-                {isBeaconMutationCommandId(commandId) ? " · Verify the remote state after check-in." : ""}
+                {isBeaconMutationCommandId(commandId) ? ` · ${t("Verify the remote state after check-in.")}` : ""}
               </p>
             ) : null}
           </div>
         </section>
       </div>
 
-      <section aria-label="Beacon tasks" className="beacon-task-views min-w-0 overflow-hidden rounded-2xl border border-separator bg-surface">
+      <section aria-label={t("Beacon tasks")} className="beacon-task-views min-w-0 overflow-hidden rounded-2xl border border-separator bg-surface">
         <Tabs className="absolute inset-0 min-h-0 min-w-0 gap-0" selectedKey={taskView} onSelectionChange={(key) => setTaskView(String(key))}>
           <Tabs.ListContainer className="mx-5 my-3 w-fit max-w-full shrink-0">
-            <Tabs.List aria-label="Beacon task views" className="p-0.5">
-              <Tabs.Tab className="h-6 whitespace-nowrap px-2.5 text-xs" id="output">Task output<Tabs.Indicator /></Tabs.Tab>
-              <Tabs.Tab className="h-6 whitespace-nowrap px-2.5 text-xs" id="queue">Task queue<Tabs.Indicator /></Tabs.Tab>
+            <Tabs.List aria-label={t("Beacon task views")} className="p-0.5">
+              <Tabs.Tab className="h-6 whitespace-nowrap px-2.5 text-xs" id="output">{t("Task output")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab className="h-6 whitespace-nowrap px-2.5 text-xs" id="queue">{t("Task queue")}<Tabs.Indicator /></Tabs.Tab>
             </Tabs.List>
           </Tabs.ListContainer>
           <Tabs.Panel className="flex min-h-0 min-w-0 flex-1 flex-col p-0" id="queue">
@@ -900,52 +919,53 @@ function BeaconWindowsFields({ commandId, draft, onChange }: {
   draft: BeaconWindowsDraft;
   onChange: React.Dispatch<React.SetStateAction<BeaconWindowsDraft>>;
 }): React.JSX.Element {
+  const t = useBeaconTranslator();
   const registry = commandId.startsWith("beacon.registry.");
   const write = commandId === "beacon.registry.write";
-  const keyName = commandId === "beacon.registry.create" ? "Subkey name" :
-    commandId === "beacon.registry.delete" ? "Entry name" : "Value name";
+  const keyName = commandId === "beacon.registry.create" ? t("Subkey name") :
+    commandId === "beacon.registry.delete" ? t("Entry name") : t("Value name");
   const showKey = commandId === "beacon.registry.read" || write ||
     commandId === "beacon.registry.create" || commandId === "beacon.registry.delete";
   return (
     <div className="space-y-3">
       {registry ? (
         <>
-          <Select aria-label="Registry hive" value={draft.hive} variant="secondary" onChange={(key) => {
+          <Select aria-label={t("Registry hive")} value={draft.hive} variant="secondary" onChange={(key) => {
             const next = String(key);
             if (REGISTRY_HIVES.some((hive) => hive === next)) onChange((current) => ({ ...current, hive: next as SessionRegistryHive }));
           }}>
-            <Label>Registry hive</Label>
+            <Label>{t("Registry hive")}</Label>
             <Select.Trigger><Select.Value /><Select.Indicator><FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} /></Select.Indicator></Select.Trigger>
             <Select.Popover><ListBox>{REGISTRY_HIVES.map((hive) => <ListBox.Item id={hive} key={hive} textValue={hive}>{hive}<ListBox.ItemIndicator /></ListBox.Item>)}</ListBox></Select.Popover>
           </Select>
-          <Field label="Registry path" mono value={draft.path} onChange={(path) => onChange((current) => ({ ...current, path }))}
-            description="Path below the selected hive; leave empty for its root." />
+          <Field label={t("Registry path")} mono value={draft.path} onChange={(path) => onChange((current) => ({ ...current, path }))}
+            description={t("Path below the selected hive; leave empty for its root.")} />
           {showKey ? <Field label={keyName} mono value={draft.key} onChange={(key) => onChange((current) => ({ ...current, key }))}
-            description={write || commandId === "beacon.registry.read" ? "Leave empty for the default value." : "Name directly beneath the registry path."} /> : null}
+            description={write || commandId === "beacon.registry.read" ? t("Leave empty for the default value.") : t("Name directly beneath the registry path.")} /> : null}
           {commandId === "beacon.registry.delete" ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs leading-relaxed text-warning-soft-foreground">
-            Sliver deletes a value with this name first. It deletes the subkey only when no value by that name exists.
+            {t("Sliver deletes a value with this name first. It deletes the subkey only when no value by that name exists.")}
           </p> : null}
           {write ? (
             <>
-              <Select aria-label="Registry value type" value={draft.valueType} variant="secondary" onChange={(key) => {
+              <Select aria-label={t("Registry value type")} value={draft.valueType} variant="secondary" onChange={(key) => {
                 const next = String(key);
                 if (REGISTRY_VALUE_TYPES.some((type) => type === next)) onChange((current) => ({ ...current, valueType: next as SessionRegistryWriteValue["type"], valueDraft: "" }));
               }}>
-                <Label>Registry value type</Label>
+                <Label>{t("Registry value type")}</Label>
                 <Select.Trigger><Select.Value /><Select.Indicator><FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} /></Select.Indicator></Select.Trigger>
-                <Select.Popover><ListBox>{REGISTRY_VALUE_TYPES.map((type) => <ListBox.Item id={type} key={type} textValue={type}>{type === "dword" || type === "qword" ? type.toUpperCase() : type === "binary" ? "Binary" : "String"}<ListBox.ItemIndicator /></ListBox.Item>)}</ListBox></Select.Popover>
+                <Select.Popover><ListBox>{REGISTRY_VALUE_TYPES.map((type) => <ListBox.Item id={type} key={type} textValue={type}>{type === "dword" || type === "qword" ? type.toUpperCase() : type === "binary" ? t("Binary") : t("String")}<ListBox.ItemIndicator /></ListBox.Item>)}</ListBox></Select.Popover>
               </Select>
               {draft.valueType === "string" || draft.valueType === "binary"
-                ? <AreaField label={draft.valueType === "binary" ? "Hexadecimal bytes" : "String value"} mono rows={3} value={draft.valueDraft} onChange={(valueDraft) => onChange((current) => ({ ...current, valueDraft }))} />
-                : <Field label={draft.valueType === "dword" ? "Unsigned 32-bit value" : "Unsigned 64-bit value"} mono value={draft.valueDraft} onChange={(valueDraft) => onChange((current) => ({ ...current, valueDraft }))} />}
+                ? <AreaField label={draft.valueType === "binary" ? t("Hexadecimal bytes") : t("String value")} mono rows={3} value={draft.valueDraft} onChange={(valueDraft) => onChange((current) => ({ ...current, valueDraft }))} />
+                : <Field label={draft.valueType === "dword" ? t("Unsigned 32-bit value") : t("Unsigned 64-bit value")} mono value={draft.valueDraft} onChange={(valueDraft) => onChange((current) => ({ ...current, valueDraft }))} />}
             </>
           ) : null}
         </>
       ) : commandId !== "beacon.service.list" ? (
-        <Field label="Service name" mono required value={draft.serviceName} onChange={(serviceName) => onChange((current) => ({ ...current, serviceName }))} />
+        <Field label={t("Service name")} mono required value={draft.serviceName} onChange={(serviceName) => onChange((current) => ({ ...current, serviceName }))} />
       ) : null}
-      <Field label="Host (optional)" mono value={draft.hostname} onChange={(hostname) => onChange((current) => ({ ...current, hostname }))}
-        description="Leave empty to use the beacon host." />
+      <Field label={t("Host (optional)")} mono value={draft.hostname} onChange={(hostname) => onChange((current) => ({ ...current, hostname }))}
+        description={t("Leave empty to use the beacon host.")} />
     </div>
   );
 }
@@ -956,40 +976,42 @@ function BeaconMutationReviewDialog({ plan, isExecuting, onCancel, onConfirm }: 
   onCancel: () => void;
   onConfirm: () => void;
 }): React.JSX.Element {
+  const t = useBeaconTranslator();
+  const language = useApplicationLanguage();
   return (
     <AlertDialog.Backdrop isOpen={plan !== undefined} onOpenChange={(open) => { if (!open && !isExecuting) onCancel(); }} variant="blur">
       <AlertDialog.Container placement="center" size="lg">
         <AlertDialog.Dialog className="sm:max-w-2xl">
           <AlertDialog.Header>
             <AlertDialog.Icon status="danger"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /></AlertDialog.Icon>
-            <AlertDialog.Heading>Queue this reviewed beacon mutation?</AlertDialog.Heading>
+            <AlertDialog.Heading>{t("Queue this reviewed beacon mutation?")}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             {plan ? <div className="space-y-4 text-sm">
-              <p className="leading-6 text-foreground">{plan.summary}</p>
+              <p className="leading-6 text-foreground">{translateBeaconReviewSummary(plan.summary, t)}</p>
               {plan.operationId === "beacon.registry.delete" ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs leading-relaxed text-warning-soft-foreground">
-                Sliver deletes a value with this name first. It deletes the subkey only when no value by that name exists.
+                {t("Sliver deletes a value with this name first. It deletes the subkey only when no value by that name exists.")}
               </p> : null}
-              <section aria-label="Reviewed beacon" className="rounded-xl border border-separator bg-default px-4 py-3">
+              <section aria-label={t("Reviewed beacon")} className="rounded-xl border border-separator bg-default px-4 py-3">
                 <p className="font-medium text-foreground">{plan.targetName}</p>
                 <p className="mt-1 break-all font-mono text-xs text-muted">{plan.target.mode}:{plan.target.id} · {plan.target.fingerprint}</p>
-                <p className="mt-1 text-xs text-muted">{plan.backend.operator}@{plan.backend.server} · epoch {plan.backend.epoch}</p>
+                <p className="mt-1 text-xs text-muted">{plan.backend.operator}@{plan.backend.server} · {t("epoch")} {plan.backend.epoch}</p>
               </section>
-              <dl aria-label="Reviewed mutation fields" className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
+              <dl aria-label={t("Reviewed mutation fields")} className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
                 {plan.fields.map((field, index) => (
                   <div className="min-w-0" key={`${field.label}-${index}`}>
-                    <dt className="text-xs text-muted">{field.label}</dt>
-                    <dd className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-foreground">{String(field.value ?? "")}</dd>
+                    <dt className="text-xs text-muted">{translateBeaconReviewField(field.label, t)}</dt>
+                    <dd className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-foreground">{translateBeaconReviewValue(field.label, field.value, t)}</dd>
                   </div>
                 ))}
               </dl>
-              <p className="break-all font-mono text-[11px] text-muted">Payload SHA-256 {plan.payloadSha256}</p>
-              <p className="text-xs text-muted">Review expires {new Date(plan.expiresAt).toLocaleTimeString()}. Queueing confirms receipt by the server; inspect the task result and requery the remote state after check-in.</p>
+              <p className="break-all font-mono text-[11px] text-muted">{t("Payload SHA-256")} {plan.payloadSha256}</p>
+              <p className="text-xs text-muted">{t("Review expires")} {new Date(plan.expiresAt).toLocaleTimeString(language)}. {t("Queueing confirms receipt by the server; inspect the task result and requery the remote state after check-in.")}</p>
             </div> : null}
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button isDisabled={isExecuting} size="sm" variant="tertiary" onPress={onCancel}>Cancel</Button>
-            <Button isPending={isExecuting} size="sm" variant="danger" onPress={onConfirm}>Queue reviewed task</Button>
+            <Button isDisabled={isExecuting} size="sm" variant="tertiary" onPress={onCancel}>{t("Cancel")}</Button>
+            <Button isPending={isExecuting} size="sm" variant="danger" onPress={onConfirm}>{t("Queue reviewed task")}</Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
       </AlertDialog.Container>
@@ -1018,14 +1040,16 @@ function BeaconTaskQueue({
   onRefresh: () => void;
   onSelectTask: (task: BeaconTaskSummary) => void;
 }): React.JSX.Element {
+  const t = useBeaconTranslator();
+  const language = useApplicationLanguage();
   const columns = useMemo<DataGridColumn<BeaconTaskSummary>[]>(() => [
     {
       id: "task",
-      header: "Task",
+      header: t("Task"),
       isRowHeader: true,
       minWidth: 220,
       cell: (task) => {
-        const presentation = getBeaconTaskPresentation(task);
+        const presentation = getBeaconTaskPresentation(task, language);
         return (
           <div className="min-w-0 py-1">
             <p className="flex items-center gap-2 text-sm font-medium text-foreground">
@@ -1039,19 +1063,19 @@ function BeaconTaskQueue({
     },
     {
       id: "state",
-      header: "State",
+      header: t("State"),
       accessorKey: "state",
       minWidth: 112,
-      cell: (task) => <Chip color={taskStateColor(task.state)} size="sm" variant="soft">{stateLabel(task.state)}</Chip>,
+      cell: (task) => <Chip color={taskStateColor(task.state)} size="sm" variant="soft">{stateLabel(task.state, t)}</Chip>,
     },
     {
       id: "created",
-      header: "Created",
+      header: t("Created"),
       accessorKey: "createdAt",
       minWidth: 170,
-      cell: (task) => <span className="text-xs tabular-nums text-muted">{formatTimestamp(task.createdAt)}</span>,
+      cell: (task) => <span className="text-xs tabular-nums text-muted">{formatTimestamp(task.createdAt, language, t("Not reported"))}</span>,
     },
-  ], []);
+  ], [language, t]);
 
   const nextCursor = page?.nextCursor;
   const total = Math.max(page?.total ?? tasks.length, tasks.length);
@@ -1060,19 +1084,19 @@ function BeaconTaskQueue({
     <div className="flex min-h-0 flex-1 flex-col border-t border-separator">
       <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
-          <p className="text-xs text-muted">Pending and completed tasks for this beacon.</p>
-          {watchEnabled ? <Chip className="mt-2" color="accent" size="sm" variant="soft">Watching</Chip> : null}
+          <p className="text-xs text-muted">{t("Pending and completed tasks for this beacon.")}</p>
+          {watchEnabled ? <Chip className="mt-2" color="accent" size="sm" variant="soft">{t("Watching")}</Chip> : null}
         </div>
         <Tooltip delay={250}>
-          <Button aria-label="Refresh task queue" isDisabled={isLoadingMore} isIconOnly isPending={isLoading} size="sm" variant="ghost" onPress={onRefresh}>
+          <Button aria-label={t("Refresh task queue")} isDisabled={isLoadingMore} isIconOnly isPending={isLoading} size="sm" variant="ghost" onPress={onRefresh}>
             <FontAwesomeIcon aria-hidden icon={faRotate} />
           </Button>
-          <Tooltip.Content>Refresh task queue</Tooltip.Content>
+          <Tooltip.Content>{t("Refresh task queue")}</Tooltip.Content>
         </Tooltip>
       </div>
       {error ? <InlineMessage tone="danger">{error}</InlineMessage> : null}
       <DataGrid
-        aria-label="Beacon task queue"
+        aria-label={t("Beacon task queue")}
         className="flex min-h-0 flex-1 flex-col"
         columns={columns}
         contentClassName="min-w-[520px]"
@@ -1088,18 +1112,18 @@ function BeaconTaskQueue({
           <EmptyState className="min-h-48 px-6 py-10" size="sm">
             <EmptyState.Media><FontAwesomeIcon aria-hidden icon={faClockRotateLeft} /></EmptyState.Media>
             <EmptyState.Content>
-              <EmptyState.Title>No tasks queued</EmptyState.Title>
-              <EmptyState.Description>Choose a command to queue a beacon task.</EmptyState.Description>
+              <EmptyState.Title>{t("No tasks queued")}</EmptyState.Title>
+              <EmptyState.Description>{t("Choose a command to queue a beacon task.")}</EmptyState.Description>
             </EmptyState.Content>
           </EmptyState>
         )}
       />
       {page ? (
         <div className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-t border-separator px-5 py-2.5">
-          <p className="text-xs tabular-nums text-muted" aria-live="polite">Showing {tasks.length} of {total} tasks</p>
+          <p className="text-xs tabular-nums text-muted" aria-live="polite">{beaconMessage(t, "Showing {shown} of {total} tasks", { shown: tasks.length, total })}</p>
           {nextCursor ? (
             <Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => onLoadMore(nextCursor)}>
-              Load more tasks
+              {t("Load more tasks")}
             </Button>
           ) : null}
         </div>
@@ -1133,6 +1157,7 @@ function BeaconTaskOutputList({
   onLoadMore: (cursor: string) => void;
   onVisible: (task: BeaconTaskSummary) => void;
 }): React.JSX.Element {
+  const t = useBeaconTranslator();
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const entryRefs = useRef(new Map<string, HTMLElement>());
@@ -1277,16 +1302,16 @@ function BeaconTaskOutputList({
         <EmptyState className="min-h-0 flex-1 px-6 py-12" size="sm">
           <EmptyState.Media><FontAwesomeIcon aria-hidden icon={faListCheck} /></EmptyState.Media>
           <EmptyState.Content>
-            <EmptyState.Title>No task output</EmptyState.Title>
-            <EmptyState.Description>Results will appear here as the beacon completes its tasks.</EmptyState.Description>
+            <EmptyState.Title>{t("No task output")}</EmptyState.Title>
+            <EmptyState.Description>{t("Results will appear here as the beacon completes its tasks.")}</EmptyState.Description>
           </EmptyState.Content>
         </EmptyState>
       ) : (
-        <ScrollShadow aria-label="Beacon task outputs" className="min-h-0 flex-1 overflow-y-auto px-5 py-5" ref={viewportRef} role="region">
+        <ScrollShadow aria-label={t("Beacon task outputs")} className="min-h-0 flex-1 overflow-y-auto px-5 py-5" ref={viewportRef} role="region">
           <div className="flex min-w-0 flex-col gap-5" ref={contentRef}>
             {outputs.map((output) => (
               <article
-                aria-label={`Task output ${output.task.taskId}`}
+                aria-label={beaconMessage(t, "Task output {id}", { id: output.task.taskId })}
                 className="min-w-0 rounded-xl border-b border-separator pb-5 outline-none last:border-b-0 last:pb-0 focus-visible:ring-2 focus-visible:ring-accent"
                 data-task-id={output.task.taskId}
                 key={output.task.taskId}
@@ -1308,7 +1333,7 @@ function BeaconTaskOutputList({
       {nextCursor ? (
         <div className="flex shrink-0 justify-end border-t border-separator px-5 py-3">
           <Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => onLoadMore(nextCursor)}>
-            Load more tasks
+            {t("Load more tasks")}
           </Button>
         </div>
       ) : null}
@@ -1323,8 +1348,10 @@ export function BeaconTaskOutput({ output, isCanceling, onCancel, onLoad, onRetr
   onLoad: () => void;
   onRetry: () => void;
 }): React.JSX.Element {
+  const t = useBeaconTranslator();
+  const language = useApplicationLanguage();
   const task = output.detail;
-  const presentation = getBeaconTaskPresentation(task ?? output.task);
+  const presentation = getBeaconTaskPresentation(task ?? output.task, language);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
@@ -1336,28 +1363,28 @@ export function BeaconTaskOutput({ output, isCanceling, onCancel, onLoad, onRetr
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <BeaconTaskDetails key={`${output.task.beaconId}:${output.task.taskId}`} task={task ?? output.task} />
-          <Chip color={taskStateColor(task?.state ?? output.task.state)} size="sm" variant="soft">{stateLabel(task?.state ?? output.task.state)}</Chip>
+          <Chip color={taskStateColor(task?.state ?? output.task.state)} size="sm" variant="soft">{stateLabel(task?.state ?? output.task.state, t)}</Chip>
         </div>
       </div>
-      {output.isLoading ? <p className="text-xs text-muted" role="status">Loading task output…</p> : null}
+      {output.isLoading ? <p className="text-xs text-muted" role="status">{t("Loading task output…")}</p> : null}
       {!task && !output.isLoading && !output.error ? (
-        <Button className="self-start" size="sm" variant="tertiary" onPress={onLoad}>Load task output</Button>
+        <Button className="self-start" size="sm" variant="tertiary" onPress={onLoad}>{t("Load task output")}</Button>
       ) : null}
       {output.error ? (
         <div className="flex flex-col gap-3">
           <InlineMessage tone="danger">{output.error}</InlineMessage>
-          <Button className="self-start" size="sm" variant="tertiary" onPress={onRetry}>Retry task output</Button>
+          <Button className="self-start" size="sm" variant="tertiary" onPress={onRetry}>{t("Retry task output")}</Button>
         </div>
       ) : task && !output.isLoading ? (
         <>
           {task.error ? <InlineMessage tone="danger">{task.error}</InlineMessage> : null}
           {task.errorKind === "decode-uncertain" ? (
-            <Button className="self-start" size="sm" variant="tertiary" onPress={onRetry}>Retry task output</Button>
+            <Button className="self-start" size="sm" variant="tertiary" onPress={onRetry}>{t("Retry task output")}</Button>
           ) : null}
           {task.state === "pending" || task.state === "sent" ? (
             <div className="rounded-2xl bg-default px-4 py-5" role="status">
-              <p className="text-sm font-medium text-foreground">Waiting for the beacon</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted">The task is queued and will update after the beacon checks in and returns a response.</p>
+              <p className="text-sm font-medium text-foreground">{t("Waiting for the beacon")}</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted">{t("The task is queued and will update after the beacon checks in and returns a response.")}</p>
             </div>
           ) : (
             <BeaconTaskResult task={task} />
@@ -1369,7 +1396,7 @@ export function BeaconTaskOutput({ output, isCanceling, onCancel, onLoad, onRetr
                 <p className="max-w-sm text-xs leading-relaxed text-muted">{task.cancellation.reason}</p>
               ) : <span />}
               <Button isDisabled={!task.cancellation.available} isPending={isCanceling} size="sm" variant="danger-soft" onPress={() => onCancel(task)}>
-                <FontAwesomeIcon aria-hidden icon={faBan} /> Cancel task
+                <FontAwesomeIcon aria-hidden icon={faBan} /> {t("Cancel task")}
               </Button>
             </div>
           ) : null}
@@ -1380,54 +1407,57 @@ export function BeaconTaskOutput({ output, isCanceling, onCancel, onLoad, onRetr
 }
 
 function BeaconTaskResult({ task }: { task: BeaconTaskDetail }): React.JSX.Element {
+  const t = useBeaconTranslator();
+  const language = useApplicationLanguage();
   if (task.executionRead) return <BeaconExecutionReadTaskOutput key={`${task.beaconId}:${task.taskId}`} task={task} />;
   if (task.execution) return <BeaconExecutionTaskOutput key={`${task.beaconId}:${task.taskId}:${task.execution.operationId}`} task={task} />;
   if (task.error && !task.disposition) return <></>;
   const operationId = task.operationId as string | undefined;
   if (operationId === "beacon.filesystem.pwd") return <WorkingDirectoryResult disposition={task.disposition} />;
   if (operationId === "beacon.filesystem.ls") {
-    return <TableResult disposition={task.disposition} emptyLabel="The directory is empty." presentation="directory" />;
+    return <TableResult disposition={task.disposition} emptyLabel={t("The directory is empty.")} presentation="directory" />;
   }
   if (operationId === "beacon.process.list") {
-    return <TableResult disposition={task.disposition} emptyLabel="No processes were returned." presentation="processes" />;
+    return <TableResult disposition={task.disposition} emptyLabel={t("No processes were returned.")} presentation="processes" />;
   }
   if (operationId === "beacon.network.interfaces") return <NetworkInterfacesResult disposition={task.disposition} />;
   if (operationId === "beacon.environment.list") {
-    return <TableResult description="Environment captured when the beacon executed the task." disposition={task.disposition} emptyLabel="No environment variables were returned." />;
+    return <TableResult description={t("Environment captured when the beacon executed the task.")} disposition={task.disposition} emptyLabel={t("No environment variables were returned.")} />;
   }
   if (operationId === "beacon.network.netstat") {
-    return <TableResult description="Connection inventory captured when the beacon executed the task." disposition={task.disposition} emptyLabel="No network connections were returned." />;
+    return <TableResult description={t("Connection inventory captured when the beacon executed the task.")} disposition={task.disposition} emptyLabel={t("No network connections were returned.")} />;
   }
   if (operationId === "beacon.filesystem.mount") {
-    return <TableResult description="Mounted filesystems captured when the beacon executed the task." disposition={task.disposition} emptyLabel="No mounts were returned." />;
+    return <TableResult description={t("Mounted filesystems captured when the beacon executed the task.")} disposition={task.disposition} emptyLabel={t("No mounts were returned.")} />;
   }
   if (operationId === "beacon.filesystem.memfiles") {
-    return <TableResult description="Memory files captured when the beacon executed the task." disposition={task.disposition} emptyLabel="No memory files were returned." />;
+    return <TableResult description={t("Memory files captured when the beacon executed the task.")} disposition={task.disposition} emptyLabel={t("No memory files were returned.")} />;
   }
   if (operationId === "beacon.filesystem.grep") {
-    return <TableResult description="Matches returned by this beacon task." disposition={task.disposition} emptyLabel="No matches were returned." />;
+    return <TableResult description={t("Matches returned by this beacon task.")} disposition={task.disposition} emptyLabel={t("No matches were returned.")} />;
   }
   if (operationId === "beacon.filesystem.cat" || operationId === "beacon.filesystem.head" || operationId === "beacon.filesystem.tail") {
-    return <TextResult disposition={task.disposition} title={operationResultTitle(task)} />;
+    return <TextResult disposition={task.disposition} title={operationResultTitle(task, language)} />;
   }
   if (operationId === "beacon.registry.list-subkeys" || operationId === "beacon.registry.list-values") {
-    return <TableResult description="Registry entries returned by this beacon task." disposition={task.disposition}
-      emptyLabel={operationId === "beacon.registry.list-subkeys" ? "No subkeys were returned." : "No values were returned."} />;
+    return <TableResult description={t("Registry entries returned by this beacon task.")} disposition={task.disposition}
+      emptyLabel={operationId === "beacon.registry.list-subkeys" ? t("No subkeys were returned.") : t("No values were returned.")} />;
   }
   if (operationId === "beacon.service.list") {
-    return <TableResult description="Windows services captured when the beacon executed the task." disposition={task.disposition}
-      emptyLabel="No services were returned." />;
+    return <TableResult description={t("Windows services captured when the beacon executed the task.")} disposition={task.disposition}
+      emptyLabel={t("No services were returned.")} />;
   }
   if (operationId === "beacon.registry.create" || operationId === "beacon.registry.delete" || operationId === "beacon.registry.write" ||
     operationId === "beacon.service.start" || operationId === "beacon.service.stop") {
     return <div className="space-y-2"><GenericDisposition disposition={task.disposition} />
-      <p className="text-xs text-muted">This task result describes the reported action. Read the registry or service state again to verify the remote change.</p>
+      <p className="text-xs text-muted">{t("This task result describes the reported action. Read the registry or service state again to verify the remote change.")}</p>
     </div>;
   }
   return <GenericDisposition disposition={task.disposition} />;
 }
 
 function BeaconExecutionReadTaskOutput({ task }: { task: BeaconTaskDetail }): React.JSX.Element {
+  const t = useBeaconTranslator();
   const [result, setResult] = useState<ExecutionReadResult>(task.executionRead!);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [pageError, setPageError] = useState<string>();
@@ -1460,10 +1490,10 @@ function BeaconExecutionReadTaskOutput({ task }: { task: BeaconTaskDetail }): Re
         limit: 50,
       });
       if (!mounted.current) return;
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Could not load the next result page.");
+      if (!response.ok || !response.value) throw new Error(response.error ?? t("Could not load the next result page."));
       const next = response.value;
       if (next.state !== "completed" || next.operationId !== result.operationId || next.taskId !== task.taskId) {
-        throw new Error("The next page did not match this beacon task.");
+        throw new Error(t("The next page did not match this beacon task."));
       }
       setResult((current) => current.nextCursor === requestedCursor ? appendExecutionReadPage(current, next) : current);
     } catch (error) {
@@ -1474,26 +1504,26 @@ function BeaconExecutionReadTaskOutput({ task }: { task: BeaconTaskDetail }): Re
     }
   };
 
-  if (result.state === "submitted") return <p className="text-xs text-muted" role="status">Waiting for the beacon read result.</p>;
+  if (result.state === "submitted") return <p className="text-xs text-muted" role="status">{t("Waiting for the beacon read result.")}</p>;
   const children = result.operationId === "execution.children";
   const rows: OperationScalar[][] = children
-    ? result.items.map((item) => [item.pid, item.path, item.args.join(" "), item.exited ? "Exited" : "Running", item.stdoutBytes + item.stderrBytes])
-    : result.privileges.map((item) => [item.name, item.description, item.removed ? "Removed" : item.enabled ? "Enabled" : "Disabled", item.usedForAccess ? "Yes" : "No"]);
-  const label = children ? "Background children" : "Windows privileges";
+    ? result.items.map((item) => [item.pid, item.path, item.args.join(" "), item.exited ? t("Exited") : t("Running"), item.stdoutBytes + item.stderrBytes])
+    : result.privileges.map((item) => [item.name, item.description, item.removed ? t("Removed") : item.enabled ? t("Enabled") : t("Disabled"), item.usedForAccess ? t("Yes") : t("No")]);
+  const label = children ? t("Background children") : t("Windows privileges");
   return (
     <section aria-label={label} className="space-y-3" role="region">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           {!children ? <p className="text-xs text-muted">{result.processName} · {result.processIntegrity}{result.currentIdentity ? ` · ${result.currentIdentity}` : ""}</p> : null}
         </div>
-        <span className="text-xs text-muted">{rows.length} of {result.total}</span>
+        <span className="text-xs text-muted">{beaconMessage(t, "{shown} of {total}", { shown: rows.length, total: result.total })}</span>
       </div>
       {rows.length ? (
-        <ResultTable columns={children ? ["PID", "Process", "Arguments", "State", "Output bytes"] : ["Privilege", "Description", "State", "Used for access"]} rows={rows} />
-      ) : <p className="rounded-2xl bg-default px-4 py-5 text-sm text-muted">{children ? "No tracked background children were reported." : "No Windows privileges were reported."}</p>}
+        <ResultTable columns={children ? [t("PID"), t("Process"), t("Arguments"), t("State"), t("Output bytes")] : [t("Privilege"), t("Description"), t("State"), t("Used for access")]} rows={rows} />
+      ) : <p className="rounded-2xl bg-default px-4 py-5 text-sm text-muted">{children ? t("No tracked background children were reported.") : t("No Windows privileges were reported.")}</p>}
       {result.truncated ? <TruncatedNotice /> : null}
       {pageError ? <InlineMessage tone="danger">{pageError}</InlineMessage> : null}
-      {result.nextCursor ? <Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => void loadMore()}>Load more</Button> : null}
+      {result.nextCursor ? <Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => void loadMore()}>{t("Load more")}</Button> : null}
     </section>
   );
 }
@@ -1524,10 +1554,11 @@ function WorkingDirectoryResult({ disposition }: { disposition: OperationDisposi
 }
 
 function TextResult({ disposition, title }: { disposition: OperationDisposition | undefined; title: string }): React.JSX.Element {
+  const t = useBeaconTranslator();
   if (disposition?.kind !== "inline-text") return <GenericDisposition disposition={disposition} />;
   return (
     <section aria-label={title} className="space-y-2" role="region">
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-default p-4 font-mono text-xs leading-relaxed text-foreground">{disposition.text}</pre>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-default p-4 font-mono text-xs leading-relaxed text-foreground">{translateKnownBeaconText(disposition.text, t)}</pre>
       {disposition.truncated ? <TruncatedNotice /> : null}
     </section>
   );
@@ -1559,6 +1590,7 @@ function PagedTableResult({
   emptyLabel: string;
   presentation?: "directory" | "processes" | undefined;
 }): React.JSX.Element {
+  const t = useBeaconTranslator();
   const [directorySort, setDirectorySort] = useState<"name" | "modified" | "size">("name");
   const [reverseSort, setReverseSort] = useState(false);
   const [processPid, setProcessPid] = useState("");
@@ -1588,15 +1620,15 @@ function PagedTableResult({
     <div>
       {description ? <p className="mb-3 text-xs text-muted">{description}</p> : null}
       {presentation === "directory" ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Directory sort">
-          <span className="text-xs text-muted">Sort decoded rows by</span>
+        <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={t("Directory sort")}>
+          <span className="text-xs text-muted">{t("Sort decoded rows by")}</span>
           {(["name", "modified", "size"] as const).map((sort) => (
             <Button aria-pressed={directorySort === sort} key={sort} size="sm" variant={directorySort === sort ? "primary" : "tertiary"} onPress={() => setDirectorySort(sort)}>
-              {sort === "name" ? "Name" : sort === "modified" ? "Modified" : "Size"}
+              {sort === "name" ? t("Name") : sort === "modified" ? t("Modified") : t("Size")}
             </Button>
           ))}
-          <Switch aria-label="Reverse directory sort" isSelected={reverseSort} onChange={setReverseSort}>
-            <Switch.Content className="min-w-0 flex-1"><span className="block text-xs text-foreground">Reverse</span></Switch.Content>
+          <Switch aria-label={t("Reverse directory sort")} isSelected={reverseSort} onChange={setReverseSort}>
+            <Switch.Content className="min-w-0 flex-1"><span className="block text-xs text-foreground">{t("Reverse")}</span></Switch.Content>
             <Switch.Control><Switch.Thumb /></Switch.Control>
           </Switch>
         </div>
@@ -1604,26 +1636,26 @@ function PagedTableResult({
       {presentation === "processes" ? (
         <div className="mb-3 space-y-3 rounded-xl bg-default p-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Filter PID" type="number" min={0} value={processPid} onChange={setProcessPid} />
-            <Field label="Filter executable" value={processExecutable} onChange={setProcessExecutable} />
-            <Field label="Filter owner" value={processOwner} onChange={setProcessOwner} />
+            <Field label={t("Filter PID")} type="number" min={0} value={processPid} onChange={setProcessPid} />
+            <Field label={t("Filter executable")} value={processExecutable} onChange={setProcessExecutable} />
+            <Field label={t("Filter owner")} value={processOwner} onChange={setProcessOwner} />
           </div>
           <div className="flex flex-wrap gap-4">
-            <Switch aria-label="Show process tree" isSelected={processTree} onChange={setProcessTree}>
-              <Switch.Content className="min-w-0 flex-1"><span className="block text-xs text-foreground">Process tree</span></Switch.Content>
+            <Switch aria-label={t("Show process tree")} isSelected={processTree} onChange={setProcessTree}>
+              <Switch.Content className="min-w-0 flex-1"><span className="block text-xs text-foreground">{t("Process tree")}</span></Switch.Content>
               <Switch.Control><Switch.Thumb /></Switch.Control>
             </Switch>
-            <Switch aria-label="Show command line" isSelected={showCommandLine} onChange={setShowCommandLine}>
-              <Switch.Content className="min-w-0 flex-1"><span className="block text-xs text-foreground">Command line</span></Switch.Content>
+            <Switch aria-label={t("Show command line")} isSelected={showCommandLine} onChange={setShowCommandLine}>
+              <Switch.Content className="min-w-0 flex-1"><span className="block text-xs text-foreground">{t("Command line")}</span></Switch.Content>
               <Switch.Control><Switch.Thumb /></Switch.Control>
             </Switch>
           </div>
-          <p className="text-xs text-muted">These controls apply to decoded rows in this task. Owner and command line values require a task queued with full process details.</p>
+          <p className="text-xs text-muted">{t("These controls apply to decoded rows in this task. Owner and command line values require a task queued with full process details.")}</p>
         </div>
       ) : null}
       <TablePreviewControls preview={preview} sourceTotal={disposition.rows.length} />
       {preview.rows.length === 0 ? (
-        <p className="rounded-2xl bg-default px-4 py-5 text-sm text-muted">{preview.query ? "No decoded rows match this filter." : hasProcessFilter ? "No decoded rows match the selected process filters." : emptyLabel}</p>
+        <p className="rounded-2xl bg-default px-4 py-5 text-sm text-muted">{preview.query ? t("No decoded rows match this filter.") : hasProcessFilter ? t("No decoded rows match the selected process filters.") : emptyLabel}</p>
       ) : (
         <ResultTable columns={prepared.columns} rows={preview.rows} />
       )}
@@ -1638,6 +1670,7 @@ function NetworkInterfacesResult({ disposition }: { disposition: OperationDispos
 }
 
 function PagedNetworkInterfacesResult({ disposition }: { disposition: Extract<OperationDisposition, { kind: "table" }> }): React.JSX.Element {
+  const t = useBeaconTranslator();
   const [showAll, setShowAll] = useState(false);
   const visibleRows = useMemo(() => showAll ? disposition.rows : disposition.rows.flatMap((row) => {
     const addressIndex = disposition.columns.indexOf("Addresses");
@@ -1648,20 +1681,20 @@ function PagedNetworkInterfacesResult({ disposition }: { disposition: Extract<Op
   const preview = useTablePreview(visibleRows);
   const valueAt = (row: OperationScalar[], label: string): string => {
     const index = disposition.columns.findIndex((column) => column.toLocaleLowerCase() === label.toLocaleLowerCase());
-    return index < 0 ? "Not reported" : String(row[index] ?? "Not reported");
+    return index < 0 ? t("Not reported") : String(row[index] ?? t("Not reported"));
   };
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Switch aria-label="Show all interface addresses" isSelected={showAll} onChange={setShowAll}>
-          <Switch.Content className="min-w-0 flex-1"><span className="block text-xs text-foreground">Show all interface addresses</span></Switch.Content>
+        <Switch aria-label={t("Show all interface addresses")} isSelected={showAll} onChange={setShowAll}>
+          <Switch.Content className="min-w-0 flex-1"><span className="block text-xs text-foreground">{t("Show all interface addresses")}</span></Switch.Content>
           <Switch.Control><Switch.Thumb /></Switch.Control>
         </Switch>
-        {!showAll ? <span className="text-xs text-muted">{disposition.rows.length - visibleRows.length} decoded adapters hidden by the default address filter</span> : null}
+        {!showAll ? <span className="text-xs text-muted">{beaconMessage(t, "{count} decoded adapters hidden by the default address filter", { count: disposition.rows.length - visibleRows.length })}</span> : null}
       </div>
       <TablePreviewControls preview={preview} sourceTotal={disposition.rows.length} />
       {preview.rows.length === 0 ? (
-        <p className="rounded-2xl bg-default px-4 py-5 text-sm text-muted">{preview.query ? "No decoded rows match this filter." : !showAll && disposition.rows.length ? "No decoded interfaces match the default address filter." : "No network interfaces were returned."}</p>
+        <p className="rounded-2xl bg-default px-4 py-5 text-sm text-muted">{preview.query ? t("No decoded rows match this filter.") : !showAll && disposition.rows.length ? t("No decoded interfaces match the default address filter.") : t("No network interfaces were returned.")}</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {preview.rows.map((row, index) => (
@@ -1813,22 +1846,23 @@ function useTablePreview(allRows: OperationScalar[][]): TablePreview {
 }
 
 function TablePreviewControls({ preview, sourceTotal }: { preview: TablePreview; sourceTotal?: number }): React.JSX.Element {
+  const t = useBeaconTranslator();
   return (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
       <div className="w-full max-w-xs">
-        <Field label="Filter decoded rows" value={preview.query} onChange={preview.setQuery} />
+        <Field label={t("Filter decoded rows")} value={preview.query} onChange={preview.setQuery} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs tabular-nums text-muted">
-          Showing {preview.matched ? preview.start + 1 : 0}–{preview.end} of {preview.matched} decoded rows
-          {preview.query ? ` (${preview.total} before filter)` : ""}
-          {sourceTotal !== undefined && sourceTotal !== preview.total ? ` (${sourceTotal} before command options)` : ""}
+          {beaconMessage(t, "Showing {start}–{end} of {total} decoded rows", { start: preview.matched ? preview.start + 1 : 0, end: preview.end, total: preview.matched })}
+          {preview.query ? ` (${beaconMessage(t, "{total} before filter", { total: preview.total })})` : ""}
+          {sourceTotal !== undefined && sourceTotal !== preview.total ? ` (${beaconMessage(t, "{total} before command options", { total: sourceTotal })})` : ""}
         </span>
         {preview.pages > 1 ? (
           <>
-            <Button isDisabled={preview.page === 0} size="sm" variant="tertiary" onPress={() => preview.setPage(preview.page - 1)}>Previous</Button>
-            <span className="text-xs tabular-nums text-muted">Page {preview.page + 1} of {preview.pages}</span>
-            <Button isDisabled={preview.page + 1 >= preview.pages} size="sm" variant="tertiary" onPress={() => preview.setPage(preview.page + 1)}>Next</Button>
+            <Button isDisabled={preview.page === 0} size="sm" variant="tertiary" onPress={() => preview.setPage(preview.page - 1)}>{t("Previous")}</Button>
+            <span className="text-xs tabular-nums text-muted">{beaconMessage(t, "Page {page} of {total}", { page: preview.page + 1, total: preview.pages })}</span>
+            <Button isDisabled={preview.page + 1 >= preview.pages} size="sm" variant="tertiary" onPress={() => preview.setPage(preview.page + 1)}>{t("Next")}</Button>
           </>
         ) : null}
       </div>
@@ -1837,16 +1871,17 @@ function TablePreviewControls({ preview, sourceTotal }: { preview: TablePreview;
 }
 
 function ResultTable({ columns, rows }: { columns: string[]; rows: OperationScalar[][] }): React.JSX.Element {
+  const t = useBeaconTranslator();
   return (
     <div className="max-h-[420px] overflow-auto rounded-2xl bg-default">
       <table className="w-full min-w-[620px] text-left text-xs">
         <thead className="sticky top-0 bg-default">
-          <tr>{columns.map((column) => <th className="px-3 py-2 font-medium text-muted" key={column}>{column}</th>)}</tr>
+          <tr>{columns.map((column) => <th className="px-3 py-2 font-medium text-muted" key={column}>{translateKnownBeaconText(column, t)}</th>)}</tr>
         </thead>
         <tbody>{rows.map((row, rowIndex) => (
           <tr className="border-t border-separator" key={rowIndex}>
             {row.map((value, columnIndex) => (
-              <td className={`px-3 py-2 text-foreground ${columnIndex === 0 ? "font-mono" : ""}`} key={columnIndex}>{String(value ?? "")}</td>
+              <td className={`px-3 py-2 text-foreground ${columnIndex === 0 ? "font-mono" : ""}`} key={columnIndex}>{translateBeaconResultValue(columns[columnIndex] ?? "", value, t)}</td>
             ))}
           </tr>
         ))}</tbody>
@@ -1856,11 +1891,12 @@ function ResultTable({ columns, rows }: { columns: string[]; rows: OperationScal
 }
 
 function GenericDisposition({ disposition }: { disposition: OperationDisposition | undefined }): React.JSX.Element {
-  if (!disposition) return <InlineMessage tone="default">No decoded result is available for this task.</InlineMessage>;
+  const t = useBeaconTranslator();
+  if (!disposition) return <InlineMessage tone="default">{t("No decoded result is available for this task.")}</InlineMessage>;
   if (disposition.kind === "inline-text") {
     return (
       <div>
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-default p-4 font-mono text-xs leading-relaxed text-foreground">{disposition.text}</pre>
+        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-default p-4 font-mono text-xs leading-relaxed text-foreground">{translateKnownBeaconText(disposition.text, t)}</pre>
         {disposition.truncated ? <TruncatedNotice /> : null}
       </div>
     );
@@ -1887,8 +1923,8 @@ function GenericDisposition({ disposition }: { disposition: OperationDisposition
     <div className="flex items-start gap-3 rounded-2xl bg-default p-4">
       <FontAwesomeIcon aria-hidden className="mt-0.5 text-warning" icon={faTriangleExclamation} />
       <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">Result retained by the main process</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted">This result is available through a bounded safe handle and is not exposed as a renderer filesystem path.</p>
+        <p className="text-sm font-medium text-foreground">{t("Result retained by the main process")}</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted">{t("This result is available through a bounded safe handle and is not exposed as a renderer filesystem path.")}</p>
       </div>
     </div>
   );
@@ -1905,16 +1941,18 @@ function InlineMessage({ children, tone }: { children: React.ReactNode; tone: "d
 }
 
 function ResultMeta({ label, value }: { label: string; value: string }): React.JSX.Element {
+  const t = useBeaconTranslator();
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-muted">{label}</dt>
-      <dd className="mt-0.5 break-words text-xs text-foreground">{value}</dd>
+      <dt className="text-[11px] text-muted">{translateKnownBeaconText(label, t)}</dt>
+      <dd className="mt-0.5 break-words text-xs text-foreground">{translateBeaconResultValue(label, value, t)}</dd>
     </div>
   );
 }
 
 function TruncatedNotice(): React.JSX.Element {
-  return <p className="mt-2 text-xs text-warning">Preview shortened. Open Details to view the full output.</p>;
+  const t = useBeaconTranslator();
+  return <p className="mt-2 text-xs text-warning">{t("Preview shortened. Open Details to view the full output.")}</p>;
 }
 
 function isBeaconInteractionCommandId(value: string): value is BeaconInteractionCommandId {
@@ -2146,12 +2184,70 @@ function registryWriteValueFromDraft(type: SessionRegistryWriteValue["type"], dr
   }
 }
 
-function operationResultTitle(task: BeaconTaskDetail): string {
-  return getBeaconTaskPresentation(task).label;
+function operationResultTitle(task: BeaconTaskDetail, language: ReturnType<typeof useApplicationLanguage>): string {
+  return getBeaconTaskPresentation(task, language).label;
 }
 
-function stateLabel(state: BeaconTaskSummary["state"]): string {
-  return state.split("-").map((part) => part.charAt(0).toLocaleUpperCase() + part.slice(1)).join(" ");
+function stateLabel(state: BeaconTaskSummary["state"], t: BeaconTranslator): string {
+  const labels: Record<BeaconTaskSummary["state"], BeaconCopyKey> = {
+    pending: "Pending",
+    sent: "Sent",
+    completed: "Completed",
+    canceled: "Canceled",
+    failed: "Failed",
+    unknown: "Unknown",
+  };
+  return t(labels[state]);
+}
+
+function localizeBeaconValidation(message: string, t: BeaconTranslator): string {
+  const integer = /^(.*) must be an integer of (\d+) or greater\.$/u.exec(message);
+  if (integer) {
+    const label = integer[1]!;
+    return beaconMessage(t, "{label} must be an integer of {minimum} or greater.", {
+      label: Object.hasOwn(beaconInteractionCopy.en, label) ? t(label as BeaconCopyKey) : label,
+      minimum: integer[2]!,
+    });
+  }
+  return Object.hasOwn(beaconInteractionCopy.en, message) ? t(message as BeaconCopyKey) : message;
+}
+
+function translateBeaconReviewSummary(summary: string, t: BeaconTranslator): string {
+  const summaries = [
+    "Write a Registry value", "Create a Registry key", "Delete a Registry entry (value first, then subkey)",
+    "Start a Windows service", "Stop a Windows service",
+  ] as const;
+  return summaries.some((known) => known === summary) ? t(summary as BeaconCopyKey) : summary;
+}
+
+function translateBeaconReviewField(label: string, t: BeaconTranslator): string {
+  const labels = ["Hive", "Path", "Key or value name", "Host", "Value type", "Value length", "Value input SHA-256", "Value", "Service"] as const;
+  return labels.some((known) => known === label) ? t(label as BeaconCopyKey) : label;
+}
+
+function translateBeaconReviewValue(label: string, value: unknown, t: BeaconTranslator): string {
+  if (value === "(root)" || value === "(default value)" || value === "Selected beacon host") return t(value);
+  if (label === "Value type" && (value === "binary" || value === "string")) return t(value === "binary" ? "Binary" : "String");
+  if (label === "Value length" && typeof value === "string") {
+    const match = /^(\d+) (bytes|characters)$/u.exec(value);
+    if (match) return beaconMessage(t, match[2] === "bytes" ? "{count} bytes" : "{count} characters", { count: match[1]! });
+  }
+  return String(value ?? "");
+}
+
+function translateKnownBeaconText(value: string, t: BeaconTranslator): string {
+  return Object.hasOwn(beaconInteractionCopy.en, value) ? t(value as BeaconCopyKey) : value;
+}
+
+function translateBeaconResultValue(label: string, value: unknown, t: BeaconTranslator): string {
+  const text = String(value ?? "");
+  if (label === "Value" && text === "[redacted]") return t("[redacted]");
+  if (["Sensitive", "Result", "Handler", "Remote state", "Warning", "Status", "Startup", "State"].includes(label)) {
+    const unknown = /^Unknown \((\d+)\)$/u.exec(text);
+    if (unknown) return beaconMessage(t, "Unknown ({code})", { code: unknown[1]! });
+    return translateKnownBeaconText(text, t);
+  }
+  return text;
 }
 
 function errorMessage(error: unknown): string {

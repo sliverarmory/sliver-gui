@@ -5,6 +5,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faDesktop, faFolder, faFolderOpen } from "@fortawesome/free-solid-svg-icons";
 
 import type { SessionRegistryHive } from "../../../shared/session-contracts";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { sessionCommonText } from "../i18n/session-common-copy";
 
 export const REGISTRY_HIVE_LABELS: Record<SessionRegistryHive, string> = {
   HKCR: "HKEY_CLASSES_ROOT",
@@ -30,6 +32,7 @@ interface SessionRegistryTreeProps {
 }
 
 export function SessionRegistryTree({ hive, path, branches, onNavigate }: SessionRegistryTreeProps): React.JSX.Element {
+  const language = useApplicationLanguage();
   const { roots, nodes, ancestry } = useMemo(() => {
     const nodes = new Map<string, RegistryTreeNode>();
     const roots = (Object.keys(REGISTRY_HIVE_LABELS) as SessionRegistryHive[]).map((rootHive) => {
@@ -94,10 +97,10 @@ export function SessionRegistryTree({ hive, path, branches, onNavigate }: Sessio
     <div className="flex min-h-0 min-w-0 flex-col gap-2">
       <div className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-foreground">
         <FontAwesomeIcon aria-hidden className="text-muted" icon={faDesktop} />
-        <span>Computer</span>
+        <span>{sessionCommonText(language, "computer")}</span>
       </div>
       <FileTree
-        aria-label="Registry keys"
+        aria-label={sessionCommonText(language, "registryKeys")}
         className="max-h-full min-w-0 overflow-visible"
         expandedKeys={expandedKeys}
         items={roots}

@@ -60,4 +60,10 @@ describe("parseProcessArgv", () => {
     expect(() => parseProcessArgv('"unfinished')).toThrow(/Unterminated double-quoted argument.*closing/u);
     expect(() => parseProcessArgv("unfinished\\")).toThrow(/backslash escape.*remove it/u);
   });
+
+  it("reports quote and escape errors in the selected language", () => {
+    expect(() => parseProcessArgv("'unfinished", "de")).toThrow("Argument mit einfachem Anführungszeichen nicht geschlossen.");
+    expect(() => parseProcessArgv('"unfinished', "pt-BR")).toThrow("Argumento entre aspas duplas não terminado.");
+    expect(() => parseProcessArgv("unfinished\\", "pt-BR")).toThrow("Os argumentos terminam com uma barra invertida de escape.");
+  });
 });

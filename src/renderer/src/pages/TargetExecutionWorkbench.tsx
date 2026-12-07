@@ -50,6 +50,8 @@ import type {
   ExecutionResultState,
 } from "../../../shared/execution-contracts";
 import type { TargetRef, TargetSummary } from "../../../shared/target-contracts";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { useExecutionText } from "../i18n/target-execution-copy";
 import { BofExecutionView } from "./BofExecutionView";
 import { DotNetExecutionView } from "./DotNetExecutionView";
 import { ProcessExecutionView } from "./ProcessExecutionView";
@@ -69,6 +71,7 @@ import {
 } from "./target-execution-model";
 
 const ACTION_FORM_ID = "target-execution-action-form";
+type ExecutionTranslator = ReturnType<typeof useExecutionText>;
 
 export interface TargetExecutionWorkbenchProps {
   expectedTarget: TargetRef;
@@ -94,6 +97,10 @@ export function TargetExecutionWorkbench({
   onPopOut,
   presentation = "embedded",
 }: TargetExecutionWorkbenchProps): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
+  const tRef = useRef(t);
+  tRef.current = t;
   const selectionIdentity = targetSelectionIdentity(targetIdentity, expectedTarget);
   const exactIdentity = targetExecutionIdentity(targetIdentity, expectedTarget);
   const [catalogState, setCatalogState] = useState<CatalogState>({ status: "loading" });
@@ -241,7 +248,7 @@ export function TargetExecutionWorkbench({
     : [], [catalog]);
   const categoryCapabilities = useMemo(() => capabilities.filter((capability) =>
     executionActionPresentation(capability.operationId).category === activeCategory), [capabilities, activeCategory]);
-  const categoryCopy = executionCategoryPresentation(activeCategory);
+  const categoryCopy = executionCategoryPresentation(activeCategory, language);
   const processHistoryTarget = catalog?.target.mode === "session" &&
     targetRefsSameIdentity(catalog.targetRef, expectedTarget)
     ? catalog.targetRef
@@ -370,7 +377,7 @@ export function TargetExecutionWorkbench({
         planRef.current = undefined;
         setPlan(undefined);
         if (isSessionProcess) void refreshProcessHistory();
-        toast.danger("Execution failed", { description: response.error });
+        toast.danger(tRef.current("Execution failed"), { description: response.error });
         if (shouldRestoreActionFocus) restoreActionFocus();
         return;
       }
@@ -378,7 +385,7 @@ export function TargetExecutionWorkbench({
         planRef.current = undefined;
         setPlan(undefined);
         if (isSessionProcess) void refreshProcessHistory();
-        toast.danger("Execution result rejected", { description: "The result did not match the prepared operation." });
+        toast.danger(tRef.current("Execution result rejected"), { description: tRef.current("The result did not match the prepared operation.") });
         if (shouldRestoreActionFocus) restoreActionFocus();
         return;
       }
@@ -392,19 +399,19 @@ export function TargetExecutionWorkbench({
         setResult(response.value);
       }
       if (isSessionProcess && response.value.state === "completed" && response.value.exitCode !== undefined && response.value.exitCode !== 0) {
-        toast.warning(`Process exited with code ${response.value.exitCode}`, { description: response.value.message });
+        toast.warning(tRef.current("Process exited with code {code}", { code: response.value.exitCode }), { description: tRef.current(response.value.message) });
       } else if (current.operationId === "execution.assembly" && response.value.state === "completed") {
-        toast.success(executionResultTitle(response.value.state));
+        toast.success(executionResultTitle(response.value.state, tRef.current));
       } else {
-        toast.success(executionResultTitle(response.value.state), { description: response.value.message });
+        toast.success(executionResultTitle(response.value.state, tRef.current), { description: tRef.current(response.value.message) });
       }
       if (shouldRestoreActionFocus) restoreActionFocus();
     } catch (error) {
       if (directPlan) discardToken(current.token);
       if (sequence === executeRequestSequence.current && expectedIdentity === selectionIdentityRef.current) {
         if (isSessionProcess) void refreshProcessHistory();
-        if (directPlan) toast.warning("Execution status unknown", { description: errorMessage(error) });
-        else toast.danger("Execution failed", { description: errorMessage(error) });
+        if (directPlan) toast.warning(tRef.current("Execution status unknown"), { description: tRef.current(errorMessage(error)) });
+        else toast.danger(tRef.current("Execution failed"), { description: tRef.current(errorMessage(error)) });
       }
     } finally {
       if (sequence === executeRequestSequence.current && expectedIdentity === selectionIdentityRef.current) setIsExecuting(false);
@@ -423,13 +430,13 @@ export function TargetExecutionWorkbench({
         if (response.ok && response.value) discardToken(response.value.token);
         return;
       }
-      if (!response.ok || !response.value) throw new Error(response.error ?? "Could not prepare execution action");
+      if (!response.ok || !response.value) throw new Error(response.error ?? tRef.current("Could not prepare execution action"));
       if (
         response.value.operationId !== draft.operationId ||
         !executionPlanMatchesTarget(response.value, expectedTargetRef.current, catalog?.backend)
       ) {
         discardToken(response.value.token);
-        throw new Error("The prepared plan no longer matches this exact operation and target selection.");
+        throw new Error(tRef.current("The prepared plan no longer matches this exact operation and target selection."));
       }
       const isDirectAction = draft.operationId === "execution.assembly" ||
         (draft.operationId === "execution.process" && catalog?.target.mode === "session");
@@ -457,14 +464,14 @@ export function TargetExecutionWorkbench({
       if (sequence !== resultRequestSequence.current || expectedIdentity !== identityRef.current) return;
       if (!response.ok || !response.value) {
         if (reportFailure) {
-          toast.danger("Could not retrieve execution result", {
-            description: response.error ?? "The result is not available yet.",
+          toast.danger(tRef.current("Could not retrieve execution result"), {
+            description: response.error ?? tRef.current("The result is not available yet."),
           });
         }
         return;
       }
       if (response.value.requestId !== pending.requestId || response.value.operationId !== pending.operationId) {
-        toast.danger("Execution result rejected", { description: "The live result did not match this request." });
+        toast.danger(tRef.current("Execution result rejected"), { description: tRef.current("The live result did not match this request.") });
         return;
       }
       if (resultRef.current?.requestId !== pending.requestId) return;
@@ -476,7 +483,7 @@ export function TargetExecutionWorkbench({
         sequence === resultRequestSequence.current &&
         expectedIdentity === identityRef.current
       ) {
-        toast.danger("Could not retrieve execution result", { description: errorMessage(error) });
+        toast.danger(tRef.current("Could not retrieve execution result"), { description: tRef.current(errorMessage(error)) });
       }
       // Background failures retry on the next task event, reconciliation tick, or F5.
     }
@@ -520,17 +527,17 @@ export function TargetExecutionWorkbench({
       const response = await window.sliver.getExecutionResult({ requestId: record.result.requestId });
       if (expectedIdentity !== selectionIdentityRef.current) return;
       if (!response.ok || !response.value) {
-        toast.danger("Could not refresh process result", { description: response.error });
+        toast.danger(tRef.current("Could not refresh process result"), { description: response.error });
         return;
       }
       if (response.value.requestId !== record.result.requestId || response.value.operationId !== "execution.process") {
-        toast.danger("Process result rejected", { description: "The returned result did not match this invocation." });
+        toast.danger(tRef.current("Process result rejected"), { description: tRef.current("The returned result did not match this invocation.") });
         return;
       }
       await refreshProcessHistory();
     } catch (error) {
       if (expectedIdentity === selectionIdentityRef.current) {
-        toast.danger("Could not refresh process result", { description: errorMessage(error) });
+        toast.danger(tRef.current("Could not refresh process result"), { description: tRef.current(errorMessage(error)) });
       }
     }
   }, [processHistoryTarget, refreshProcessHistory, selectionIdentity]);
@@ -541,12 +548,12 @@ export function TargetExecutionWorkbench({
     try {
       const response = await window.sliver.clearProcessExecutionHistory(id ? { id } : {});
       if (expectedIdentity !== selectionIdentityRef.current) return;
-      if (!response.ok) throw new Error(response.error ?? "Could not clear execution history");
+      if (!response.ok) throw new Error(response.error ?? tRef.current("Could not clear execution history"));
       setSelectedProcessId(undefined);
       await refreshProcessHistory();
     } catch (error) {
       if (expectedIdentity === selectionIdentityRef.current) {
-        toast.danger("Could not clear execution history", { description: errorMessage(error) });
+        toast.danger(tRef.current("Could not clear execution history"), { description: tRef.current(errorMessage(error)) });
       }
     }
   }, [processHistoryTarget, refreshProcessHistory, selectionIdentity]);
@@ -562,13 +569,13 @@ export function TargetExecutionWorkbench({
       const response = await window.sliver.saveExecutionResult({ requestId: source.requestId, stream });
       if (sequence !== saveRequestSequence.current || expectedIdentity !== identityRef.current) return;
       if (!response.ok || !response.value) {
-        toast.danger("Could not save output", { description: response.error });
+        toast.danger(tRef.current("Could not save output"), { description: response.error });
         return;
       }
-      if (response.value.saved) toast.success("Output saved", { description: response.value.fileName });
+      if (response.value.saved) toast.success(tRef.current("Output saved"), { description: response.value.fileName });
     } catch (error) {
       if (sequence === saveRequestSequence.current && expectedIdentity === identityRef.current) {
-        toast.danger("Could not save output", { description: errorMessage(error) });
+        toast.danger(tRef.current("Could not save output"), { description: tRef.current(errorMessage(error)) });
       }
     } finally {
       if (sequence === saveRequestSequence.current && expectedIdentity === identityRef.current) setSavingStream(undefined);
@@ -591,13 +598,13 @@ export function TargetExecutionWorkbench({
       });
       if (sequence !== lootRequestSequence.current || expectedIdentity !== identityRef.current) return;
       if (!response.ok || !response.value) {
-        toast.danger("Could not add output to Loot", { description: response.error });
+        toast.danger(tRef.current("Could not add output to Loot"), { description: response.error });
         return;
       }
-      toast.success("Output added to Loot", { description: response.value.name });
+      toast.success(tRef.current("Output added to Loot"), { description: response.value.name });
     } catch (error) {
       if (sequence === lootRequestSequence.current && expectedIdentity === identityRef.current) {
-        toast.danger("Could not add output to Loot", { description: errorMessage(error) });
+        toast.danger(tRef.current("Could not add output to Loot"), { description: tRef.current(errorMessage(error)) });
       }
     } finally {
       if (sequence === lootRequestSequence.current && expectedIdentity === identityRef.current) setAddingToLoot(false);
@@ -622,7 +629,7 @@ export function TargetExecutionWorkbench({
   };
   const categoryTabs = (
     <Segment
-      aria-label="Execution categories"
+      aria-label={t("Execution categories")}
       className={isSession ? "min-w-0 w-fit overflow-x-auto" : "mt-5 w-full overflow-x-auto sm:w-fit"}
       selectedKey={activeCategory}
       size="sm"
@@ -637,7 +644,7 @@ export function TargetExecutionWorkbench({
         >
           <span className="inline-flex items-center gap-2">
             <FontAwesomeIcon aria-hidden className="size-3.5 shrink-0 text-muted" icon={candidate.icon} />
-            {candidate.label}
+            {executionCategoryPresentation(candidate.id, language).label}
           </span>
         </Segment.Item>
       ))}
@@ -650,24 +657,24 @@ export function TargetExecutionWorkbench({
         className={isSession
           ? "flex h-full max-h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl bg-surface p-5 pt-3 sm:p-6 sm:pt-3"
           : "rounded-2xl bg-surface p-5 sm:p-6"}
-        aria-label={isSession ? "Execution operations" : undefined}
+        aria-label={isSession ? t("Execution operations") : undefined}
         aria-labelledby={isSession ? undefined : "execution-workbench-heading"}
       >
         {!catalogIsCurrent ? (
-          <p className="mb-4 text-xs text-muted" role="status">Refreshing execution capabilities for the latest target inventory…</p>
+          <p className="mb-4 text-xs text-muted" role="status">{t("Refreshing execution capabilities for the latest target inventory…")}</p>
         ) : null}
         {popOutError ? <p className="mb-4 text-xs text-danger" role="alert">{popOutError}</p> : null}
         {!isSession ? (
           <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-foreground" id="execution-workbench-heading">Execution workbench</h2>
+              <h2 className="text-lg font-semibold text-foreground" id="execution-workbench-heading">{t("Execution workbench")}</h2>
               <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">
-                Configure one typed operation, review the exact target and native files, then execute a short-lived main-owned plan.
+                {t("Configure one typed operation, review the exact target and native files, then execute a short-lived main-owned plan.")}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Chip size="sm" variant="soft">{catalogState.value.target.os}/{catalogState.value.target.arch}</Chip>
-              <Chip color="success" size="sm" variant="soft">{catalogState.value.target.mode}</Chip>
+              <Chip color="success" size="sm" variant="soft">{t(catalogState.value.target.mode === "session" ? "Session" : "Beacon")}</Chip>
             </div>
           </header>
         ) : null}
@@ -677,16 +684,16 @@ export function TargetExecutionWorkbench({
             {categoryTabs}
             <div className="flex shrink-0 items-center gap-2">
               <Dropdown>
-                <Button aria-label="Advanced actions" size="sm" variant="tertiary">
-                  {activeCategory === "payloads" || activeCategory === "remote" || activeCategory === "identity" ? categoryCopy.label : "Advanced actions"}
+                <Button aria-label={t("Advanced actions")} size="sm" variant="tertiary">
+                  {activeCategory === "payloads" || activeCategory === "remote" || activeCategory === "identity" ? categoryCopy.label : t("Advanced actions")}
                   <FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} />
                 </Button>
                 <Dropdown.Popover className="min-w-44" placement="bottom end">
-                  <Dropdown.Menu aria-label="Advanced execution actions" onAction={(key) => selectCategory(String(key) as ExecutionCategoryId)}>
+                  <Dropdown.Menu aria-label={t("Advanced execution actions")} onAction={(key) => selectCategory(String(key) as ExecutionCategoryId)}>
                     {EXECUTION_CATEGORIES.filter((candidate) => candidate.id === "payloads" || candidate.id === "remote" || candidate.id === "identity").map((candidate) => (
-                      <Dropdown.Item id={candidate.id} key={candidate.id} textValue={candidate.label}>
+                      <Dropdown.Item id={candidate.id} key={candidate.id} textValue={executionCategoryPresentation(candidate.id, language).label}>
                         <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={candidate.icon} />
-                        <Label>{candidate.label}</Label>
+                        <Label>{executionCategoryPresentation(candidate.id, language).label}</Label>
                       </Dropdown.Item>
                     ))}
                   </Dropdown.Menu>
@@ -695,7 +702,7 @@ export function TargetExecutionWorkbench({
               {onPopOut && presentation !== "dedicated" ? (
                 <Tooltip delay={250}>
                   <Button
-                    aria-label="Pop out execution"
+                    aria-label={t("Pop out execution")}
                     isIconOnly
                     isPending={isPoppingOut}
                     size="sm"
@@ -704,7 +711,7 @@ export function TargetExecutionWorkbench({
                   >
                     <FontAwesomeIcon aria-hidden icon={faUpRightFromSquare} />
                   </Button>
-                  <Tooltip.Content>Pop out execution into a new window</Tooltip.Content>
+                  <Tooltip.Content>{t("Pop out execution into a new window")}</Tooltip.Content>
                 </Tooltip>
               ) : null}
             </div>
@@ -732,7 +739,7 @@ export function TargetExecutionWorkbench({
           />
         ) : isSession && activeCategory === "process" ? (
           <>
-            {processHistoryError ? <p className="mt-4 text-xs text-danger" role="alert">{processHistoryError}</p> : null}
+            {processHistoryError ? <p className="mt-4 text-xs text-danger" role="alert">{t(processHistoryError)}</p> : null}
             <ProcessExecutionView
               capability={categoryCapabilities.find((capability) => capability.operationId === "execution.process")}
               history={processHistory}
@@ -826,17 +833,20 @@ function ExecutionActionCard({
   isRefreshing: boolean;
   onPress: () => void;
 }): React.JSX.Element {
-  const copy = executionActionPresentation(capability.operationId);
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
+  const copy = executionActionPresentation(capability.operationId, language);
+  const reason = capability.reason?.message ? localizedCapabilityReason(capability.reason.message, t) : undefined;
   const button = (
     <Button
       ref={buttonRef}
-      aria-label={`${capability.available ? "Open" : "Unavailable"}: ${copy.label}`}
+      aria-label={t("{action}: {label}", { action: t(capability.available ? "Open" : "Unavailable"), label: copy.label })}
       isDisabled={isRefreshing || !capability.available}
       size="sm"
       variant="tertiary"
       onPress={onPress}
     >
-      {isReadOperation(capability.operationId) ? "Load" : "Configure"}
+      {t(isReadOperation(capability.operationId) ? "Load" : "Configure")}
       <FontAwesomeIcon aria-hidden className="size-3" icon={faChevronRight} />
     </Button>
   );
@@ -848,13 +858,13 @@ function ExecutionActionCard({
         <ItemCard.Description>{copy.description}</ItemCard.Description>
         <span className="mt-2 flex flex-wrap gap-1.5">
           <Chip color={executionRiskColor(capability.risk)} size="sm" variant="soft">
-            {executionRiskLabel(capability.risk)}
+            {executionRiskLabel(capability.risk, language)}
           </Chip>
-          {!capability.available ? <Chip color="warning" size="sm" variant="soft">Unavailable</Chip> : null}
+          {!capability.available ? <Chip color="warning" size="sm" variant="soft">{t("Unavailable")}</Chip> : null}
         </span>
         {!capability.available ? (
           <span className="mt-2 block text-xs leading-5 text-warning-soft-foreground">
-            {capability.reason?.message ?? "This action is unavailable for the selected target."}
+            {reason ?? t("This action is unavailable for the selected target.")}
           </span>
         ) : null}
       </ItemCard.Content>
@@ -862,12 +872,17 @@ function ExecutionActionCard({
         {!capability.available ? (
           <Tooltip delay={250}>
             {button}
-            <Tooltip.Content>{capability.reason?.message ?? "Action unavailable"}</Tooltip.Content>
+            <Tooltip.Content>{reason ?? t("Action unavailable")}</Tooltip.Content>
           </Tooltip>
         ) : button}
       </ItemCard.Action>
     </ItemCard>
   );
+}
+
+function localizedCapabilityReason(message: string, t: ExecutionTranslator): string {
+  const platform = /^This operation is unavailable on (.+) targets\.$/u.exec(message)?.[1];
+  return platform ? t("This operation is unavailable on {platform} targets.", { platform }) : t(message);
 }
 
 function ExecutionConfigurationSheet({
@@ -883,6 +898,8 @@ function ExecutionConfigurationSheet({
   onCancel: () => void;
   onPrepare: (draft: ExecutionActionDraft) => Promise<void>;
 }): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
   const operationId = capability?.operationId;
   const actionCapability = operationId && !isReadOperation(operationId) ? capability : undefined;
   return (
@@ -897,8 +914,8 @@ function ExecutionConfigurationSheet({
           <Sheet.Dialog className="h-full">
             <Sheet.CloseTrigger />
             <Sheet.Header>
-              <Sheet.Heading>{actionCapability ? executionActionPresentation(actionCapability.operationId).label : "Configure action"}</Sheet.Heading>
-              <p className="mt-1 text-sm text-muted">Credentials stay in this form only until Review begins.</p>
+              <Sheet.Heading>{actionCapability ? executionActionPresentation(actionCapability.operationId, language).label : t("Configure action")}</Sheet.Heading>
+              <p className="mt-1 text-sm text-muted">{t("Credentials stay in this form only until Review begins.")}</p>
             </Sheet.Header>
             <Sheet.Body className="min-h-0 overflow-auto">
               {actionCapability && !isReadOperation(actionCapability.operationId) ? (
@@ -913,9 +930,9 @@ function ExecutionConfigurationSheet({
               ) : null}
             </Sheet.Body>
             <Sheet.Footer>
-              <Button isDisabled={isPreparing} size="sm" variant="tertiary" onPress={onCancel}>Cancel</Button>
+              <Button isDisabled={isPreparing} size="sm" variant="tertiary" onPress={onCancel}>{t("Cancel")}</Button>
               <Button form={ACTION_FORM_ID} isPending={isPreparing} size="sm" type="submit" variant="primary">
-                {isPreparing ? "Preparing review…" : "Review"}
+                {t(isPreparing ? "Preparing review…" : "Review")}
               </Button>
             </Sheet.Footer>
           </Sheet.Dialog>
@@ -936,6 +953,8 @@ export function ExecutionReviewDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
   const danger = plan?.risk === "destructive" || plan?.risk === "high-opsec";
   return (
     <AlertDialog.Backdrop
@@ -949,50 +968,50 @@ export function ExecutionReviewDialog({
             <AlertDialog.Icon status={danger ? "danger" : "warning"}>
               <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} />
             </AlertDialog.Icon>
-            <AlertDialog.Heading>Execute this reviewed action?</AlertDialog.Heading>
+            <AlertDialog.Heading>{t("Execute this reviewed action?")}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             {plan ? (
               <div className="space-y-4 text-sm">
-                <p className="leading-6 text-danger-soft-foreground">{plan.warning}</p>
-                <section className="rounded-xl border border-separator bg-default px-4 py-3" aria-label="Reviewed target">
+                <p className="leading-6 text-danger-soft-foreground">{t(plan.warning)}</p>
+                <section className="rounded-xl border border-separator bg-default px-4 py-3" aria-label={t("Reviewed target")}>
                   <p className="font-medium text-foreground">{plan.target.target.name || plan.target.target.hostname || plan.target.target.id}</p>
                   <p className="mt-1 break-all font-mono text-xs text-muted">{plan.target.target.mode}:{plan.target.target.id} · {plan.target.fingerprint}</p>
-                  <p className="mt-1 text-xs text-muted">{plan.target.backend.operator}@{plan.target.backend.server} · epoch {plan.target.backend.epoch}</p>
+                  <p className="mt-1 text-xs text-muted">{plan.target.backend.operator}@{plan.target.backend.server} · {t("epoch")} {plan.target.backend.epoch}</p>
                 </section>
                 {plan.currentIdentity || plan.requestedIdentity ? (
                   <dl className="grid gap-3 rounded-xl bg-surface-secondary p-4 sm:grid-cols-2">
-                    <ReviewField label="Current identity" value={plan.currentIdentity ?? "Not reported"} />
-                    <ReviewField label="Requested identity" value={plan.requestedIdentity ?? "No identity change"} />
+                    <ReviewField label={t("Current identity")} value={plan.currentIdentity ?? t("Not reported")} />
+                    <ReviewField label={t("Requested identity")} value={plan.requestedIdentity ?? t("No identity change")} />
                   </dl>
                 ) : null}
                 {plan.fields.length > 0 ? (
-                  <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2" aria-label="Reviewed fields">
-                    {plan.fields.map((field, index) => <ReviewField key={`${field.label}-${index}`} label={field.label} value={field.value} />)}
+                  <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2" aria-label={t("Reviewed fields")}>
+                    {plan.fields.map((field, index) => <ReviewField key={`${field.label}-${index}`} label={t(field.label)} value={localizedReviewValue(field, t)} />)}
                   </dl>
                 ) : null}
                 {plan.artifacts.length > 0 ? (
-                  <section aria-label="Reviewed native files">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Native files</h3>
+                  <section aria-label={t("Reviewed native files")}>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("Native files")}</h3>
                     <ul className="mt-2 divide-y divide-separator rounded-xl border border-separator">
                       {plan.artifacts.map((artifact) => (
                         <li className="px-4 py-3" key={`${artifact.role}-${artifact.sha256}`}>
                           <p className="font-medium text-foreground">{artifact.fileName}</p>
-                          <p className="mt-1 text-xs text-muted">{formatBytes(artifact.size)} · {artifact.mediaType}</p>
+                          <p className="mt-1 text-xs text-muted">{formatBytes(artifact.size, language)} · {artifact.mediaType}</p>
                           <p className="mt-1 break-all font-mono text-[11px] text-muted">SHA-256 {artifact.sha256}</p>
                         </li>
                       ))}
                     </ul>
                   </section>
                 ) : null}
-                <p className="text-xs text-muted">This plan expires {new Date(plan.expiresAt).toLocaleTimeString()} and is rejected if the backend or target changes.</p>
+                <p className="text-xs text-muted">{t("This plan expires {time} and is rejected if the backend or target changes.", { time: new Date(plan.expiresAt).toLocaleTimeString(language) })}</p>
               </div>
             ) : null}
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button isDisabled={isExecuting} size="sm" variant="tertiary" onPress={onCancel}>Cancel</Button>
+            <Button isDisabled={isExecuting} size="sm" variant="tertiary" onPress={onCancel}>{t("Cancel")}</Button>
             <Button isPending={isExecuting} size="sm" variant={danger ? "danger" : "primary"} onPress={onConfirm}>
-              {isExecuting ? "Executing…" : "Execute"}
+              {t(isExecuting ? "Executing…" : "Execute")}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
@@ -1005,6 +1024,17 @@ function ReviewField({ label, value }: { label: string; value: string }): React.
   return <div className="min-w-0"><dt className="text-xs text-muted">{label}</dt><dd className="mt-1 break-words font-mono text-xs text-foreground">{value}</dd></div>;
 }
 
+function localizedReviewValue(field: ExecutionActionPlan["fields"][number], t: ExecutionTranslator): string {
+  if (field.label === "Source") {
+    const profile = /^Profile (.+)$/u.exec(field.value)?.[1];
+    return profile ? t("Profile {name}", { name: profile }) : t(field.value);
+  }
+  if (["Capture output", "Background", "In process", "RWX pages", "Keep host alive", "Network only", "Show window", "PID", "Entry point", "Identity action", "Authentication", "Logon type"].includes(field.label)) {
+    return t(field.value);
+  }
+  return field.value;
+}
+
 function ExecutionReadPanel({
   state,
   onLoadMore,
@@ -1014,14 +1044,16 @@ function ExecutionReadPanel({
   onLoadMore: (operationId: ExecutionReadOperationId, cursor: string, taskId?: string) => void;
   onRetry: (operationId: ExecutionReadOperationId) => void;
 }): React.JSX.Element | null {
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
   if (state.status === "idle") return null;
-  if (state.status === "loading") return <InlineLoading label={`Loading ${executionActionPresentation(state.operationId).label.toLocaleLowerCase()}`} />;
+  if (state.status === "loading") return <InlineLoading label={t("Loading {operation}", { operation: executionActionPresentation(state.operationId, language).label })} />;
   if (state.status === "error") {
     return (
       <section className="mt-6 rounded-2xl bg-danger-soft p-5" role="alert">
-        <p className="font-medium text-danger-soft-foreground">Could not load {executionActionPresentation(state.operationId).label.toLocaleLowerCase()}</p>
-        <p className="mt-1 text-sm text-danger-soft-foreground">{state.error}</p>
-        <Button className="mt-3" size="sm" variant="tertiary" onPress={() => onRetry(state.operationId)}>Retry</Button>
+        <p className="font-medium text-danger-soft-foreground">{t("Could not load {operation}", { operation: executionActionPresentation(state.operationId, language).label })}</p>
+        <p className="mt-1 text-sm text-danger-soft-foreground">{t(state.error)}</p>
+        <Button className="mt-3" size="sm" variant="tertiary" onPress={() => onRetry(state.operationId)}>{t("Retry")}</Button>
       </section>
     );
   }
@@ -1030,13 +1062,13 @@ function ExecutionReadPanel({
       <section className="mt-6 rounded-2xl border border-separator bg-surface-secondary p-5" aria-live="polite">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold text-foreground">{executionActionPresentation(state.value.operationId).label} queued</h3>
-            <Chip color="warning" size="sm" variant="soft">Submitted</Chip>
+            <h3 className="font-semibold text-foreground">{t("{operation} queued", { operation: executionActionPresentation(state.value.operationId, language).label })}</h3>
+            <Chip color="warning" size="sm" variant="soft">{t("Submitted")}</Chip>
           </div>
           <p className="mt-1 text-sm text-muted">
-            The beacon accepted this read as an asynchronous task. Results will appear after its next check-in.
+            {t("The beacon accepted this read as an asynchronous task. Results will appear after its next check-in.")}
           </p>
-          {state.value.taskId ? <p className="mt-2 break-all font-mono text-xs text-muted">Task {state.value.taskId}</p> : null}
+          {state.value.taskId ? <p className="mt-2 break-all font-mono text-xs text-muted">{t("Task {id}", { id: state.value.taskId })}</p> : null}
         </div>
       </section>
     );
@@ -1054,47 +1086,51 @@ function ExecutionReadPanel({
       />;
 }
 
-const CHILD_COLUMNS: DataGridColumn<ExecutionChildSummary>[] = [
-  { id: "pid", header: "PID", accessorKey: "pid", isRowHeader: true, width: 100, cell: (item) => <span className="font-mono text-xs">{item.pid}</span> },
-  { id: "path", header: "Process", accessorKey: "path", minWidth: 260, cell: (item) => <div><p className="font-medium text-foreground">{item.path}</p><p className="mt-0.5 truncate font-mono text-xs text-muted">{item.args.join(" ") || "No arguments"}</p></div> },
-  { id: "state", header: "State", width: 120, cell: (item) => <Chip color={item.exited ? "default" : "success"} size="sm" variant="soft">{item.exited ? "Exited" : "Running"}</Chip> },
-  { id: "output", header: "Output", width: 150, cell: (item) => <span className="font-mono text-xs text-muted">{formatBytes(item.stdoutBytes + item.stderrBytes)}</span> },
-  { id: "exit", header: "Exit", width: 100, cell: (item) => <span className="font-mono text-xs text-muted">{item.exitCode ?? "—"}</span> },
-];
-
 function ChildrenTable({ isLoadingMore, value, onLoadMore }: {
   isLoadingMore: boolean;
   value: Extract<ExecutionReadResult, { operationId: "execution.children" }>;
   onLoadMore: (operationId: ExecutionReadOperationId, cursor: string) => void;
 }): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
+  const number = useMemo(() => new Intl.NumberFormat(language), [language]);
+  const columns = useMemo<DataGridColumn<ExecutionChildSummary>[]>(() => [
+    { id: "pid", header: "PID", accessorKey: "pid", isRowHeader: true, width: 100, cell: (item) => <span className="font-mono text-xs">{item.pid}</span> },
+    { id: "path", header: t("Process"), accessorKey: "path", minWidth: 260, cell: (item) => <div><p className="font-medium text-foreground">{item.path}</p><p className="mt-0.5 truncate font-mono text-xs text-muted">{item.args.join(" ") || t("No arguments")}</p></div> },
+    { id: "state", header: t("State"), width: 120, cell: (item) => <Chip color={item.exited ? "default" : "success"} size="sm" variant="soft">{t(item.exited ? "Exited" : "Running")}</Chip> },
+    { id: "output", header: t("Output"), width: 150, cell: (item) => <span className="font-mono text-xs text-muted">{formatBytes(item.stdoutBytes + item.stderrBytes, language)}</span> },
+    { id: "exit", header: t("Exit"), width: 100, cell: (item) => <span className="font-mono text-xs text-muted">{item.exitCode ?? "—"}</span> },
+  ], [language, t]);
   return (
     <section className="mt-6 space-y-3" aria-labelledby="execution-children-heading">
-      <div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-foreground" id="execution-children-heading">Background children</h3><span className="text-xs text-muted">{value.items.length} of {value.total}</span></div>
-      {value.truncated ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">The server bounded this inventory. Load the next page to continue.</p> : null}
-      <DataGrid aria-label="Background child processes" columns={CHILD_COLUMNS} contentClassName="min-w-[760px]" data={value.items} getRowId={(item) => String(item.pid)} variant="secondary" renderEmptyState={() => <GridEmpty label="No tracked background children were reported." />} />
-      {value.nextCursor ? <div className="flex justify-center"><Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => onLoadMore("execution.children", value.nextCursor!)}>Load more</Button></div> : null}
+      <div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-foreground" id="execution-children-heading">{t("Background children")}</h3><span className="text-xs text-muted">{t("{shown} of {total}", { shown: number.format(value.items.length), total: number.format(value.total) })}</span></div>
+      {value.truncated ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">{t("The server bounded this inventory. Load the next page to continue.")}</p> : null}
+      <DataGrid aria-label={t("Background child processes")} columns={columns} contentClassName="min-w-[760px]" data={value.items} getRowId={(item) => String(item.pid)} variant="secondary" renderEmptyState={() => <GridEmpty label={t("No tracked background children were reported.")} />} />
+      {value.nextCursor ? <div className="flex justify-center"><Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => onLoadMore("execution.children", value.nextCursor!)}>{t("Load more")}</Button></div> : null}
     </section>
   );
 }
-
-const PRIVILEGE_COLUMNS: DataGridColumn<ExecutionPrivilegeSummary>[] = [
-  { id: "name", header: "Privilege", accessorKey: "name", isRowHeader: true, minWidth: 210, cell: (item) => <span className="font-mono text-xs font-medium text-foreground">{item.name}</span> },
-  { id: "description", header: "Description", accessorKey: "description", minWidth: 320 },
-  { id: "state", header: "State", width: 130, cell: (item) => <Chip color={item.removed ? "danger" : item.enabled ? "success" : "default"} size="sm" variant="soft">{item.removed ? "Removed" : item.enabled ? "Enabled" : "Disabled"}</Chip> },
-  { id: "access", header: "Used", width: 90, cell: (item) => item.usedForAccess ? <FontAwesomeIcon aria-label="Used for access" className="text-success" icon={faCheck} /> : "—" },
-];
 
 function PrivilegesTable({ isLoadingMore, value, onLoadMore }: {
   isLoadingMore: boolean;
   value: ExecutionPrivilegesResult;
   onLoadMore: (operationId: ExecutionReadOperationId, cursor: string) => void;
 }): React.JSX.Element {
+  const language = useApplicationLanguage();
+  const t = useExecutionText();
+  const number = useMemo(() => new Intl.NumberFormat(language), [language]);
+  const columns = useMemo<DataGridColumn<ExecutionPrivilegeSummary>[]>(() => [
+    { id: "name", header: t("Privilege"), accessorKey: "name", isRowHeader: true, minWidth: 210, cell: (item) => <span className="font-mono text-xs font-medium text-foreground">{item.name}</span> },
+    { id: "description", header: t("Description"), accessorKey: "description", minWidth: 320 },
+    { id: "state", header: t("State"), width: 130, cell: (item) => <Chip color={item.removed ? "danger" : item.enabled ? "success" : "default"} size="sm" variant="soft">{t(item.removed ? "Removed" : item.enabled ? "Enabled" : "Disabled")}</Chip> },
+    { id: "access", header: t("Used"), width: 90, cell: (item) => item.usedForAccess ? <FontAwesomeIcon aria-label={t("Used for access")} className="text-success" icon={faCheck} /> : "—" },
+  ], [t]);
   return (
     <section className="mt-6 space-y-3" aria-labelledby="execution-privileges-heading">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold text-foreground" id="execution-privileges-heading">Windows privileges</h3><p className="mt-1 text-xs text-muted">{value.processName} · {value.processIntegrity}{value.currentIdentity ? ` · ${value.currentIdentity}` : ""}</p></div><span className="text-xs text-muted">{value.privileges.length} of {value.total}</span></div>
-      {value.truncated ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">The server bounded this inventory. Load the next page to continue.</p> : null}
-      <DataGrid aria-label="Windows process privileges" columns={PRIVILEGE_COLUMNS} contentClassName="min-w-[760px]" data={value.privileges} getRowId={(item) => item.name} variant="secondary" renderEmptyState={() => <GridEmpty label="No Windows privileges were reported." />} />
-      {value.nextCursor ? <div className="flex justify-center"><Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => onLoadMore("privilege.get", value.nextCursor!)}>Load more</Button></div> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold text-foreground" id="execution-privileges-heading">{t("Windows privileges")}</h3><p className="mt-1 text-xs text-muted">{value.processName} · {value.processIntegrity}{value.currentIdentity ? ` · ${value.currentIdentity}` : ""}</p></div><span className="text-xs text-muted">{t("{shown} of {total}", { shown: number.format(value.privileges.length), total: number.format(value.total) })}</span></div>
+      {value.truncated ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">{t("The server bounded this inventory. Load the next page to continue.")}</p> : null}
+      <DataGrid aria-label={t("Windows process privileges")} columns={columns} contentClassName="min-w-[760px]" data={value.privileges} getRowId={(item) => item.name} variant="secondary" renderEmptyState={() => <GridEmpty label={t("No Windows privileges were reported.")} />} />
+      {value.nextCursor ? <div className="flex justify-center"><Button isPending={isLoadingMore} size="sm" variant="tertiary" onPress={() => onLoadMore("privilege.get", value.nextCursor!)}>{t("Load more")}</Button></div> : null}
     </section>
   );
 }
@@ -1110,32 +1146,36 @@ function ExecutionResultPanel({
   onRetry: () => void;
   onSave: (stream: "stdout" | "stderr" | "combined") => void;
 }): React.JSX.Element {
+  const t = useExecutionText();
   const streams = [...new Set(result.output?.map((output) => output.stream) ?? [])];
   return (
     <section className="mt-6 rounded-2xl border border-separator bg-surface-secondary p-5" aria-labelledby="execution-result-heading">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-foreground" id="execution-result-heading">Latest execution</h3><Chip color={resultStateColor(result.state)} size="sm" variant="soft">{executionResultTitle(result.state)}</Chip></div>
-          <p className="mt-2 text-sm leading-6 text-muted">{result.message}</p>
-          <p className="mt-2 break-all font-mono text-xs text-muted">Request {result.requestId}{result.taskId ? ` · Task ${result.taskId}` : ""}{result.pid === undefined ? "" : ` · PID ${result.pid}`}</p>
+          <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-foreground" id="execution-result-heading">{t("Latest execution")}</h3><Chip color={resultStateColor(result.state)} size="sm" variant="soft">{executionResultTitle(result.state, t)}</Chip></div>
+          <p className="mt-2 text-sm leading-6 text-muted">{t(result.message)}</p>
+          <p className="mt-2 break-all font-mono text-xs text-muted">{t("Request {id}", { id: result.requestId })}{result.taskId ? ` · ${t("Task {id}", { id: result.taskId })}` : ""}{result.pid === undefined ? "" : ` · PID ${result.pid}`}</p>
         </div>
-        {result.state === "outcome-unknown" ? <Button size="sm" variant="outline" onPress={onRetry}>Retry result</Button> : null}
+        {result.state === "outcome-unknown" ? <Button size="sm" variant="outline" onPress={onRetry}>{t("Retry result")}</Button> : null}
       </div>
-      {streams.length > 0 ? <div className="mt-4 flex flex-wrap gap-2">{streams.map((stream) => <Button isPending={savingStream === stream} key={stream} size="sm" variant="tertiary" onPress={() => onSave(stream)}><FontAwesomeIcon aria-hidden icon={faDownload} /> Save {stream}</Button>)}</div> : null}
+      {streams.length > 0 ? <div className="mt-4 flex flex-wrap gap-2">{streams.map((stream) => <Button isPending={savingStream === stream} key={stream} size="sm" variant="tertiary" onPress={() => onSave(stream)}><FontAwesomeIcon aria-hidden icon={faDownload} /> {t("Save {stream}", { stream })}</Button>)}</div> : null}
     </section>
   );
 }
 
 function WorkbenchLoading(): React.JSX.Element {
-  return <section className="flex min-h-48 items-center justify-center rounded-2xl bg-surface" aria-label="Loading execution workbench"><Spinner size="sm" /><span className="ml-2 text-sm text-muted">Loading execution capabilities…</span></section>;
+  const t = useExecutionText();
+  return <section className="flex min-h-48 items-center justify-center rounded-2xl bg-surface" aria-label={t("Loading execution workbench")}><Spinner size="sm" /><span className="ml-2 text-sm text-muted">{t("Loading execution capabilities…")}</span></section>;
 }
 
 function WorkbenchError({ error, onRetry }: { error: string; onRetry: () => void }): React.JSX.Element {
-  return <section className="rounded-2xl bg-surface p-6"><EmptyState><EmptyState.Header><EmptyState.Media variant="icon"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /></EmptyState.Media><EmptyState.Title>Execution workbench unavailable</EmptyState.Title><EmptyState.Description>{error}</EmptyState.Description></EmptyState.Header><EmptyState.Content><Button variant="outline" onPress={onRetry}>Retry</Button></EmptyState.Content></EmptyState></section>;
+  const t = useExecutionText();
+  return <section className="rounded-2xl bg-surface p-6"><EmptyState><EmptyState.Header><EmptyState.Media variant="icon"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /></EmptyState.Media><EmptyState.Title>{t("Execution workbench unavailable")}</EmptyState.Title><EmptyState.Description>{t(error)}</EmptyState.Description></EmptyState.Header><EmptyState.Content><Button variant="outline" onPress={onRetry}>{t("Retry")}</Button></EmptyState.Content></EmptyState></section>;
 }
 
 function CategoryEmpty({ category }: { category: string }): React.JSX.Element {
-  return <div className="mt-4 rounded-xl bg-surface-secondary px-4 py-8 text-center"><p className="text-sm font-medium text-foreground">No {category.toLocaleLowerCase()} actions support this target</p><p className="mt-1 text-xs text-muted">The server-issued catalog excludes operations that do not support this mode or platform.</p></div>;
+  const t = useExecutionText();
+  return <div className="mt-4 rounded-xl bg-surface-secondary px-4 py-8 text-center"><p className="text-sm font-medium text-foreground">{t("No actions in {category} support this target", { category })}</p><p className="mt-1 text-xs text-muted">{t("The server-issued catalog excludes operations that do not support this mode or platform.")}</p></div>;
 }
 
 function InlineLoading({ label }: { label: string }): React.JSX.Element {
@@ -1209,15 +1249,15 @@ function uniqueBy<T>(values: T[], key: (value: T) => string): T[] {
   return [...new Map(values.map((value) => [key(value), value])).values()];
 }
 
-function executionResultTitle(state: ExecutionResultState): string {
+function executionResultTitle(state: ExecutionResultState, t: ExecutionTranslator): string {
   switch (state) {
-    case "completed": return "Completed";
-    case "submitted": return "Submitted";
-    case "partial": return "Partial";
-    case "failed": return "Failed";
-    case "canceled": return "Canceled";
-    case "outcome-unknown": return "Outcome unknown";
-    case "target-disappeared": return "Target disappeared";
+    case "completed": return t("Completed");
+    case "submitted": return t("Submitted");
+    case "partial": return t("Partial");
+    case "failed": return t("Failed");
+    case "canceled": return t("Canceled");
+    case "outcome-unknown": return t("Outcome unknown");
+    case "target-disappeared": return t("Target disappeared");
   }
 }
 
@@ -1228,10 +1268,11 @@ function resultStateColor(state: ExecutionResultState): "default" | "success" | 
   return "default";
 }
 
-function formatBytes(value: number): string {
-  if (value < 1_024) return `${value} B`;
-  if (value < 1_048_576) return `${(value / 1_024).toFixed(1)} KiB`;
-  return `${(value / 1_048_576).toFixed(1)} MiB`;
+function formatBytes(value: number, language: string): string {
+  if (value < 1_024) return `${new Intl.NumberFormat(language).format(value)} B`;
+  const number = new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (value < 1_048_576) return `${number.format(value / 1_024)} KiB`;
+  return `${number.format(value / 1_048_576)} MiB`;
 }
 
 function errorMessage(error: unknown): string {

@@ -3,6 +3,8 @@ import { Toast, toast } from "@heroui/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RdpFileTransferProgress, RdpTab } from "../../../../shared/rdp-contracts";
 import { RdpFileTransferToasts } from "./RdpFileTransferToasts";
+import { ApplicationLocaleProvider } from "../../i18n/ApplicationLocaleProvider";
+import type { ApplicationLanguage } from "../../../../shared/application-settings-contracts";
 
 const progress: RdpFileTransferProgress = { id: "copy-1", direction: "receive", phase: "preparing", transferredBytes: 0, totalBytes: 0, completedFiles: 0, totalFiles: 0 };
 const tab: RdpTab = { id: "office", attempt: 1, label: "Office", host: "office.test", port: 3389, username: "operator", domain: "",
@@ -16,8 +18,8 @@ afterAll(() => { vi.unstubAllGlobals(); Reflect.deleteProperty(Element.prototype
 beforeEach(() => toast.clear());
 afterEach(() => { cleanup(); toast.clear(); });
 
-function content(tabs: readonly RdpTab[]): React.JSX.Element {
-  return <><RdpFileTransferToasts tabs={tabs} /><Toast.Provider maxVisibleToasts={4} placement="bottom" /></>;
+function content(tabs: readonly RdpTab[], language: ApplicationLanguage = "en"): React.JSX.Element {
+  return <><ApplicationLocaleProvider language={language}><RdpFileTransferToasts tabs={tabs} /></ApplicationLocaleProvider><Toast.Provider maxVisibleToasts={4} placement="bottom" /></>;
 }
 
 function update(phase: RdpFileTransferProgress["phase"], changed: Partial<RdpFileTransferProgress> = {}): RdpTab {
@@ -25,6 +27,17 @@ function update(phase: RdpFileTransferProgress["phase"], changed: Partial<RdpFil
 }
 
 describe("RDP file transfer toasts", () => {
+  it("updates a visible transfer notice when the language changes", async () => {
+    const view = render(content([tab], "pt-BR"));
+    const heading = await screen.findByText("Recebendo arquivos");
+    const toastId = toast.getQueue().visibleToasts[0]!.key;
+    view.rerender(content([tab], "de"));
+    expect(await screen.findByText("Dateien werden empfangen")).toBeInTheDocument();
+    expect(toast.getQueue().visibleToasts[0]!.key).toBe(toastId);
+    expect(screen.queryByText("Recebendo arquivos")).not.toBeInTheDocument();
+    expect(heading.closest('[data-slot="toast"]')).toBeInTheDocument();
+  });
+
   it("keeps one toast while preparation becomes progress and completion", async () => {
     const view = render(content([tab]));
     const heading = await screen.findByText("Receiving files", { exact: true });

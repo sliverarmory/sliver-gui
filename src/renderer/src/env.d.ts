@@ -2,6 +2,8 @@ import type { GhosttySettingsAPI } from "../../shared/ghostty-settings-contracts
 import type { BeagleAPI } from "../../shared/beagle-contracts";
 import type { ArmoryAPI } from "../../shared/armory-contracts";
 import type { CloudDeploymentAPI } from "../../shared/cloud-deployment-ipc";
+import type { LocalDeploymentAPI } from "../../shared/local-deployment-contracts";
+import type { DeploymentManagerAPI } from "../../shared/deployment-manager-contracts";
 import type { ApplicationContextMenuAPI } from "../../shared/application-context-menu-contracts";
 import type { ApplicationZoomAPI } from "../../shared/application-zoom-contracts";
 import type { SliverDesktopAPI } from "../../shared/contracts";
@@ -16,6 +18,8 @@ declare global {
     applicationContextMenu: ApplicationContextMenuAPI;
     applicationZoom: ApplicationZoomAPI;
     cloudDeployment?: CloudDeploymentAPI;
+    localDeployment?: LocalDeploymentAPI;
+    deploymentManager?: DeploymentManagerAPI;
     network?: NetworkForwardingAPI;
     textEditor?: TextEditorAPI;
     rdp?: RdpWindowAPI;

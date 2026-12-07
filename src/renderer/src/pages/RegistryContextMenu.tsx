@@ -2,6 +2,9 @@ import { useState, type ReactNode } from "react";
 import { faFolderPlus, faPen, faTrash } from "@fortawesome/free-solid-svg-icons";
 
 import type { SessionRegistryHive } from "../../../shared/session-contracts";
+import { useApplicationLanguage } from "../i18n/ApplicationLocaleProvider";
+import { sessionCommonText } from "../i18n/session-common-copy";
+import { sessionWorkbenchText } from "../i18n/session-workbench-copy";
 import {
   useApplicationContextMenuScope,
   type ApplicationContextMenuAction,
@@ -35,6 +38,7 @@ export function RegistryContextMenu({
   disabled,
   onAction,
 }: RegistryContextMenuProps): React.JSX.Element {
+  const language = useApplicationLanguage();
   const [context, setContext] = useState<CapturedRegistryContext>();
   const actions: ApplicationContextMenuAction[] = [];
   if (context) {
@@ -42,7 +46,7 @@ export function RegistryContextMenu({
     if (target.kind === "value") {
       actions.push({
         id: "modify-value",
-        label: "Modify value",
+        label: sessionCommonText(language, "modifyValue"),
         icon: faPen,
         isDisabled: disabled,
         onAction: () => capturedAction(target, "modify-value"),
@@ -50,13 +54,13 @@ export function RegistryContextMenu({
     }
     actions.push({
       id: "create-key",
-      label: "Create key",
+      label: sessionCommonText(language, "createKey"),
       icon: faFolderPlus,
       isDisabled: disabled,
       onAction: () => capturedAction(target, "create-key"),
     }, {
       id: "write-value",
-      label: "Write value",
+      label: sessionCommonText(language, "writeValue"),
       icon: faPen,
       isDisabled: disabled,
       onAction: () => capturedAction(target, "write-value"),
@@ -64,7 +68,7 @@ export function RegistryContextMenu({
     if (target.kind === "key" && target.path) {
       actions.push({
         id: "delete-key",
-        label: "Delete key",
+        label: sessionCommonText(language, "deleteKey"),
         icon: faTrash,
         isDisabled: disabled,
         separatorBefore: true,
@@ -89,12 +93,12 @@ export function RegistryContextMenu({
           target = { kind: "key", hive: keyHive, path: keyPath };
         } else {
           const valueRow = element?.closest<HTMLElement>('[role="row"][data-key]');
-          const grid = valueRow?.closest<HTMLElement>('[aria-label^="Registry values in "]');
+          const grid = valueRow?.closest<HTMLElement>('[role="grid"]');
           const rowKey = valueRow?.dataset["key"];
           const name = valueNames.find((value) => `value:${value}` === rowKey);
           if (
             grid && event.currentTarget.contains(grid) &&
-            grid.getAttribute("aria-label") === `Registry values in ${hive} ${path}` &&
+            grid.getAttribute("aria-label") === sessionWorkbenchText(language, "registryValuesIn", { hive, path }) &&
             name !== undefined
           ) {
             target = { kind: "value", hive, path, key: name };

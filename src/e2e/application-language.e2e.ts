@@ -23,7 +23,7 @@ test("application follows system language and preserves explicit changes across 
       `--managed-config-directory=${join(root, "managed")}`,
       `--user-data-directory=${join(root, "user-data")}`,
       `--console-client-root-directory=${join(root, "client")}`,
-      "--preferred-system-languages=de-DE,fr-CA,es-MX",
+      "--preferred-system-languages=pt-PT,fr-CA,es-MX",
     ],
     cwd: repositoryRoot,
     bypassCSP: false,
@@ -43,15 +43,15 @@ test("application follows system language and preserves explicit changes across 
     ]);
     await dismissConnectionPicker(secondWindow);
     await secondWindow.locator("html[lang=fr]").waitFor();
-    await page.getByRole("button", { name: /Langue de l’application/u }).click();
+    await page.getByRole("button", { name: /Langue$/u }).click();
     assert.deepEqual(await page.getByRole("option").allTextContents(),
-      ["Langue du système", "English", "Español", "Français", "日本語", "Українська"]);
+      ["Langue du système", "English", "Deutsch", "Español", "Français", "日本語", "Português (Brasil)", "Українська"]);
     assert.equal(await page.getByRole("option", { name: "Langue du système" }).getAttribute("aria-selected"), "true");
     await page.getByRole("option", { name: "Español" }).click();
     const locales = [
-      { language: "es", heading: "Configuración", selector: /Idioma de la aplicación/u, next: "Français" },
-      { language: "fr", heading: "Paramètres", selector: /Langue de l’application/u, next: "Українська" },
-      { language: "uk", heading: "Налаштування", selector: /Мова інтерфейсу/u, next: "日本語" },
+      { language: "es", heading: "Configuración", selector: /Idioma$/u, next: "Français" },
+      { language: "fr", heading: "Paramètres", selector: /Langue$/u, next: "Українська" },
+      { language: "uk", heading: "Налаштування", selector: /Мова$/u, next: "日本語" },
     ];
     for (const { language, heading, selector, next } of locales) {
       await expectLanguage(page, language, heading);
@@ -63,10 +63,18 @@ test("application follows system language and preserves explicit changes across 
     await secondWindow.locator("html[lang=ja]").waitFor();
     await secondWindow.getByRole("button", { name: /コマンドパレット/u }).click();
     const palette = secondWindow.getByRole("dialog", { name: /コマンドパレット/u });
-    await palette.getByRole("searchbox", { name: /検索/u }).fill("表示言語");
+    await palette.getByRole("searchbox", { name: /検索/u }).fill("言語");
     await palette.getByRole("menuitem", { name: /^設定/u }).click();
     await expectLanguage(secondWindow, "ja", "設定");
-    await secondWindow.getByRole("button", { name: /表示言語/u }).click();
+    await secondWindow.getByRole("button", { name: /言語/u }).click();
+    await secondWindow.getByRole("option", { name: "Deutsch" }).click();
+    await expectLanguage(secondWindow, "de", "Einstellungen");
+    await page.locator("html[lang=de]").waitFor();
+    await secondWindow.getByRole("button", { name: /Sprache$/u }).click();
+    await secondWindow.getByRole("option", { name: "Português (Brasil)" }).click();
+    await expectLanguage(secondWindow, "pt-BR", "Configurações");
+    await page.locator('html[lang="pt-BR"]').waitFor();
+    await secondWindow.getByRole("button", { name: /Idioma$/u }).click();
     await secondWindow.getByRole("option", { name: "English" }).click();
     await expectLanguage(secondWindow, "en", "Settings");
     await expectLanguage(page, "en", "Settings");
@@ -78,7 +86,7 @@ test("application follows system language and preserves explicit changes across 
     await dismissConnectionPicker(reopened);
     await openSettings(reopened, "Application menu, offline", "Settings");
     await expectLanguage(reopened, "en", "Settings");
-    await reopened.getByRole("button", { name: /Application language/u }).click();
+    await reopened.getByRole("button", { name: /Language$/u }).click();
     assert.equal(await reopened.getByRole("option", { name: "English" }).getAttribute("aria-selected"), "true");
     await reopened.getByRole("option", { name: "System language" }).click();
     await expectLanguage(reopened, "fr", "Paramètres");
@@ -93,7 +101,7 @@ test("application follows system language and preserves explicit changes across 
 
 async function dismissConnectionPicker(page: Page): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const picker = page.getByRole("dialog", { name: "Saved configurations" });
+  const picker = page.getByRole("dialog").first();
   await picker.waitFor();
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });

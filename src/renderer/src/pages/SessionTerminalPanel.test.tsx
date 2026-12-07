@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deferred } from "../../../tests/renderer-test-helpers";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const shellMocks = vi.hoisted(() => ({
   open: vi.fn(),
@@ -173,6 +174,25 @@ const resourceId = "r".repeat(43);
 const attachmentToken = "t".repeat(43);
 
 describe("SessionTerminalPanel", () => {
+  it("updates German and Brazilian Portuguese terminal labels without reloading streams", async () => {
+    const api = installAPI({
+      getTerminalRuntime: async () => runtimeResult(),
+      listSessionShells: async () => ({ ok: true, value: inventory([]) }),
+    });
+    const panel = (language: "de" | "pt-BR") => (
+      <ApplicationLocaleProvider language={language}>
+        <SessionTerminalPanel route={route} session={session} />
+      </ApplicationLocaleProvider>
+    );
+    const view = render(panel("de"));
+    expect(await screen.findByText("Keine verwalteten Shells")).toBeInTheDocument();
+    expect(screen.getByText("Keine Shell ausgewählt")).toBeInTheDocument();
+    const calls = api.listSessionShells.mock.calls.length;
+    view.rerender(panel("pt-BR"));
+    expect(screen.getByText("Nenhum shell gerenciado")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Novo shell" }).length).toBeGreaterThan(0);
+    expect(api.listSessionShells).toHaveBeenCalledTimes(calls);
+  });
   it("renders explicit loading and empty states after verifying the runtime", async () => {
     const runtime = deferred<unknown>();
     const shells = deferred<unknown>();

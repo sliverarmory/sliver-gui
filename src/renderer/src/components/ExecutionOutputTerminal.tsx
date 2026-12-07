@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../../shared/application-settings-contracts";
 import { escapeTerminalOutput } from "../../../shared/terminal-output";
 import type { TerminalRuntimeAsset } from "../../../shared/stream-contracts";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { terminalCommonCopy } from "../i18n/terminal-common-copy";
 import { useApplicationSettings } from "./ApplicationSettingsProvider";
 import { applicationTerminalAppearance } from "./application-terminal-appearance";
 import {
@@ -30,6 +32,7 @@ export function ExecutionOutputTerminal({
   resetKey,
   className,
 }: ExecutionOutputTerminalProps): React.JSX.Element {
+  const copy = useLocalizedCopy(terminalCommonCopy);
   const settings = useApplicationSettings();
   const [runtime, setRuntime] = useState<TerminalRuntimeAsset>();
   const [error, setError] = useState<string>();
@@ -48,23 +51,23 @@ export function ExecutionOutputTerminal({
     const prefix = bytes.subarray(0, ACCESSIBLE_TRANSCRIPT_BYTES);
     const text = escapeTerminalOutput(new TextDecoder().decode(prefix));
     return bytes.byteLength > ACCESSIBLE_TRANSCRIPT_BYTES
-      ? `${text}\n[Accessible transcript limited to the first 64 KiB.]`
+      ? `${text}\n[${copy.accessibleTranscriptLimit}]`
       : text;
-  }, [bytes]);
+  }, [bytes, copy.accessibleTranscriptLimit]);
 
   useEffect(() => {
     let active = true;
     void window.sliver.getTerminalRuntime().then((result) => {
       if (!active) return;
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "Terminal runtime unavailable");
+        throw new Error(result.error ?? copy.runtimeUnavailable);
       }
       setRuntime(result.value);
     }).catch((reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : "Terminal runtime unavailable");
+      if (active) setError(reason instanceof Error ? reason.message : copy.runtimeUnavailable);
     });
     return () => { active = false; };
-  }, []);
+  }, [copy.runtimeUnavailable]);
 
   useEffect(() => { transport.update(bytes); }, [bytes, transport]);
   useEffect(() => () => transport.clear(), [transport]);
@@ -73,7 +76,7 @@ export function ExecutionOutputTerminal({
     <div className={["relative flex h-full min-h-0 flex-col", className].filter(Boolean).join(" ")}>
       {bytes.byteLength > MAX_DISPLAY_BYTES ? (
         <p className="mb-2 text-xs text-warning" role="note">
-          Terminal display is limited to the first 2 MiB of output.
+          {copy.displayLimit}
         </p>
       ) : null}
       {error ? (
@@ -83,7 +86,7 @@ export function ExecutionOutputTerminal({
           <GhosttyTerminal
             key={resetKey}
             appearance={appearance}
-            ariaLabel="Execution output terminal"
+            ariaLabel={copy.executionOutputTerminal}
             className="min-h-0 flex-1 w-full overflow-hidden rounded-lg border border-default"
             disableInput
             enableClipboard
@@ -94,9 +97,9 @@ export function ExecutionOutputTerminal({
           />
         </div>
       ) : (
-        <p role="status" className="p-4 text-sm text-muted">Loading output terminal…</p>
+        <p role="status" className="p-4 text-sm text-muted">{copy.loadingOutputTerminal}</p>
       )}
-      <pre className="sr-only" aria-label="Execution output transcript">{transcript}</pre>
+      <pre className="sr-only" aria-label={copy.executionOutputTranscript}>{transcript}</pre>
     </div>
   );
 }

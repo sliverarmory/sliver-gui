@@ -114,6 +114,30 @@ import type {
   RevealCredentialSecretInput,
 } from "./operator-data-contracts.js";
 import type {
+  CrackBenchmarkSummary,
+  CrackCredentialPreview,
+  CrackCredentialSelection,
+  CrackDataKind,
+  CrackExecutionResult,
+  CrackFileAddInput,
+  CrackFileAddResult,
+  CrackFileCatalog,
+  CrackFileKind,
+  CrackFileRemoveInput,
+  CrackFileUploadProgress,
+  CrackJobControlInput,
+  CrackJobDetail,
+  CrackJobSummary,
+  CrackKeyboardMappingSelection,
+  CrackResultReveal,
+  CrackResultClipboardResult,
+  CrackResultRevealInput,
+  CrackRunInput,
+  CrackStationSummary,
+  CrackTopSnapshot,
+  CrackTimeoutInput,
+} from "./crack-contracts.js";
+import type {
   ImportWebsiteFilesInput, ListWebsitesInput, OpenWebsiteTextEditorInput, SaveWebsiteTextInput, UpdateWebsiteContentTypeInput,
   WebsiteCatalogPage, WebsiteContentDetail, WebsiteContentInput, WebsiteDetail, WebsiteExportResult, WebsiteNameInput, WebsiteRenderedPreview, WebsiteUploadProgress,
 } from "./website-contracts.js";
@@ -130,6 +154,7 @@ export const IPC_INVOKE = {
   listLocalNetworkInterfaces: "sliver:network-interfaces:list-local",
   openWindow: "sliver:window:open",
   openCloudDeploymentWindow: "sliver:window:open-cloud-deployment",
+  openLocalDeploymentWindow: "sliver:window:open-local-deployment",
   openRdpWindow: "sliver:window:open-rdp",
   openTargetRdpWindow: "sliver:window:open-target-rdp",
   copyManagedServerSshCommand: "sliver:managed-server:copy-ssh-command",
@@ -191,6 +216,21 @@ export const IPC_INVOKE = {
   deleteCredential: "sliver:credential:delete",
   copyCredentialSecret: "sliver:credential:copy-secret",
   clearCredentialClipboard: "sliver:credential:clear-clipboard",
+  previewCrackCredentials: "sliver:crack:preview-credentials",
+  executeCrack: "sliver:crack:execute",
+  listCrackJobs: "sliver:crack:jobs",
+  getCrackJob: "sliver:crack:job",
+  controlCrackJob: "sliver:crack:job-control",
+  getCrackTop: "sliver:crack:top",
+  listCrackStations: "sliver:crack:stations",
+  listCrackBenchmarks: "sliver:crack:benchmarks",
+  listCrackFiles: "sliver:crack:files",
+  addCrackFile: "sliver:crack:file-add",
+  cancelCrackFileUpload: "sliver:crack:file-upload-cancel",
+  removeCrackFile: "sliver:crack:file-remove",
+  revealCrackResult: "sliver:crack:result-reveal",
+  copyCrackResult: "sliver:crack:result-copy",
+  selectCrackKeyboardMapping: "sliver:crack:keyboard-mapping:select",
   listTargets: "sliver:target:list",
   selectTarget: "sliver:target:select",
   backgroundTarget: "sliver:target:background",
@@ -271,6 +311,8 @@ export const IPC_EVENTS = {
   beaconTasksInvalidated: "sliver:beacon-task:invalidated",
   sessionShellsChanged: "sliver:session-shell:changed",
   releaseDownloadChanged: "sliver:release-download:changed",
+  crackFileUploadProgress: "sliver:crack:file-upload-progress",
+  crackDataChanged: "sliver:crack:data-changed",
   applicationUpdateChanged: "sliver:application-update:changed",
   applicationSettingsChanged: "sliver:application-settings:changed",
   applicationIconChanged: "sliver:application-icon:changed",
@@ -884,6 +926,10 @@ export type IpcInvokeContract = CompleteIpcInvokeContract<{
     args: [request?: CloudDeploymentNavigationRequest];
     result: OperationResult;
   };
+  [IPC.openLocalDeploymentWindow]: {
+    args: [];
+    result: OperationResult;
+  };
   [IPC.openRdpWindow]: {
     args: [];
     result: OperationResult;
@@ -1089,6 +1135,27 @@ export type IpcInvokeContract = CompleteIpcInvokeContract<{
     args: [];
     result: OperationResult;
   };
+  [IPC.previewCrackCredentials]: {
+    args: [input: CrackCredentialSelection];
+    result: OperationResult<CrackCredentialPreview>;
+  };
+  [IPC.executeCrack]: {
+    args: [input: CrackRunInput];
+    result: OperationResult<CrackExecutionResult>;
+  };
+  [IPC.listCrackJobs]: { args: [input?: CrackTimeoutInput]; result: OperationResult<CrackJobSummary[]> };
+  [IPC.getCrackJob]: { args: [id: string, input?: CrackTimeoutInput]; result: OperationResult<CrackJobDetail> };
+  [IPC.controlCrackJob]: { args: [input: CrackJobControlInput]; result: OperationResult<CrackJobSummary | undefined> };
+  [IPC.getCrackTop]: { args: []; result: OperationResult<CrackTopSnapshot> };
+  [IPC.listCrackStations]: { args: []; result: OperationResult<CrackStationSummary[]> };
+  [IPC.listCrackBenchmarks]: { args: [input: { all?: boolean }]; result: OperationResult<CrackBenchmarkSummary[]> };
+  [IPC.listCrackFiles]: { args: [kind: CrackFileKind]; result: OperationResult<CrackFileCatalog> };
+  [IPC.addCrackFile]: { args: [input: CrackFileAddInput]; result: OperationResult<CrackFileAddResult> };
+  [IPC.cancelCrackFileUpload]: { args: []; result: OperationResult };
+  [IPC.removeCrackFile]: { args: [input: CrackFileRemoveInput]; result: OperationResult };
+  [IPC.revealCrackResult]: { args: [input: CrackResultRevealInput]; result: OperationResult<CrackResultReveal> };
+  [IPC.copyCrackResult]: { args: [input: CrackResultRevealInput]; result: OperationResult<CrackResultClipboardResult> };
+  [IPC.selectCrackKeyboardMapping]: { args: []; result: OperationResult<CrackKeyboardMappingSelection | null> };
   [IPC.listTargets]: {
     args: [request: TargetCatalogPageRequest];
     result: OperationResult<TargetCatalogPage>;
@@ -1298,6 +1365,8 @@ export type SliverDesktopAPI = SliverDesktopInvokeAPI & {
   onBeaconTasksInvalidated: (listener: (target: TargetRef) => void) => () => void;
   onSessionShellsChanged: (listener: (preferredResourceId?: string) => void) => () => void;
   onReleaseDownloadChanged: (listener: (event: SliverReleaseDownloadEvent) => void) => () => void;
+  onCrackFileUploadProgress: (listener: (event: CrackFileUploadProgress) => void) => () => void;
+  onCrackDataChanged: (listener: (kind: CrackDataKind) => void) => () => void;
   onApplicationUpdateChanged: (listener: (state: ApplicationUpdateState) => void) => () => void;
   onApplicationSettingsChanged: (listener: (state: ApplicationSettingsState) => void) => () => void;
   onApplicationIconChanged: (listener: (icon: ResolvedApplicationIcon) => void) => () => void;
@@ -1344,6 +1413,8 @@ export const SLIVER_DESKTOP_NON_INVOKE_API_KEYS = defineSliverDesktopNonInvokeAP
   "onBeaconTasksInvalidated",
   "onSessionShellsChanged",
   "onReleaseDownloadChanged",
+  "onCrackFileUploadProgress",
+  "onCrackDataChanged",
   "onApplicationUpdateChanged",
   "onApplicationSettingsChanged",
   "onApplicationIconChanged",

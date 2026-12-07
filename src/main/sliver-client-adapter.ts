@@ -172,6 +172,17 @@ export type SliverClientAdapter = Pick<
   getPivotGraph?(): Promise<clientpb.PivotGraph>;
   getExternalBuilders?(): Promise<clientpb.Builders>;
   getCrackstations?(): Promise<clientpb.Crackstations>;
+  crack?(command: clientpb.CrackCommand, timeoutSeconds: number): Promise<clientpb.CrackResponse>;
+  crackJobs?(timeoutSeconds?: number): Promise<clientpb.CrackJobs>;
+  crackJobById?(id: string, timeoutSeconds?: number): Promise<clientpb.CrackJob>;
+  crackJobControl?(action: "cancel" | "pause" | "resume" | "remove", id: string): Promise<clientpb.CrackJob | undefined>;
+  crackTop?(): Promise<clientpb.CrackTopSnapshot>;
+  crackstationBenchmarks?(): Promise<clientpb.CrackBenchmarkSnapshots>;
+  crackFilesList?(type: clientpb.CrackFileType): Promise<clientpb.CrackFiles>;
+  crackFileCreate?(file: clientpb.CrackFile): Promise<clientpb.CrackFile>;
+  crackFileChunkUpload?(chunk: clientpb.CrackFileChunk): Promise<void>;
+  crackFileComplete?(file: clientpb.CrackFile): Promise<void>;
+  crackFileDelete?(file: clientpb.CrackFile): Promise<void>;
   pwdBeacon(beaconId: string, timeoutSeconds: number): Promise<sliverpb.Pwd>;
   lsBeacon(beaconId: string, path: string, timeoutSeconds: number): Promise<sliverpb.Ls>;
   psBeacon(beaconId: string, fullInfo: boolean, timeoutSeconds: number): Promise<sliverpb.Ps>;
@@ -494,6 +505,30 @@ export function adaptSliverClient(client: SliverClient): SliverClientAdapter {
     getPivotGraph: () => withTimeoutSignal(10, (signal) => client.rpc.pivotGraph({}, { signal })),
     getExternalBuilders: () => withTimeoutSignal(10, (signal) => client.rpc.builders({}, { signal })),
     getCrackstations: () => withTimeoutSignal(10, (signal) => client.rpc.crackstations({}, { signal })),
+    crack: (command: clientpb.CrackCommand, timeoutSeconds: number) => withTimeoutSignal(timeoutSeconds, (signal) => client.rpc.crack(command, { signal })),
+    crackJobs: (timeoutSeconds = 10) => withTimeoutSignal(timeoutSeconds, (signal) => client.rpc.crackJobs({}, { signal })),
+    crackJobById: (id: string, timeoutSeconds = 15) => withTimeoutSignal(timeoutSeconds, (signal) => client.rpc.crackJobByID({ ID: id }, { signal })),
+    crackJobControl: async (action: "cancel" | "pause" | "resume" | "remove", id: string) => {
+      const request = { ID: id };
+      if (action === "cancel") return withTimeoutSignal(15, (signal) => client.rpc.crackJobCancel(request, { signal }));
+      if (action === "pause") return withTimeoutSignal(15, (signal) => client.rpc.crackJobPause(request, { signal }));
+      if (action === "resume") return withTimeoutSignal(15, (signal) => client.rpc.crackJobResume(request, { signal }));
+      await withTimeoutSignal(15, (signal) => client.rpc.crackJobDelete(request, { signal }));
+      return undefined;
+    },
+    crackTop: () => withTimeoutSignal(10, (signal) => client.rpc.crackTop({}, { signal })),
+    crackstationBenchmarks: () => withTimeoutSignal(10, (signal) => client.rpc.crackstationBenchmarks({}, { signal })),
+    crackFilesList: (type: clientpb.CrackFileType) => withTimeoutSignal(10, (signal) => client.rpc.crackFilesList({ Type: type }, { signal })),
+    crackFileCreate: (file: clientpb.CrackFile) => withTimeoutSignal(20, (signal) => client.rpc.crackFileCreate(file, { signal })),
+    crackFileChunkUpload: async (chunk: clientpb.CrackFileChunk) => {
+      await withTimeoutSignal(30, (signal) => client.rpc.crackFileChunkUpload(chunk, { signal }));
+    },
+    crackFileComplete: async (file: clientpb.CrackFile) => {
+      await withTimeoutSignal(60, (signal) => client.rpc.crackFileComplete(file, { signal }));
+    },
+    crackFileDelete: async (file: clientpb.CrackFile) => {
+      await withTimeoutSignal(15, (signal) => client.rpc.crackFileDelete(file, { signal }));
+    },
     pwdBeacon: (beaconId: string, timeoutSeconds: number) =>
       client.interactBeacon(beaconId).pwd(timeoutSeconds),
     // InteractiveBeacon.lsTask intentionally exposes only {id, wait}; it

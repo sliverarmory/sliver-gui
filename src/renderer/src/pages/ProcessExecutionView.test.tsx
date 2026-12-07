@@ -7,6 +7,7 @@ import { useRendererTestEnvironment } from "../../../tests/renderer-test-helpers
 import type { ExecutionActionDraft, ExecutionCapability, ProcessExecutionRecord } from "../../../shared/execution-contracts";
 import type { SessionSummary } from "../../../shared/target-contracts";
 import { renderWithApplicationContextMenu as render } from "../application-context-menu-test-utils";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { ProcessExecutionView } from "./ProcessExecutionView";
 
 vi.mock("../components/ExecutionOutputTerminal", () => ({
@@ -40,14 +41,14 @@ const completed: ProcessExecutionRecord = {
   stdout: { data: new TextEncoder().encode("hello\n"), truncated: false },
 };
 
-function renderView(history: readonly ProcessExecutionRecord[] = [], selectedId: string | null = null): {
+function renderView(history: readonly ProcessExecutionRecord[] = [], selectedId: string | null = null, language: "en" | "de" | "pt-BR" = "en"): {
   onPrepare: ReturnType<typeof vi.fn<(draft: ExecutionActionDraft) => Promise<void>>>;
   onClear: ReturnType<typeof vi.fn<(id: string) => void>>;
 } {
   const onPrepare = vi.fn(async (_draft: ExecutionActionDraft) => undefined);
   const onClear = vi.fn<(id: string) => void>();
   render(
-    <ProcessExecutionView
+    <ApplicationLocaleProvider language={language}><ProcessExecutionView
       capability={capability}
       target={target}
       isPreparing={false}
@@ -64,12 +65,22 @@ function renderView(history: readonly ProcessExecutionRecord[] = [], selectedId:
       onRefresh={vi.fn()}
       onSave={vi.fn()}
       onAddToLoot={vi.fn()}
-    />,
+    /></ApplicationLocaleProvider>,
   );
   return { onPrepare, onClear };
 }
 
 describe("Process execution actions", () => {
+  it("shows process execution copy in German and Brazilian Portuguese", () => {
+    renderView([], null, "de");
+    expect(screen.getByRole("heading", { name: "Unterprozess ausführen" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Inhalt der Prozessausführung" })).toBeInTheDocument();
+    cleanup();
+
+    renderView([], null, "pt-BR");
+    expect(screen.getByRole("heading", { name: "Executar subprocesso" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Conteúdo da execução de processos" })).toBeInTheDocument();
+  });
   it("prepares an execution from the composer action", async () => {
     const user = userEvent.setup();
     const { onPrepare } = renderView();

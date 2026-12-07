@@ -75,6 +75,7 @@ class FakeAws {
   serverPresent = true;
   serverAvailabilityZone = "us-west-2a";
   failCommand: string | null = null;
+  securityGroupDependencyFailures = 0;
   strictNotFound = false;
 
   readonly ec2: AwsAlbClientLike = {
@@ -127,7 +128,14 @@ class FakeAws {
         : [...this.rules.values()].filter((rule) => rule["GroupId"] === input.Filters.find((filter: any) => filter.Name === "group-id")?.Values[0] &&
           (rule["Tags"] as Tag[]).some((tag) => tag.Key === "SliverGUID" && tag.Value === input.Filters.find((filter: any) => filter.Name === "tag:SliverGUID")?.Values[0])) };
       case "RevokeSecurityGroupIngressCommand": input.SecurityGroupRuleIds.forEach((id: string) => this.rules.delete(id)); return {};
-      case "DeleteSecurityGroupCommand": this.groups.delete(input.GroupId); return {};
+      case "DeleteSecurityGroupCommand": {
+        if (this.securityGroupDependencyFailures > 0) {
+          this.securityGroupDependencyFailures -= 1;
+          throw Object.assign(new Error(`resource ${input.GroupId} has a dependent object`), { name: "DependencyViolation" });
+        }
+        this.groups.delete(input.GroupId);
+        return {};
+      }
       case "CreateTargetGroupCommand": {
         this.targetGroup = { TargetGroupArn: targetGroupArn, VpcId: input.VpcId, Port: input.Port, Protocol: input.Protocol, TargetType: input.TargetType };
         this.elbTags.set(targetGroupArn, input.Tags);
@@ -179,7 +187,12 @@ class FakeAws {
 }
 
 function provider(fake: FakeAws): AwsAlbRedirectorProvider {
-  return new AwsAlbRedirectorProvider({ region, credentials }, { ec2ClientFactory: () => fake.ec2, elbClientFactory: () => fake.elb, waiters });
+  return new AwsAlbRedirectorProvider({ region, credentials }, {
+    ec2ClientFactory: () => fake.ec2,
+    elbClientFactory: () => fake.elb,
+    waiters,
+    retryDelay: async () => undefined,
+  });
 }
 
 describe("AWS ALB redirector provider", () => {
@@ -229,6 +242,55 @@ describe("AWS ALB redirector provider", () => {
     expect(fake.subnets.has(serverSubnetId)).toBe(true);
     expect(fake.subnets.has(otherSubnetId)).toBe(true);
     expect(fake.commands.filter((command) => command.name === "DeleteSubnetCommand")).toHaveLength(0);
+  });
+
+  it("waits out a transient ALB security group dependency during teardown", async () => {
+    const fake = new FakeAws();
+    const resource = await provider(fake).create(baseInput);
+    fake.securityGroupDependencyFailures = 1;
+
+    await expect(provider(fake).destroy(resource)).resolves.toBeUndefined();
+
+    expect(fake.commands.filter(({ name }) => name === "DeleteSecurityGroupCommand")).toHaveLength(2);
+    expect(fake.loadBalancer).toBeNull();
+    expect(fake.targetGroup).toBeNull();
+    expect(fake.groups.has(albSecurityGroupId)).toBe(false);
+    expect(fake.rules.has(resource.serverIngressRuleId)).toBe(false);
+    expect(fake.subnets.has(createdSubnetId)).toBe(false);
+    expect(fake.groups.has(serverSecurityGroupId)).toBe(true);
+    expect(fake.subnets.has(serverSubnetId)).toBe(true);
+  });
+
+  it("stops retrying a persistent ALB security group dependency and remains resumable", async () => {
+    const fake = new FakeAws();
+    const resource = await provider(fake).create(baseInput);
+    fake.securityGroupDependencyFailures = 100;
+
+    await expect(provider(fake).destroy(resource)).rejects.toMatchObject({ name: "DependencyViolation" });
+
+    const deleteAttempts = fake.commands.filter(({ name }) => name === "DeleteSecurityGroupCommand").length;
+    expect(deleteAttempts).toBeGreaterThan(1);
+    expect(deleteAttempts).toBeLessThan(100);
+    expect(fake.groups.has(albSecurityGroupId)).toBe(true);
+    expect(fake.groups.has(serverSecurityGroupId)).toBe(true);
+    expect(fake.subnets.has(createdSubnetId)).toBe(true);
+    expect(fake.rules.has(resource.serverIngressRuleId)).toBe(false);
+    fake.securityGroupDependencyFailures = 0;
+    await expect(provider(fake).destroy(resource)).resolves.toBeUndefined();
+    expect(fake.groups.has(albSecurityGroupId)).toBe(false);
+    expect(fake.subnets.has(createdSubnetId)).toBe(false);
+  });
+
+  it("does not retry an unrelated ALB security group deletion error", async () => {
+    const fake = new FakeAws();
+    const resource = await provider(fake).create(baseInput);
+    fake.failCommand = "DeleteSecurityGroupCommand";
+
+    await expect(provider(fake).destroy(resource)).rejects.toThrow(/DeleteSecurityGroupCommand failed/u);
+
+    expect(fake.commands.filter(({ name }) => name === "DeleteSecurityGroupCommand")).toHaveLength(1);
+    expect(fake.groups.has(albSecurityGroupId)).toBe(true);
+    expect(fake.groups.has(serverSecurityGroupId)).toBe(true);
   });
 
   it("refuses to delete a target whose ownership tags were changed before any mutation", async () => {

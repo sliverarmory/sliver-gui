@@ -51,6 +51,7 @@ vi.mock("electron", async () => {
       isVisible = () => this.visible;
       isFullScreen = () => false;
       setFullScreen = vi.fn();
+      setTitle = vi.fn();
       show = () => { this.visible = true; };
       hide = () => { this.visible = false; };
       focus = () => { this.focused = true; };

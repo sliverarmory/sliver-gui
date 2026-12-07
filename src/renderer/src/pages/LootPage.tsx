@@ -47,6 +47,9 @@ import {
   type LootFileTypeFilter,
   type LootSummary,
 } from "../../../shared/operator-data-contracts";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { LOOT_COPY } from "../i18n/loot-copy";
+import { formatMessage } from "../i18n/messages";
 
 interface LootPageProps {
   snapshot: SliverSnapshot;
@@ -66,17 +69,8 @@ const EMPTY_INVENTORY: LootInventoryState = {
   },
 };
 
-const FILE_TYPE_OPTIONS: ReadonlyArray<{ id: LootFileTypeFilter; label: string }> = [
-  { id: "all", label: "All file types" },
-  { id: "text", label: "Text" },
-  { id: "binary", label: "Binary" },
-];
-
-const ADD_FILE_TYPE_OPTIONS: ReadonlyArray<{ id: "auto" | LootFileType; label: string }> = [
-  { id: "auto", label: "Detect automatically" },
-  { id: "text", label: "Text" },
-  { id: "binary", label: "Binary" },
-];
+const FILE_TYPE_OPTIONS: readonly LootFileTypeFilter[] = ["all", "text", "binary"];
+const ADD_FILE_TYPE_OPTIONS: readonly ("auto" | LootFileType)[] = ["auto", "text", "binary"];
 
 interface NativeFileDropItem {
   kind: "file";
@@ -84,6 +78,9 @@ interface NativeFileDropItem {
 }
 
 export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.JSX.Element {
+  const copy = useLocalizedCopy(LOOT_COPY);
+  const language = useApplicationLanguage();
+  const number = new Intl.NumberFormat(language);
   const [query, setQuery] = useState("");
   const [fileType, setFileType] = useState<LootFileTypeFilter>("all");
   const [inventory, setInventory] = useState<LootInventoryState>(EMPTY_INVENTORY);
@@ -172,7 +169,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
       if (!result.ok || !result.value) {
         setInventory((current) => ({
           ...current,
-          error: result.error ?? "The loot inventory could not be loaded.",
+          error: result.error ?? copy.inventoryLoadFailed,
         }));
         return;
       }
@@ -180,13 +177,13 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
       if (!normalizedQuery && fileType === "all") onInventoryTotal?.(result.value.page.total);
     } catch (error) {
       if (request !== listRequestSequence.current || expectedIdentity !== backendIdentityRef.current) return;
-      setInventory((current) => ({ ...current, error: errorMessage(error) }));
+      setInventory((current) => ({ ...current, error: errorMessage(error, copy.requestIncomplete) }));
     } finally {
       if (request === listRequestSequence.current && expectedIdentity === backendIdentityRef.current) {
         setIsLoading(false);
       }
     }
-  }, [fileType, normalizedQuery, onInventoryTotal]);
+  }, [copy, fileType, normalizedQuery, onInventoryTotal]);
 
   useEffect(() => {
     const delay = normalizedQuery ? 180 : 0;
@@ -218,7 +215,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
       if (!result.ok || !result.value) {
         setInventory((current) => ({
           ...current,
-          error: result.error ?? "More loot could not be loaded.",
+          error: result.error ?? copy.moreLoadFailed,
         }));
         return;
       }
@@ -228,13 +225,13 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
       }));
     } catch (error) {
       if (request !== listRequestSequence.current || expectedIdentity !== backendIdentityRef.current) return;
-      setInventory((current) => ({ ...current, error: errorMessage(error) }));
+      setInventory((current) => ({ ...current, error: errorMessage(error, copy.requestIncomplete) }));
     } finally {
       if (request === listRequestSequence.current && expectedIdentity === backendIdentityRef.current) {
         setIsLoadingMore(false);
       }
     }
-  }, [fileType, inventory.page.nextCursor, isLoading, isLoadingMore, normalizedQuery]);
+  }, [copy, fileType, inventory.page.nextCursor, isLoading, isLoadingMore, normalizedQuery]);
 
   const refresh = useCallback(() => setRefreshSequence((current) => current + 1), []);
 
@@ -244,26 +241,26 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
       const result = await window.sliver.addLoot({ name: addName.trim(), fileType: addFileType });
       if (!result.ok || !result.value) {
         if (!/cancel/iu.test(result.error ?? "")) {
-          toast.danger("Could not add loot", { description: result.error });
+          toast.danger(copy.addFailed, { description: result.error });
         }
         return;
       }
-      toast.success("Loot added", { description: displayName(result.value) });
+      toast.success(copy.added, { description: displayName(result.value, copy.unnamedLoot) });
       setIsAddOpen(false);
       setAddName("");
       setAddFileType("auto");
       refresh();
     } catch (error) {
-      toast.danger("Could not add loot", { description: errorMessage(error) });
+      toast.danger(copy.addFailed, { description: errorMessage(error, copy.requestIncomplete) });
     } finally {
       setIsAdding(false);
     }
-  }, [addFileType, addName, refresh]);
+  }, [addFileType, addName, copy, refresh]);
 
   const addDroppedLoot = useCallback(async (items: readonly unknown[]) => {
     if (dropPendingRef.current || isAdding || isAddOpen) return;
     if (items.length !== 1 || !isNativeFileDropItem(items[0])) {
-      toast.danger("Choose one file", { description: "Drop exactly one local file at a time." });
+      toast.danger(copy.chooseOne, { description: copy.dropOne });
       return;
     }
 
@@ -274,28 +271,28 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
       const file = await items[0].getFile();
       if (expectedIdentity !== backendIdentityRef.current) return;
       if (file.size > OPERATOR_DATA_LIMITS.artifactBytes) {
-        toast.danger("File is too large", {
-          description: `Drop a file no larger than ${formatBytes(String(OPERATOR_DATA_LIMITS.artifactBytes))}.`,
+        toast.danger(copy.fileTooLarge, {
+          description: formatMessage(copy.dropSizeLimit, { size: formatBytes(String(OPERATOR_DATA_LIMITS.artifactBytes), copy.unknown) }),
         });
         return;
       }
       const result = await window.sliver.addDroppedLoot(file);
       if (expectedIdentity !== backendIdentityRef.current) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not add loot", { description: result.error });
+        toast.danger(copy.addFailed, { description: result.error });
         return;
       }
-      toast.success("Loot added", { description: displayName(result.value) });
+      toast.success(copy.added, { description: displayName(result.value, copy.unnamedLoot) });
       refresh();
     } catch (error) {
       if (expectedIdentity === backendIdentityRef.current) {
-        toast.danger("Could not add loot", { description: errorMessage(error) });
+        toast.danger(copy.addFailed, { description: errorMessage(error, copy.requestIncomplete) });
       }
     } finally {
       dropPendingRef.current = false;
       setIsDropAdding(false);
     }
-  }, [isAdding, isAddOpen, refresh]);
+  }, [copy, isAdding, isAddOpen, refresh]);
 
   const openDetail = useCallback(async (item: LootSummary) => {
     wipeDetail();
@@ -313,38 +310,38 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
         return;
       }
       if (!result.ok || !result.value) {
-        setDetailError(result.error ?? "The loot preview could not be loaded.");
+        setDetailError(result.error ?? copy.previewLoadFailed);
         return;
       }
       setDetail(result.value);
     } catch (error) {
       if (request === detailRequestSequence.current && expectedIdentity === backendIdentityRef.current) {
-        setDetailError(errorMessage(error));
+        setDetailError(errorMessage(error, copy.requestIncomplete));
       }
     } finally {
       if (request === detailRequestSequence.current && expectedIdentity === backendIdentityRef.current) {
         setIsLoadingDetail(false);
       }
     }
-  }, [wipeDetail]);
+  }, [copy, wipeDetail]);
 
   const downloadLoot = useCallback(async (item: LootSummary) => {
     setDownloadingIds((current) => new Set(current).add(item.id));
     try {
       const result = await window.sliver.downloadLoot(item.id);
       if (!result.ok || !result.value) {
-        toast.danger("Could not save loot", { description: result.error });
+        toast.danger(copy.saveFailed, { description: result.error });
         return;
       }
       if (result.value.saved) {
-        toast.success("Loot saved", {
-          description: `${result.value.fileName} · ${formatBytes(String(result.value.size))}`,
+        toast.success(copy.saved, {
+          description: `${result.value.fileName} · ${formatBytes(String(result.value.size), copy.unknown)}`,
         });
       } else {
-        toast.info("Save cancelled", { description: "The server-side loot was not changed." });
+        toast.info(copy.saveCancelled, { description: copy.serverUnchanged });
       }
     } catch (error) {
-      toast.danger("Could not save loot", { description: errorMessage(error) });
+      toast.danger(copy.saveFailed, { description: errorMessage(error, copy.requestIncomplete) });
     } finally {
       setDownloadingIds((current) => {
         const next = new Set(current);
@@ -352,7 +349,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
         return next;
       });
     }
-  }, []);
+  }, [copy]);
 
   const openRename = useCallback((item: LootSummary) => {
     if (detailTarget?.id === item.id) closeDetail();
@@ -365,7 +362,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
     if (!renameTarget) return;
     const nextName = renameName.trim();
     if (!nextName) {
-      setRenameError("Enter a server-side display name.");
+      setRenameError(copy.enterName);
       return;
     }
     setIsRenaming(true);
@@ -373,18 +370,18 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
     try {
       const result = await window.sliver.renameLoot({ id: renameTarget.id, name: nextName });
       if (!result.ok || !result.value) {
-        setRenameError(result.error ?? "The loot item could not be renamed.");
+        setRenameError(result.error ?? copy.renameFailed);
         return;
       }
-      toast.success("Loot renamed", { description: displayName(result.value) });
+      toast.success(copy.renamed, { description: displayName(result.value, copy.unnamedLoot) });
       setRenameTarget(undefined);
       refresh();
     } catch (error) {
-      setRenameError(errorMessage(error));
+      setRenameError(errorMessage(error, copy.requestIncomplete));
     } finally {
       setIsRenaming(false);
     }
-  }, [refresh, renameName, renameTarget]);
+  }, [copy, refresh, renameName, renameTarget]);
 
   const deleteLoot = useCallback(async () => {
     if (!deleteTarget) return;
@@ -392,31 +389,31 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
     try {
       const result = await window.sliver.deleteLoot(deleteTarget.id);
       if (!result.ok) {
-        toast.danger("Could not delete loot", { description: result.error });
+        toast.danger(copy.deleteFailed, { description: result.error });
         return;
       }
-      toast.success("Loot deleted", { description: displayName(deleteTarget) });
+      toast.success(copy.deleted, { description: displayName(deleteTarget, copy.unnamedLoot) });
       if (detailTarget?.id === deleteTarget.id) closeDetail();
       setDeleteTarget(undefined);
       refresh();
     } catch (error) {
-      toast.danger("Could not delete loot", { description: errorMessage(error) });
+      toast.danger(copy.deleteFailed, { description: errorMessage(error, copy.requestIncomplete) });
     } finally {
       setIsDeleting(false);
     }
-  }, [closeDetail, deleteTarget, detailTarget?.id, refresh]);
+  }, [closeDetail, copy, deleteTarget, detailTarget?.id, refresh]);
 
   const columns = useMemo<DataGridColumn<LootSummary>[]>(() => [
     {
       id: "name",
-      header: "Loot",
+      header: copy.loot,
       isRowHeader: true,
       allowsSorting: true,
       minWidth: 230,
-      sortFn: (left, right) => displayName(left).localeCompare(displayName(right)),
+      sortFn: (left, right) => displayName(left, copy.unnamedLoot).localeCompare(displayName(right, copy.unnamedLoot), language),
       cell: (item) => (
         <div className="min-w-0 py-1">
-          <p className="truncate text-sm font-medium text-foreground">{displayName(item)}</p>
+          <p className="truncate text-sm font-medium text-foreground">{displayName(item, copy.unnamedLoot)}</p>
           <p className="mt-0.5 truncate font-mono text-[11px] text-muted">
             {item.fileName && item.fileName !== item.name ? item.fileName : item.id}
           </p>
@@ -425,28 +422,28 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
     },
     {
       id: "type",
-      header: "Type",
+      header: copy.type,
       accessorKey: "fileType",
       allowsSorting: true,
       minWidth: 110,
-      cell: (item) => <Chip size="sm" variant="soft">{item.fileType === "text" ? "Text" : "Binary"}</Chip>,
+      cell: (item) => <Chip size="sm" variant="soft">{item.fileType === "text" ? copy.text : copy.binary}</Chip>,
     },
     {
       id: "size",
-      header: "Size",
+      header: copy.size,
       allowsSorting: true,
       minWidth: 110,
       sortFn: (left, right) => compareByteStrings(left.sizeBytes, right.sizeBytes),
-      cell: (item) => <span className="font-mono text-xs tabular-nums text-muted">{formatBytes(item.sizeBytes)}</span>,
+      cell: (item) => <span className="font-mono text-xs tabular-nums text-muted">{formatBytes(item.sizeBytes, copy.unknown)}</span>,
     },
     {
       id: "origin",
-      header: "Origin host",
+      header: copy.originHost,
       accessorKey: "originHostId",
       minWidth: 210,
       cell: (item) => (
         <span className="block truncate font-mono text-[11px] text-muted" title={item.originHostId || undefined}>
-          {item.originHostId || "Not reported"}
+          {item.originHostId || copy.notReported}
         </span>
       ),
     },
@@ -457,19 +454,19 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
       width: 170,
       cell: (item) => (
         <div className="flex justify-end gap-1">
-          <IconAction label={`Inspect ${displayName(item)}`} icon={faEye} onPress={() => void openDetail(item)} />
+          <IconAction label={formatMessage(copy.inspectNamed, { name: displayName(item, copy.unnamedLoot) })} icon={faEye} onPress={() => void openDetail(item)} />
           <IconAction
-            label={`Save ${displayName(item)}`}
+            label={formatMessage(copy.saveNamed, { name: displayName(item, copy.unnamedLoot) })}
             icon={faDownload}
             pending={downloadingIds.has(item.id)}
             onPress={() => void downloadLoot(item)}
           />
-          <IconAction label={`Rename ${displayName(item)}`} icon={faPen} onPress={() => openRename(item)} />
-          <IconAction label={`Delete ${displayName(item)}`} danger icon={faTrash} onPress={() => setDeleteTarget(item)} />
+          <IconAction label={formatMessage(copy.renameNamed, { name: displayName(item, copy.unnamedLoot) })} icon={faPen} onPress={() => openRename(item)} />
+          <IconAction label={formatMessage(copy.deleteNamed, { name: displayName(item, copy.unnamedLoot) })} danger icon={faTrash} onPress={() => setDeleteTarget(item)} />
         </div>
       ),
     },
-  ], [downloadLoot, downloadingIds, openDetail, openRename]);
+  ], [copy, downloadLoot, downloadingIds, language, openDetail, openRename]);
 
   const previewText = useMemo(
     () => detail?.previewState === "text" ? new TextDecoder().decode(detail.preview) : "",
@@ -482,20 +479,20 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
     <section className="page-stack loot-page" aria-labelledby="loot-page-heading">
       <header className="page-heading">
         <div className="min-w-0">
-          <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={faBoxOpen} /> Collected files</div>
-          <h1 id="loot-page-heading">Loot</h1>
-          <p>Inspect server-collected files, preview bounded text and supported media, and save deliberate local copies.</p>
+          <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={faBoxOpen} /> {copy.collectedFiles}</div>
+          <h1 id="loot-page-heading">{copy.loot}</h1>
+          <p>{copy.description}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button isDisabled={isDropAdding} variant="primary" onPress={() => setIsAddOpen(true)}>
-            <FontAwesomeIcon aria-hidden icon={faPlus} /> Add local file
+            <FontAwesomeIcon aria-hidden icon={faPlus} /> {copy.addLocalFile}
           </Button>
         </div>
       </header>
 
       <DropZone className="w-full">
         <DropZone.Area
-          aria-label="Drop a local file into loot"
+          aria-label={copy.dropArea}
           className="relative w-full items-stretch justify-start gap-0 rounded-2xl border-0 p-0 text-start"
           isDisabled={isAdding || isDropAdding || isAddOpen}
           onDrop={(event) => void addDroppedLoot(event.items)}
@@ -506,11 +503,11 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
                 <Card.Header className="flex-row items-center gap-3">
                   <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faBoxOpen} /></span>
                   <div className="min-w-0 flex-1">
-                    <Card.Title>Server inventory</Card.Title>
+                    <Card.Title>{copy.serverInventory}</Card.Title>
                     <Card.Description>
                       {isDropAdding
-                        ? "Adding dropped file…"
-                        : "Metadata is paged; file contents are fetched only when you inspect or save an item. Drop one local file here to add it."}
+                        ? copy.addingDropped
+                        : copy.inventoryDescription}
                     </Card.Description>
                   </div>
                 </Card.Header>
@@ -518,7 +515,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
                 <Card.Content className="p-0">
                   <div className="flex flex-col gap-3 border-b border-separator px-4 py-4 lg:flex-row lg:items-end lg:justify-between">
                     <SearchField
-                      aria-label="Search loot"
+                      aria-label={copy.search}
                       className="w-full lg:max-w-md"
                       value={query}
                       variant="secondary"
@@ -528,7 +525,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
                         <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
                         <SearchField.Input
                           maxLength={OPERATOR_DATA_LIMITS.queryCharacters}
-                          placeholder="Search name, ID, or origin host"
+                          placeholder={copy.searchPlaceholder}
                         />
                         <SearchField.ClearButton />
                       </SearchField.Group>
@@ -539,7 +536,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
                   {inventory.error ? <InlineError message={inventory.error} /> : null}
 
                   <DataGrid
-                    aria-label="Sliver loot"
+                    aria-label={copy.sliverLoot}
                     columns={columns}
                     contentClassName="min-w-[860px]"
                     data={inventory.items}
@@ -563,7 +560,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
                 {inventory.page.nextCursor ? (
                   <Card.Footer className="flex items-center justify-between border-t border-separator px-4 py-3">
                     <p className="text-xs text-muted">
-                      Showing {inventory.items.length} of {inventory.page.total} {inventory.page.total === 1 ? "item" : "items"}
+                      {formatMessage(copy.showing, { visible: number.format(inventory.items.length), total: number.format(inventory.page.total), items: inventory.page.total === 1 ? copy.item : copy.items })}
                     </p>
                     <Button
                       isPending={isLoadingMore}
@@ -571,7 +568,7 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
                       variant="secondary"
                       onPress={() => void loadMore()}
                     >
-                      Load more
+                      {copy.loadMore}
                     </Button>
                   </Card.Footer>
                 ) : null}
@@ -582,8 +579,8 @@ export function LootPage({ snapshot, onInventoryTotal }: LootPageProps): React.J
                   role="status"
                 >
                   <FontAwesomeIcon aria-hidden className="text-xl" icon={faUpload} />
-                  <p className="text-sm font-semibold">Drop to add loot</p>
-                  <p className="text-xs">One local file, up to {formatBytes(String(OPERATOR_DATA_LIMITS.artifactBytes))}</p>
+                  <p className="text-sm font-semibold">{copy.dropToAdd}</p>
+                  <p className="text-xs">{formatMessage(copy.oneLocalUpTo, { size: formatBytes(String(OPERATOR_DATA_LIMITS.artifactBytes), copy.unknown) })}</p>
                 </div>
               ) : null}
             </>
@@ -674,6 +671,7 @@ function AddLootDialog({
   onOpenChange: (open: boolean) => void;
   onSubmit: () => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(LOOT_COPY);
   return (
     <Modal.Backdrop
       isDismissable={!isPending}
@@ -690,15 +688,15 @@ function AddLootDialog({
               <FontAwesomeIcon aria-hidden icon={faPlus} className="size-4" />
             </Modal.Icon>
             <div>
-              <Modal.Heading>Add local loot</Modal.Heading>
-              <p className="mt-0.5 text-xs text-muted">Choose a bounded local file in the native picker, then upload it to the connected server.</p>
+              <Modal.Heading>{copy.addDialogHeading}</Modal.Heading>
+              <p className="mt-0.5 text-xs text-muted">{copy.addDialogDescription}</p>
             </div>
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-4">
             <TextField fullWidth value={name} variant="secondary" onChange={onNameChange}>
-              <Label>Display name</Label>
-              <Input maxLength={OPERATOR_DATA_LIMITS.nameCharacters} placeholder="Use the selected file name" />
-              <Description>Optional. The local path is never exposed to this page.</Description>
+              <Label>{copy.displayName}</Label>
+              <Input maxLength={OPERATOR_DATA_LIMITS.nameCharacters} placeholder={copy.useFileName} />
+              <Description>{copy.optionalPath}</Description>
             </TextField>
             <Select
               fullWidth
@@ -708,13 +706,13 @@ function AddLootDialog({
                 if (value === "auto" || value === "text" || value === "binary") onFileTypeChange(value);
               }}
             >
-              <Label>File type</Label>
+              <Label>{copy.fileType}</Label>
               <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
               <Select.Popover>
                 <ListBox>
-                  {ADD_FILE_TYPE_OPTIONS.map((option) => (
-                    <ListBox.Item id={option.id} key={option.id} textValue={option.label}>
-                      {option.label}<ListBox.ItemIndicator />
+                  {ADD_FILE_TYPE_OPTIONS.map((id) => (
+                    <ListBox.Item id={id} key={id} textValue={fileTypeLabel(id, copy)}>
+                      {fileTypeLabel(id, copy)}<ListBox.ItemIndicator />
                     </ListBox.Item>
                   ))}
                 </ListBox>
@@ -722,9 +720,9 @@ function AddLootDialog({
             </Select>
           </Modal.Body>
           <Modal.Footer>
-            <Button isDisabled={isPending} size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>Cancel</Button>
+            <Button isDisabled={isPending} size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>{copy.cancel}</Button>
             <Button isPending={isPending} size="sm" variant="primary" onPress={onSubmit}>
-              <FontAwesomeIcon aria-hidden icon={faPlus} /> Choose file and add
+              <FontAwesomeIcon aria-hidden icon={faPlus} /> {copy.chooseAndAdd}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>
@@ -758,6 +756,7 @@ function LootDetailDialog({
   onOpenChange: (open: boolean) => void;
   onRename: (item: LootSummary) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(LOOT_COPY);
   return (
     <Modal.Backdrop isOpen={Boolean(item)} variant="blur" onOpenChange={onOpenChange}>
       <Modal.Container placement="center" scroll="inside" size="lg">
@@ -768,24 +767,24 @@ function LootDetailDialog({
               <FontAwesomeIcon aria-hidden icon={item?.fileType === "text" ? faFileLines : faFile} className="size-4" />
             </Modal.Icon>
             <div className="min-w-0">
-              <Modal.Heading>{item ? displayName(item) : "Loot details"}</Modal.Heading>
+              <Modal.Heading>{item ? displayName(item, copy.unnamedLoot) : copy.detailHeading}</Modal.Heading>
               <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{item?.id}</p>
             </div>
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-4">
             {item ? (
               <dl className="grid gap-3 rounded-xl border border-separator bg-default p-4 text-xs sm:grid-cols-3">
-                <Metadata label="File type" value={item.fileType === "text" ? "Text" : "Binary"} />
-                <Metadata label="Size" value={formatBytes(item.sizeBytes)} />
-                <Metadata label="Origin host" value={item.originHostId || "Not reported"} mono />
+                <Metadata label={copy.fileType} value={item.fileType === "text" ? copy.text : copy.binary} />
+                <Metadata label={copy.size} value={formatBytes(item.sizeBytes, copy.unknown)} />
+                <Metadata label={copy.originHost} value={item.originHostId || copy.notReported} mono />
               </dl>
             ) : null}
 
-            {isLoading ? <PreviewMessage icon={faRotate} title="Loading preview" description="Fetching bounded content from the server…" spin /> : null}
+            {isLoading ? <PreviewMessage icon={faRotate} title={copy.loadingPreview} description={copy.fetchingContent} spin /> : null}
             {error ? <InlineError message={error} /> : null}
             {!isLoading && !error && detail?.previewState === "text" ? (
               <div>
-                <p className="mb-2 text-xs font-medium text-foreground">Text preview</p>
+                <p className="mb-2 text-xs font-medium text-foreground">{copy.textPreview}</p>
                 <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-separator bg-default p-4 font-mono text-xs leading-5 text-foreground">{previewText}</pre>
               </div>
             ) : null}
@@ -795,38 +794,38 @@ function LootDetailDialog({
               ) : (
                 <PreviewMessage
                   icon={faFile}
-                  title={mediaDataUri === null ? "Preview unavailable" : "Preparing preview"}
+                  title={mediaDataUri === null ? copy.previewUnavailable : copy.preparingPreview}
                   description={mediaDataUri === null
-                    ? "This media file could not be displayed here. Save a copy to inspect it."
-                    : "Preparing the local media preview…"}
+                    ? copy.mediaUnavailable
+                    : copy.preparingMedia}
                 />
               )
             ) : null}
             {!isLoading && !error && detail?.previewState === "binary" ? (
-              <PreviewMessage icon={faFile} title="Binary content" description="No supported image or video format was detected. Save a copy to inspect this file with a suitable local tool." />
+              <PreviewMessage icon={faFile} title={copy.binaryContent} description={copy.noSupportedMedia} />
             ) : null}
             {!isLoading && !error && detail?.previewState === "too-large" ? (
               <PreviewMessage
                 icon={faFile}
-                title="Preview limit reached"
-                description={`This file exceeds the ${formatBytes(String(item?.fileType === "binary" ? OPERATOR_DATA_LIMITS.mediaPreviewBytes : OPERATOR_DATA_LIMITS.previewBytes))} inline preview limit.`}
+                title={copy.previewLimit}
+                description={formatMessage(copy.exceedsLimit, { size: formatBytes(String(item?.fileType === "binary" ? OPERATOR_DATA_LIMITS.mediaPreviewBytes : OPERATOR_DATA_LIMITS.previewBytes), copy.unknown) })}
               />
             ) : null}
             {!isLoading && !error && detail?.previewState === "empty" ? (
-              <PreviewMessage icon={faFileLines} title="Empty file" description="This loot item has no content to preview." />
+              <PreviewMessage icon={faFileLines} title={copy.emptyFile} description={copy.emptyContent} />
             ) : null}
           </Modal.Body>
           <Modal.Footer className="flex-wrap justify-between gap-2">
             <div className="flex gap-1">
               {item ? (
                 <>
-                  <IconAction label="Rename loot" icon={faPen} onPress={() => onRename(item)} />
-                  <IconAction label="Delete loot" danger icon={faTrash} onPress={() => onDelete(item)} />
+                  <IconAction label={copy.renameLoot} icon={faPen} onPress={() => onRename(item)} />
+                  <IconAction label={copy.deleteLoot} danger icon={faTrash} onPress={() => onDelete(item)} />
                 </>
               ) : null}
             </div>
             <div className="flex gap-2">
-              <Button size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>Close</Button>
+              <Button size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>{copy.close}</Button>
               <Button
                 isDisabled={!item}
                 isPending={isDownloading}
@@ -834,7 +833,7 @@ function LootDetailDialog({
                 variant="primary"
                 onPress={() => { if (item) onDownload(item); }}
               >
-                <FontAwesomeIcon aria-hidden icon={faDownload} /> Save a copy
+                <FontAwesomeIcon aria-hidden icon={faDownload} /> {copy.saveCopy}
               </Button>
             </div>
           </Modal.Footer>
@@ -907,14 +906,15 @@ function LootMediaPreview({
   kind: "image" | "video";
   dataUri: string;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(LOOT_COPY);
   const [failed, setFailed] = useState(false);
   if (failed) {
-    return <PreviewMessage icon={faFile} title="Preview unavailable" description="This media file could not be displayed here. Save a copy to inspect it." />;
+    return <PreviewMessage icon={faFile} title={copy.previewUnavailable} description={copy.mediaUnavailable} />;
   }
-  const label = `Preview of ${displayName(item)}`;
+  const label = formatMessage(copy.previewNamed, { name: displayName(item, copy.unnamedLoot) });
   return (
     <div>
-      <p className="mb-2 text-xs font-medium text-foreground">{kind === "image" ? "Image preview" : "Video preview"}</p>
+      <p className="mb-2 text-xs font-medium text-foreground">{kind === "image" ? copy.imagePreview : copy.videoPreview}</p>
       {kind === "image" ? (
         <div className="flex max-h-[440px] items-center justify-center overflow-auto rounded-xl border border-separator bg-default p-3">
           <img alt={label} className="max-h-[410px] max-w-full object-contain" decoding="async" onError={() => setFailed(true)} src={dataUri} />
@@ -953,6 +953,7 @@ function RenameLootDialog({
   onOpenChange: (open: boolean) => void;
   onSubmit: () => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(LOOT_COPY);
   return (
     <Modal.Backdrop
       isDismissable={!isPending}
@@ -967,21 +968,21 @@ function RenameLootDialog({
           <Modal.Header className="flex-row items-start pr-10">
             <Modal.Icon><FontAwesomeIcon aria-hidden icon={faPen} className="size-4" /></Modal.Icon>
             <div>
-              <Modal.Heading>Rename loot</Modal.Heading>
-              <p className="mt-0.5 text-xs text-muted">The source file name stays unchanged.</p>
+              <Modal.Heading>{copy.renameLoot}</Modal.Heading>
+              <p className="mt-0.5 text-xs text-muted">{copy.sourceUnchanged}</p>
             </div>
           </Modal.Header>
           <Modal.Body>
             <TextField fullWidth isInvalid={Boolean(error)} value={name} variant="secondary" onChange={onNameChange}>
-              <Label>Display name</Label>
+              <Label>{copy.displayName}</Label>
               <Input maxLength={OPERATOR_DATA_LIMITS.nameCharacters} autoFocus />
               <Description>{item?.fileName || item?.id}</Description>
               {error ? <FieldError>{error}</FieldError> : null}
             </TextField>
           </Modal.Body>
           <Modal.Footer>
-            <Button isDisabled={isPending} size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>Cancel</Button>
-            <Button isPending={isPending} size="sm" variant="primary" onPress={onSubmit}>Rename</Button>
+            <Button isDisabled={isPending} size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>{copy.cancel}</Button>
+            <Button isPending={isPending} size="sm" variant="primary" onPress={onSubmit}>{copy.rename}</Button>
           </Modal.Footer>
         </Modal.Dialog>
       </Modal.Container>
@@ -1000,6 +1001,7 @@ function DeleteLootDialog({
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(LOOT_COPY);
   return (
     <AlertDialog.Backdrop isOpen={Boolean(item)} variant="blur" onOpenChange={onOpenChange}>
       <AlertDialog.Container placement="center" size="sm">
@@ -1008,16 +1010,16 @@ function DeleteLootDialog({
             <AlertDialog.Icon status="danger">
               <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} className="size-5" />
             </AlertDialog.Icon>
-            <AlertDialog.Heading>{item ? `Delete ${displayName(item)}?` : "Delete loot?"}</AlertDialog.Heading>
+            <AlertDialog.Heading>{item ? formatMessage(copy.deleteQuestion, { name: displayName(item, copy.unnamedLoot) }) : copy.deleteQuestionDefault}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             <p className="text-sm leading-6 text-muted">
-              This removes the server-side file for every operator. Copies already saved locally are not affected. This cannot be undone.
+              {copy.deleteDescription}
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button isDisabled={isPending} variant="tertiary" onPress={() => onOpenChange(false)}>Cancel</Button>
-            <Button isPending={isPending} variant="danger" onPress={onConfirm}>Delete loot</Button>
+            <Button isDisabled={isPending} variant="tertiary" onPress={() => onOpenChange(false)}>{copy.cancel}</Button>
+            <Button isPending={isPending} variant="danger" onPress={onConfirm}>{copy.deleteLoot}</Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
       </AlertDialog.Container>
@@ -1032,9 +1034,10 @@ function LootTypeSelect({
   value: LootFileTypeFilter;
   onChange: (value: LootFileTypeFilter) => void;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(LOOT_COPY);
   return (
     <Select
-      aria-label="Filter loot by file type"
+      aria-label={copy.filterByType}
       className="w-full lg:w-56"
       value={value}
       variant="secondary"
@@ -1045,9 +1048,9 @@ function LootTypeSelect({
       <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
       <Select.Popover>
         <ListBox>
-          {FILE_TYPE_OPTIONS.map((option) => (
-            <ListBox.Item id={option.id} key={option.id} textValue={option.label}>
-              {option.label}<ListBox.ItemIndicator />
+          {FILE_TYPE_OPTIONS.map((id) => (
+            <ListBox.Item id={id} key={id} textValue={fileTypeLabel(id, copy)}>
+              {fileTypeLabel(id, copy)}<ListBox.ItemIndicator />
             </ListBox.Item>
           ))}
         </ListBox>
@@ -1065,19 +1068,20 @@ function LootEmptyState({
   filtered: boolean;
   loading: boolean;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(LOOT_COPY);
   return (
     <EmptyState className="py-14" size="sm">
       <EmptyState.Media><FontAwesomeIcon aria-hidden icon={loading ? faRotate : error ? faCircleExclamation : faBoxOpen} className={loading ? "animate-spin" : undefined} /></EmptyState.Media>
       <EmptyState.Content>
-        <EmptyState.Title>{loading ? "Loading loot" : error ? "Loot unavailable" : filtered ? "No loot matches" : "No loot collected"}</EmptyState.Title>
+        <EmptyState.Title>{loading ? copy.loadingLoot : error ? copy.unavailable : filtered ? copy.noMatches : copy.noneCollected}</EmptyState.Title>
         <EmptyState.Description>
           {loading
-            ? "Loading paged metadata from the server…"
+            ? copy.loadingMetadata
             : error
-              ? "The inventory will update after the connection recovers."
+              ? copy.recovers
               : filtered
-                ? "Clear the search or choose another file type."
-                : "Collected files and local uploads appear here."}
+                ? copy.clearSearch
+                : copy.collectedAppear}
         </EmptyState.Description>
       </EmptyState.Content>
     </EmptyState>
@@ -1153,8 +1157,14 @@ function IconAction({
   );
 }
 
-function displayName(item: LootSummary): string {
-  return item.name || item.fileName || "Unnamed loot";
+function fileTypeLabel(id: "auto" | LootFileTypeFilter, copy: typeof LOOT_COPY.en): string {
+  if (id === "auto") return copy.detectAutomatically;
+  if (id === "all") return copy.allFileTypes;
+  return id === "text" ? copy.text : copy.binary;
+}
+
+function displayName(item: LootSummary, unnamed: string): string {
+  return item.name || item.fileName || unnamed;
 }
 
 function mergeLoot(current: readonly LootSummary[], incoming: readonly LootSummary[]): LootSummary[] {
@@ -1179,7 +1189,7 @@ function compareByteStrings(left: string, right: string): number {
   }
 }
 
-function formatBytes(value: string): string {
+function formatBytes(value: string, unknown: string): string {
   try {
     const bytes = BigInt(value);
     if (bytes < 0n) return value;
@@ -1196,7 +1206,7 @@ function formatBytes(value: string): string {
     }
     return `${bytes} B`;
   } catch {
-    return value || "Unknown";
+    return value || unknown;
   }
 }
 
@@ -1206,6 +1216,6 @@ function connectionIdentity(snapshot: SliverSnapshot): string {
     : `${snapshot.connection.epoch}:${snapshot.connection.incarnation ?? 0}:${snapshot.connection.server ?? ""}:${snapshot.connection.configName ?? ""}`;
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "The request could not be completed.";
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
 }

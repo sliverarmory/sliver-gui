@@ -27,8 +27,10 @@ import {
   Modal,
   SearchField,
   Select,
+  ScrollShadow,
   TextField,
   Tooltip,
+  Tabs,
   toast,
 } from "@heroui/react";
 import { DataGrid } from "@heroui-pro/react/data-grid";
@@ -48,6 +50,11 @@ import {
   type OperatorDataPageSummary,
 } from "../../../shared/operator-data-contracts";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { CREDENTIALS_COPY, type CredentialsCopy } from "../i18n/credentials-copy";
+import { CRACK_COPY } from "../i18n/crack-copy";
+import { formatMessage } from "../i18n/messages";
+import { CrackWorkspace } from "./CrackWorkspace";
 
 interface CredentialsPageProps {
   snapshot: SliverSnapshot;
@@ -73,16 +80,24 @@ const EMPTY_PAGE: OperatorDataPageSummary = {
   truncated: false,
 };
 
-const KIND_OPTIONS: readonly { value: CredentialKindFilter; label: string }[] = [
-  { value: "all", label: "All credentials" },
-  { value: "plaintext", label: "Plaintext available" },
-  { value: "hash", label: "Hash available" },
-  { value: "cracked", label: "Cracked hashes" },
-];
+const KIND_OPTIONS: readonly CredentialKindFilter[] = ["all", "plaintext", "hash", "cracked"];
+
+function kindOptionLabel(kind: CredentialKindFilter, copy: CredentialsCopy): string {
+  switch (kind) {
+    case "all": return copy.allCredentials;
+    case "plaintext": return copy.plaintextAvailable;
+    case "hash": return copy.hashAvailable;
+    case "cracked": return copy.crackedHashes;
+  }
+}
 
 const SECRET_DECODER = new TextDecoder();
 
 export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged }: CredentialsPageProps): React.JSX.Element {
+  const copy = useLocalizedCopy(CREDENTIALS_COPY);
+  const crackCopy = useLocalizedCopy(CRACK_COPY);
+  const language = useApplicationLanguage();
+  const number = new Intl.NumberFormat(language);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<CredentialKindFilter>("all");
   const [refreshSequence, setRefreshSequence] = useState(0);
@@ -99,6 +114,8 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
   const [revealPending, setRevealPending] = useState<CredentialSecretField>();
   const [revealedSecret, setRevealedSecret] = useState<CredentialSecretReveal>();
   const [clipboardNotice, setClipboardNotice] = useState<ClipboardNotice>();
+  const [activeTab, setActiveTab] = useState<"inventory" | "crack">("inventory");
+  const [crackSelection, setCrackSelection] = useState<Map<string, CredentialSummary>>(() => new Map());
 
   const usernameInputRef = useRef<HTMLInputElement>(null);
   const collectionInputRef = useRef<HTMLInputElement>(null);
@@ -166,7 +183,7 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
         ) return;
         if (!result.ok || !result.value) {
           setInventory(emptyInventory(requestIdentity));
-          setInventoryError(result.error ?? "The credential inventory could not be loaded.");
+          setInventoryError(result.error ?? copy.inventoryLoadFailed);
           return;
         }
         setInventory(inventoryFromPage(requestIdentity, result.value));
@@ -188,7 +205,7 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
     }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [catalogIdentity, isConnected, kind, onInventoryTotal, query, refreshSequence]);
+  }, [catalogIdentity, copy, isConnected, kind, onInventoryTotal, query, refreshSequence]);
 
   useEffect(() => {
     clearRevealedSecret();
@@ -197,7 +214,18 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
     setClipboardNotice(undefined);
     clearAddInputs();
     setIsCreateOpen(false);
+    setCrackSelection(new Map());
+    setActiveTab("inventory");
   }, [backendIdentity, clearAddInputs, clearRevealedSecret]);
+
+  useEffect(() => {
+    if (!isConnected) return;
+    return window.sliver.onCrackDataChanged((kind) => {
+      if (kind !== "credentials") return;
+      setRefreshSequence((current) => current + 1);
+      onInventoryChanged?.();
+    });
+  }, [backendIdentity, isConnected, onInventoryChanged]);
 
   useEffect(() => {
     const onBlur = () => clearRevealedSecret();
@@ -238,8 +266,8 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
         requestIdentity !== catalogIdentityRef.current
       ) return;
       if (!result.ok || !result.value) {
-        toast.danger("Could not load more credentials", {
-          description: result.error ?? "The server rejected the inventory request.",
+        toast.danger(copy.loadMoreFailed, {
+          description: result.error ?? copy.inventoryRejected,
         });
         return;
       }
@@ -257,7 +285,7 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
         requestSequence === listRequestSequence.current &&
         requestIdentity === catalogIdentityRef.current
       ) {
-        toast.danger("Could not load more credentials", { description: errorMessage(error) });
+        toast.danger(copy.loadMoreFailed, { description: errorMessage(error) });
       }
     } finally {
       if (
@@ -297,15 +325,15 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
         return;
       }
       if (!result.ok || !value) {
-        toast.danger("Secret could not be revealed", {
-          description: result.error ?? "The server did not return this credential field.",
+        toast.danger(copy.revealFailed, {
+          description: result.error ?? copy.fieldMissing,
         });
         return;
       }
       if (value.item.id !== credentialId || value.field !== field) {
         value.value.fill(0);
-        toast.danger("Secret could not be revealed", {
-          description: "The response did not match the selected credential.",
+        toast.danger(copy.revealFailed, {
+          description: copy.responseMismatch,
         });
         return;
       }
@@ -315,7 +343,7 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
       if (
         requestSequence === revealRequestSequence.current &&
         requestIdentity === backendIdentityRef.current
-      ) toast.danger("Secret could not be revealed", { description: errorMessage(error) });
+      ) toast.danger(copy.revealFailed, { description: errorMessage(error) });
     } finally {
       if (requestSequence === revealRequestSequence.current) setRevealPending(undefined);
     }
@@ -329,18 +357,18 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
       const result = await window.sliver.copyCredentialSecret({ id: credential.id, field });
       if (requestIdentity !== backendIdentityRef.current || selectedCredentialRef.current?.id !== credential.id) return;
       if (!result.ok || !result.value) {
-        toast.danger("Secret could not be copied", {
-          description: result.error ?? "The clipboard request was rejected.",
+        toast.danger(copy.copyFailed, {
+          description: result.error ?? copy.clipboardRejected,
         });
         return;
       }
       setClipboardNotice({ ...result.value, field });
-      toast.success(`${secretFieldLabel(field)} copied`, {
-        description: `The clipboard will be cleared ${formatExpiry(result.value.expiresAt)}.`,
+      toast.success(formatMessage(copy.copied, { field: secretFieldLabel(field, copy) }), {
+        description: formatMessage(copy.clipboardClears, { when: formatExpiry(result.value.expiresAt, copy, number) }),
       });
     } catch (error) {
       if (requestIdentity === backendIdentityRef.current) {
-        toast.danger("Secret could not be copied", { description: errorMessage(error) });
+        toast.danger(copy.copyFailed, { description: errorMessage(error) });
       }
     }
   }
@@ -349,13 +377,13 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
     try {
       const result = await window.sliver.clearCredentialClipboard();
       if (!result.ok) {
-        toast.danger("Clipboard could not be cleared", { description: result.error });
+        toast.danger(copy.clearFailed, { description: result.error });
         return;
       }
       setClipboardNotice(undefined);
-      toast.success("Credential clipboard cleared");
+      toast.success(copy.clipboardCleared);
     } catch (error) {
-      toast.danger("Clipboard could not be cleared", { description: errorMessage(error) });
+      toast.danger(copy.clearFailed, { description: errorMessage(error) });
     }
   }
 
@@ -369,8 +397,8 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
     if (plaintext.byteLength === 0 && hash.byteLength === 0) {
       plaintext.fill(0);
       hash.fill(0);
-      toast.danger("Credential value required", {
-        description: "Enter a plaintext value, a hash, or both.",
+      toast.danger(copy.valueRequired, {
+        description: copy.enterValue,
       });
       return;
     }
@@ -387,8 +415,8 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
       });
       if (requestIdentity !== backendIdentityRef.current) return;
       if (!result.ok) {
-        toast.danger("Credential could not be added", {
-          description: result.error ?? "The server rejected the credential.",
+        toast.danger(copy.addFailed, {
+          description: result.error ?? copy.addRejected,
         });
         return;
       }
@@ -396,12 +424,12 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
       setIsCreateOpen(false);
       setRefreshSequence((current) => current + 1);
       onInventoryChanged?.();
-      toast.success("Credential added", {
-        description: username || collection || "The server credential store was updated.",
+      toast.success(copy.added, {
+        description: username || collection || copy.storeUpdated,
       });
     } catch (error) {
       if (requestIdentity === backendIdentityRef.current) {
-        toast.danger("Credential could not be added", { description: errorMessage(error) });
+        toast.danger(copy.addFailed, { description: errorMessage(error) });
       }
     } finally {
       plaintext.fill(0);
@@ -419,20 +447,25 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
       const result = await window.sliver.deleteCredential(target.id);
       if (requestIdentity !== backendIdentityRef.current) return false;
       if (!result.ok) {
-        toast.danger("Credential could not be deleted", {
-          description: result.error ?? "The server rejected the delete request.",
+        toast.danger(copy.deleteFailed, {
+          description: result.error ?? copy.deleteRejected,
         });
         return false;
       }
       if (selectedCredentialRef.current?.id === target.id) closeCredential();
+      setCrackSelection((current) => {
+        const next = new Map(current);
+        next.delete(target.id);
+        return next;
+      });
       setDeleteTarget(undefined);
       setRefreshSequence((current) => current + 1);
       onInventoryChanged?.();
-      toast.success("Credential deleted", { description: credentialDisplayName(target) });
+      toast.success(copy.deleted, { description: credentialDisplayName(target, copy.credential.toLocaleLowerCase(language)) });
       return true;
     } catch (error) {
       if (requestIdentity === backendIdentityRef.current) {
-        toast.danger("Credential could not be deleted", { description: errorMessage(error) });
+        toast.danger(copy.deleteFailed, { description: errorMessage(error) });
       }
       return false;
     } finally {
@@ -443,47 +476,47 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
   const columns: DataGridColumn<CredentialSummary>[] = [
     {
       id: "credential",
-      header: "Credential",
+      header: copy.credential,
       accessorKey: "username",
       isRowHeader: true,
       allowsSorting: true,
       minWidth: 210,
       cell: (credential) => (
         <div className="min-w-0 py-1">
-          <p className="truncate font-medium text-foreground">{credential.username || "Unnamed credential"}</p>
+          <p className="truncate font-medium text-foreground">{credential.username || copy.unnamedCredential}</p>
           <p className="mt-0.5 truncate font-mono text-[11px] text-muted">{credential.id}</p>
         </div>
       ),
     },
     {
       id: "kind",
-      header: "Stored value",
+      header: copy.storedValue,
       minWidth: 150,
       cell: (credential) => <CredentialKindChips credential={credential} />,
     },
     {
       id: "hashType",
-      header: "Hash type",
+      header: copy.hashType,
       accessorKey: "hashTypeName",
       allowsSorting: true,
       minWidth: 150,
       cell: (credential) => (
         <span className="font-mono text-xs text-muted">
-          {credential.hasHash ? credential.hashTypeName || `Type ${credential.hashType}` : "—"}
+          {credential.hasHash ? credential.hashTypeName || formatMessage(copy.typeNumber, { number: String(credential.hashType) }) : "—"}
         </span>
       ),
     },
     {
       id: "collection",
-      header: "Collection",
+      header: copy.collection,
       accessorKey: "collection",
       allowsSorting: true,
       minWidth: 150,
-      cell: (credential) => <span className="text-sm text-muted">{credential.collection || "Unassigned"}</span>,
+      cell: (credential) => <span className="text-sm text-muted">{credential.collection || copy.unassigned}</span>,
     },
     {
       id: "origin",
-      header: "Origin host",
+      header: copy.originHost,
       accessorKey: "originHostId",
       minWidth: 170,
       cell: (credential) => (
@@ -499,10 +532,10 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
       width: 96,
       cell: (credential) => (
         <div className="flex justify-end gap-1">
-          <IconAction label="View credential" icon={faEye} onPress={() => openCredential(credential)} />
+          <IconAction label={copy.viewCredential} icon={faEye} onPress={() => openCredential(credential)} />
           <IconAction
             danger
-            label="Delete credential"
+            label={copy.deleteCredential}
             icon={faTrash}
             onPress={() => setDeleteTarget(credential)}
           />
@@ -511,130 +544,194 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
     },
   ];
 
-  return (
-    <div className="page-stack">
-      <section className="page-heading">
-        <div>
-          <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={faKey} /> Credential store</div>
-          <h1>Credentials</h1>
-          <p>Browse server-side credential metadata and reveal secret values only when they are needed.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Tooltip delay={350}>
-            <Button
-              aria-label="Refresh credentials"
-              isIconOnly
-              isPending={isLoading}
-              variant="secondary"
-              onPress={() => {
-                setRefreshSequence((current) => current + 1);
-                onInventoryChanged?.();
-              }}
-            >
-              <FontAwesomeIcon aria-hidden icon={faRotate} />
-            </Button>
-            <Tooltip.Content placement="bottom">Refresh credentials</Tooltip.Content>
-          </Tooltip>
-          <Button isDisabled={!isConnected} onPress={() => setIsCreateOpen(true)}>
-            <FontAwesomeIcon aria-hidden icon={faPlus} /> Add credential
-          </Button>
-        </div>
-      </section>
-
-      <Card variant="secondary" className="overflow-hidden">
-        <Card.Header className="flex-row items-center gap-3">
-          <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faShieldHalved} /></span>
-          <div className="min-w-0 flex-1">
-            <Card.Title>Credential inventory</Card.Title>
-            <Card.Description>
-              {inventoryCountLabel(visibleInventory.items.length, visibleInventory.page.total)}. Secret values are redacted.
-            </Card.Description>
-          </div>
-        </Card.Header>
-
-        <Card.Content className="p-0">
-          <div className="flex flex-col gap-3 border-b border-separator px-4 py-4 lg:flex-row lg:items-end lg:justify-between">
-            <SearchField
-              aria-label="Search credentials"
-              className="w-full lg:max-w-md"
-              value={query}
-              variant="secondary"
-              onChange={setQuery}
-            >
-              <SearchField.Group>
-                <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
-                <SearchField.Input
-                  maxLength={OPERATOR_DATA_LIMITS.queryCharacters}
-                  placeholder="Search username, collection, host, type, or ID"
-                />
-                <SearchField.ClearButton />
-              </SearchField.Group>
-            </SearchField>
-
-            <Select
-              aria-label="Filter credential type"
-              className="w-full lg:w-56"
-              value={kind}
-              variant="secondary"
-              onChange={(value) => {
-                if (isCredentialKind(value)) setKind(value);
-              }}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator><FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} /></Select.Indicator>
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {KIND_OPTIONS.map((option) => (
-                    <ListBox.Item id={option.value} key={option.value} textValue={option.label}>
-                      {option.label}
-                      <ListBox.ItemIndicator />
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </div>
-
-          {inventoryError ? (
-            <div className="border-b border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground" role="alert">
-              <p className="font-medium">Credential inventory unavailable</p>
-              <p className="mt-0.5 text-xs opacity-85">{inventoryError}</p>
-            </div>
-          ) : null}
-
-          <DataGrid
-            aria-label="Sliver credentials"
-            columns={columns}
-            contentClassName="min-w-[940px]"
-            data={visibleInventory.items}
-            getRowId={(credential) => credential.id}
-            scrollContainerClassName="max-h-[620px] overflow-auto"
+  const renderPageHeading = () => (
+    <section className="page-heading">
+      <div>
+        <div className="eyebrow"><FontAwesomeIcon aria-hidden icon={faKey} /> {copy.credentialStore}</div>
+        <h1>{copy.credentials}</h1>
+        <p>{copy.pageDescription}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Tooltip delay={350}>
+          <Button
+            aria-label={copy.refreshCredentials}
+            isIconOnly
+            isPending={isLoading}
             variant="secondary"
-            renderEmptyState={() => (
-              <CredentialEmptyState
-                error={inventoryError}
-                filtered={query.length > 0 || kind !== "all"}
-                loading={isLoading}
-              />
-            )}
-          />
-        </Card.Content>
+            onPress={() => {
+              setRefreshSequence((current) => current + 1);
+              onInventoryChanged?.();
+            }}
+          >
+            <FontAwesomeIcon aria-hidden icon={faRotate} />
+          </Button>
+          <Tooltip.Content placement="bottom">{copy.refreshCredentials}</Tooltip.Content>
+        </Tooltip>
+        <Button isDisabled={!isConnected} onPress={() => setIsCreateOpen(true)}>
+          <FontAwesomeIcon aria-hidden icon={faPlus} /> {copy.addCredential}
+        </Button>
+      </div>
+    </section>
+  );
 
-        {visibleInventory.page.nextCursor ? (
-          <Card.Footer className="flex items-center justify-between border-t border-separator px-4 py-3">
-            <p className="text-xs text-muted">
-              Showing {visibleInventory.items.length} of {visibleInventory.page.total} metadata records.
-            </p>
-            <Button size="sm" variant="tertiary" isPending={isLoadingMore} onPress={() => void loadMore()}>
-              Load more
-            </Button>
-          </Card.Footer>
-        ) : null}
-      </Card>
+  return (
+    <div className="page-stack credentials-page">
+      <Tabs className="credentials-page__tabs" selectedKey={activeTab} variant="secondary" onSelectionChange={(key) => {
+        if (key === "inventory" || key === "crack") setActiveTab(key);
+      }}>
+        <Tabs.ListContainer className="w-fit max-w-full shrink-0">
+          <Tabs.List aria-label={crackCopy.credentialViews}>
+            <Tabs.Tab className="w-auto shrink-0 whitespace-nowrap" id="inventory">{crackCopy.inventory}<Tabs.Indicator /></Tabs.Tab>
+            <Tabs.Tab className="w-auto shrink-0 whitespace-nowrap" id="crack">{crackCopy.crack}<Tabs.Indicator /></Tabs.Tab>
+          </Tabs.List>
+        </Tabs.ListContainer>
+        <Tabs.Panel className="credentials-page__panel" id="inventory">
+          <ScrollShadow
+            aria-label={copy.credentialInventory}
+            className="credentials-page__viewport"
+            hideScrollBar={false}
+            orientation="vertical"
+            role="region"
+            size={28}
+            tabIndex={0}
+          >
+            <div className="page-stack credentials-page__content">
+              {renderPageHeading()}
+              <Card variant="secondary" className="overflow-hidden">
+                <Card.Header className="flex-row items-center gap-3">
+                  <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faShieldHalved} /></span>
+                  <div className="min-w-0 flex-1">
+                    <Card.Title>{copy.credentialInventory}</Card.Title>
+                    <Card.Description>
+                      {inventoryCountLabel(visibleInventory.items.length, visibleInventory.page.total, copy, number)}. {copy.redacted}
+                    </Card.Description>
+                  </div>
+                </Card.Header>
+
+                <Card.Content className="p-0">
+                  <div className="flex flex-col gap-3 border-b border-separator px-4 py-4 lg:flex-row lg:items-end lg:justify-between">
+                    <SearchField
+                      aria-label={copy.searchCredentials}
+                      className="w-full lg:max-w-md"
+                      value={query}
+                      variant="secondary"
+                      onChange={setQuery}
+                    >
+                      <SearchField.Group>
+                        <SearchField.SearchIcon><FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} /></SearchField.SearchIcon>
+                        <SearchField.Input
+                          maxLength={OPERATOR_DATA_LIMITS.queryCharacters}
+                          placeholder={copy.searchPlaceholder}
+                        />
+                        <SearchField.ClearButton />
+                      </SearchField.Group>
+                    </SearchField>
+
+                    <Select
+                      aria-label={copy.filterType}
+                      className="w-full lg:w-56"
+                      value={kind}
+                      variant="secondary"
+                      onChange={(value) => {
+                        if (isCredentialKind(value)) setKind(value);
+                      }}
+                    >
+                      <Select.Trigger>
+                        <Select.Value />
+                        <Select.Indicator><FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} /></Select.Indicator>
+                      </Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          {KIND_OPTIONS.map((option) => (
+                            <ListBox.Item id={option} key={option} textValue={kindOptionLabel(option, copy)}>
+                              {kindOptionLabel(option, copy)}
+                              <ListBox.ItemIndicator />
+                            </ListBox.Item>
+                          ))}
+                        </ListBox>
+                      </Select.Popover>
+                    </Select>
+                  </div>
+
+                  {inventoryError ? (
+                    <div className="border-b border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground" role="alert">
+                      <p className="font-medium">{copy.inventoryUnavailable}</p>
+                      <p className="mt-0.5 text-xs opacity-85">{inventoryError}</p>
+                    </div>
+                  ) : null}
+
+                  <DataGrid
+                    aria-label={copy.sliverCredentials}
+                    columns={columns}
+                    contentClassName="min-w-[940px]"
+                    data={visibleInventory.items}
+                    getRowId={(credential) => credential.id}
+                    scrollContainerClassName="max-h-[620px] overflow-auto"
+                    variant="secondary"
+                    renderEmptyState={() => (
+                      <CredentialEmptyState
+                        copy={copy}
+                        error={inventoryError}
+                        filtered={query.length > 0 || kind !== "all"}
+                        loading={isLoading}
+                      />
+                    )}
+                  />
+                </Card.Content>
+
+                {visibleInventory.page.nextCursor ? (
+                  <Card.Footer className="flex items-center justify-between border-t border-separator px-4 py-3">
+                    <p className="text-xs text-muted">
+                      {formatMessage(copy.showing, { visible: number.format(visibleInventory.items.length), total: number.format(visibleInventory.page.total) })}
+                    </p>
+                    <Button size="sm" variant="tertiary" isPending={isLoadingMore} onPress={() => void loadMore()}>
+                      {copy.loadMore}
+                    </Button>
+                  </Card.Footer>
+                ) : null}
+              </Card>
+            </div>
+          </ScrollShadow>
+        </Tabs.Panel>
+        <Tabs.Panel className="credentials-page__panel" id="crack" shouldForceMount>
+          <ScrollShadow
+            aria-label={crackCopy.crack}
+            className="credentials-page__viewport"
+            hideScrollBar={false}
+            orientation="vertical"
+            role="region"
+            size={28}
+            tabIndex={0}
+          >
+            <div className="page-stack credentials-page__content">
+              {activeTab === "crack" ? renderPageHeading() : null}
+              <CrackWorkspace
+                key={backendIdentity}
+                backendIdentity={backendIdentity}
+                collections={visibleInventory.collections}
+                hashTypes={visibleInventory.hashTypes}
+                isConnected={isConnected}
+                isActive={activeTab === "crack"}
+                selectedCredentials={[...crackSelection.values()]}
+                onClearSelection={() => setCrackSelection(new Map())}
+                onSetCredentials={(credentials) => setCrackSelection(new Map(credentials.map((credential) => [credential.id, credential])))}
+                onInventoryChanged={() => {
+                  setRefreshSequence((current) => current + 1);
+                  onInventoryChanged?.();
+                }}
+                onRemoveCredential={(id) => setCrackSelection((current) => {
+                  const next = new Map(current);
+                  next.delete(id);
+                  return next;
+                })}
+              />
+            </div>
+          </ScrollShadow>
+        </Tabs.Panel>
+      </Tabs>
 
       <CredentialDetailModal
+        copy={copy}
         clipboardNotice={clipboardNotice}
         credential={selectedCredential}
         pendingField={revealPending}
@@ -648,6 +745,7 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
       />
 
       <AddCredentialModal
+        copy={copy}
         collectionInputRef={collectionInputRef}
         hashInputRef={hashInputRef}
         hashType={hashType}
@@ -667,9 +765,9 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
-        title={deleteTarget ? `Delete ${credentialDisplayName(deleteTarget)}?` : "Delete credential?"}
-        description="The credential and its stored secret values will be removed from the server. This cannot be undone."
-        confirmLabel="Delete credential"
+        title={deleteTarget ? formatMessage(copy.deleteQuestion, { name: credentialDisplayName(deleteTarget, copy.credential.toLocaleLowerCase(language)) }) : copy.deleteDefaultQuestion}
+        description={copy.deleteDescription}
+        confirmLabel={copy.deleteCredential}
         isPending={isDeleting}
         onConfirm={deleteCredential}
         onOpenChange={(open) => { if (!open) setDeleteTarget(undefined); }}
@@ -679,6 +777,7 @@ export function CredentialsPage({ snapshot, onInventoryTotal, onInventoryChanged
 }
 
 function CredentialDetailModal({
+  copy,
   credential,
   pendingField,
   revealedSecret,
@@ -690,6 +789,7 @@ function CredentialDetailModal({
   onClearClipboard,
   onDelete,
 }: {
+  copy: CredentialsCopy;
   credential: CredentialSummary | undefined;
   pendingField: CredentialSecretField | undefined;
   revealedSecret: CredentialSecretReveal | undefined;
@@ -711,7 +811,7 @@ function CredentialDetailModal({
               <FontAwesomeIcon aria-hidden icon={faKey} className="size-4" />
             </Modal.Icon>
             <div className="min-w-0 flex-1">
-              <Modal.Heading>{credential ? credentialDisplayName(credential) : "Credential"}</Modal.Heading>
+              <Modal.Heading>{credential ? credentialDisplayName(credential, copy.credential.toLowerCase()) : copy.credential}</Modal.Heading>
               <p className="mt-0.5 truncate font-mono text-[11px] font-normal text-muted">{credential?.id}</p>
             </div>
           </Modal.Header>
@@ -720,25 +820,26 @@ function CredentialDetailModal({
             {credential ? (
               <>
                 <dl className="grid gap-3 rounded-xl border border-separator bg-default/40 p-4 sm:grid-cols-2">
-                  <Metadata label="Username" value={credential.username || "Unnamed"} />
-                  <Metadata label="Collection" value={credential.collection || "Unassigned"} />
-                  <Metadata label="Hash type" value={credential.hasHash ? credential.hashTypeName || `Type ${credential.hashType}` : "Not stored"} mono />
-                  <Metadata label="Origin host" value={credential.originHostId || "Unknown"} mono />
+                  <Metadata label={copy.username} value={credential.username || copy.unnamed} />
+                  <Metadata label={copy.collection} value={credential.collection || copy.unassigned} />
+                  <Metadata label={copy.hashType} value={credential.hasHash ? credential.hashTypeName || formatMessage(copy.typeNumber, { number: String(credential.hashType) }) : copy.notStored} mono />
+                  <Metadata label={copy.originHost} value={credential.originHostId || copy.unknown} mono />
                 </dl>
 
                 <div className="rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-sm text-warning-soft-foreground">
                   <div className="flex gap-3">
                     <FontAwesomeIcon aria-hidden icon={faLock} className="mt-0.5 size-3.5 shrink-0" />
                     <div>
-                      <p className="font-medium">Secret values stay redacted by default</p>
+                      <p className="font-medium">{copy.secretRedactedTitle}</p>
                       <p className="mt-0.5 text-xs leading-5 opacity-85">
-                        Reveal one field temporarily, or copy it through the main process. Revealed bytes are discarded when this window loses focus.
+                        {copy.secretRedactedDescription}
                       </p>
                     </div>
                   </div>
                 </div>
 
                 <SecretFieldPanel
+                  copy={copy}
                   available={credential.hasPlaintext}
                   clipboardActive={clipboardNotice?.field === "plaintext"}
                   field="plaintext"
@@ -750,6 +851,7 @@ function CredentialDetailModal({
                   onReveal={() => onReveal("plaintext")}
                 />
                 <SecretFieldPanel
+                  copy={copy}
                   available={credential.hasHash}
                   clipboardActive={clipboardNotice?.field === "hash"}
                   field="hash"
@@ -771,9 +873,9 @@ function CredentialDetailModal({
               variant="ghost"
               onPress={() => { if (credential) onDelete(credential); }}
             >
-              <FontAwesomeIcon aria-hidden icon={faTrash} /> Delete
+              <FontAwesomeIcon aria-hidden icon={faTrash} /> {copy.delete}
             </Button>
-            <Button variant="secondary" onPress={() => onOpenChange(false)}>Done</Button>
+            <Button variant="secondary" onPress={() => onOpenChange(false)}>{copy.done}</Button>
           </Modal.Footer>
         </Modal.Dialog>
       </Modal.Container>
@@ -782,6 +884,7 @@ function CredentialDetailModal({
 }
 
 function SecretFieldPanel({
+  copy,
   field,
   available,
   pending,
@@ -792,6 +895,7 @@ function SecretFieldPanel({
   onCopy,
   onClearClipboard,
 }: {
+  copy: CredentialsCopy;
   field: CredentialSecretField;
   available: boolean;
   pending: boolean;
@@ -802,33 +906,33 @@ function SecretFieldPanel({
   onCopy: () => void;
   onClearClipboard: () => void;
 }): React.JSX.Element {
-  const label = secretFieldLabel(field);
+  const label = secretFieldLabel(field, copy);
   return (
-    <section className="rounded-xl border border-separator bg-surface p-4" aria-label={`${label} secret controls`}>
+    <section className="rounded-xl border border-separator bg-surface p-4" aria-label={formatMessage(copy.secretControls, { field: label })}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-sm font-semibold text-foreground">{label}</h3>
           <p className="mt-0.5 text-xs text-muted">
-            {available ? "Stored on the connected server." : "This credential does not contain this field."}
+            {available ? copy.storedOnServer : copy.fieldAbsent}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {revealed ? (
             <Button size="sm" variant="secondary" onPress={onHide}>
-              <FontAwesomeIcon aria-hidden icon={faEyeSlash} /> Hide
+              <FontAwesomeIcon aria-hidden icon={faEyeSlash} /> {copy.hide}
             </Button>
           ) : (
             <Button size="sm" isDisabled={!available} isPending={pending} variant="secondary" onPress={onReveal}>
-              <FontAwesomeIcon aria-hidden icon={faEye} /> Reveal
+              <FontAwesomeIcon aria-hidden icon={faEye} /> {copy.reveal}
             </Button>
           )}
           {clipboardActive ? (
             <Button size="sm" variant="tertiary" onPress={onClearClipboard}>
-              <FontAwesomeIcon aria-hidden icon={faUnlockKeyhole} /> Clear clipboard
+              <FontAwesomeIcon aria-hidden icon={faUnlockKeyhole} /> {copy.clearClipboard}
             </Button>
           ) : (
             <Button size="sm" isDisabled={!available} variant="tertiary" onPress={onCopy}>
-              <FontAwesomeIcon aria-hidden icon={faCopy} /> Copy
+              <FontAwesomeIcon aria-hidden icon={faCopy} /> {copy.copy}
             </Button>
           )}
         </div>
@@ -841,7 +945,7 @@ function SecretFieldPanel({
         ) : (
           <div className="flex min-h-9 items-center gap-2 text-xs text-muted">
             <FontAwesomeIcon aria-hidden icon={available ? faLock : faShieldHalved} />
-            <span>{available ? "Redacted" : "Not stored"}</span>
+            <span>{available ? copy.redactedStatus : copy.notStored}</span>
           </div>
         )}
       </div>
@@ -850,6 +954,7 @@ function SecretFieldPanel({
 }
 
 function AddCredentialModal({
+  copy,
   isOpen,
   isPending,
   hashType,
@@ -862,6 +967,7 @@ function AddCredentialModal({
   onHashTypeChange,
   onAdd,
 }: {
+  copy: CredentialsCopy;
   isOpen: boolean;
   isPending: boolean;
   hashType: number | null;
@@ -893,9 +999,9 @@ function AddCredentialModal({
               <FontAwesomeIcon aria-hidden icon={faPlus} className="size-4" />
             </Modal.Icon>
             <div className="min-w-0 flex-1">
-              <Modal.Heading>Add credential</Modal.Heading>
+              <Modal.Heading>{copy.addCredential}</Modal.Heading>
               <p className="mt-0.5 text-xs font-normal leading-relaxed text-muted">
-                Store a plaintext value, a hash, or both. Secret inputs are cleared before the request crosses IPC.
+                {copy.addDescription}
               </p>
             </div>
           </Modal.Header>
@@ -903,7 +1009,7 @@ function AddCredentialModal({
           <Modal.Body className="flex flex-col gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField fullWidth variant="secondary">
-                <Label>Username</Label>
+                <Label>{copy.username}</Label>
                 <Input
                   ref={usernameInputRef}
                   autoComplete="off"
@@ -912,39 +1018,39 @@ function AddCredentialModal({
                 />
               </TextField>
               <TextField fullWidth variant="secondary">
-                <Label>Collection</Label>
+                <Label>{copy.collection}</Label>
                 <Input
                   ref={collectionInputRef}
                   autoComplete="off"
                   maxLength={OPERATOR_DATA_LIMITS.collectionCharacters}
-                  placeholder="Engagement or source"
+                  placeholder={copy.collectionPlaceholder}
                 />
               </TextField>
             </div>
 
             <TextField fullWidth variant="secondary">
-              <Label>Plaintext value</Label>
+              <Label>{copy.plaintextValue}</Label>
               <Input
                 ref={plaintextInputRef}
                 autoComplete="new-password"
                 maxLength={OPERATOR_DATA_LIMITS.secretBytes}
-                placeholder="Optional"
+                placeholder={copy.optional}
                 spellCheck={false}
                 type="password"
                 onChange={(event) => { plaintextInputRef.current = event.currentTarget; }}
               />
-              <Description>The value remains uncontrolled and is removed from the input before submission.</Description>
+              <Description>{copy.inputDescription}</Description>
             </TextField>
 
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px]">
               <TextField fullWidth variant="secondary">
-                <Label>Hash</Label>
+                <Label>{copy.hash}</Label>
                 <Input
                   ref={hashInputRef}
                   autoComplete="new-password"
                   className="font-mono text-xs"
                   maxLength={OPERATOR_DATA_LIMITS.secretBytes}
-                  placeholder="Optional"
+                  placeholder={copy.optional}
                   spellCheck={false}
                   type="password"
                   onChange={(event) => { hashInputRef.current = event.currentTarget; }}
@@ -952,7 +1058,7 @@ function AddCredentialModal({
               </TextField>
               <Select
                 fullWidth
-                aria-label="Hash type"
+                aria-label={copy.hashType}
                 value={selection}
                 variant="secondary"
                 onChange={(value) => {
@@ -963,15 +1069,15 @@ function AddCredentialModal({
                   }
                 }}
               >
-                <Label>Hash type</Label>
+                <Label>{copy.hashType}</Label>
                 <Select.Trigger>
-                  <Select.Value>{selectedHashType?.label ?? "Detect automatically"}</Select.Value>
+                  <Select.Value>{selectedHashType?.label ?? copy.detectAutomatically}</Select.Value>
                   <Select.Indicator><FontAwesomeIcon aria-hidden className="size-3" icon={faChevronDown} /></Select.Indicator>
                 </Select.Trigger>
                 <Select.Popover>
                   <ListBox>
-                    <ListBox.Item id="auto" textValue="Detect automatically">
-                      Detect automatically
+                    <ListBox.Item id="auto" textValue={copy.detectAutomatically}>
+                      {copy.detectAutomatically}
                       <ListBox.ItemIndicator />
                     </ListBox.Item>
                     {hashTypes.map((option) => (
@@ -987,9 +1093,9 @@ function AddCredentialModal({
           </Modal.Body>
 
           <Modal.Footer>
-            <Button isDisabled={isPending} variant="tertiary" onPress={() => onOpenChange(false)}>Cancel</Button>
+            <Button isDisabled={isPending} variant="tertiary" onPress={() => onOpenChange(false)}>{copy.cancel}</Button>
             <Button isPending={isPending} onPress={onAdd}>
-              <FontAwesomeIcon aria-hidden icon={faKey} /> Add credential
+              <FontAwesomeIcon aria-hidden icon={faKey} /> {copy.addCredential}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>
@@ -999,27 +1105,30 @@ function AddCredentialModal({
 }
 
 function CredentialKindChips({ credential }: { credential: CredentialSummary }): React.JSX.Element {
+  const copy = useLocalizedCopy(CREDENTIALS_COPY);
   if (credential.isCracked) {
-    return <Chip size="sm" color="success" variant="soft">Cracked</Chip>;
+    return <Chip size="sm" color="success" variant="soft">{copy.cracked}</Chip>;
   }
   if (credential.hasPlaintext && credential.hasHash) {
     return (
       <div className="flex flex-wrap gap-1">
-        <Chip size="sm" variant="soft">Plaintext</Chip>
-        <Chip size="sm" variant="soft">Hash</Chip>
+        <Chip size="sm" variant="soft">{copy.plaintext}</Chip>
+        <Chip size="sm" variant="soft">{copy.hash}</Chip>
       </div>
     );
   }
-  if (credential.hasPlaintext) return <Chip size="sm" variant="soft">Plaintext</Chip>;
-  if (credential.hasHash) return <Chip size="sm" variant="soft">Hash</Chip>;
-  return <Chip size="sm" color="warning" variant="soft">Empty</Chip>;
+  if (credential.hasPlaintext) return <Chip size="sm" variant="soft">{copy.plaintext}</Chip>;
+  if (credential.hasHash) return <Chip size="sm" variant="soft">{copy.hash}</Chip>;
+  return <Chip size="sm" color="warning" variant="soft">{copy.empty}</Chip>;
 }
 
 function CredentialEmptyState({
+  copy,
   loading,
   filtered,
   error,
 }: {
+  copy: CredentialsCopy;
   loading: boolean;
   filtered: boolean;
   error: string | undefined;
@@ -1029,8 +1138,8 @@ function CredentialEmptyState({
       <EmptyState size="sm" className="py-14">
         <EmptyState.Media><FontAwesomeIcon icon={faCircleNotch} className="animate-spin" /></EmptyState.Media>
         <EmptyState.Content>
-          <EmptyState.Title>Loading credentials</EmptyState.Title>
-          <EmptyState.Description>Requesting redacted metadata from the connected server.</EmptyState.Description>
+          <EmptyState.Title>{copy.loading}</EmptyState.Title>
+          <EmptyState.Description>{copy.requestingMetadata}</EmptyState.Description>
         </EmptyState.Content>
       </EmptyState>
     );
@@ -1040,8 +1149,8 @@ function CredentialEmptyState({
       <EmptyState size="sm" className="py-14">
         <EmptyState.Media><FontAwesomeIcon icon={faShieldHalved} /></EmptyState.Media>
         <EmptyState.Content>
-          <EmptyState.Title>Credentials unavailable</EmptyState.Title>
-          <EmptyState.Description>Refresh the inventory or reconnect to the server.</EmptyState.Description>
+          <EmptyState.Title>{copy.unavailable}</EmptyState.Title>
+          <EmptyState.Description>{copy.refreshOrReconnect}</EmptyState.Description>
         </EmptyState.Content>
       </EmptyState>
     );
@@ -1050,9 +1159,9 @@ function CredentialEmptyState({
     <EmptyState size="sm" className="py-14">
       <EmptyState.Media><FontAwesomeIcon icon={filtered ? faMagnifyingGlass : faKey} /></EmptyState.Media>
       <EmptyState.Content>
-        <EmptyState.Title>{filtered ? "No matching credentials" : "No stored credentials"}</EmptyState.Title>
+        <EmptyState.Title>{filtered ? copy.noMatching : copy.noStored}</EmptyState.Title>
         <EmptyState.Description>
-          {filtered ? "Adjust the search or credential type filter." : "Add a credential to create the first server-side record."}
+          {filtered ? copy.adjustFilter : copy.addFirst}
         </EmptyState.Description>
       </EmptyState.Content>
     </EmptyState>
@@ -1147,25 +1256,25 @@ function isCredentialKind(value: unknown): value is CredentialKindFilter {
   return value === "all" || value === "plaintext" || value === "hash" || value === "cracked";
 }
 
-function credentialDisplayName(credential: CredentialSummary): string {
-  return credential.username || credential.collection || "credential";
+function credentialDisplayName(credential: CredentialSummary, fallback: string): string {
+  return credential.username || credential.collection || fallback;
 }
 
-function secretFieldLabel(field: CredentialSecretField): string {
-  return field === "plaintext" ? "Plaintext value" : "Hash";
+function secretFieldLabel(field: CredentialSecretField, copy: CredentialsCopy): string {
+  return field === "plaintext" ? copy.plaintextValue : copy.hash;
 }
 
-function inventoryCountLabel(visible: number, total: number): string {
-  if (total === 0) return "No credentials";
-  if (total > visible) return `${visible} of ${total} credentials loaded`;
-  return `${total} ${total === 1 ? "credential" : "credentials"}`;
+function inventoryCountLabel(visible: number, total: number, copy: CredentialsCopy, number: Intl.NumberFormat): string {
+  if (total === 0) return copy.noCredentials;
+  if (total > visible) return formatMessage(copy.countLoaded, { visible: number.format(visible), total: number.format(total) });
+  return formatMessage(total === 1 ? copy.countOne : copy.countMany, { total: number.format(total) });
 }
 
-function formatExpiry(value: string): string {
+function formatExpiry(value: string, copy: CredentialsCopy, number: Intl.NumberFormat): string {
   const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp)) return "after the configured safety interval";
+  if (!Number.isFinite(timestamp)) return copy.safetyInterval;
   const seconds = Math.max(1, Math.ceil((timestamp - Date.now()) / 1_000));
-  return `in about ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+  return formatMessage(seconds === 1 ? copy.expiryOne : copy.expiryMany, { seconds: number.format(seconds) });
 }
 
 function errorMessage(error: unknown): string {

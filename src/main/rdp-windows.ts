@@ -2,7 +2,7 @@ import { createRdpSocksTransport, type RdpSocksTransport, type RdpSocksProxyLeas
 import { importRdpProfiles, rdpImportPaths } from "./rdp-profile-importer.js";
 import { createHash, randomBytes, randomUUID, X509Certificate } from "node:crypto";
 import { BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, type IpcMainEvent, type IpcMainInvokeEvent, type MessagePortMain } from "electron";
-import { parseApplicationSettingsUpdateInput, type ApplicationSettingsState, type ApplicationSettingsUpdateInput } from "../shared/application-settings-contracts.js";
+import { parseApplicationSettingsUpdateInput, resolveApplicationLanguage, type ApplicationSettingsState, type ApplicationSettingsUpdateInput } from "../shared/application-settings-contracts.js";
 import type { OperationResult } from "../shared/contracts.js";
 import { RDP_IPC, RDP_MAX_CLIPBOARD_BYTES, RDP_MAX_CONTROL_BYTES, RDP_MAX_DISPLAY_CREDIT_BYTES, RDP_MAX_SESSIONS, type RdpImportResult, type RdpSocks5Proxy, type RdpSocks5Session, type RdpAttachment, type RdpConnectInput, type RdpCursor, type RdpCursorDelivery, type RdpFileTransferProgress, type RdpPendingConnection, type RdpTab, type RdpWindowState } from "../shared/rdp-contracts.js";
 import { parseRdpConnect, parseRdpOptions, parseRdpProfile, parseRdpProxyPassword, parseRdpSavePreview, parseRdpViewerMessage, rdpBoolean, rdpPassword, rdpRecord, rdpString } from "../shared/rdp-validation.js";
@@ -14,6 +14,7 @@ import { RdpStore } from "./rdp-store.js";
 import type { RdpTemporaryRoute } from "./rdp-temporary-route.js";
 import { isSameRendererDocument } from "./security.js";
 import { rdpWindowOptions } from "./window-options.js";
+import { nativeMessagesForLanguage } from "./native-messages.js";
 
 export interface RdpRuntimeFactory {
   resolve: () => Promise<string>;
@@ -141,10 +142,19 @@ export class RdpWindows {
     ipcMain.on(RDP_IPC.openStream, this.#streamListener);
   }
 
+  #copy() {
+    return nativeMessagesForLanguage(resolveApplicationLanguage(this.#options.getApplicationSettings()));
+  }
+
+  refreshLanguage(): void {
+    if (this.#window && !this.#window.isDestroyed()) this.#window.setTitle(this.#copy().remoteDesktop);
+  }
+
   async open(): Promise<void> {
     if (this.#disposed) throw new Error("RDP is shutting down");
     if (this.#window && !this.#window.isDestroyed()) { this.#window.show(); this.#window.focus(); return; }
     const window = new BrowserWindow(rdpWindowOptions(this.#options.preloadPath, process.platform, this.#options.icon, nativeTheme.shouldUseDarkColors));
+    window.setTitle(this.#copy().remoteDesktop);
     let loaded = false;
     this.#window = window; this.#rendererReady = false;
     this.#options.prepareWindow(window);
@@ -267,7 +277,7 @@ export class RdpWindows {
         this.#importBusy = true;
         try {
           const selected = await dialog.showOpenDialog(this.#requireSender(event), {
-            title: "Import RDP profiles", filters: [{ name: "Remote Desktop", extensions: ["rdp"] }], properties: ["openFile", "multiSelections"],
+            title: this.#copy().importRdpProfiles, filters: [{ name: this.#copy().remoteDesktop, extensions: ["rdp"] }], properties: ["openFile", "multiSelections"],
           });
           this.#requireSender(event);
           if (selected.canceled) return { canceled: true, items: [] };

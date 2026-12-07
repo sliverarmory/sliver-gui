@@ -13,6 +13,7 @@ import {
   targetStatus,
   taskStateColor,
 } from "./target-page-model";
+import { TARGETS_COPY } from "../i18n/targets-copy";
 
 const session: SessionSummary = {
   mode: "session",
@@ -158,5 +159,15 @@ describe("target page model", () => {
     expect(formatDuration(8_000)).toBe("8 s");
     expect(formatDuration(90_000)).toBe("1.5 min");
     expect(beaconTaskCountLabel(beacon)).toBe("2 non-completed / 7 total");
+  });
+
+  it("localizes model-derived labels while preserving wire identifiers", () => {
+    expect(targetStatus(session, undefined, TARGETS_COPY.de).label).toBe("Aktiv");
+    expect(targetStatus(beacon, undefined, TARGETS_COPY["pt-BR"]).label).toBe("Atrasado");
+    expect(beaconTaskCountLabel(beacon, "pt-BR", TARGETS_COPY["pt-BR"])).toBe("2 não concluídas / 7 no total");
+    expect(operationLabel("session.filesystem.ls", "de")).toBe("Verzeichnis auflisten");
+    expect(operationLabel("execution.shellcode", "pt-BR")).toBe("Executar shellcode");
+    expect(beaconCheckinTiming({ ...beacon, nextCheckinAt: "2026-09-26T16:26:05.000Z" }, Date.parse("2026-09-26T16:26:00.000Z"), TARGETS_COPY.de).countdown)
+      .toBe("In 5s");
   });
 });

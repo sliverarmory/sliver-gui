@@ -46,6 +46,9 @@ import { TerminalWindowFrame, TerminalWindowToolbar } from "./components/Termina
 import { RenamableTab } from "./components/RenamableTab";
 import { RenameTabDialog } from "./components/RenameTabDialog";
 import { terminalKeyboardShortcutForEvent, terminalTabShortcutLabels } from "./terminal-shortcuts";
+import { useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
+import { consoleWindowCopy } from "./i18n/console-window-copy";
+import { formatMessage } from "./i18n/messages";
 
 const EMPTY_CONSOLE_TAB_KEY = "sliver-console-empty";
 
@@ -77,6 +80,9 @@ let cachedConsoleTerminalRuntime: TerminalRuntimeAsset | undefined;
 let pendingConsoleTerminalRuntime: Promise<TerminalRuntimeAsset> | undefined;
 
 export function ConsoleWindowApp(): React.JSX.Element {
+  const copy = useLocalizedCopy(consoleWindowCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const applicationSettings = useApplicationSettings();
   const shortcutSettings = applicationSettings?.settings ?? DEFAULT_APPLICATION_SETTINGS_STATE;
   const [phase, setPhase] = useState<ConsoleWindowPhase>("claiming");
@@ -166,7 +172,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
     try {
       const result = await api.createConsoleTab();
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "A new Sliver console tab could not be started");
+        throw new Error(result.error ?? copyRef.current.newTabFailed);
       }
       tabContext = result.value;
       const tab = await openConsoleTab(tabContext);
@@ -195,7 +201,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
     updateTab(tab.context.tabId, { actionError: undefined });
     try {
       const result = await consoleWindowApi().closeConsoleTab(tab.context.tabId);
-      if (!result.ok) throw new Error(result.error ?? "The Sliver console tab could not be closed");
+      if (!result.ok) throw new Error(result.error ?? copyRef.current.closeTabFailed);
       tab.transport.close();
       const remaining = tabsRef.current.filter(({ context: tabContext }) =>
         tabContext.tabId !== tab.context.tabId);
@@ -221,13 +227,13 @@ export function ConsoleWindowApp(): React.JSX.Element {
       .then(async (result) => {
         if (!mounted) return;
         if (!result.ok || !result.value || result.value.kind !== "console") {
-          throw new Error(result.error ?? "This window is not authorized to host a Sliver console");
+          throw new Error(result.error ?? copyRef.current.unauthorized);
         }
         const launchContext = result.value;
         setPhase("starting");
         transportPromise = openConsoleTab(launchContext.initialTab);
         const [terminalRuntime, initialTab] = await Promise.all([
-          loadConsoleTerminalRuntime(),
+          loadConsoleTerminalRuntime(copyRef.current.runtimeUnavailable),
           transportPromise,
         ]);
         if (!mounted) {
@@ -315,9 +321,9 @@ export function ConsoleWindowApp(): React.JSX.Element {
   useEffect(() => {
     if (!context) return;
     document.title = activeTab
-      ? `Sliver console — ${context.configName} — ${activeTab.label}`
-      : `Sliver console — ${context.configName}`;
-  }, [activeTab, context]);
+      ? `${copy.consoleTitle} — ${context.configName} — ${activeTab.label}`
+      : `${copy.consoleTitle} — ${context.configName}`;
+  }, [activeTab, context, copy.consoleTitle]);
 
   const nativeTerminalTransparency = applicationSettings?.nativeTerminalTransparency ?? false;
   const transparentWindow = nativeTerminalTransparency && settings.transparentWindows &&
@@ -333,7 +339,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
   if (fatalError) {
     return (
       <ConsoleWindowState
-        title="Sliver console unavailable"
+        title={copy.unavailable}
         description={fatalError}
         icon={faTriangleExclamation}
       />
@@ -344,7 +350,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
       <main className="grid min-h-screen place-items-center bg-background" aria-busy="true">
         <div className="flex items-center gap-3 text-sm text-muted" role="status">
           <Spinner size="sm" />
-          <span>{phase === "claiming" ? "Claiming console window…" : "Starting Sliver console…"}</span>
+          <span>{phase === "claiming" ? copy.claiming : copy.starting}</span>
         </div>
       </main>
     );
@@ -353,7 +359,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
   return (
     <TerminalWindowFrame
       appearance={appearance}
-      label="Sliver client console window"
+      label={copy.consoleWindow}
       nativeChromeSupported={nativeTerminalTransparency}
       transparent={transparentWindow}
     >
@@ -364,13 +370,13 @@ export function ConsoleWindowApp(): React.JSX.Element {
         onSelectionChange={(key) => setActiveTabId(String(key))}
       >
         <TerminalWindowToolbar
-          description={`Sliver client consoles using ${context.configName}`}
+          description={formatMessage(copy.consolesUsing, { config: context.configName })}
           onOpenSettings={openSettings}
           actions={(
             <>
               <Tooltip delay={250}>
                 <Button
-                  aria-label="New console tab"
+                  aria-label={copy.newTab}
                   isIconOnly
                   isPending={isCreatingTab}
                   size="sm"
@@ -379,11 +385,11 @@ export function ConsoleWindowApp(): React.JSX.Element {
                 >
                   <FontAwesomeIcon aria-hidden icon={faPlus} />
                 </Button>
-                <Tooltip.Content placement="bottom">New console tab</Tooltip.Content>
+                <Tooltip.Content placement="bottom">{copy.newTab}</Tooltip.Content>
               </Tooltip>
               <Tooltip delay={250}>
                 <Button
-                  aria-label="Close active console tab"
+                  aria-label={copy.closeActiveTab}
                   isDisabled={!activeTab}
                   isIconOnly
                   isPending={closingTabId === activeTabId}
@@ -393,19 +399,19 @@ export function ConsoleWindowApp(): React.JSX.Element {
                 >
                   <FontAwesomeIcon aria-hidden icon={faXmark} />
                 </Button>
-                <Tooltip.Content placement="bottom">Close active console tab</Tooltip.Content>
+                <Tooltip.Content placement="bottom">{copy.closeActiveTab}</Tooltip.Content>
               </Tooltip>
             </>
           )}
         >
           <Tabs.ListContainer className="terminal-window__tabs">
-            <Tabs.List aria-label="Sliver console tabs" className="terminal-window__tab-list">
+            <Tabs.List aria-label={copy.consoleTabs} className="terminal-window__tab-list">
               {tabs.map((tab, index) => {
                 const state = consoleTabState(tab);
                 const shortcutLabels = terminalTabShortcutLabels(index, shortcutSettings, context.shortcutModifier === "Command");
                 return (
                   <RenamableTab
-                    ariaLabel={`${tab.label} ${state === "connected" ? "Connected" : "Exited"}, shortcut ${shortcutLabels.accessible}`}
+                    ariaLabel={formatMessage(copy.tabAccessible, { tab: tab.label, state: state === "connected" ? copy.connected : copy.exited, shortcut: shortcutLabels.accessible })}
                     key={tab.context.tabId}
                     className="terminal-window__tab max-w-56 min-w-28"
                     id={tab.context.tabId}
@@ -422,7 +428,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
                     >
                       {shortcutLabels.display}
                     </kbd>
-                    <span className="sr-only"> {state === "connected" ? "Connected" : "Exited"}</span>
+                    <span className="sr-only"> {state === "connected" ? copy.connected : copy.exited}</span>
                     <Tabs.Indicator className="terminal-window__tab-indicator" />
                   </RenamableTab>
                 );
@@ -433,7 +439,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
 
         <section
           className="terminal-window__content"
-          aria-label="Console terminal"
+          aria-label={copy.consoleTerminal}
         >
           {tabs.map((tab) => {
             const isActive = tab.context.tabId === activeTabId;
@@ -457,12 +463,12 @@ export function ConsoleWindowApp(): React.JSX.Element {
                     enableClipboard
                     ref={tab.terminalRef}
                     appearance={appearance}
-                    ariaLabel={`Sliver client ${tab.label} using ${context.configName}`}
+                    ariaLabel={formatMessage(copy.tabTerminal, { tab: tab.label, config: context.configName })}
                     className="h-full min-h-0"
                     transport={tab.transport}
                     wasmBytes={runtime.bytes}
                     onClose={(reason) => updateTab(tab.context.tabId, {
-                      exitMessage: reason ?? "Sliver client exited",
+                      exitMessage: reason ?? copyRef.current.clientExited,
                     })}
                     onError={(terminalError) => {
                       tab.transport.close();
@@ -473,10 +479,10 @@ export function ConsoleWindowApp(): React.JSX.Element {
                     <ConsoleTabNotice
                       message={message}
                       title={tab.terminalError
-                        ? "Terminal unavailable"
+                        ? copy.terminalUnavailable
                         : tab.exitMessage
-                          ? "Console process exited"
-                          : "Console tab could not be closed"}
+                          ? copy.processExited
+                          : copy.tabCouldNotClose}
                     />
                   ) : null}
                 </div>
@@ -489,12 +495,12 @@ export function ConsoleWindowApp(): React.JSX.Element {
                 <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent-soft-foreground">
                   <FontAwesomeIcon aria-hidden icon={faTerminal} />
                 </span>
-                <p className="text-sm font-semibold text-foreground">No console tabs</p>
+                <p className="text-sm font-semibold text-foreground">{copy.noTabs}</p>
                 <p className="text-xs leading-relaxed text-muted">
-                  Start another Sliver client using the active {context.configName} configuration.
+                  {formatMessage(copy.startAnother, { config: context.configName })}
                 </p>
                 <Button isPending={isCreatingTab} size="sm" onPress={() => void createTab()}>
-                  New console tab
+                  {copy.newTab}
                 </Button>
               </div>
             </div>
@@ -509,7 +515,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
                 <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold">Console tab action failed</p>
+                <p className="text-sm font-semibold">{copy.tabActionFailed}</p>
                 <p className="mt-1 break-words text-xs leading-relaxed">{actionError}</p>
               </div>
             </div>
@@ -549,7 +555,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
       />
 
       <RenameTabDialog
-        description="This name applies to this console window."
+        description={copy.renameDescription}
         isOpen={renameTabId !== undefined}
         name={renameName}
         originalName={tabs.find(({ context: tabContext }) => tabContext.tabId === renameTabId)?.label ?? ""}
@@ -609,13 +615,13 @@ async function openConsoleTab(context: ConsoleTabLaunchContext): Promise<ReadyCo
   };
 }
 
-async function loadConsoleTerminalRuntime(): Promise<TerminalRuntimeAsset> {
+async function loadConsoleTerminalRuntime(unavailableMessage: string): Promise<TerminalRuntimeAsset> {
   if (cachedConsoleTerminalRuntime) return cachedConsoleTerminalRuntime;
   if (pendingConsoleTerminalRuntime) return pendingConsoleTerminalRuntime;
   const request = consoleWindowApi().getTerminalRuntime()
     .then((result) => {
       if (!result.ok || !result.value) {
-        throw new Error(result.error ?? "Terminal runtime is unavailable");
+        throw new Error(result.error ?? unavailableMessage);
       }
       const source = result.value.bytes;
       const bytes = new Uint8Array(new ArrayBuffer(source.byteLength));

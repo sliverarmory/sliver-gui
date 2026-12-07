@@ -71,6 +71,8 @@ import {
   type ListenerKind,
 } from "./operations-listener";
 import { nonBlankJobDomains, normalizedJobProtocol } from "./operations-job";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { operationsCopy } from "../i18n/operations-copy";
 
 interface Feedback {
   message: string;
@@ -87,11 +89,16 @@ interface WebsiteOptions {
   error?: string;
 }
 
-const EVENT_TIME = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
+type OperationsCopy = typeof operationsCopy.en;
+
+function format(message: string, values: Record<string, string | number>): string {
+  return message.replace(/\{(\w+)\}/gu, (_, key: string) => String(values[key] ?? ""));
+}
+
+function pluralUnit(language: string, count: number, one: string, few: string, other: string): string {
+  const category = new Intl.PluralRules(language).select(count);
+  return category === "one" ? one : category === "few" ? few : other;
+}
 
 const PROTOCOL_ICONS: Record<ListenerKind, typeof faServer> = {
   dns: faGlobe,
@@ -107,6 +114,8 @@ export interface OperationsPageProps {
 }
 
 export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Element {
+  const copy = useLocalizedCopy(operationsCopy);
+  const language = useApplicationLanguage();
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -167,15 +176,15 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
           });
           if (!isCurrent()) return;
           if (!result.ok || !result.value) {
-            throw new Error(result.error || "Unable to list websites from the server.");
+            throw new Error(result.error || copy.unableListWebsites);
           }
           names.push(...result.value.items.map((site) => site.name));
           cursor = result.value.page.nextCursor;
           if (result.value.page.truncated && !cursor) {
-            throw new Error("The server returned an incomplete website list.");
+            throw new Error(copy.incompleteWebsiteList);
           }
           if (cursor && cursors.has(cursor)) {
-            throw new Error("The server returned a repeated website page.");
+            throw new Error(copy.repeatedWebsitePage);
           }
           if (cursor) cursors.add(cursor);
         } while (cursor);
@@ -194,7 +203,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     };
     void loadWebsites();
     return () => { cancelled = true; };
-  }, [isCreateOpen, isConnected, draft.kind, websiteContext, websiteRequestContext]);
+  }, [isCreateOpen, isConnected, draft.kind, websiteContext, websiteRequestContext, copy]);
 
   const openListenerDialog = useCallback(() => {
     setDraft(createListenerDraft("mtls", profiles[0]?.name ?? ""));
@@ -211,7 +220,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     try {
       const result = await window.sliver.prepareStopJob(job.id);
       if (!result.ok || !result.value) {
-        setFeedback({ message: result.error ?? `Unable to review job #${job.id}.` });
+        setFeedback({ message: result.error ?? format(copy.unableReviewJob, { id: job.id }) });
         return;
       }
       setRemoveManagedFirewallRule(true);
@@ -221,7 +230,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     } finally {
       setIsPreparingStop(false);
     }
-  }, []);
+  }, [copy]);
 
   const requestStopAll = useCallback(async () => {
     setIsPreparingStop(true);
@@ -229,7 +238,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     try {
       const result = await window.sliver.prepareStopAllJobs();
       if (!result.ok || !result.value) {
-        setFeedback({ message: result.error ?? "Unable to review the active jobs." });
+        setFeedback({ message: result.error ?? copy.unableReviewJobs });
         return;
       }
       setRemoveManagedFirewallRule(true);
@@ -239,13 +248,13 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     } finally {
       setIsPreparingStop(false);
     }
-  }, []);
+  }, [copy]);
 
   const columns = useMemo<DataGridColumn<JobSummary>[]>(
     () => [
       {
         id: "id",
-        header: "Job",
+        header: copy.job,
         accessorKey: "id",
         allowsSorting: true,
         minWidth: 76,
@@ -256,23 +265,23 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
       },
       {
         id: "name",
-        header: "Listener",
+        header: copy.listener,
         accessorKey: "name",
         allowsSorting: true,
         isRowHeader: true,
         minWidth: 210,
         cell: (job) => (
           <div className="min-w-0 py-0.5">
-            <p className="truncate text-sm font-medium text-foreground">{listenerName(job)}</p>
+            <p className="truncate text-sm font-medium text-foreground">{listenerName(job, copy)}</p>
             <p className="max-w-[360px] truncate text-xs text-muted">
-              {job.description || "Sliver listener"}
+              {job.description || copy.sliverListener}
             </p>
           </div>
         ),
       },
       {
         id: "protocol",
-        header: "Protocol",
+        header: copy.protocol,
         accessorKey: "protocol",
         allowsSorting: true,
         minWidth: 112,
@@ -280,14 +289,14 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
           const protocol = normalizedJobProtocol(job);
           return (
             <Chip color={protocolColor(protocol)} size="sm" variant="soft">
-              <Chip.Label>{protocolLabel(protocol)}</Chip.Label>
+              <Chip.Label>{protocolLabel(protocol, copy)}</Chip.Label>
             </Chip>
           );
         },
       },
       {
         id: "endpoint",
-        header: "Endpoint",
+        header: copy.endpoint,
         minWidth: 150,
         cell: (job) => {
           const domains = nonBlankJobDomains(job);
@@ -301,7 +310,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                 <p className="font-mono tabular-nums text-foreground">0.0.0.0:{job.port}</p>
               )}
               {domains.length > 0 && (
-                <p className="font-mono tabular-nums text-muted">port {job.port}</p>
+                <p className="font-mono tabular-nums text-muted">{format(copy.port, { port: job.port })}</p>
               )}
             </div>
           );
@@ -309,7 +318,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
       },
       {
         id: "profile",
-        header: "Stage profile",
+        header: copy.stageProfile,
         accessorKey: "profileName",
         minWidth: 140,
         cell: (job) =>
@@ -323,7 +332,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
       },
       {
         id: "actions",
-        header: <span className="sr-only">Actions</span>,
+        header: <span className="sr-only">{copy.actions}</span>,
         align: "center",
         width: 72,
         minWidth: 72,
@@ -332,7 +341,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
         cell: (job) => (
           <Tooltip delay={250}>
             <Button
-              aria-label={`Stop job ${job.id}`}
+              aria-label={format(copy.stopJobAria, { id: job.id })}
               isDisabled={isPreparingStop || isStopping}
               isIconOnly
               size="sm"
@@ -341,12 +350,12 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
             >
               <FontAwesomeIcon aria-hidden icon={faStop} className="size-3" />
             </Button>
-            <Tooltip.Content>Stop job #{job.id}</Tooltip.Content>
+            <Tooltip.Content>{format(copy.stopJob, { id: job.id })}</Tooltip.Content>
           </Tooltip>
         ),
       },
     ],
-    [isPreparingStop, isStopping, requestStop],
+    [isPreparingStop, isStopping, requestStop, copy],
   );
 
   const changeProtocol = useCallback(
@@ -373,7 +382,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
       if (!result.ok || !result.value) {
         setDraftErrors((current) => ({
           ...current,
-          certificateToken: result.error ?? "Unable to load that certificate pair.",
+          certificateToken: result.error ?? copy.unableLoadCertificatePair,
         }));
         return;
       }
@@ -385,13 +394,13 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     } finally {
       setIsChoosingCertificate(false);
     }
-  }, []);
+  }, [copy]);
 
   const startListener = useCallback(async () => {
-    const errors = validateListenerDraft(draft);
+    const errors = localizeDraftErrors(validateListenerDraft(draft), copy);
     if ((draft.kind === "http" || draft.kind === "https") && draft.website &&
         (visibleWebsiteOptions.status !== "ready" || !visibleWebsiteOptions.names.includes(draft.website))) {
-      errors.website = "Choose a website currently stored on this server.";
+      errors.website = copy.chooseStoredWebsite;
     }
     setDraftErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -405,11 +414,11 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
         addManagedFirewallRule: shouldAddManagedFirewallRule,
       });
       if (!result.ok) {
-        setDraftErrors({ form: result.error ?? "The Sliver server did not start the listener." });
+        setDraftErrors({ form: result.error ?? copy.serverDidNotStart });
         return;
       }
 
-      const jobLabel = result.value ? ` as job #${result.value.job.id}` : "";
+      const jobLabel = result.value ? format(copy.asJob, { id: result.value.job.id }) : "";
       const protocol = LISTENER_PROTOCOL_BY_KIND[draft.kind].shortLabel;
       setIsCreateOpen(false);
       setDraftErrors({});
@@ -420,15 +429,15 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
       ) {
         const reason = result.value.firewall.error ? ` ${result.value.firewall.error}` : "";
         const issue = result.value.firewall.status === "outcome-unknown"
-          ? "it is unknown whether the cloud firewall rule was added"
-          : "the cloud firewall rule could not be added";
+          ? copy.firewallAddUnknown
+          : copy.firewallAddFailed;
         setFeedback({
-          message: `${protocol} listener started${jobLabel}, but ${issue}.${reason}`,
+          message: format(copy.listenerStartedFirewallIssue, { protocol, job: jobLabel, issue, reason }),
         });
       } else {
-        const firewallMessage = startFirewallSuccessMessage(result.value?.firewall.status);
+        const firewallMessage = startFirewallSuccessMessage(result.value?.firewall.status, copy);
         setFeedback(null);
-        toast.success(`${protocol} listener started${jobLabel}.${firewallMessage}`, {
+        toast.success(`${format(copy.listenerStarted, { protocol, job: jobLabel })}${firewallMessage}`, {
           timeout: OPERATIONS_SUCCESS_TOAST_TIMEOUT_MS,
         });
       }
@@ -437,7 +446,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     } finally {
       setIsStarting(false);
     }
-  }, [addManagedFirewallRule, draft, snapshot.connection.managedServer, visibleWebsiteOptions]);
+  }, [addManagedFirewallRule, draft, snapshot.connection.managedServer, visibleWebsiteOptions, copy]);
 
   const confirmStop = useCallback(async () => {
     if (!confirmation) return;
@@ -453,7 +462,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
         removeManagedFirewallRule: shouldRemoveManagedFirewallRule,
       });
       if (!result.ok) {
-        setFeedback({ message: result.error ?? "Unable to stop the selected job." });
+        setFeedback({ message: result.error ?? copy.unableStopJob });
         setConfirmation(null);
         return;
       }
@@ -464,15 +473,15 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
         setConfirmation(null);
         setFeedback({
           message: stopped
-            ? `Stopped ${stopped}, but ${failed} could not be confirmed stopped. Review the active jobs before trying again.`
-            : `${failed} could not be confirmed stopped. Review the active jobs before trying again.`,
+            ? format(copy.partialStop, { stopped, failed })
+            : format(copy.failedStop, { failed }),
         });
         return;
       }
 
       const stoppedMessage = confirmation.impact.stopsAll
-        ? `${confirmation.impact.jobs.length} ${confirmation.impact.jobs.length === 1 ? "job" : "jobs"} stopped.`
-        : `Job #${confirmation.impact.jobs[0]?.id ?? "unknown"} stopped.`;
+        ? format(copy.jobsStopped, { count: new Intl.NumberFormat(language).format(confirmation.impact.jobs.length), unit: pluralUnit(language, confirmation.impact.jobs.length, copy.jobUnit, copy.jobsFewUnit, copy.jobsUnit) })
+        : format(copy.jobStopped, { id: confirmation.impact.jobs[0]?.id ?? copy.unknown });
       setConfirmation(null);
       if (
         result.value?.firewall.status === "failed" ||
@@ -480,10 +489,10 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
       ) {
         const reason = result.value.firewall.error ? ` ${result.value.firewall.error}` : "";
         const issue = result.value.firewall.status === "outcome-unknown"
-          ? "it is unknown whether the cloud firewall rule was removed"
-          : "the cloud firewall rule could not be removed";
+          ? copy.firewallRemoveUnknown
+          : copy.firewallRemoveFailed;
         setFeedback({
-          message: `${stoppedMessage} However, ${issue}.${reason}`,
+          message: format(copy.stoppedFirewallIssue, { stopped: stoppedMessage, issue, reason }),
         });
         return;
       }
@@ -493,6 +502,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
         `${stoppedMessage}${stopFirewallSuccessMessage(
           result.value?.firewall.status,
           shouldRemoveManagedFirewallRule,
+          copy,
         )}`,
         { timeout: OPERATIONS_SUCCESS_TOAST_TIMEOUT_MS },
       );
@@ -501,7 +511,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     } finally {
       setIsStopping(false);
     }
-  }, [confirmation, removeManagedFirewallRule]);
+  }, [confirmation, removeManagedFirewallRule, copy]);
 
   const selectedProtocol = LISTENER_PROTOCOL_BY_KIND[draft.kind];
   const stream = snapshot.eventStream;
@@ -510,11 +520,11 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
       <header className="page-heading">
         <div className="min-w-0">
           <div className="eyebrow flex-wrap">
-            <FontAwesomeIcon aria-hidden icon={faTowerBroadcast} /> Operations
+            <FontAwesomeIcon aria-hidden icon={faTowerBroadcast} /> {copy.operations}
           </div>
-          <h1>Jobs &amp; listeners</h1>
+          <h1>{copy.jobsAndListeners}</h1>
           <p>
-            Start transport listeners, monitor server jobs, and respond to live gRPC events.
+            {copy.pageDescription}
           </p>
         </div>
 
@@ -526,7 +536,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
             onPress={openListenerDialog}
           >
             <FontAwesomeIcon aria-hidden icon={faPlus} className="size-3" />
-            New listener
+            {copy.newListener}
           </Button>
         </div>
       </header>
@@ -554,9 +564,9 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                 <FontAwesomeIcon aria-hidden icon={faTowerBroadcast} className="size-4" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-foreground">Active server jobs</h2>
+                <h2 className="text-sm font-semibold text-foreground">{copy.activeServerJobs}</h2>
                 <p className="text-xs text-muted">
-                  {jobs.length} {jobs.length === 1 ? "listener" : "listeners"} on this backend
+                  {format(copy.listenerCount, { count: new Intl.NumberFormat(language).format(jobs.length), unit: pluralUnit(language, jobs.length, copy.listenerUnit, copy.listenersFewUnit, copy.listenersUnit) })}
                 </p>
               </div>
             </div>
@@ -567,12 +577,12 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
               onPress={() => void requestStopAll()}
             >
               <FontAwesomeIcon aria-hidden icon={faStop} className="size-3" />
-              Stop all
+              {copy.stopAll}
             </Button>
           </div>
 
           <DataGrid
-              aria-label="Active Sliver jobs"
+              aria-label={copy.activeSliverJobs}
               className="[--background:var(--surface)]"
               columns={columns}
               contentClassName="min-w-[780px]"
@@ -586,9 +596,9 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                   <span className="mb-3 grid size-10 place-items-center rounded-xl bg-default text-muted">
                     <FontAwesomeIcon aria-hidden icon={faNetworkWired} className="size-4" />
                   </span>
-                  <p className="text-sm font-medium text-foreground">No active jobs</p>
+                  <p className="text-sm font-medium text-foreground">{copy.noActiveJobs}</p>
                   <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted">
-                    Start a listener to accept new Sliver connections on this backend.
+                    {copy.emptyJobsHint}
                   </p>
                   <Button
                     className="mt-4"
@@ -598,7 +608,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                     onPress={openListenerDialog}
                   >
                     <FontAwesomeIcon aria-hidden icon={faPlus} className="size-3" />
-                    Start listener
+                    {copy.startListener}
                   </Button>
                 </div>
               )}
@@ -612,19 +622,19 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                 <FontAwesomeIcon aria-hidden icon={faClockRotateLeft} className="size-4" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-foreground">Recent events</h2>
-                <p className="truncate text-xs text-muted">Live updates from the gRPC event stream</p>
+                <h2 className="text-sm font-semibold text-foreground">{copy.recentEvents}</h2>
+                <p className="truncate text-xs text-muted">{copy.liveGrpcEvents}</p>
               </div>
             </div>
             <Chip color={streamColor(stream?.status)} size="sm" variant="soft">
-              <Chip.Label>{streamLabel(stream?.status)}</Chip.Label>
+              <Chip.Label>{streamLabel(stream?.status, copy)}</Chip.Label>
             </Chip>
           </div>
 
           {stream?.error && (
             <div className="border-b border-separator bg-warning-soft px-4 py-2.5 text-xs text-warning-soft-foreground">
               <p className="font-medium">
-                Reconnect attempt {stream.attempt > 0 ? stream.attempt : 1}
+                {format(copy.reconnectAttempt, { count: stream.attempt > 0 ? stream.attempt : 1 })}
               </p>
               <p className="mt-0.5 line-clamp-2 opacity-80">{stream.error}</p>
             </div>
@@ -642,9 +652,9 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                 <span className="mb-3 grid size-10 place-items-center rounded-xl bg-default text-muted">
                   <FontAwesomeIcon aria-hidden icon={faBolt} className="size-4" />
                 </span>
-                <p className="text-sm font-medium text-foreground">Waiting for activity</p>
+                <p className="text-sm font-medium text-foreground">{copy.waitingForActivity}</p>
                 <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted">
-                  Job, session, beacon, and listener events will appear here in real time.
+                  {copy.emptyEventsHint}
                 </p>
               </div>
             )}
@@ -669,9 +679,9 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                 <FontAwesomeIcon aria-hidden icon={PROTOCOL_ICONS[draft.kind]} className="size-4" />
               </Modal.Icon>
               <div className="min-w-0 flex-1">
-                <Modal.Heading>Start a listener</Modal.Heading>
+                <Modal.Heading>{copy.startAListener}</Modal.Heading>
                 <p className="mt-0.5 text-xs font-normal leading-relaxed text-muted">
-                  {selectedProtocol.description}
+                  {protocolDescription(selectedProtocol.id, copy)}
                 </p>
               </div>
             </Modal.Header>
@@ -692,7 +702,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                   if (isListenerKind(value)) changeProtocol(value);
                 }}
               >
-                <Label>Protocol</Label>
+                <Label>{copy.protocol}</Label>
                 <Select.Trigger>
                   <Select.Value />
                   <Select.Indicator />
@@ -700,10 +710,10 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                 <Select.Popover>
                   <ListBox>
                     {LISTENER_PROTOCOLS.map((protocol) => (
-                      <ListBox.Item id={protocol.id} key={protocol.id} textValue={protocol.label}>
+                      <ListBox.Item id={protocol.id} key={protocol.id} textValue={protocolName(protocol.id, copy)}>
                         <span className="flex items-center gap-2">
                           <FontAwesomeIcon aria-hidden icon={PROTOCOL_ICONS[protocol.id]} className="size-3.5 text-muted" />
-                          <span>{protocol.label}</span>
+                          <span>{protocolName(protocol.id, copy)}</span>
                         </span>
                         <ListBox.ItemIndicator />
                       </ListBox.Item>
@@ -715,14 +725,14 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
               <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
                 <TextControl
                   error={draftErrors.host}
-                  label="Bind host"
+                  label={copy.bindHost}
                   placeholder="0.0.0.0"
                   value={draft.host}
                   onChange={(host) => setDraft((current) => ({ ...current, host }))}
                 />
                 <NumberControl
                   error={draftErrors.port}
-                  label="Listener port"
+                  label={copy.listenerPort}
                   maxValue={65_535}
                   minValue={1}
                   value={draft.port}
@@ -736,10 +746,10 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
               {snapshot.connection.managedServer ? (
                 <div className="rounded-xl border border-separator bg-default/40 px-1">
                   <SwitchRow
-                    description={`Allow internet traffic to ${listenerFirewallProtocol(draft.kind)} port ${draft.port} (0.0.0.0/0) on ${snapshot.connection.managedServer.name}.`}
+                    description={format(copy.addFirewallDescription, { protocol: listenerFirewallProtocol(draft.kind), port: draft.port, server: snapshot.connection.managedServer.name })}
                     disabled={isStarting}
                     icon={snapshot.connection.managedServer.provider === "aws" ? faAmazon : faMicrosoft}
-                    label="Add cloud firewall rule"
+                    label={copy.addCloudFirewallRule}
                     selected={addManagedFirewallRule}
                     onChange={setAddManagedFirewallRule}
                   />
@@ -747,6 +757,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
               ) : null}
 
               <ProtocolFields
+                copy={copy}
                 certificatePair={certificatePair}
                 draft={draft}
                 errors={draftErrors}
@@ -762,7 +773,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
             <Modal.Footer className="items-center justify-between gap-3">
               {draft.kind === "stage" ? (
                 <p className="hidden text-xs text-muted sm:block">
-                  The server generates the selected profile before binding the TCP listener.
+                  {copy.stageGenerationHint}
                 </p>
               ) : null}
               <div className="ml-auto flex items-center gap-2">
@@ -772,7 +783,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                   variant="tertiary"
                   onPress={() => setIsCreateOpen(false)}
                 >
-                  Cancel
+                  {copy.cancel}
                 </Button>
                 <Button
                   isDisabled={!isConnected || isStarting}
@@ -785,7 +796,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                     icon={isStarting ? faCircleNotch : faTowerBroadcast}
                     className={`size-3 ${isStarting ? "animate-spin" : ""}`}
                   />
-                  {isStarting ? "Starting…" : "Start listener"}
+                  {isStarting ? copy.starting : copy.startListener}
                 </Button>
               </div>
             </Modal.Footer>
@@ -806,7 +817,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                 <FontAwesomeIcon aria-hidden icon={faStop} className="size-4" />
               </AlertDialog.Icon>
               <AlertDialog.Heading>
-                {confirmation?.impact.stopsAll ? "Stop all reviewed server jobs?" : "Stop this reviewed server job?"}
+                {confirmation?.impact.stopsAll ? copy.stopAllReviewed : copy.stopReviewed}
               </AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
@@ -815,22 +826,22 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                   <div className="rounded-xl border border-separator bg-default px-3 py-2.5">
                     <p className="font-medium text-foreground">{confirmation.impact.backend.server}</p>
                     <p className="mt-0.5 text-xs text-muted">
-                      {confirmation.impact.backend.operator} · {confirmation.impact.backend.configName} · connection epoch {confirmation.impact.backend.epoch}
+                      {confirmation.impact.backend.operator} · {confirmation.impact.backend.configName} · {format(copy.connectionEpoch, { epoch: confirmation.impact.backend.epoch })}
                     </p>
                     <p className="mt-1 text-xs text-muted">
-                      Shared by {confirmation.impact.backend.sharedWindowCount} {confirmation.impact.backend.sharedWindowCount === 1 ? "application window" : "application windows"}.
+                      {format(copy.sharedByWindows, { count: confirmation.impact.backend.sharedWindowCount, unit: confirmation.impact.backend.sharedWindowCount === 1 ? copy.appWindow : copy.appWindows })}
                     </p>
                   </div>
-                  <p className="leading-relaxed text-danger-soft-foreground">{confirmation.impact.warning}</p>
+                  <p className="leading-relaxed text-danger-soft-foreground">{copy.sharedListenersWarning}</p>
                   <ScrollShadow className="max-h-52 rounded-xl border border-separator" hideScrollBar={false}>
-                    <ul className="divide-y divide-separator" aria-label="Jobs that will be stopped">
+                    <ul className="divide-y divide-separator" aria-label={copy.jobsToStop}>
                       {confirmation.impact.jobs.map((job) => (
                         <li className="px-3 py-2.5" key={job.id}>
                           <p className="font-medium text-foreground">
-                            Job #{job.id} · {protocolLabel(normalizedJobProtocol(job))}
+                            {copy.job} #{job.id} · {protocolLabel(normalizedJobProtocol(job), copy)}
                           </p>
                           <p className="mt-0.5 truncate text-xs text-muted">
-                            {job.description || listenerName(job)} · {job.domains.filter(Boolean).join(", ") || "all interfaces"} · port {job.port}
+                            {job.description || listenerName(job, copy)} · {job.domains.filter(Boolean).join(", ") || copy.allInterfaces} · {format(copy.port, { port: job.port })}
                           </p>
                         </li>
                       ))}
@@ -839,16 +850,16 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                   {!confirmation.impact.stopsAll && confirmation.impact.managedFirewall ? (
                     <div className="rounded-xl border border-separator bg-default/40 px-1">
                       <SwitchRow
-                        description={`Remove the app-managed ${confirmation.impact.managedFirewall.protocol.toUpperCase()} port ${confirmation.impact.managedFirewall.port} firewall rule from ${confirmation.impact.managedFirewall.server.name}.`}
+                        description={format(copy.removeFirewallDescription, { protocol: confirmation.impact.managedFirewall.protocol.toUpperCase(), port: confirmation.impact.managedFirewall.port, server: confirmation.impact.managedFirewall.server.name })}
                         disabled={isStopping}
-                        label="Remove cloud firewall rule"
+                        label={copy.removeCloudFirewallRule}
                         selected={removeManagedFirewallRule}
                         onChange={setRemoveManagedFirewallRule}
                       />
                     </div>
                   ) : null}
                   <p className="text-xs leading-relaxed text-muted">
-                    Existing implant sessions are not terminated, but they may lose their callback path. The plan expires at {new Date(confirmation.expiresAt).toLocaleTimeString()} and is rejected if the backend or job set changes.
+                    {format(copy.stopPlanHint, { time: new Date(confirmation.expiresAt).toLocaleTimeString(language) })}
                   </p>
                 </div>
               ) : null}
@@ -860,7 +871,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                 variant="tertiary"
                 onPress={() => setConfirmation(null)}
               >
-                Cancel
+                {copy.cancel}
               </Button>
               <Button
                 isDisabled={isStopping}
@@ -874,10 +885,10 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
                   className={`size-3 ${isStopping ? "animate-spin" : ""}`}
                 />
                 {isStopping
-                  ? "Stopping…"
+                  ? copy.stopping
                   : confirmation?.impact.stopsAll
-                    ? `Stop ${confirmation.impact.jobs.length} ${confirmation.impact.jobs.length === 1 ? "job" : "jobs"}`
-                    : `Stop job #${confirmation?.impact.jobs[0]?.id ?? ""}`}
+                    ? format(copy.stopJobs, { count: new Intl.NumberFormat(language).format(confirmation.impact.jobs.length), unit: pluralUnit(language, confirmation.impact.jobs.length, copy.jobUnit, copy.jobsFewUnit, copy.jobsUnit) })
+                    : format(copy.stopJob, { id: confirmation?.impact.jobs[0]?.id ?? "" })}
               </Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
@@ -888,6 +899,7 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
 }
 
 interface ProtocolFieldsProps {
+  copy: OperationsCopy;
   certificatePair: CertificatePairSelection | null;
   draft: ListenerDraft;
   errors: ListenerDraftErrors;
@@ -900,6 +912,7 @@ interface ProtocolFieldsProps {
 }
 
 function ProtocolFields({
+  copy,
   certificatePair,
   draft,
   errors,
@@ -917,18 +930,18 @@ function ProtocolFields({
     case "wireguard":
       return (
         <div className="space-y-4">
-          <SectionLabel icon={faSatelliteDish} title="WireGuard channels" />
+          <SectionLabel icon={faSatelliteDish} title={copy.wireguardChannels} />
           <div className="grid gap-4 sm:grid-cols-3">
             <TextControl
               error={errors.tunnelIp}
-              label="Tunnel IP"
+              label={copy.tunnelIp}
               placeholder="100.64.0.1"
               value={draft.tunnelIp}
               onChange={(tunnelIp) => setDraft((current) => ({ ...current, tunnelIp }))}
             />
             <NumberControl
               error={errors.tcpCommsPort}
-              label="TCP comms port"
+              label={copy.tcpCommsPort}
               maxValue={65_535}
               minValue={1}
               value={draft.tcpCommsPort}
@@ -936,7 +949,7 @@ function ProtocolFields({
             />
             <NumberControl
               error={errors.keyExchangePort}
-              label="Key exchange port"
+              label={copy.keyExchangePort}
               maxValue={65_535}
               minValue={1}
               value={draft.keyExchangePort}
@@ -949,19 +962,19 @@ function ProtocolFields({
     case "dns":
       return (
         <div className="space-y-4">
-          <SectionLabel icon={faGlobe} title="DNS transport" />
+          <SectionLabel icon={faGlobe} title={copy.dnsTransport} />
           <TextControl
-            description="Separate multiple authoritative domains with commas or spaces. Trailing dots are added by the backend."
+            description={copy.domainsDescription}
             error={errors.domains}
-            label="Authoritative domains"
+            label={copy.authoritativeDomains}
             placeholder="c2.example.com, fallback.example.net"
             value={draft.domains}
             onChange={(domains) => setDraft((current) => ({ ...current, domains }))}
           />
           <SwitchRow
-            description="Enable DNS canary behavior for this listener."
+            description={copy.dnsCanariesDescription}
             selected={draft.canaries}
-            label="DNS canaries"
+            label={copy.dnsCanaries}
             onChange={(canaries) => setDraft((current) => ({ ...current, canaries }))}
           />
         </div>
@@ -971,12 +984,12 @@ function ProtocolFields({
     case "https":
       return (
         <div className="space-y-4">
-          <SectionLabel icon={draft.kind === "https" ? faLock : faWaveSquare} title="HTTP transport" />
+          <SectionLabel icon={draft.kind === "https" ? faLock : faWaveSquare} title={copy.httpTransport} />
           <div className="grid gap-4 sm:grid-cols-2">
             <TextControl
-              description={draft.kind === "https" && draft.acme ? "Required for ACME issuance." : undefined}
+              description={draft.kind === "https" && draft.acme ? copy.requiredForAcme : undefined}
               error={errors.domain}
-              label="Domain"
+              label={copy.domain}
               placeholder="c2.example.com"
               value={draft.domain}
               onChange={(domain) => setDraft((current) => ({ ...current, domain }))}
@@ -999,25 +1012,25 @@ function ProtocolFields({
                   }
                 }}
               >
-                <Label>Website profile</Label>
+                <Label>{copy.websiteProfile}</Label>
                 <Select.Trigger>
                   <Select.Value />
                   <Select.Indicator />
                 </Select.Trigger>
                 <Description>
                   {websiteOptions.status === "loading"
-                    ? "Loading websites from the server…"
+                    ? copy.loadingWebsites
                     : websiteOptions.status === "error"
-                      ? "Unable to load websites. Retry or use no website."
+                      ? copy.unableLoadWebsites
                       : websiteOptions.names.length === 0
-                        ? "No websites are stored on this server."
-                        : "Choose a server website or use no website."}
+                        ? copy.noWebsitesStored
+                        : copy.chooseWebsiteOrNone}
                 </Description>
                 {errors.website && <FieldError>{errors.website}</FieldError>}
                 <Select.Popover>
                   <ListBox>
-                    <ListBox.Item id={NO_WEBSITE_OPTION} textValue="No website">
-                      No website
+                    <ListBox.Item id={NO_WEBSITE_OPTION} textValue={copy.noWebsite}>
+                      {copy.noWebsite}
                       <ListBox.ItemIndicator />
                     </ListBox.Item>
                     {websiteOptions.names.map((website) => (
@@ -1032,10 +1045,10 @@ function ProtocolFields({
               {websiteOptions.status === "error" && (
                 <div className="mt-1 flex items-center gap-2">
                   <p className="min-w-0 flex-1 text-xs text-danger" role="alert">
-                    {websiteOptions.error || "Unable to list websites from the server."}
+                    {websiteOptions.error || copy.unableListWebsites}
                   </p>
                   <Button size="sm" variant="tertiary" onPress={onRetryWebsites}>
-                    Retry website list
+                    {copy.retryWebsiteList}
                   </Button>
                 </div>
               )}
@@ -1043,9 +1056,9 @@ function ProtocolFields({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <NumberControl
-              description="Maximum server wait before returning a poll response."
+              description={copy.maxServerWait}
               error={errors.longPollTimeoutSeconds}
-              label="Long-poll timeout (s)"
+              label={copy.longPollTimeout}
               minValue={0}
               value={draft.longPollTimeoutSeconds}
               onChange={(longPollTimeoutSeconds) =>
@@ -1053,9 +1066,9 @@ function ProtocolFields({
               }
             />
             <NumberControl
-              description="Randomized delay added to long-poll responses."
+              description={copy.longPollJitterDescription}
               error={errors.longPollJitterSeconds}
-              label="Long-poll jitter (s)"
+              label={copy.longPollJitter}
               minValue={0}
               value={draft.longPollJitterSeconds}
               onChange={(longPollJitterSeconds) =>
@@ -1066,9 +1079,9 @@ function ProtocolFields({
           {draft.kind === "https" && (
             <div className="grid gap-3 sm:grid-cols-2">
               <SwitchRow
-                description="Request and manage a public TLS certificate with ACME."
+                description={copy.acmeDescription}
                 selected={draft.acme}
-                label="ACME certificate"
+                label={copy.acmeCertificate}
                 onChange={(acme) => {
                   setDraft((current) => ({
                     ...current,
@@ -1078,9 +1091,9 @@ function ProtocolFields({
                 }}
               />
               <SwitchRow
-                description="Randomize the listener's TLS JARM fingerprint."
+                description={copy.randomizeJarmDescription}
                 selected={draft.randomizeJarm}
-                label="Randomize JARM"
+                label={copy.randomizeJarm}
                 onChange={(randomizeJarm) =>
                   setDraft((current) => ({ ...current, randomizeJarm }))
                 }
@@ -1095,13 +1108,13 @@ function ProtocolFields({
                     <FontAwesomeIcon aria-hidden icon={faCertificate} className="size-3.5" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-foreground">Custom certificate pair</p>
+                    <p className="text-xs font-medium text-foreground">{copy.customCertificatePair}</p>
                     <p className="truncate text-xs text-muted">
                       {certificatePair
                         ? `${certificatePair.certificateName} · ${certificatePair.keyName}`
                         : draft.acme
-                          ? "Disabled while ACME is enabled"
-                          : "Optional PEM certificate and private key"}
+                          ? copy.disabledWithAcme
+                          : copy.optionalPemPair}
                     </p>
                   </div>
                 </div>
@@ -1116,7 +1129,7 @@ function ProtocolFields({
                     icon={isChoosingCertificate ? faCircleNotch : faCertificate}
                     className={`size-3 ${isChoosingCertificate ? "animate-spin" : ""}`}
                   />
-                  {certificatePair ? "Replace pair" : "Choose pair"}
+                  {certificatePair ? copy.replacePair : copy.choosePair}
                 </Button>
               </div>
               {errors.certificateToken && (
@@ -1130,13 +1143,13 @@ function ProtocolFields({
     case "stage":
       return (
         <div className="space-y-4">
-          <SectionLabel icon={faNetworkWired} title="Stage payload" />
+          <SectionLabel icon={faNetworkWired} title={copy.stagePayload} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Select
               fullWidth
               isDisabled={profiles.length === 0}
               isInvalid={Boolean(errors.profileName)}
-              placeholder={profiles.length > 0 ? "Choose a profile" : "No profiles available"}
+              placeholder={profiles.length > 0 ? copy.chooseProfile : copy.noProfilesAvailable}
               value={draft.profileName || null}
               variant="secondary"
               onChange={(value) => {
@@ -1147,12 +1160,12 @@ function ProtocolFields({
                 }
               }}
             >
-              <Label>Implant profile</Label>
+              <Label>{copy.implantProfile}</Label>
               <Select.Trigger>
                 <Select.Value />
                 <Select.Indicator />
               </Select.Trigger>
-              <Description>The server generates this profile as the stage payload.</Description>
+              <Description>{copy.profileGeneratedDescription}</Description>
               <Select.Popover>
                 <ListBox>
                   {profiles.map((profile) => (
@@ -1174,17 +1187,17 @@ function ProtocolFields({
                 }
               }}
             >
-              <Label>Compression</Label>
+              <Label>{copy.compression}</Label>
               <Select.Trigger>
                 <Select.Value />
                 <Select.Indicator />
               </Select.Trigger>
-              <Description>Applied before encryption and size prefixing.</Description>
+              <Description>{copy.beforeEncryption}</Description>
               <Select.Popover>
                 <ListBox>
                   {STAGE_COMPRESSION_OPTIONS.map((option) => (
-                    <ListBox.Item id={option.id} key={option.id} textValue={option.label}>
-                      {option.label}
+                    <ListBox.Item id={option.id} key={option.id} textValue={compressionLabel(option.id, copy)}>
+                      {compressionLabel(option.id, copy)}
                       <ListBox.ItemIndicator />
                     </ListBox.Item>
                   ))}
@@ -1197,26 +1210,26 @@ function ProtocolFields({
             <div className="mb-3 flex items-center gap-2">
               <FontAwesomeIcon aria-hidden icon={faKey} className="size-3.5 text-muted" />
               <div>
-                <p className="text-xs font-medium text-foreground">Optional stage encryption</p>
-                <p className="text-xs text-muted">Use AES or RC4, never both.</p>
+                <p className="text-xs font-medium text-foreground">{copy.optionalStageEncryption}</p>
+                <p className="text-xs text-muted">{copy.aesOrRc4}</p>
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <TextControl
                 autoComplete="off"
                 error={errors.aesKey}
-                label="AES key"
-                placeholder="16 or 32 UTF-8 bytes"
+                label={copy.aesKey}
+                placeholder={copy.aesKeyPlaceholder}
                 type="password"
                 value={draft.aesKey}
                 onChange={(aesKey) => setDraft((current) => ({ ...current, aesKey }))}
               />
               <TextControl
                 autoComplete="off"
-                description="Empty uses sixteen zero bytes."
+                description={copy.emptyIvDescription}
                 error={errors.aesIv}
-                label="AES IV"
-                placeholder="Optional 16-byte IV"
+                label={copy.aesIv}
+                placeholder={copy.optionalIvPlaceholder}
                 type="password"
                 value={draft.aesIv}
                 onChange={(aesIv) => setDraft((current) => ({ ...current, aesIv }))}
@@ -1226,8 +1239,8 @@ function ProtocolFields({
               <TextControl
                 autoComplete="off"
                 error={errors.rc4Key}
-                label="RC4 key"
-                placeholder="1 to 256 UTF-8 bytes"
+                label={copy.rc4Key}
+                placeholder={copy.rc4KeyPlaceholder}
                 type="password"
                 value={draft.rc4Key}
                 onChange={(rc4Key) => setDraft((current) => ({ ...current, rc4Key }))}
@@ -1333,6 +1346,7 @@ function SectionLabel({ icon, title }: { icon: typeof faServer; title: string })
 }
 
 function EventRow({ event }: { event: RecentEventSummary }): React.JSX.Element {
+  const language = useApplicationLanguage();
   const tone = eventTone(event);
   return (
     <li className="flex gap-3 px-4 py-3">
@@ -1357,7 +1371,7 @@ function EventRow({ event }: { event: RecentEventSummary }): React.JSX.Element {
             {formatEventType(event.type)}
           </p>
           <time className="shrink-0 font-mono text-[10px] tabular-nums text-muted" dateTime={event.at}>
-            {formatEventTime(event.at)}
+            {formatEventTime(event.at, language)}
           </time>
         </div>
         <p className="mt-1 break-words text-xs leading-relaxed text-muted">{event.message}</p>
@@ -1366,19 +1380,19 @@ function EventRow({ event }: { event: RecentEventSummary }): React.JSX.Element {
   );
 }
 
-function listenerName(job: JobSummary): string {
+function listenerName(job: JobSummary, copy: OperationsCopy): string {
   const name = job.name.trim();
   if (name && !/^job$/i.test(name)) return name;
-  return `${protocolLabel(normalizedJobProtocol(job))} listener`;
+  return `${protocolLabel(normalizedJobProtocol(job), copy)} ${copy.listener.toLowerCase()}`;
 }
 
-function protocolLabel(protocol: string): string {
+function protocolLabel(protocol: string, copy: OperationsCopy): string {
   const labels: Record<string, string> = {
     dns: "DNS",
     http: "HTTP",
     https: "HTTPS",
     mtls: "mTLS",
-    stage: "TCP stage",
+    stage: copy.tcpStage,
     wireguard: "WireGuard",
   };
   return labels[protocol] ?? protocol.toUpperCase();
@@ -1395,17 +1409,17 @@ function listenerFirewallProtocol(kind: ListenerKind): "TCP" | "UDP" {
   return kind === "dns" || kind === "wireguard" ? "UDP" : "TCP";
 }
 
-function startFirewallSuccessMessage(status: string | undefined): string {
-  if (status === "applied") return " Cloud firewall rule added.";
-  if (status === "already-covered") return " Internet access was already covered by an existing rule.";
+function startFirewallSuccessMessage(status: string | undefined, copy: OperationsCopy): string {
+  if (status === "applied") return copy.firewallAdded;
+  if (status === "already-covered") return copy.firewallAlreadyCovered;
   return "";
 }
 
-function stopFirewallSuccessMessage(status: string | undefined, removalRequested: boolean): string {
-  if (status === "removed") return " Cloud firewall rule removed.";
-  if (status === "not-found") return " No matching app-managed cloud firewall rule remained.";
+function stopFirewallSuccessMessage(status: string | undefined, removalRequested: boolean, copy: OperationsCopy): string {
+  if (status === "removed") return copy.firewallRemoved;
+  if (status === "not-found") return copy.firewallNotFound;
   if (status === "retained" && removalRequested) {
-    return " The cloud firewall rule was retained because it is still in use or is not owned by this app.";
+    return copy.firewallRetained;
   }
   return "";
 }
@@ -1423,11 +1437,11 @@ function streamColor(
   return "danger";
 }
 
-function streamLabel(status: SliverSnapshot["eventStream"]["status"] | undefined): string {
-  if (status === "connected") return "Live";
-  if (status === "connecting") return "Connecting";
-  if (status === "retrying") return "Retrying";
-  return "Offline";
+function streamLabel(status: SliverSnapshot["eventStream"]["status"] | undefined, copy: OperationsCopy): string {
+  if (status === "connected") return copy.live;
+  if (status === "connecting") return copy.connecting;
+  if (status === "retrying") return copy.retrying;
+  return copy.offline;
 }
 
 function eventTone(event: RecentEventSummary): "danger" | "default" | "success" {
@@ -1442,9 +1456,46 @@ function formatEventType(type: string): string {
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
-function formatEventTime(value: string): string {
+function formatEventTime(value: string, language: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : EVENT_TIME.format(date);
+  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat(language, {
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).format(date);
+}
+
+function protocolName(kind: ListenerKind, copy: OperationsCopy): string {
+  return kind === "mtls" ? copy.mutualTls : kind === "stage" ? copy.tcpStage : LISTENER_PROTOCOL_BY_KIND[kind].label;
+}
+
+function protocolDescription(kind: ListenerKind, copy: OperationsCopy): string {
+  return ({ mtls: copy.mtlsDescription, wireguard: copy.wireguardDescription, dns: copy.dnsDescription,
+    http: copy.httpDescription, https: copy.httpsDescription, stage: copy.stageDescription })[kind];
+}
+
+function compressionLabel(id: typeof STAGE_COMPRESSION_OPTIONS[number]["id"], copy: OperationsCopy): string {
+  return id === "none" ? copy.none : id === "deflate" ? copy.deflateLevel9 : STAGE_COMPRESSION_OPTIONS.find((option) => option.id === id)?.label ?? id;
+}
+
+function localizeDraftErrors(errors: ListenerDraftErrors, copy: OperationsCopy): ListenerDraftErrors {
+  const translations: Record<string, string> = {
+    "Enter a valid bind host or address.": copy.validBindHost,
+    "Use a whole number from 1 to 65535.": copy.validPort,
+    "Enter an IPv4 tunnel address, such as 100.64.0.1.": copy.validTunnelIp,
+    "Key exchange and TCP comms need different ports.": copy.distinctWireguardPorts,
+    "Add at least one authoritative domain.": copy.authoritativeDomainRequired,
+    "Use comma-separated DNS names, for example corp.example.com.": copy.validDnsNames,
+    "Enter a valid domain name or leave this empty.": copy.validOptionalDomain,
+    "Use a non-negative whole number.": copy.nonNegativeWholeNumber,
+    "ACME requires a domain name.": copy.acmeRequiresDomain,
+    "Choose ACME or a certificate pair, not both.": copy.acmeOrCertificate,
+    "Choose an implant profile for the stage payload.": copy.stageProfileRequired,
+    "AES and RC4 encryption cannot be enabled together.": copy.aesRc4Conflict,
+    "AES key must be exactly 16 or 32 UTF-8 bytes.": copy.validAesKey,
+    "An AES IV requires an AES key.": copy.aesIvRequiresKey,
+    "AES IV must be exactly 16 UTF-8 bytes.": copy.validAesIv,
+    "RC4 key must be between 1 and 256 UTF-8 bytes.": copy.validRc4Key,
+  };
+  return Object.fromEntries(Object.entries(errors).map(([key, value]) => [key, value ? translations[value] ?? value : value])) as ListenerDraftErrors;
 }
 
 function clearDraftError(

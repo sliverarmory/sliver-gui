@@ -3,10 +3,10 @@ import {
   faArrowLeft,
   faArrowsRotate,
   faCheck,
+  faCircleInfo,
   faChevronDown,
   faCloudArrowUp,
   faCopy,
-  faCubes,
   faEllipsisVertical,
   faKey,
   faMicrochip,
@@ -57,6 +57,7 @@ import { NativeSelect } from "@heroui-pro/react/native-select";
 import { Sheet } from "@heroui-pro/react/sheet";
 import { Stepper } from "@heroui-pro/react/stepper";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isApplicationLanguage } from "../../shared/application-settings-contracts";
 
 import {
   AZURE_FIREWALL_RULE_MAX_VALUES,
@@ -112,15 +113,22 @@ import {
   isAnyIpv4Cidr,
   type FirewallIpv4Accent,
 } from "../../shared/ipv4-cidr";
-import { applyRendererTheme } from "./components/ApplicationSettingsProvider";
 import { CloudProvisioningTerminal } from "./components/CloudProvisioningTerminal";
+import { AnsiTerminalText } from "./components/AnsiTerminalText";
 import { AuxiliaryWindowFrame } from "./components/AuxiliaryWindowFrame";
 import { RenameCloudDeploymentModal } from "./components/RenameCloudDeploymentModal";
 import { CloudDnsPanel } from "./components/CloudDnsPanel";
+import { DeploymentDestinationHeading } from "./components/DeploymentDestinationHeading";
 import { ManagedSoftwarePanel } from "./components/ManagedSoftwarePanel";
 import { useCloudDnsZoneCount } from "./components/useCloudDnsZoneCount";
+import { useApplicationLanguage } from "./i18n/ApplicationLocaleProvider";
+import { useCloudDeploymentTopText } from "./i18n/cloud-deployment-top-copy";
+import { isCloudDeploymentMiddlePhrase, useCloudDeploymentMiddleText } from "./i18n/cloud-deployment-middle-copy";
+import { cloudDeploymentTailText, isCloudDeploymentTailPhrase, useCloudDeploymentTailText, type CloudDeploymentTailPhrase } from "./i18n/cloud-deployment-tail-copy";
+import { isCloudCredentialPhrase, useCloudCredentialText } from "./i18n/cloud-credential-copy";
 
 type FeedbackTone = "danger" | "success" | "warning" | "info";
+type CloudDetailsTab = "information" | "software" | "firewall";
 
 interface Feedback {
   readonly tone: FeedbackTone;
@@ -154,10 +162,10 @@ const FEEDBACK_TOAST_TIMEOUT_MS = 30_000;
 const CLOUD_PROVIDER_POLL_INTERVAL_MS = 30_000;
 const OPERATOR_NAME_PATTERN = /^[A-Za-z0-9_-]{1,128}$/u;
 const OPERATOR_PERMISSION_OPTIONS = Object.freeze([
-  { value: "all", label: "Full access" },
-  { value: "builder", label: "Remote builder" },
-  { value: "crackstation", label: "Crackstation" },
-] as const satisfies readonly { readonly value: CloudOperatorPermission; readonly label: string }[]);
+  { value: "all" },
+  { value: "builder" },
+  { value: "crackstation" },
+] as const satisfies readonly { readonly value: CloudOperatorPermission }[]);
 
 type EgressIpv4Detection =
   | { readonly status: "loading" }
@@ -308,7 +316,10 @@ const INITIAL_AZURE_DEPLOYMENT: AzureDeploymentDraft = {
   osDiskSizeGiB: "30",
 };
 
-export function CloudDeploymentWindowApp(): React.JSX.Element {
+export function CloudDeploymentWindowApp({ active = true }: { readonly active?: boolean } = {}): React.JSX.Element {
+  const t = useCloudDeploymentTopText();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [snapshot, setSnapshot] = useState<CloudDeploymentSnapshot | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<RefreshFailure | null>(null);
@@ -318,7 +329,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
   const [selectedTab, setSelectedTab] = useState("deployments");
   const contentRef = useRef<HTMLDivElement>(null);
   const [detailsDeploymentId, setDetailsDeploymentId] = useState<string | null>(null);
-  const [softwareDeploymentId, setSoftwareDeploymentId] = useState<string | null>(null);
+  const [detailsTab, setDetailsTab] = useState<CloudDetailsTab>("information");
   const [operatorDeploymentId, setOperatorDeploymentId] = useState<string | null>(null);
   const [operatorMutationLocks, setOperatorMutationLocks] = useState<Readonly<Record<string, OperatorMutationLock>>>({});
   const [actionRequest, setActionRequest] = useState<CloudDeploymentActionRequest | null>(null);
@@ -349,21 +360,32 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
     else if (nextFeedback.tone === "warning") toast.warning(nextFeedback.title, options);
     else toast.info(nextFeedback.title, options);
   }, []);
+  const openLocalDeployment = useCallback(async (): Promise<void> => {
+    try {
+      const result = await api?.openLocalDeploymentWindow();
+      if (!result?.ok) showFeedback({
+        tone: "danger",
+        title: t("Cloud action unavailable"),
+        detail: result?.error ?? t("The secure Cloud Deployment bridge is unavailable. Restart the application and try again."),
+      });
+    } catch (error) {
+      showFeedback({ tone: "danger", title: t("Cloud action unavailable"), detail: errorMessage(error) });
+    }
+  }, [api, showFeedback, t]);
   const applyNavigationRequest = useCallback((request: CloudDeploymentNavigationRequest): void => {
     setSelectedTab("deployments");
     setFeedback(null);
     setOperatorDeploymentId(null);
     if (request.view === "firewall") {
       setActionRequest(null);
-      setSoftwareDeploymentId(null);
+      setDetailsTab("firewall");
       setDetailsDeploymentId(request.deploymentId);
     } else if (request.view === "software") {
       setActionRequest(null);
-      setDetailsDeploymentId(null);
-      setSoftwareDeploymentId(request.deploymentId);
+      setDetailsTab("software");
+      setDetailsDeploymentId(request.deploymentId);
     } else {
       setDetailsDeploymentId(null);
-      setSoftwareDeploymentId(null);
       setActionRequest(request);
     }
   }, []);
@@ -425,7 +447,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
           if (!api) {
             setLoadError({
               scope: "snapshot",
-              message: "The secure Cloud Deployment bridge is unavailable. Restart the application and try again.",
+              message: tRef.current("The secure Cloud Deployment bridge is unavailable. Restart the application and try again."),
             });
             return;
           }
@@ -437,7 +459,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
               if (!result.ok || !result.value) {
                 setLoadError({
                   scope: "snapshot",
-                  message: result.error ?? "Cloud Deployment state could not be loaded.",
+                  message: result.error ?? tRef.current("Cloud Deployment state could not be loaded."),
                 });
               } else {
                 const current = snapshotRef.current;
@@ -462,7 +484,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
                   ? current
                   : {
                       scope: "transcripts",
-                      message: result.error ?? "Cloud provisioning output could not be loaded.",
+                      message: result.error ?? tRef.current("Cloud provisioning output could not be loaded."),
                     });
               } else {
                 const current = snapshotRef.current;
@@ -507,7 +529,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
         if (!mounted.current) return;
         if (!result.ok || !result.value) {
           if (snapshotVersion === localSnapshotVersion.current) {
-            setProviderRefreshError(result.error ?? "Provider status could not be refreshed.");
+            setProviderRefreshError(result.error ?? tRef.current("Provider status could not be refreshed."));
           }
           return;
         }
@@ -540,25 +562,27 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
   }, [refresh, refreshProvider]);
 
   useEffect(() => {
+    if (active) document.title = t("Cloud Manager");
+  }, [active, t]);
+
+  useEffect(() => {
     mounted.current = true;
-    document.title = "Cloud Deployment";
-    const removeThemeListener = api?.onThemeChanged(applyRendererTheme);
     const removeChangedListener = api?.onChanged((scope) => void refresh(scope));
     const removeNavigationListener = api?.onNavigationRequested(handleNavigationRequest);
-    void refreshAll();
+    if (active) void refreshAll();
     let timer: ReturnType<typeof setInterval> | undefined;
     const schedule = (): void => {
       if (timer !== undefined) clearInterval(timer);
-      timer = document.visibilityState === "hidden"
+      timer = !active || document.visibilityState === "hidden"
         ? undefined
         : setInterval(() => void refreshProvider(), CLOUD_PROVIDER_POLL_INTERVAL_MS);
     };
     const regainVisibility = (): void => {
       schedule();
-      if (document.visibilityState !== "hidden") void refreshProvider();
+      if (active && document.visibilityState !== "hidden") void refreshProvider();
     };
     const regainFocus = (): void => {
-      if (document.visibilityState !== "hidden") void refreshProvider();
+      if (active && document.visibilityState !== "hidden") void refreshProvider();
     };
     schedule();
     document.addEventListener("visibilitychange", regainVisibility);
@@ -569,11 +593,10 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
       if (timer !== undefined) clearInterval(timer);
       document.removeEventListener("visibilitychange", regainVisibility);
       window.removeEventListener("focus", regainFocus);
-      removeThemeListener?.();
       removeChangedListener?.();
       removeNavigationListener?.();
     };
-  }, [api, handleNavigationRequest, refresh, refreshAll, refreshProvider]);
+  }, [active, api, handleNavigationRequest, refresh, refreshAll, refreshProvider]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -581,57 +604,46 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
       setActionRequest(null);
       setFeedback({
         tone: "danger",
-        title: "Cloud action unavailable",
-        detail: `The requested deployment (${actionRequest.deploymentId}) is no longer in the managed inventory.`,
+        title: t("Cloud action unavailable"),
+        detail: t("The requested deployment ({id}) is no longer in the managed inventory.", { id: actionRequest.deploymentId }),
       });
     }
     if (detailsDeploymentId && !snapshot.state.deployments.some(({ id }) => id === detailsDeploymentId)) {
       setDetailsDeploymentId(null);
       setFeedback({
         tone: "danger",
-        title: "Deployment unavailable",
-        detail: `The requested deployment (${detailsDeploymentId}) is no longer in the managed inventory.`,
-      });
-    }
-    if (softwareDeploymentId && !snapshot.state.deployments.some(({ id }) => id === softwareDeploymentId)) {
-      setSoftwareDeploymentId(null);
-      setFeedback({
-        tone: "danger",
-        title: "Deployment unavailable",
-        detail: `The requested deployment (${softwareDeploymentId}) is no longer in the managed inventory.`,
+        title: t("Deployment unavailable"),
+        detail: t("The requested deployment ({id}) is no longer in the managed inventory.", { id: detailsDeploymentId }),
       });
     }
     if (operatorDeploymentId && !snapshot.state.deployments.some(({ id }) => id === operatorDeploymentId)) {
       setOperatorDeploymentId(null);
       setFeedback({
         tone: "danger",
-        title: "Deployment unavailable",
-        detail: `The requested deployment (${operatorDeploymentId}) is no longer in the managed inventory.`,
+        title: t("Deployment unavailable"),
+        detail: t("The requested deployment ({id}) is no longer in the managed inventory.", { id: operatorDeploymentId }),
       });
     }
-  }, [actionRequest, detailsDeploymentId, operatorDeploymentId, softwareDeploymentId, snapshot]);
+  }, [actionRequest, detailsDeploymentId, operatorDeploymentId, snapshot, t]);
 
   const detailsDeployment = detailsDeploymentId
     ? snapshot?.state.deployments.find(({ id }) => id === detailsDeploymentId)
     : undefined;
-  const softwareDeployment = softwareDeploymentId
-    ? snapshot?.state.deployments.find(({ id }) => id === softwareDeploymentId)
-    : undefined;
   const operatorDeployment = operatorDeploymentId
     ? snapshot?.state.deployments.find(({ id }) => id === operatorDeploymentId)
     : undefined;
-  const showingDetails = detailsDeployment !== undefined || softwareDeployment !== undefined || operatorDeployment !== undefined;
+  const showingDetails = detailsDeployment !== undefined || operatorDeployment !== undefined;
   const refreshFailureMessage = loadError?.message ?? providerRefreshError;
   const detailsRefreshError = snapshot?.refreshErrors.find(({ deploymentId }) => deploymentId === detailsDeploymentId)?.message;
 
   useEffect(() => {
     const scroller = contentRef.current?.parentElement;
     if (scroller) scroller.scrollTop = 0;
-  }, [selectedTab, showingDetails, detailsDeploymentId, softwareDeploymentId, operatorDeploymentId]);
+  }, [selectedTab, showingDetails, detailsDeploymentId, operatorDeploymentId]);
 
   return (
     <AuxiliaryWindowFrame className={`bg-background text-foreground ${showingDetails ? "overflow-hidden" : "cloud-deployment-manager-scroll overflow-y-auto"}`}>
-      <div ref={contentRef} className={`auxiliary-window-content mx-auto flex w-full max-w-7xl flex-col px-6 lg:px-8 ${showingDetails ? "h-full min-h-0" : "gap-6 pb-12"}`}>
+      <div ref={contentRef} className={`auxiliary-window-content flex w-full flex-col px-6 lg:px-8 ${showingDetails ? "h-full min-h-0" : "gap-6 pb-12"}`}>
         {!showingDetails ? (
           <header className="flex shrink-0 flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -639,16 +651,16 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
                 <FontAwesomeIcon aria-hidden icon={faCloudArrowUp} className="size-5" />
               </span>
               <div>
-                <h1 className="text-2xl font-semibold tracking-tight">Cloud Deployment</h1>
+                <DeploymentDestinationHeading current="cloud" title={t("Cloud Manager")} onSelect={() => void openLocalDeployment()} />
                 <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
-                  Provision Sliver servers on AWS or Azure, then attach AWS GPU workers and load balancer redirectors.
+                  {t("Provision Sliver servers on AWS or Azure, then attach AWS GPU workers and load balancer redirectors.")}
                 </p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <Tooltip delay={0}>
                 <Button
-                  aria-label="Refresh cloud deployments"
+                  aria-label={t("Refresh cloud deployments")}
                   isDisabled={isLoading || isRefreshingProvider}
                   isIconOnly
                   variant="outline"
@@ -656,7 +668,7 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
                 >
                   <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoading || isRefreshingProvider ? "animate-spin" : ""} />
                 </Button>
-                <Tooltip.Content>Refresh cloud deployments</Tooltip.Content>
+                <Tooltip.Content>{t("Refresh cloud deployments")}</Tooltip.Content>
               </Tooltip>
             </div>
           </header>
@@ -668,8 +680,8 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
         {!showingDetails && refreshFailureMessage && snapshot ? (
           <InlineMessage
             tone="warning"
-            title="Refresh failed"
-            detail={`${refreshFailureMessage} The last successfully loaded deployment data remains visible.`}
+            title={t("Refresh failed")}
+            detail={`${refreshFailureMessage} ${t("The last successfully loaded deployment data remains visible.")}`}
           />
         ) : null}
 
@@ -688,27 +700,26 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
               setOperatorMutationLocks((current) => ({ ...current, [operatorDeployment.id]: lock }));
             }}
           />
-        ) : snapshot && api && softwareDeployment ? (
-          <ManagedSoftwareView
-            api={api}
-            deployment={softwareDeployment}
-            key={softwareDeployment.id}
-            onBack={() => setSoftwareDeploymentId(null)}
-          />
         ) : snapshot && api && detailsDeployment ? (
           detailsDeployment.provider === "aws" ? (
             <AwsInstanceDetails
+              active={active}
               api={api}
               deployment={detailsDeployment}
+              hasSshCredential={snapshot.credentials.some(({ id, provider }) => (
+                id === detailsDeployment.credentialId && provider === detailsDeployment.provider
+              ))}
               key={detailsDeployment.id}
+              selectedTab={detailsTab}
+              onTabChange={setDetailsTab}
               notices={(
                 <>
                   {feedback ? <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} /> : null}
                   {refreshFailureMessage ? (
                     <InlineMessage
                       tone="warning"
-                      title="Refresh failed"
-                      detail={`${refreshFailureMessage} The last successfully loaded deployment data remains visible.`}
+                      title={t("Refresh failed")}
+                      detail={`${refreshFailureMessage} ${t("The last successfully loaded deployment data remains visible.")}`}
                     />
                   ) : null}
                   <InstanceStatusRefreshMessage
@@ -727,20 +738,26 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
             />
           ) : (
             <AzureInstanceDetails
+              active={active}
               api={api}
               deployment={detailsDeployment}
+              hasSshCredential={snapshot.credentials.some(({ id, provider }) => (
+                id === detailsDeployment.credentialId && provider === detailsDeployment.provider
+              ))}
               key={detailsDeployment.id}
+              selectedTab={detailsTab}
+              onTabChange={setDetailsTab}
               notices={(
                 <>
                   {feedback ? <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} /> : null}
                   {refreshFailureMessage ? (
                     <InlineMessage
                       tone="warning"
-                      title="Refresh failed"
-                      detail={`${refreshFailureMessage} The last successfully loaded deployment data remains visible.`}
+                      title={t("Refresh failed")}
+                      detail={`${refreshFailureMessage} ${t("The last successfully loaded deployment data remains visible.")}`}
                     />
                   ) : null}
-                  {detailsRefreshError ? <InlineMessage tone="warning" title="Status refresh failed" detail={detailsRefreshError} /> : null}
+                  {detailsRefreshError ? <InlineMessage tone="warning" title={t("Status refresh failed")} detail={detailsRefreshError} /> : null}
                 </>
               )}
               revision={snapshot.state.revision}
@@ -757,9 +774,9 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
             onSelectionChange={(key) => setSelectedTab(String(key))}
           >
             <Tabs.ListContainer className="cloud-deployment-tabs__nav">
-              <Tabs.List aria-label="Cloud Deployment sections">
+              <Tabs.List aria-label={t("Cloud Deployment sections")}>
                 <Tabs.Tab id="deployments">
-                  Deployments
+                  {t("Deployments")}
                   <Chip className="ml-1" size="sm" variant="soft">{snapshot.state.deployments.length + snapshot.state.dependentDeployments.length}</Chip>
                   <Tabs.Indicator />
                 </Tabs.Tab>
@@ -769,14 +786,14 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
                     className="ml-1"
                     size="sm"
                     variant="soft"
-                    title={dnsZones.loading ? "Loading DNS zones" : dnsZones.count === null
-                      ? "DNS zone count unavailable. Refresh or open DNS to review account access."
-                      : `${dnsZones.count} DNS zones across saved accounts`}
+                    title={dnsZones.loading ? t("Loading DNS zones") : dnsZones.count === null
+                      ? t("DNS zone count unavailable. Refresh or open DNS to review account access.")
+                      : t("{count} DNS zones across saved accounts", { count: String(dnsZones.count) })}
                   >{dnsZones.loading ? "…" : dnsZones.count ?? "—"}</Chip>
                   <Tabs.Indicator />
                 </Tabs.Tab>
                 <Tabs.Tab id="credentials">
-                  Credentials
+                  {t("Credentials")}
                   <Chip className="ml-1" size="sm" variant="soft">{snapshot.credentials.length}</Chip>
                   <Tabs.Indicator />
                 </Tabs.Tab>
@@ -797,21 +814,13 @@ export function CloudDeploymentWindowApp(): React.JSX.Element {
                 onOpenDetails={(deploymentId) => {
                   setFeedback(null);
                   setOperatorDeploymentId(null);
-                  setSoftwareDeploymentId(null);
+                  setDetailsTab("information");
                   setDetailsDeploymentId(deploymentId);
-                }}
-                onOpenSoftware={(deploymentId) => {
-                  setActionRequest(null);
-                  setFeedback(null);
-                  setOperatorDeploymentId(null);
-                  setDetailsDeploymentId(null);
-                  setSoftwareDeploymentId(deploymentId);
                 }}
                 onOpenNewOperator={(deploymentId) => {
                   setActionRequest(null);
                   setFeedback(null);
                   setDetailsDeploymentId(null);
-                  setSoftwareDeploymentId(null);
                   setOperatorDeploymentId(deploymentId);
                 }}
                 onRefresh={refresh}
@@ -850,7 +859,6 @@ function DeploymentsPanel({
   onFinishCardAction,
   onFeedback,
   onOpenDetails,
-  onOpenSoftware,
   onOpenNewOperator,
   onRefresh,
   onShowCredentials,
@@ -863,11 +871,11 @@ function DeploymentsPanel({
   readonly onFinishCardAction: (deploymentId: string, action: CloudDeploymentCardAction) => void;
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onOpenDetails: (deploymentId: string) => void;
-  readonly onOpenSoftware: (deploymentId: string) => void;
   readonly onOpenNewOperator: (deploymentId: string) => void;
   readonly onRefresh: () => Promise<void>;
   readonly onShowCredentials: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTopText();
   const [wizardKind, setWizardKind] = useState<"server" | "crackstation" | "alb-redirector" | null>(null);
   const showWizard = wizardKind === "server";
   const setupOpen = wizardKind !== null;
@@ -905,8 +913,8 @@ function DeploymentsPanel({
     <div className="space-y-6">
       <section className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-lg font-semibold">Managed Deployments</h2>
-          <p className="mt-1 text-sm text-muted">Provider resources are tracked by a unique management ID before any lifecycle action.</p>
+          <h2 className="text-lg font-semibold">{t("Managed Deployments")}</h2>
+          <p className="mt-1 text-sm text-muted">{t("Provider resources are tracked by a unique management ID before any lifecycle action.")}</p>
         </div>
         <ButtonGroup variant="primary">
           <Button
@@ -916,45 +924,45 @@ function DeploymentsPanel({
               else setWizardKind("server");
             }}
           >
-            {deploymentInProgress ? "Deployment in progress" : showWizard ? "Close Setup" : "New Deployment"}
+            {deploymentInProgress ? t("Deployment in progress") : showWizard ? t("Close Setup") : t("New Deployment")}
           </Button>
           <Dropdown>
             <Tooltip delay={0}>
-              <Button aria-label="Choose deployment type" isDisabled={deploymentInProgress} isIconOnly>
+              <Button aria-label={t("Choose deployment type")} isDisabled={deploymentInProgress} isIconOnly>
                 <ButtonGroup.Separator />
                 <FontAwesomeIcon aria-hidden icon={faChevronDown} />
               </Button>
-              <Tooltip.Content>Choose deployment type</Tooltip.Content>
+              <Tooltip.Content>{t("Choose deployment type")}</Tooltip.Content>
             </Tooltip>
             <Dropdown.Popover className="min-w-80" placement="bottom end">
-              <Dropdown.Menu aria-label="Deployment types" onAction={(key) => {
+              <Dropdown.Menu aria-label={t("Deployment types")} onAction={(key) => {
                 if (key === "server" || key === "crackstation" || key === "alb-redirector") setWizardKind(key);
               }}>
-                <Dropdown.Item id="server" textValue="Sliver Server">
+                <Dropdown.Item id="server" textValue={t("Sliver Server")}>
                   <div className="flex h-8 items-start justify-center pt-px">
                     <FontAwesomeIcon aria-hidden icon={faServer} className="size-4 shrink-0 text-muted" />
                   </div>
                   <div className="flex min-w-0 flex-col">
-                    <Label>Sliver Server</Label>
-                    <Description>Provision a Sliver multiplayer server.</Description>
+                    <Label>{t("Sliver Server")}</Label>
+                    <Description>{t("Provision a Sliver multiplayer server.")}</Description>
                   </div>
                 </Dropdown.Item>
-                <Dropdown.Item id="crackstation" isDisabled={!hasEligibleAwsServer} textValue="Crackstation">
+                <Dropdown.Item id="crackstation" isDisabled={!hasEligibleAwsServer} textValue={t("Crackstation")}>
                   <div className="flex h-8 items-start justify-center pt-px">
                     <FontAwesomeIcon aria-hidden icon={faMicrochip} className="size-4 shrink-0 text-muted" />
                   </div>
                   <div className="flex min-w-0 flex-col">
-                    <Label>Crackstation</Label>
-                    <Description>{hasEligibleAwsServer ? "Add a GPU worker in the server VPC." : "Requires a running AWS Sliver server."}</Description>
+                    <Label>{t("Crackstation")}</Label>
+                    <Description>{hasEligibleAwsServer ? t("Add a GPU worker in the server VPC.") : t("Requires a running AWS Sliver server.")}</Description>
                   </div>
                 </Dropdown.Item>
-                <Dropdown.Item id="alb-redirector" isDisabled={!hasEligibleAwsServer} textValue="Load Balancer Redirector">
+                <Dropdown.Item id="alb-redirector" isDisabled={!hasEligibleAwsServer} textValue={t("Load Balancer Redirector")}>
                   <div className="flex h-8 items-start justify-center pt-px">
                     <FontAwesomeIcon aria-hidden icon={faNetworkWired} className="size-4 shrink-0 text-muted" />
                   </div>
                   <div className="flex min-w-0 flex-col">
-                    <Label>Load Balancer Redirector</Label>
-                    <Description>{hasEligibleAwsServer ? "Route public HTTP traffic through AWS." : "Requires a running AWS Sliver server."}</Description>
+                    <Label>{t("Load Balancer Redirector")}</Label>
+                    <Description>{hasEligibleAwsServer ? t("Route public HTTP traffic through AWS.") : t("Requires a running AWS Sliver server.")}</Description>
                   </div>
                 </Dropdown.Item>
               </Dropdown.Menu>
@@ -981,7 +989,6 @@ function DeploymentsPanel({
           onBeginCardAction={onBeginCardAction}
           onFinishCardAction={onFinishCardAction}
           onOpenDetails={() => onOpenDetails(resumedDeployment.id)}
-          onOpenSoftware={() => onOpenSoftware(resumedDeployment.id)}
           onOpenNewOperator={() => onOpenNewOperator(resumedDeployment.id)}
           onRefresh={onRefresh}
         />
@@ -997,7 +1004,7 @@ function DeploymentsPanel({
           onCancel={closeWizard}
           onCreated={async (name) => {
             closeWizard();
-            onFeedback({ tone: "success", title: "Deployment ready", detail: `${name} is running and its operator configuration is available to the GUI.` });
+            onFeedback({ tone: "success", title: t("Deployment ready"), detail: t("{name} is running and its operator configuration is available to the GUI.", { name }) });
             await onRefresh();
           }}
           onFeedback={onFeedback}
@@ -1015,7 +1022,7 @@ function DeploymentsPanel({
           onActivityChange={setWizardBusy}
           onCreated={async (name) => {
             closeWizard();
-            onFeedback({ tone: "success", title: "Crackstation ready", detail: `${name} is connected to its Sliver server.` });
+            onFeedback({ tone: "success", title: t("Crackstation ready"), detail: t("{name} is connected to its Sliver server.", { name }) });
             await onRefresh();
           }}
           onShowCredentials={onShowCredentials}
@@ -1030,7 +1037,7 @@ function DeploymentsPanel({
           onActivityChange={setWizardBusy}
           onCreated={async (name) => {
             closeWizard();
-            onFeedback({ tone: "success", title: "Redirector ready", detail: `${name} forwards to its Sliver server HTTP listener.` });
+            onFeedback({ tone: "success", title: t("Redirector ready"), detail: t("{name} forwards to its Sliver server HTTP listener.", { name }) });
             await onRefresh();
           }}
         />
@@ -1042,11 +1049,11 @@ function DeploymentsPanel({
             <EmptyState.Media variant="icon">
               <FontAwesomeIcon aria-hidden icon={faServer} className="size-5 text-accent" />
             </EmptyState.Media>
-            <EmptyState.Title>No Managed Deployments</EmptyState.Title>
-            <EmptyState.Description>Add provider credentials, then launch a tagged Sliver multiplayer server.</EmptyState.Description>
+            <EmptyState.Title>{t("No Managed Deployments")}</EmptyState.Title>
+            <EmptyState.Description>{t("Add provider credentials, then launch a tagged Sliver multiplayer server.")}</EmptyState.Description>
           </EmptyState.Header>
           <EmptyState.Content>
-            <Button variant="outline" onPress={onShowCredentials}>Manage Credentials</Button>
+            <Button variant="outline" onPress={onShowCredentials}>{t("Manage Credentials")}</Button>
           </EmptyState.Content>
         </EmptyState>
       ) : !setupOpen ? (
@@ -1068,7 +1075,6 @@ function DeploymentsPanel({
               onBeginCardAction={onBeginCardAction}
               onFinishCardAction={onFinishCardAction}
               onOpenDetails={() => onOpenDetails(deployment.id)}
-              onOpenSoftware={() => onOpenSoftware(deployment.id)}
               onOpenNewOperator={() => onOpenNewOperator(deployment.id)}
               onRefresh={onRefresh}
             />
@@ -1110,6 +1116,7 @@ function ServerVpcSelect({ servers, server, onServerChange }: {
   readonly server: AwsCloudDeploymentRecord | undefined;
   readonly onServerChange: (serverId: string) => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTopText();
   const vpcs = new Map<string, { value: string; label: string; description: string; serverId: string }>();
   for (const candidate of servers) {
     const value = serverVpcKey(candidate);
@@ -1127,9 +1134,9 @@ function ServerVpcSelect({ servers, server, onServerChange }: {
     label="VPC"
     value={selectedValue}
     options={[...vpcs.values()]}
-    placeholder="Choose a server VPC"
+    placeholder={t("Choose a server VPC")}
     selectedDescription={server ? `${server.spec.region} · ${server.name}` : undefined}
-    description="Only VPCs with running AWS Sliver servers are available. Choosing another VPC changes the server."
+    description={t("Only VPCs with running AWS Sliver servers are available. Choosing another VPC changes the server.")}
     onChange={(value) => {
       if (value === selectedValue) return;
       const nextServerId = vpcs.get(value)?.serverId;
@@ -1161,6 +1168,9 @@ function CrackstationDeploymentWizard({ api, snapshot, onCancel, onActivityChang
   readonly onCreated: (name: string) => Promise<void>;
   readonly onShowCredentials: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTopText();
+  const tRef = useRef(t);
+  tRef.current = t;
   const servers = eligibleAwsServers(snapshot);
   const [serverId, setServerId] = useState(servers[0]?.id ?? "");
   const server = servers.find(({ id }) => id === serverId);
@@ -1194,7 +1204,7 @@ function CrackstationDeploymentWizard({ api, snapshot, onCancel, onActivityChang
     void api.discoverCrackstationOptions({ credentialId: server.credentialId, serverDeploymentId: server.id }).then((result) => {
       if (!active) return;
       if (!result.ok || !result.value) {
-        setOptionsError(result.error ?? "GPU instance options could not be loaded.");
+        setOptionsError(result.error ?? tRef.current("GPU instance options could not be loaded."));
         return;
       }
       const discovered = result.value;
@@ -1219,22 +1229,24 @@ function CrackstationDeploymentWizard({ api, snapshot, onCancel, onActivityChang
   const subnets = options?.subnets.filter((subnet) => subnet.vpcId === vpcId) ?? [];
   const selectedInstance = options?.instanceTypes.find(({ name: optionName }) => optionName === instanceType);
   const selectedImage = options?.images.find(({ id }) => id === imageId);
-  const estimate = selectedInstance ? `~$${selectedInstance.estimatedCostPerDayUsd.toFixed(2)}/day EC2 compute only · 24 hours` : undefined;
+  const estimate = selectedInstance ? t("~${cost}/day EC2 compute only · 24 hours", {
+    cost: selectedInstance.estimatedCostPerDayUsd.toFixed(2),
+  }) : undefined;
 
   const create = async (): Promise<void> => {
-    if (!server || !options) { setValidationError("Choose a running AWS Sliver server and load GPU options."); return; }
-    if (!name.trim()) { setValidationError("Enter a deployment name."); return; }
-    if (!/^[a-zA-Z0-9._-]{1,128}$/u.test(operatorName.trim())) { setValidationError("Enter a valid operator name."); return; }
+    if (!server || !options) { setValidationError(t("Choose a running AWS Sliver server and load GPU options.")); return; }
+    if (!name.trim()) { setValidationError(t("Enter a deployment name.")); return; }
+    if (!/^[a-zA-Z0-9._-]{1,128}$/u.test(operatorName.trim())) { setValidationError(t("Enter a valid operator name.")); return; }
     if (!selectedInstance || !selectedImage || selectedImage.architecture !== selectedInstance.architecture) {
-      setValidationError("Choose a compatible GPU instance and machine image."); return;
+      setValidationError(t("Choose a compatible GPU instance and machine image.")); return;
     }
-    if (!vpcId || !subnets.some(({ id }) => id === subnetId)) { setValidationError("Choose a subnet in the selected server VPC."); return; }
+    if (!vpcId || !subnets.some(({ id }) => id === subnetId)) { setValidationError(t("Choose a subnet in the selected server VPC.")); return; }
     if (!/^[a-z_][a-z0-9_-]{0,31}$/u.test(sshUsername.trim()) || !validPort(sshPort)) {
-      setValidationError("Enter a valid Linux SSH username and port."); return;
+      setValidationError(t("Enter a valid Linux SSH username and port.")); return;
     }
     const parsedCidrs = parseCidrs(sshCidrs);
-    if (!validCidrList(parsedCidrs)) { setValidationError("Add at least one valid SSH source CIDR."); return; }
-    if (!validInteger(volumeSizeGiB, 8)) { setValidationError("Root volume must be at least 8 GiB."); return; }
+    if (!validCidrList(parsedCidrs)) { setValidationError(t("Add at least one valid SSH source CIDR.")); return; }
+    if (!validInteger(volumeSizeGiB, 8)) { setValidationError(t("Root volume must be at least 8 GiB.")); return; }
     const input: CreateAwsCrackstationDeploymentInput = {
       expectedRevision: snapshot.state.revision,
       serverDeploymentId: server.id,
@@ -1258,7 +1270,7 @@ function CrackstationDeploymentWizard({ api, snapshot, onCancel, onActivityChang
     try {
       const result = await api.createCrackstationDeployment(input);
       if (!result.ok || !result.value) {
-        setValidationError(result.error ?? "Crackstation deployment failed.");
+        setValidationError(result.error ?? t("Crackstation deployment failed."));
         return;
       }
       await onCreated(input.name);
@@ -1272,69 +1284,76 @@ function CrackstationDeploymentWizard({ api, snapshot, onCancel, onActivityChang
 
   return <Card>
     <Card.Header>
-      <Card.Title>New Crackstation</Card.Title>
-      <Card.Description>Deploy a GPU worker in an existing AWS Sliver server VPC and register it with that server.</Card.Description>
+      <Card.Title>{t("New Crackstation")}</Card.Title>
+      <Card.Description>{t("Deploy a GPU worker in an existing AWS Sliver server VPC and register it with that server.")}</Card.Description>
     </Card.Header>
     <Card.Content className="space-y-6">
-      {validationError ? <InlineMessage tone="danger" title="Check deployment" detail={validationError} /> : null}
+      {validationError ? <InlineMessage tone="danger" title={t("Check deployment")} detail={validationError} /> : null}
       <div className="grid gap-4 md:grid-cols-2">
-        <CloudNativeSelect label="Sliver Server" value={serverId} options={servers.map((candidate) => ({ value: candidate.id, label: candidate.name }))} onChange={setServerId} />
-        <CloudTextField label="Deployment Name" value={name} placeholder="gpu-worker" onChange={setName} />
-        <CloudTextField isReadOnly label="AWS Region" value={server?.spec.region ?? ""} onChange={() => undefined} />
+        <CloudNativeSelect label={t("Sliver Server")} value={serverId} options={servers.map((candidate) => ({ value: candidate.id, label: candidate.name }))} onChange={setServerId} />
+        <CloudTextField label={t("Deployment Name")} value={name} placeholder="gpu-worker" onChange={setName} />
+        <CloudTextField isReadOnly label={t("AWS Region")} value={server?.spec.region ?? ""} onChange={() => undefined} />
         <ServerVpcSelect servers={servers} server={server} onServerChange={setServerId} />
       </div>
-      {isLoadingOptions ? <p className="text-sm text-muted">Loading GPU instance options and regional prices…</p> : null}
-      {optionsError ? <InlineMessage tone="danger" title="GPU options unavailable" detail={optionsError} /> : null}
-      {optionsError ? <Button variant="outline" onPress={() => setRetry((value) => value + 1)}>Try Again</Button> : null}
+      {isLoadingOptions ? <p className="text-sm text-muted">{t("Loading GPU instance options and regional prices…")}</p> : null}
+      {optionsError ? <InlineMessage tone="danger" title={t("GPU options unavailable")} detail={optionsError} /> : null}
+      {optionsError ? <Button variant="outline" onPress={() => setRetry((value) => value + 1)}>{t("Try Again")}</Button> : null}
       {options ? <div className="grid gap-4 md:grid-cols-2">
         <CloudRichSelect
-          label="GPU Instance Type"
+          label={t("GPU Instance Type")}
           value={instanceType}
           options={options.instanceTypes.map((instance) => ({
             value: instance.name, label: instance.name,
-            description: `${instance.vCpuCount} vCPU · ${formatMemory(instance.memoryMiB)} · ~$${instance.estimatedCostPerDayUsd.toFixed(2)}/day EC2 compute only`,
+            description: t("{cpu} vCPU · {memory} · ~${cost}/day EC2 compute only", {
+              cpu: String(instance.vCpuCount),
+              memory: formatMemory(instance.memoryMiB),
+              cost: instance.estimatedCostPerDayUsd.toFixed(2),
+            }),
           }))}
           selectedDescription={estimate}
-          description="Estimated On-Demand Linux compute cost for 24 hours. Public IPv4, storage, and transfer cost extra."
+          description={t("Estimated On-Demand Linux compute cost for 24 hours. Public IPv4, storage, and transfer cost extra.")}
           onChange={setInstanceType}
         />
         <CloudRichSelect
-          label="Machine Image"
+          label={t("Machine Image")}
           value={imageId}
           options={options.images.filter((image) => image.architecture === "x86_64").map((image) => ({
             value: image.id, label: image.name ?? image.id,
             description: `${image.distribution === "ubuntu" ? "Ubuntu" : "Amazon Linux"} · ${image.version} · ${image.id}`,
           }))}
-          description="Amazon-owned Ubuntu 24.04 GPU image with NVIDIA drivers and CUDA."
+          description={t("Amazon-owned Ubuntu 24.04 GPU image with NVIDIA drivers and CUDA.")}
           onChange={(value) => {
             setImageId(value);
             setSshUsername(options.images.find((image) => image.id === value)?.sshUsername ?? "ubuntu");
           }}
         />
         <CloudRichSelect
-          label="Subnet"
+          label={t("Subnet")}
           value={subnetId}
           options={subnets.map((subnet) => ({ value: subnet.id, label: subnet.name ?? subnet.id,
-            description: `${subnet.id} · ${subnet.availabilityZone ?? "Unknown AZ"}` }))}
+            description: `${subnet.id} · ${subnet.availabilityZone ?? t("Unknown AZ")}` }))}
           onChange={setSubnetId}
         />
-        <CloudTextField label="Operator Profile Name" value={operatorName} onChange={setOperatorName} />
-        <CloudTextField label="SSH Username" value={sshUsername} onChange={setSshUsername} />
-        <CloudTextField inputMode="numeric" label="SSH Port" value={sshPort} onChange={setSshPort} />
-        <CloudTextField inputMode="numeric" label="Root Volume (GiB)" value={volumeSizeGiB} onChange={setVolumeSizeGiB} />
+        <CloudTextField label={t("Operator Profile Name")} value={operatorName} onChange={setOperatorName} />
+        <CloudTextField label={t("SSH Username")} value={sshUsername} onChange={setSshUsername} />
+        <CloudTextField inputMode="numeric" label={t("SSH Port")} value={sshPort} onChange={setSshPort} />
+        <CloudTextField inputMode="numeric" label={t("Root Volume (GiB)")} value={volumeSizeGiB} onChange={setVolumeSizeGiB} />
         <CloudTextArea
-          label="SSH Source CIDRs"
+          label={t("SSH Source CIDRs")}
           value={sshCidrs}
-          description="One CIDR per line. These sources can reach the new GPU instance over SSH."
+          description={t("One CIDR per line. These sources can reach the new GPU instance over SSH.")}
           onChange={setSshCidrs}
         />
       </div> : null}
-      {options ? <InlineMessage tone="info" title="Deployment review" detail={`The GPU instance will join ${vpcId}. The installer will deploy sliver-crackstation, create its operator profile over SSH, and allow its connection to ${server?.name ?? "the selected server"} inside the VPC.`} /> : null}
-      {!servers.length ? <Button variant="outline" onPress={onShowCredentials}>Manage AWS Credentials</Button> : null}
+      {options ? <InlineMessage tone="info" title={t("Deployment review")} detail={t(
+        "The GPU instance will join {vpcId}. The installer will deploy sliver-crackstation, create its operator profile over SSH, and allow its connection to {server} inside the VPC.",
+        { vpcId, server: server?.name ?? t("the selected server") },
+      )} /> : null}
+      {!servers.length ? <Button variant="outline" onPress={onShowCredentials}>{t("Manage AWS Credentials")}</Button> : null}
     </Card.Content>
     <Card.Footer className="flex justify-between gap-3">
-      <Button isDisabled={isCreating} variant="tertiary" onPress={onCancel}>Cancel</Button>
-      <Button isDisabled={!options || isLoadingOptions} isPending={isCreating} variant="primary" onPress={() => void create()}>Deploy Crackstation</Button>
+      <Button isDisabled={isCreating} variant="tertiary" onPress={onCancel}>{t("Cancel")}</Button>
+      <Button isDisabled={!options || isLoadingOptions} isPending={isCreating} variant="primary" onPress={() => void create()}>{t("Deploy Crackstation")}</Button>
     </Card.Footer>
   </Card>;
 }
@@ -1346,6 +1365,9 @@ function AlbRedirectorDeploymentWizard({ api, snapshot, onCancel, onActivityChan
   readonly onActivityChange: (active: boolean) => void;
   readonly onCreated: (name: string) => Promise<void>;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTopText();
+  const tRef = useRef(t);
+  tRef.current = t;
   const servers = eligibleAwsServers(snapshot);
   const [serverId, setServerId] = useState(servers[0]?.id ?? "");
   const server = servers.find(({ id }) => id === serverId);
@@ -1379,7 +1401,7 @@ function AlbRedirectorDeploymentWizard({ api, snapshot, onCancel, onActivityChan
     void api.discoverAlbRedirectorOptions({ credentialId: server.credentialId, serverDeploymentId: server.id }).then((result) => {
       if (!active) return;
       if (!result.ok || !result.value) {
-        setOptionsError(result.error ?? "ALB infrastructure options could not be loaded.");
+        setOptionsError(result.error ?? tRef.current("ALB infrastructure options could not be loaded."));
         return;
       }
       const discovered = result.value;
@@ -1410,34 +1432,45 @@ function AlbRedirectorDeploymentWizard({ api, snapshot, onCancel, onActivityChan
   const hostedZone = options?.hostedZones.find(({ id }) => id === hostedZoneId);
   const existingListener = options?.existingHttpListeners.find(({ jobId }) => String(jobId) === existingJobId);
   const selectedBackendPort = listenerMode === "existing" ? existingListener?.port : Number(backendPort);
+  const reviewedSubnets = t("{first} and {second}", {
+    first: primarySubnetId || t("the first subnet"),
+    second: additionalSubnet
+      ? t("a new {cidr} subnet in {az}", { cidr: additionalSubnet.cidrBlock, az: additionalSubnet.availabilityZone })
+      : secondarySubnetId || t("a second subnet"),
+  });
+  const reviewedListener = listenerMode === "existing"
+    ? t("existing job #{jobId}", { jobId: String(existingListener?.jobId ?? "?") })
+    : t("a new private listener");
 
   const create = async (): Promise<void> => {
-    if (!server || !options) { setValidationError("Choose a running AWS Sliver server and load ALB options."); return; }
-    if (!name.trim()) { setValidationError("Enter a deployment name."); return; }
+    if (!server || !options) { setValidationError(t("Choose a running AWS Sliver server and load ALB options.")); return; }
+    if (!name.trim()) { setValidationError(t("Enter a deployment name.")); return; }
     if (!/^(?=.{3,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])$/u.test(domain.trim())) {
-      setValidationError("Enter a valid public domain name."); return;
+      setValidationError(t("Enter a valid public domain name.")); return;
     }
-    if (!certificate) { setValidationError("Choose an issued ACM certificate."); return; }
-    if (!certificateCoversDomain(certificate, domain)) { setValidationError("Choose an ACM certificate that covers the public domain."); return; }
-    if (!hostedZone) { setValidationError("Choose a Route 53 hosted zone."); return; }
+    if (!certificate) { setValidationError(t("Choose an issued ACM certificate.")); return; }
+    if (!certificateCoversDomain(certificate, domain)) { setValidationError(t("Choose an ACM certificate that covers the public domain.")); return; }
+    if (!hostedZone) { setValidationError(t("Choose a Route 53 hosted zone.")); return; }
     const normalizedDomain = normalizedDnsName(domain);
     const normalizedZone = normalizedDnsName(hostedZone.name);
     if (normalizedDomain !== normalizedZone && !normalizedDomain.endsWith(`.${normalizedZone}`)) {
-      setValidationError("Choose a Route 53 hosted zone that contains the public domain."); return;
+      setValidationError(t("Choose a Route 53 hosted zone that contains the public domain.")); return;
     }
     if (listenerMode === "existing" && !existingListener) {
-      setValidationError("Choose a running Sliver HTTP listener on the selected server."); return;
+      setValidationError(t("Choose a running Sliver HTTP listener on the selected server.")); return;
     }
     if (listenerMode === "create" && (!validPort(backendPort) || Number(backendPort) === 80 || Number(backendPort) === 443)) {
-      setValidationError("Choose a new Sliver HTTP listener port other than 80 or 443."); return;
+      setValidationError(t("Choose a new Sliver HTTP listener port other than 80 or 443.")); return;
     }
-    if (!selectedBackendPort) { setValidationError("Choose a Sliver HTTP listener."); return; }
+    if (!selectedBackendPort) { setValidationError(t("Choose a Sliver HTTP listener.")); return; }
     if (!primarySubnet) {
-      setValidationError(`The ALB needs a public subnet in the server instance's availability zone${server.runtime.availabilityZone ? ` (${server.runtime.availabilityZone})` : ""}. Add one in this VPC, then refresh ALB options.`);
+      setValidationError(t("The ALB needs a public subnet in the server instance's availability zone{az}. Add one in this VPC, then refresh ALB options.", {
+        az: server.runtime.availabilityZone ? ` (${server.runtime.availabilityZone})` : "",
+      }));
       return;
     }
     if (!additionalSubnet && (!secondarySubnet || secondarySubnet.availabilityZone === primarySubnet.availabilityZone)) {
-      setValidationError("Choose two public subnets in different availability zones."); return;
+      setValidationError(t("Choose two public subnets in different availability zones.")); return;
     }
     const subnetIds: readonly [string] | readonly [string, string] = additionalSubnet
       ? [primarySubnet.id]
@@ -1466,7 +1499,7 @@ function AlbRedirectorDeploymentWizard({ api, snapshot, onCancel, onActivityChan
     try {
       const result = await api.createAlbRedirectorDeployment(input);
       if (!result.ok || !result.value) {
-        setValidationError(result.error ?? "Load balancer deployment failed.");
+        setValidationError(result.error ?? t("Load balancer deployment failed."));
         return;
       }
       await onCreated(input.name);
@@ -1480,72 +1513,74 @@ function AlbRedirectorDeploymentWizard({ api, snapshot, onCancel, onActivityChan
 
   return <Card>
     <Card.Header>
-      <Card.Title>New Load Balancer Redirector</Card.Title>
-      <Card.Description>Deploy an AWS Application Load Balancer that forwards to an HTTP listener on an existing Sliver server.</Card.Description>
+      <Card.Title>{t("New Load Balancer Redirector")}</Card.Title>
+      <Card.Description>{t("Deploy an AWS Application Load Balancer that forwards to an HTTP listener on an existing Sliver server.")}</Card.Description>
     </Card.Header>
     <Card.Content className="space-y-6">
-      {validationError ? <InlineMessage tone="danger" title="Check deployment" detail={validationError} /> : null}
+      {validationError ? <InlineMessage tone="danger" title={t("Check deployment")} detail={validationError} /> : null}
       <div className="grid gap-4 md:grid-cols-2">
-        <CloudNativeSelect label="Sliver Server" value={serverId} options={servers.map((candidate) => ({ value: candidate.id, label: candidate.name }))} onChange={setServerId} />
-        <CloudTextField label="Deployment Name" value={name} placeholder="edge-redirector" onChange={setName} />
-        <CloudTextField isReadOnly label="AWS Region" value={server?.spec.region ?? ""} onChange={() => undefined} />
+        <CloudNativeSelect label={t("Sliver Server")} value={serverId} options={servers.map((candidate) => ({ value: candidate.id, label: candidate.name }))} onChange={setServerId} />
+        <CloudTextField label={t("Deployment Name")} value={name} placeholder="edge-redirector" onChange={setName} />
+        <CloudTextField isReadOnly label={t("AWS Region")} value={server?.spec.region ?? ""} onChange={() => undefined} />
         <ServerVpcSelect servers={servers} server={server} onServerChange={setServerId} />
       </div>
-      {isLoadingOptions ? <p className="text-sm text-muted">Loading VPC subnets and ACM certificates…</p> : null}
-      {optionsError ? <InlineMessage tone="danger" title="ALB options unavailable" detail={optionsError} /> : null}
-      {options && serverAzSubnets.length === 0 ? <InlineMessage tone="danger" title="Public subnet required"
-        detail={`The ALB needs a public subnet in the server instance's availability zone${server?.runtime.availabilityZone ? ` (${server.runtime.availabilityZone})` : ""}. Add one in this VPC, then refresh ALB options.`} /> : null}
-      {optionsError ? <Button variant="outline" onPress={() => setRetry((value) => value + 1)}>Try Again</Button> : null}
-      {options && serverAzSubnets.length === 0 ? <Button variant="outline" onPress={() => setRetry((value) => value + 1)}>Refresh ALB Options</Button> : null}
+      {isLoadingOptions ? <p className="text-sm text-muted">{t("Loading VPC subnets and ACM certificates…")}</p> : null}
+      {optionsError ? <InlineMessage tone="danger" title={t("ALB options unavailable")} detail={optionsError} /> : null}
+      {options && serverAzSubnets.length === 0 ? <InlineMessage tone="danger" title={t("Public subnet required")}
+        detail={t("The ALB needs a public subnet in the server instance's availability zone{az}. Add one in this VPC, then refresh ALB options.", {
+          az: server?.runtime.availabilityZone ? ` (${server.runtime.availabilityZone})` : "",
+        })} /> : null}
+      {optionsError ? <Button variant="outline" onPress={() => setRetry((value) => value + 1)}>{t("Try Again")}</Button> : null}
+      {options && serverAzSubnets.length === 0 ? <Button variant="outline" onPress={() => setRetry((value) => value + 1)}>{t("Refresh ALB Options")}</Button> : null}
       {options ? <div className="grid gap-4 md:grid-cols-2">
-        <CloudTextField label="Public Domain" value={domain} placeholder="c2.example.test" onChange={setDomain} />
+        <CloudTextField label={t("Public Domain")} value={domain} placeholder="c2.example.test" onChange={setDomain} />
         <CloudRichSelect
-          label="ACM Certificate"
+          label={t("ACM Certificate")}
           value={certificateArn}
           options={options.certificates.map((candidate) => ({
             value: candidate.arn, label: candidate.domainName,
             description: candidate.subjectAlternativeNames.join(", ") || candidate.arn,
           }))}
-          placeholder="Choose an issued certificate"
+          placeholder={t("Choose an issued certificate")}
           selectedDescription={certificate?.arn}
-          description="The certificate must cover the public domain."
+          description={t("The certificate must cover the public domain.")}
           onChange={setCertificateArn}
         />
         <CloudRichSelect
-          label="Route 53 Hosted Zone"
+          label={t("Route 53 Hosted Zone")}
           value={hostedZoneId}
           options={options.hostedZones.map((zone) => ({ value: zone.id, label: zone.name, description: zone.id }))}
-          placeholder="Choose a hosted zone"
-          description="An alias record for the public domain will be created automatically."
+          placeholder={t("Choose a hosted zone")}
+          description={t("An alias record for the public domain will be created automatically.")}
           onChange={setHostedZoneId}
         />
         <CloudNativeSelect
-          label="Sliver HTTP Listener"
+          label={t("Sliver HTTP Listener")}
           value={listenerMode}
           options={[
-            ...(options.existingHttpListeners.length > 0 ? [{ value: "existing", label: "Use an existing HTTP listener" }] : []),
-            { value: "create", label: "Create a new private HTTP listener" },
+            ...(options.existingHttpListeners.length > 0 ? [{ value: "existing", label: t("Use an existing HTTP listener") }] : []),
+            { value: "create", label: t("Create a new private HTTP listener") },
           ]}
-          description="An existing listener stays running when the load balancer is removed."
+          description={t("An existing listener stays running when the load balancer is removed.")}
           onChange={(value) => setListenerMode(value === "existing" ? "existing" : "create")}
         />
         {listenerMode === "existing" ? <CloudRichSelect
-          label="Existing HTTP Listener"
+          label={t("Existing HTTP Listener")}
           value={existingJobId}
           options={options.existingHttpListeners.map((listener) => ({
-            value: String(listener.jobId), label: `Job #${listener.jobId} · HTTP :${listener.port}`,
+            value: String(listener.jobId), label: t("Job #{jobId} · HTTP :{port}", { jobId: String(listener.jobId), port: String(listener.port) }),
             description: listener.description,
           }))}
-          description="The ALB will forward to this job through the server's private VPC address."
+          description={t("The ALB will forward to this job through the server's private VPC address.")}
           onChange={setExistingJobId}
-        /> : <CloudTextField inputMode="numeric" label="Sliver HTTP Listener Port" value={backendPort} onChange={setBackendPort}
-          description="A new listener will bind to the server's private VPC address." />}
+        /> : <CloudTextField inputMode="numeric" label={t("Sliver HTTP Listener Port")} value={backendPort} onChange={setBackendPort}
+          description={t("A new listener will bind to the server's private VPC address.")} />}
         <CloudRichSelect
-          label="First Public Subnet"
+          label={t("First Public Subnet")}
           value={primarySubnetId}
           options={serverAzSubnets.map((subnet) => ({ value: subnet.id, label: subnet.id, description: subnet.availabilityZone }))}
-          placeholder="Choose a public subnet"
-          description="This public subnet must be in the server instance's availability zone."
+          placeholder={t("Choose a public subnet")}
+          description={t("This public subnet must be in the server instance's availability zone.")}
           onChange={(value) => {
             setPrimarySubnetId(value);
             if (options.publicSubnets.find((subnet) => subnet.id === value)?.availabilityZone === secondarySubnet?.availabilityZone) setSecondarySubnetId("");
@@ -1553,27 +1588,35 @@ function AlbRedirectorDeploymentWizard({ api, snapshot, onCancel, onActivityChan
         />
         {additionalSubnet ? <CloudTextField
           isReadOnly
-          label="Planned Second Public Subnet"
+          label={t("Planned Second Public Subnet")}
           value={`${additionalSubnet.cidrBlock} · ${additionalSubnet.availabilityZone}`}
-          description={`Cloud Manager will create this subnet in the same VPC and use route table ${additionalSubnet.routeTableId}.`}
+          description={t("Cloud Manager will create this subnet in the same VPC and use route table {routeTableId}.", {
+            routeTableId: additionalSubnet.routeTableId,
+          })}
           onChange={() => undefined}
         /> : <CloudRichSelect
-          label="Second Public Subnet"
+          label={t("Second Public Subnet")}
           value={secondarySubnetId}
           options={options.publicSubnets.filter((subnet) => subnet.id !== primarySubnetId && subnet.availabilityZone !== primarySubnet?.availabilityZone)
             .map((subnet) => ({ value: subnet.id, label: subnet.id, description: subnet.availabilityZone }))}
-          placeholder="Choose a second public subnet"
-          description="The ALB requires two public subnets in different availability zones."
+          placeholder={t("Choose a second public subnet")}
+          description={t("The ALB requires two public subnets in different availability zones.")}
           onChange={setSecondarySubnetId}
         />}
       </div> : null}
-      {options ? <InlineMessage tone="info" title="Deployment review"
-        detail={`The ALB will use ${primarySubnetId || "the first subnet"}${additionalSubnet ? ` plus a new ${additionalSubnet.cidrBlock} subnet in ${additionalSubnet.availabilityZone}` : ` and ${secondarySubnetId || "a second subnet"}`}. It will terminate TLS with ACM, forward HTTP to ${server?.name ?? "the selected server"} through ${listenerMode === "existing" ? `existing job #${existingListener?.jobId ?? "?"}` : "a new private listener"} on port ${selectedBackendPort ?? "?"}, and create a Route 53 alias for ${domain || "the chosen domain"}.`} /> : null}
+      {options ? <InlineMessage tone="info" title={t("Deployment review")}
+        detail={t("The ALB will use {subnets}. It will terminate TLS with ACM, forward HTTP to {server} through {listener} on port {port}, and create a Route 53 alias for {domain}.", {
+          subnets: reviewedSubnets,
+          server: server?.name ?? t("the selected server"),
+          listener: reviewedListener,
+          port: String(selectedBackendPort ?? "?"),
+          domain: domain || t("the chosen domain"),
+        })} /> : null}
     </Card.Content>
     <Card.Footer className="flex justify-between gap-3">
-      <Button isDisabled={isCreating} variant="tertiary" onPress={onCancel}>Cancel</Button>
+      <Button isDisabled={isCreating} variant="tertiary" onPress={onCancel}>{t("Cancel")}</Button>
       <Button isDisabled={!options || isLoadingOptions || options.certificates.length === 0 || options.hostedZones.length === 0 || !primarySubnet || (!secondarySubnet && !additionalSubnet) || (listenerMode === "existing" && !existingListener)}
-        isPending={isCreating} variant="primary" onPress={() => void create()}>Deploy Load Balancer</Button>
+        isPending={isCreating} variant="primary" onPress={() => void create()}>{t("Deploy Load Balancer")}</Button>
     </Card.Footer>
   </Card>;
 }
@@ -1586,12 +1629,14 @@ function DependentDeploymentCard({ api, deployment, revision, server, onFeedback
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onRefresh: () => Promise<void>;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTopText();
+  const language = useApplicationLanguage();
   const [destroyPlan, setDestroyPlan] = useState<DestroyCloudDeploymentPlan | null>(null);
   const [pending, setPending] = useState<"prepare" | "destroy" | null>(null);
-  const kindLabel = deployment.kind === "crackstation" ? "Crackstation" : "Load Balancer Redirector";
+  const kindLabel = deployment.kind === "crackstation" ? t("Crackstation") : t("Load Balancer Redirector");
   const runtimeLabel = deployment.kind === "crackstation"
-    ? deployment.runtime.instanceId ?? "EC2 instance pending"
-    : deployment.runtime.dnsName ?? "ALB pending";
+    ? deployment.runtime.instanceId ?? t("EC2 instance pending")
+    : deployment.runtime.dnsName ?? t("ALB pending");
 
   const prepareDestroy = async (): Promise<void> => {
     if (pending) return;
@@ -1599,12 +1644,12 @@ function DependentDeploymentCard({ api, deployment, revision, server, onFeedback
     try {
       const result = await api.prepareDestroyDeployment({ deploymentId: deployment.id, expectedRevision: revision });
       if (!result.ok || !result.value) {
-        onFeedback({ tone: "danger", title: "Could not review termination", detail: result.error ?? "The managed resources could not be verified." });
+        onFeedback({ tone: "danger", title: t("Could not review termination"), detail: result.error ?? t("The managed resources could not be verified.") });
         return;
       }
       setDestroyPlan(result.value);
     } catch (error) {
-      onFeedback({ tone: "danger", title: "Could not review termination", detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: t("Could not review termination"), detail: errorMessage(error) });
     } finally {
       setPending(null);
     }
@@ -1618,13 +1663,17 @@ function DependentDeploymentCard({ api, deployment, revision, server, onFeedback
     try {
       const result = await api.executeDestroyDeployment({ token: plan.token });
       if (!result.ok) {
-        onFeedback({ tone: "danger", title: "Termination failed", detail: result.error ?? "The reviewed termination was rejected." });
+        onFeedback({ tone: "danger", title: t("Termination failed"), detail: result.error ?? t("The reviewed termination was rejected.") });
         return;
       }
-      onFeedback({ tone: "success", title: `${kindLabel} terminated`, detail: `${deployment.name} and its verified managed resources were removed.` });
+      onFeedback({
+        tone: "success",
+        title: t("{kind} terminated", { kind: kindLabel }),
+        detail: t("{name} and its verified managed resources were removed.", { name: deployment.name }),
+      });
       await onRefresh();
     } catch (error) {
-      onFeedback({ tone: "danger", title: "Termination failed", detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: t("Termination failed"), detail: errorMessage(error) });
     } finally {
       setPending(null);
     }
@@ -1634,34 +1683,40 @@ function DependentDeploymentCard({ api, deployment, revision, server, onFeedback
     <Card.Header className="flex-row items-start justify-between gap-3">
       <div className="min-w-0">
         <Card.Title className="truncate">{deployment.name}</Card.Title>
-        <Card.Description>{kindLabel} · AWS · {server?.name ?? "Server unavailable"}</Card.Description>
+        <Card.Description>{kindLabel} · AWS · {server?.name ?? t("Server unavailable")}</Card.Description>
       </div>
-      <Chip color={statusColor(deployment.status)} size="sm" variant="soft">{titleCase(deployment.status)}</Chip>
+      <Chip color={statusColor(deployment.status)} size="sm" variant="soft">{{
+        provisioning: t("Provisioning"),
+        running: t("Running"),
+        stopped: t("Stopped"),
+        failed: t("Failed"),
+        deleting: t("Deleting"),
+      }[deployment.status]}</Chip>
     </Card.Header>
     <Card.Content className="space-y-4">
       <dl className="grid gap-3 sm:grid-cols-2">
-        <DeploymentDetail label={deployment.kind === "crackstation" ? "EC2 instance" : "ALB DNS name"} value={runtimeLabel} mono />
-        <DeploymentDetail label="Region" value={deployment.spec.region} />
+        <DeploymentDetail label={deployment.kind === "crackstation" ? t("EC2 instance") : t("ALB DNS name")} value={runtimeLabel} mono />
+        <DeploymentDetail label={t("Region")} value={deployment.spec.region} />
         {deployment.kind === "crackstation" ? <>
-          <DeploymentDetail label="GPU instance type" value={deployment.spec.instanceType} />
+          <DeploymentDetail label={t("GPU instance type")} value={deployment.spec.instanceType} />
           <DeploymentDetail label="VPC" value={deployment.spec.vpcId} mono />
-          <DeploymentDetail label="Host UUID" value={deployment.runtime.stationHostUuid ?? "Pending registration"} mono />
+          <DeploymentDetail label={t("Host UUID")} value={deployment.runtime.stationHostUuid ?? t("Pending registration")} mono />
         </> : <>
-          <DeploymentDetail label="Domain" value={deployment.spec.domain} />
+          <DeploymentDetail label={t("Domain")} value={deployment.spec.domain} />
           <DeploymentDetail label="VPC" value={deployment.spec.vpcId} mono />
-          <DeploymentDetail label="Backend" value={`HTTP :${deployment.spec.backendPort}`} />
-          <DeploymentDetail label="Target health" value={`${deployment.runtime.targetHealth} (cached)`} />
-          <DeploymentDetail label="Route 53 alias" value={deployment.runtime.aliasRecordOwned
-            ? deployment.runtime.aliasRecordName ?? "Created"
-            : "Pending"} />
+          <DeploymentDetail label={t("Backend")} value={`HTTP :${deployment.spec.backendPort}`} />
+          <DeploymentDetail label={t("Target health")} value={t("{health} (cached)", { health: deployment.runtime.targetHealth })} />
+          <DeploymentDetail label={t("Route 53 alias")} value={deployment.runtime.aliasRecordOwned
+            ? deployment.runtime.aliasRecordName ?? t("Created")
+            : t("Pending")} />
         </>}
       </dl>
-      {deployment.lastError ? <InlineMessage tone="warning" title="Deployment needs attention" detail={deployment.lastError} /> : null}
+      {deployment.lastError ? <InlineMessage tone="warning" title={t("Deployment needs attention")} detail={deployment.lastError} /> : null}
     </Card.Content>
     <Card.Footer className="justify-end">
       <Button isDisabled={deployment.status === "provisioning" || deployment.status === "deleting" || pending !== null}
         isPending={pending === "prepare"} size="sm" variant="danger-soft" onPress={() => void prepareDestroy()}>
-        Terminate {kindLabel}
+        {t("Terminate {kind}", { kind: kindLabel })}
       </Button>
     </Card.Footer>
     <AlertDialog.Backdrop isOpen={destroyPlan !== null} variant="blur" onOpenChange={(open) => { if (!open && pending !== "destroy") setDestroyPlan(null); }}>
@@ -1669,18 +1724,18 @@ function DependentDeploymentCard({ api, deployment, revision, server, onFeedback
         <AlertDialog.Dialog className="sm:max-w-[460px]">
           <AlertDialog.Header>
             <AlertDialog.Icon status="danger"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} className="size-5" /></AlertDialog.Icon>
-            <AlertDialog.Heading>Terminate {destroyPlan?.deploymentName ?? kindLabel}?</AlertDialog.Heading>
+            <AlertDialog.Heading>{t("Terminate {kind}?", { kind: destroyPlan?.deploymentName ?? kindLabel })}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             <div className="space-y-3 text-sm leading-6 text-muted">
-              <p>The provider resources were rechecked against this deployment’s management ID.</p>
-              <p>This removes the {kindLabel.toLowerCase()} and its managed resources. The linked Sliver server remains available.</p>
-              {destroyPlan ? <p className="text-xs">Review expires {new Date(destroyPlan.expiresAt).toLocaleTimeString()}.</p> : null}
+              <p>{t("The provider resources were rechecked against this deployment’s management ID.")}</p>
+              <p>{t("This removes the {kind} and its managed resources. The linked Sliver server remains available.", { kind: kindLabel })}</p>
+              {destroyPlan ? <p className="text-xs">{t("Review expires {time}.", { time: new Date(destroyPlan.expiresAt).toLocaleTimeString(language) })}</p> : null}
             </div>
           </AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button isDisabled={pending === "destroy"} variant="tertiary" onPress={() => setDestroyPlan(null)}>Cancel</Button>
-            <Button isPending={pending === "destroy"} variant="danger" onPress={() => void executeDestroy()}>Terminate {kindLabel}</Button>
+            <Button isDisabled={pending === "destroy"} variant="tertiary" onPress={() => setDestroyPlan(null)}>{t("Cancel")}</Button>
+            <Button isPending={pending === "destroy"} variant="danger" onPress={() => void executeDestroy()}>{t("Terminate {kind}", { kind: kindLabel })}</Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
       </AlertDialog.Container>
@@ -1713,6 +1768,10 @@ function DeploymentWizard({
   readonly onRefresh: () => Promise<void>;
   readonly onShowCredentials: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
+  const language = useApplicationLanguage();
+  const textRef = useRef(t);
+  textRef.current = t;
   const [step, setStep] = useState(0);
   const [provider, setProvider] = useState<CloudProvider>("aws");
   const [credentialId, setCredentialId] = useState(firstCredentialId(snapshot.credentials, "aws"));
@@ -1792,8 +1851,8 @@ function DeploymentWizard({
         setEgressIpv4Detection({
           status: "failed",
           error: result.error
-            ? `${result.error} Enter the source CIDRs manually before continuing.`
-            : "Enter the source CIDRs manually before continuing.",
+            ? textRef.current("{error} Enter the source CIDRs manually before continuing.", { error: result.error })
+            : textRef.current("Enter the source CIDRs manually before continuing."),
         });
         return;
       }
@@ -1810,7 +1869,7 @@ function DeploymentWizard({
       if (!isActive) return;
       setEgressIpv4Detection({
         status: "failed",
-        error: "Enter the source CIDRs manually before continuing.",
+        error: textRef.current("Enter the source CIDRs manually before continuing."),
       });
     });
 
@@ -1829,7 +1888,7 @@ function DeploymentWizard({
     void api.discoverAwsOptions({ credentialId, region }).then((result) => {
       if (awsDiscoverySequence.current !== sequence) return;
       if (!result.ok || !result.value) {
-        setAwsOptionsError(result.error ?? "AWS infrastructure options could not be loaded.");
+        setAwsOptionsError(result.error ?? textRef.current("AWS infrastructure options could not be loaded."));
         return;
       }
       setAwsOptions(result.value);
@@ -1854,7 +1913,7 @@ function DeploymentWizard({
     void api.discoverAzureOptions({ credentialId, location }).then((result) => {
       if (azureOptionsDiscoverySequence.current !== sequence) return;
       if (!result.ok || !result.value) {
-        setAzureOptionsError(result.error ?? "Azure infrastructure options could not be loaded.");
+        setAzureOptionsError(result.error ?? textRef.current("Azure infrastructure options could not be loaded."));
         return;
       }
       setAzureOptions(result.value);
@@ -1894,7 +1953,7 @@ function DeploymentWizard({
   const next = (): void => {
     const error = validateDeploymentStep(step, currentValidationValues);
     if (error) {
-      setValidationError(error);
+      setValidationError(localizedDeploymentValidation(error, t));
       return;
     }
     setValidationError(null);
@@ -1904,7 +1963,7 @@ function DeploymentWizard({
   const create = async (): Promise<void> => {
     const error = validateDeploymentStep(2, currentValidationValues);
     if (error) {
-      setValidationError(error);
+      setValidationError(localizedDeploymentValidation(error, t));
       setStep(error.includes("CIDR") || error.includes("port") ? 2 : 1);
       return;
     }
@@ -1937,14 +1996,14 @@ function DeploymentWizard({
     try {
       const result = await api.createDeployment(input);
       if (!result.ok || !result.value) {
-        setValidationError(result.error ?? "The deployment request was rejected.");
+        setValidationError(result.error ?? textRef.current("The deployment request was rejected."));
         return;
       }
       await onCreated(input.name);
     } catch (caught) {
       const detail = errorMessage(caught);
       setValidationError(detail);
-      onFeedback({ tone: "danger", title: "Deployment failed", detail });
+      onFeedback({ tone: "danger", title: textRef.current("Deployment failed"), detail });
     } finally {
       setIsCreating(false);
       onActivityChange(false);
@@ -1976,7 +2035,7 @@ function DeploymentWizard({
     return (
       <PendingDeploymentCard
         error={validationError}
-        name={name.trim() || "New server"}
+        name={name.trim() || t("New server")}
         provider={provider}
       />
     );
@@ -1985,8 +2044,8 @@ function DeploymentWizard({
   return (
     <Card>
       <Card.Header>
-        <Card.Title>New Deployment</Card.Title>
-        <Card.Description>Review the provider, infrastructure, and ingress policy before provisioning.</Card.Description>
+        <Card.Title>{t("New Deployment")}</Card.Title>
+        <Card.Description>{t("Review the provider, infrastructure, and ingress policy before provisioning.")}</Card.Description>
       </Card.Header>
       <Card.Content className="space-y-6">
         <DeploymentStepper
@@ -1999,12 +2058,12 @@ function DeploymentWizard({
           }}
         />
 
-        {validationError ? <InlineMessage tone="danger" title="Check this step" detail={validationError} /> : null}
+        {validationError ? <InlineMessage tone="danger" title={t("Check this step")} detail={validationError} /> : null}
 
         {step === 0 ? (
           <div className="grid gap-4 md:grid-cols-2">
             <CloudNativeSelect
-              label="Provider"
+              label={t("Provider")}
               value={provider}
               options={[
                 { value: "aws", label: "AWS EC2" },
@@ -2015,24 +2074,24 @@ function DeploymentWizard({
               }}
             />
             <CloudNativeSelect
-              description={credentials.length === 0 ? "Add credentials before continuing." : undefined}
-              label="Credential"
+              description={credentials.length === 0 ? t("Add credentials before continuing.") : undefined}
+              label={t("Credential")}
               value={credentialId}
               options={credentials.map((credential) => ({ value: credential.id, label: credential.label }))}
-              placeholder="Choose a credential"
+              placeholder={t("Choose a credential")}
               onChange={setCredentialId}
             />
-            <CloudTextField label="Deployment Name" placeholder="red-team-control" value={name} onChange={setName} />
+            <CloudTextField label={t("Deployment Name")} placeholder="red-team-control" value={name} onChange={setName} />
             <CloudTextField
-              description="Used for the generated Sliver operator profile."
-              label="Operator Name"
+              description={t("Used for the generated Sliver operator profile.")}
+              label={t("Operator Name")}
               placeholder="operator"
               value={operatorName}
               onChange={setOperatorName}
             />
             {credentials.length === 0 ? (
               <Button className="md:col-span-2 md:w-fit" variant="outline" onPress={onShowCredentials}>
-                Add {providerLabel(provider)} Credentials
+                {t("Add {provider} Credentials", { provider: providerLabel(provider) })}
               </Button>
             ) : null}
           </div>
@@ -2072,37 +2131,37 @@ function DeploymentWizard({
               {egressIpv4Detection.status === "loading" ? (
                 <InlineMessage
                   tone="info"
-                  title="Detecting current egress IPv4"
-                  detail="The detected address will be added to both source lists as a /32."
+                  title={t("Detecting current egress IPv4")}
+                  detail={t("The detected address will be added to both source lists as a /32.")}
                 />
               ) : null}
               {egressIpv4Detection.status === "success" ? (
                 <InlineMessage
                   tone="success"
-                  title="Current egress IPv4 detected"
-                  detail={`${egressIpv4Detection.cidr} was added to any empty, untouched source lists. You can edit either list before deployment.`}
+                  title={t("Current egress IPv4 detected")}
+                  detail={t("{cidr} was added to any empty, untouched source lists. You can edit either list before deployment.", { cidr: egressIpv4Detection.cidr })}
                 />
               ) : null}
               {egressIpv4Detection.status === "failed" ? (
                 <InlineMessage
                   tone="warning"
-                  title="Current egress IPv4 unavailable"
+                  title={t("Current egress IPv4 unavailable")}
                   detail={egressIpv4Detection.error}
                 />
               ) : null}
             </div>
             <CloudTextField
-              description={provider === "azure" ? "Azure platform images use the standard SSH port." : undefined}
+              description={provider === "azure" ? t("Azure platform images use the standard SSH port.") : undefined}
               inputMode="numeric"
               isReadOnly={provider === "azure"}
-              label="SSH Port"
+              label={t("SSH Port")}
               value={effectiveSshPort}
               onChange={setSshPort}
             />
-            <CloudTextField inputMode="numeric" label="Sliver Multiplayer Port" value={multiplayerPort} onChange={setMultiplayerPort} />
+            <CloudTextField inputMode="numeric" label={t("Sliver Multiplayer Port")} value={multiplayerPort} onChange={setMultiplayerPort} />
             <CloudTextArea
-              description="One IPv4 or IPv6 CIDR per line. Internet-wide /0 access is not created automatically."
-              label="SSH Source CIDRs"
+              description={t("One IPv4 or IPv6 CIDR per line. Internet-wide /0 access is not created automatically.")}
+              label={t("SSH Source CIDRs")}
               placeholder={"203.0.113.8/32\n2001:db8::1/128"}
               value={sshCidrs}
               onChange={(value) => {
@@ -2111,8 +2170,8 @@ function DeploymentWizard({
               }}
             />
             <CloudTextArea
-              description="These sources can reach the generated Sliver operator endpoint."
-              label="Operator Source CIDRs"
+              description={t("These sources can reach the generated Sliver operator endpoint.")}
+              label={t("Operator Source CIDRs")}
               placeholder={"203.0.113.8/32\n2001:db8::1/128"}
               value={operatorCidrs}
               onChange={(value) => {
@@ -2125,24 +2184,24 @@ function DeploymentWizard({
 
         {step === 3 ? (
           <div className="grid gap-4 md:grid-cols-2">
-            <ReviewGroup title="Identity" rows={[
-              ["Name", name.trim()],
-              ["Provider", providerLabel(provider)],
-              ["Credential", chosenCredential?.label ?? "Not selected"],
-              ["Operator", operatorName.trim()],
+            <ReviewGroup title={t("Identity")} rows={[
+              [t("Name"), name.trim()],
+              [t("Provider"), providerLabel(provider)],
+              [t("Credential"), chosenCredential?.label ?? t("Not selected")],
+              [t("Operator"), operatorName.trim()],
             ]} />
-            <ReviewGroup title="Network Policy" rows={[
-              ["SSH", `TCP ${effectiveSshPort} · ${parseCidrs(sshCidrs).length} source${parseCidrs(sshCidrs).length === 1 ? "" : "s"}`],
-              ["Multiplayer", `TCP ${multiplayerPort} · ${parseCidrs(operatorCidrs).length} source${parseCidrs(operatorCidrs).length === 1 ? "" : "s"}`],
-              ["Stable Address", provider === "aws"
-                ? (useElasticIp ? "Elastic IP" : "Private instance address")
-                : (usePublicIp ? "Azure public IP" : "Private VM address")],
+            <ReviewGroup title={t("Network Policy")} rows={[
+              ["SSH", t("TCP {port} · {sources}", { port: effectiveSshPort, sources: sourceCountText(parseCidrs(sshCidrs).length, language, t) })],
+              [t("Multiplayer"), t("TCP {port} · {sources}", { port: multiplayerPort, sources: sourceCountText(parseCidrs(operatorCidrs).length, language, t) })],
+              [t("Stable Address"), provider === "aws"
+                ? (useElasticIp ? t("Elastic IP") : t("Private instance address"))
+                : (usePublicIp ? t("Azure public IP") : t("Private VM address"))],
             ]} />
             <div className="md:col-span-2">
               <InlineMessage
                 tone="info"
-                title="What happens next"
-                detail="The provider assets are tagged with a unique management ID, Sliver is installed as a Linux daemon, and the generated operator config is copied into the local GUI config directory."
+                title={t("What happens next")}
+                detail={t("The provider assets are tagged with a unique management ID, Sliver is installed as a Linux daemon, and the generated operator config is copied into the local GUI config directory.")}
               />
             </div>
           </div>
@@ -2150,7 +2209,7 @@ function DeploymentWizard({
       </Card.Content>
       <Card.Footer className="flex justify-between gap-3">
         <Button variant="tertiary" onPress={step === 0 ? onCancel : () => { setStep((value) => Math.max(0, value - 1)); setValidationError(null); }}>
-          {step === 0 ? "Cancel" : "Back"}
+          {step === 0 ? t("Cancel") : t("Back")}
         </Button>
         {step < 3 ? (
           <Button
@@ -2162,14 +2221,35 @@ function DeploymentWizard({
             variant="primary"
             onPress={next}
           >
-            Continue
+            {t("Continue")}
           </Button>
         ) : (
-          <Button isPending={isCreating} variant="primary" onPress={() => void create()}>Deploy Sliver Server</Button>
+          <Button isPending={isCreating} variant="primary" onPress={() => void create()}>{t("Deploy Sliver Server")}</Button>
         )}
       </Card.Footer>
     </Card>
   );
+}
+
+function sourceCountText(
+  count: number,
+  language: ReturnType<typeof useApplicationLanguage>,
+  t: ReturnType<typeof useCloudDeploymentMiddleText>,
+): string {
+  const form = new Intl.PluralRules(language).select(count);
+  const phrase = form === "one" ? "{count} source"
+    : form === "few" ? "{count} sources few"
+      : form === "many" ? "{count} sources many"
+        : "{count} sources";
+  return t(phrase, { count: count.toLocaleString(language) });
+}
+
+function localizedDeploymentValidation(error: string, t: ReturnType<typeof useCloudDeploymentMiddleText>): string {
+  const provider = /^Choose a (.+) credential\.$/u.exec(error)?.[1];
+  if (provider) return t("Choose a {provider} credential.", { provider });
+  const sshPort = /^Azure deployments require SSH port (\d+)\.$/u.exec(error)?.[1];
+  if (sshPort) return t("Azure deployments require SSH port {port}.", { port: sshPort });
+  return isCloudDeploymentMiddlePhrase(error) ? t(error) : error;
 }
 
 function DeploymentStepper({
@@ -2179,18 +2259,19 @@ function DeploymentStepper({
   readonly currentStep: number;
   readonly onStepChange?: (step: number) => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
   return (
     <Stepper
-      aria-label="Deployment setup progress"
+      aria-label={t("Deployment setup progress")}
       className="w-full"
       currentStep={currentStep}
       {...(onStepChange ? { onStepChange } : {})}
     >
       {[
-        ["Provider", "Account"],
-        ["Infrastructure", "Compute"],
-        ["Access", "Firewall"],
-        ["Deployment", "Provision"],
+        [t("Provider"), t("Account")],
+        [t("Infrastructure"), t("Compute")],
+        [t("Access"), t("Firewall")],
+        [t("Deployment"), t("Provision")],
       ].map(([title, description]) => (
         <Stepper.Step key={title}>
           <Stepper.Indicator />
@@ -2214,6 +2295,7 @@ function PendingDeploymentCard({
   readonly name: string;
   readonly provider: CloudProvider;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
   return (
     <Card>
       <Card.Header className="flex-row items-start gap-3">
@@ -2222,24 +2304,24 @@ function PendingDeploymentCard({
         </span>
         <div className="min-w-0 flex-1">
           <Card.Title className="truncate">{name}</Card.Title>
-          <Card.Description>{providerLabel(provider)} · Preparing managed resources</Card.Description>
+          <Card.Description>{providerLabel(provider)} · {t("Preparing managed resources")}</Card.Description>
         </div>
         <Chip color={error ? "danger" : "warning"} size="sm" variant="soft">
-          {error ? "Failed" : "Provisioning"}
+          {error ? t("Failed") : t("Provisioning")}
         </Chip>
       </Card.Header>
       <Card.Content className="space-y-6">
         <DeploymentStepper currentStep={3} />
-        <ProgressBar aria-label={`${name} deployment progress`} value={error ? 100 : 4}>
+        <ProgressBar aria-label={t("{name} deployment progress", { name })} value={error ? 100 : 4}>
           <div className="mb-2 flex items-center justify-between gap-3 text-xs">
-            <span className="font-medium text-foreground">{error ? "Deployment failed" : "Creating deployment record"}</span>
+            <span className="font-medium text-foreground">{error ? t("Deployment failed") : t("Creating deployment record")}</span>
             <ProgressBar.Output className="tabular-nums text-muted">{error ? "100%" : "4%"}</ProgressBar.Output>
           </div>
           <ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track>
         </ProgressBar>
-        {error ? <InlineMessage tone="danger" title="Deployment failed" detail={error} /> : null}
+        {error ? <InlineMessage tone="danger" title={t("Deployment failed")} detail={error} /> : null}
         <div className="grid h-64 place-items-center rounded-xl border border-default bg-black text-xs text-zinc-400">
-          SSH output will appear after the provider status checks pass.
+          {t("SSH output will appear after the provider status checks pass.")}
         </div>
       </Card.Content>
     </Card>
@@ -2267,10 +2349,12 @@ function AwsInfrastructureFields({
   readonly onElasticIpChange: (selected: boolean) => void;
   readonly onRetry: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
+  const language = useApplicationLanguage();
   if (isLoading) {
     return (
       <div aria-live="polite" className="grid gap-4 md:grid-cols-2">
-        <p className="sr-only">Loading AWS infrastructure options</p>
+        <p className="sr-only">{t("Loading AWS infrastructure options")}</p>
         {Array.from({ length: 8 }, (_, index) => (
           <div className="space-y-2" key={index}>
             <Skeleton className="h-3 w-28 rounded-lg" />
@@ -2284,8 +2368,8 @@ function AwsInfrastructureFields({
   if (error) {
     return (
       <div className="space-y-3">
-        <InlineMessage tone="danger" title="AWS discovery failed" detail={error} />
-        <Button variant="outline" onPress={onRetry}>Try Again</Button>
+        <InlineMessage tone="danger" title={t("AWS discovery failed")} detail={error} />
+        <Button variant="outline" onPress={onRetry}>{t("Try Again")}</Button>
       </div>
     );
   }
@@ -2346,17 +2430,17 @@ function AwsInfrastructureFields({
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <CloudTextField isReadOnly label="Region" value={region} onChange={() => undefined} />
+      <CloudTextField isReadOnly label={t("Region")} value={region} onChange={() => undefined} />
       <CloudRichSelect
-        label="Instance Type"
+        label={t("Instance Type")}
         options={instanceTypes.map((instance) => ({
           value: instance.name,
           label: instance.name,
-          description: `${instance.vCpuCount} vCPU · ${formatMemory(instance.memoryMiB)} · ${architectureLabel(instance.architecture)}`,
+          description: t("{cpu} vCPU · {memory} · {architecture}", { cpu: instance.vCpuCount.toLocaleString(language), memory: formatMemory(instance.memoryMiB), architecture: architectureLabel(instance.architecture) }),
         }))}
-        placeholder="Choose an instance type"
+        placeholder={t("Choose an instance type")}
         selectedDescription={selectedInstance
-          ? `${selectedInstance.vCpuCount} vCPU · ${formatMemory(selectedInstance.memoryMiB)} · ${architectureLabel(selectedInstance.architecture)}`
+          ? t("{cpu} vCPU · {memory} · {architecture}", { cpu: selectedInstance.vCpuCount.toLocaleString(language), memory: formatMemory(selectedInstance.memoryMiB), architecture: architectureLabel(selectedInstance.architecture) })
           : undefined}
         value={draft.instanceType}
         onChange={selectInstanceType}
@@ -2369,8 +2453,8 @@ function AwsInfrastructureFields({
           onChange={(manual) => onChange({ ...draft, imageMode: manual ? "manual" : "catalog" })}
         >
           <Switch.Content>
-            <Label>Enter AMI manually</Label>
-            <Description>Use a specific AMI ID instead of a verified Ubuntu or Amazon Linux image.</Description>
+            <Label>{t("Enter AMI manually")}</Label>
+            <Description>{t("Use a specific AMI ID instead of a verified Ubuntu or Amazon Linux image.")}</Description>
           </Switch.Content>
           <Switch.Control><Switch.Thumb /></Switch.Control>
         </Switch>
@@ -2379,7 +2463,7 @@ function AwsInfrastructureFields({
       {draft.imageMode === "manual" ? (
         <div className="md:col-span-2">
           <CloudTextField
-            description="The AMI architecture must match the selected instance type."
+            description={t("The AMI architecture must match the selected instance type.")}
             label="AMI ID"
             placeholder="ami-0123456789abcdef0"
             value={draft.manualImageId}
@@ -2389,14 +2473,14 @@ function AwsInfrastructureFields({
       ) : (
         <div className="md:col-span-2">
           <CloudRichSelect
-            description="Images are filtered to the selected instance architecture."
-            label="Machine Image"
+            description={t("Images are filtered to the selected instance architecture.")}
+            label={t("Machine Image")}
             options={images.map((image) => ({
               value: image.id,
               label: imageLabel(image),
               description: imageDescription(image),
             }))}
-            placeholder={images.length === 0 ? "No compatible images" : "Choose an image"}
+            placeholder={images.length === 0 ? t("No compatible images") : t("Choose an image")}
             selectedDescription={selectedImage ? imageDescription(selectedImage) : undefined}
             value={draft.imageId}
             onChange={(imageId) => {
@@ -2409,9 +2493,9 @@ function AwsInfrastructureFields({
 
       <CloudTextField
         description={draft.imageMode === "manual"
-          ? "Enter the default Linux account configured by this AMI."
-          : `Expected by the selected image${selectedImage?.sshUsername ? ` (${selectedImage.sshUsername})` : ""}.`}
-        label="Linux SSH Username"
+          ? t("Enter the default Linux account configured by this AMI.")
+          : t("Expected by the selected image{account}.", { account: selectedImage?.sshUsername ? ` (${selectedImage.sshUsername})` : "" })}
+        label={t("Linux SSH Username")}
         placeholder={selectedImage?.sshUsername ?? "ubuntu"}
         value={draft.sshUsername}
         onChange={(sshUsername) => onChange({ ...draft, sshUsername })}
@@ -2422,34 +2506,34 @@ function AwsInfrastructureFields({
         options={[
           {
             value: MANAGED_VPC_OPTION,
-            label: "Create a new VPC",
-            description: "Cloud Deployment creates and tags an isolated VPC and subnet.",
+            label: t("Create a new VPC"),
+            description: t("Cloud Deployment creates and tags an isolated VPC and subnet."),
           },
           ...options.vpcs.map((vpc) => ({
             value: vpc.id,
             label: vpc.name ? `${vpc.name} · ${vpc.id}` : vpc.id,
-            description: [vpc.cidrBlock, vpc.isDefault ? "Default VPC" : null].filter(Boolean).join(" · "),
+            description: [vpc.cidrBlock, vpc.isDefault ? t("Default VPC") : null].filter(Boolean).join(" · "),
           })),
         ]}
-        placeholder="Choose a VPC"
+        placeholder={t("Choose a VPC")}
         selectedDescription={draft.networkMode === "managed"
-          ? "A new GUID-tagged network"
-          : [options.vpcs.find(({ id }) => id === draft.vpcId)?.cidrBlock, options.vpcs.find(({ id }) => id === draft.vpcId)?.isDefault ? "Default VPC" : null].filter(Boolean).join(" · ")}
+          ? t("A new GUID-tagged network")
+          : [options.vpcs.find(({ id }) => id === draft.vpcId)?.cidrBlock, options.vpcs.find(({ id }) => id === draft.vpcId)?.isDefault ? t("Default VPC") : null].filter(Boolean).join(" · ")}
         value={selectedVpcValue}
         onChange={selectVpc}
       />
 
       {draft.networkMode === "existing" ? (
         <CloudRichSelect
-          description="Only subnets from the selected VPC are shown."
+          description={t("Only subnets from the selected VPC are shown.")}
           isDisabled={!draft.vpcId || subnets.length === 0}
-          label="Subnet"
+          label={t("Subnet")}
           options={subnets.map((subnet) => ({
             value: subnet.id,
             label: subnet.name ? `${subnet.name} · ${subnet.id}` : subnet.id,
-            description: [subnet.availabilityZone, subnet.cidrBlock, subnet.mapPublicIpOnLaunch ? "Public IP on launch" : "Private addressing"].filter(Boolean).join(" · "),
+            description: [subnet.availabilityZone, subnet.cidrBlock, subnet.mapPublicIpOnLaunch ? t("Public IP on launch") : t("Private addressing")].filter(Boolean).join(" · "),
           }))}
-          placeholder={draft.vpcId && subnets.length === 0 ? "No subnets available" : "Choose a subnet"}
+          placeholder={draft.vpcId && subnets.length === 0 ? t("No subnets available") : t("Choose a subnet")}
           selectedDescription={selectedSubnet
             ? [selectedSubnet.availabilityZone, selectedSubnet.cidrBlock].filter(Boolean).join(" · ")
             : undefined}
@@ -2458,46 +2542,46 @@ function AwsInfrastructureFields({
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 md:col-span-1 md:grid-cols-1 lg:grid-cols-2">
-          <CloudTextField label="VPC CIDR" placeholder="10.0.0.0/16" value={draft.managedVpcCidr} onChange={(managedVpcCidr) => onChange({ ...draft, managedVpcCidr })} />
-          <CloudTextField label="Subnet CIDR" placeholder="10.0.1.0/24" value={draft.managedSubnetCidr} onChange={(managedSubnetCidr) => onChange({ ...draft, managedSubnetCidr })} />
+          <CloudTextField label={t("VPC CIDR")} placeholder="10.0.0.0/16" value={draft.managedVpcCidr} onChange={(managedVpcCidr) => onChange({ ...draft, managedVpcCidr })} />
+          <CloudTextField label={t("Subnet CIDR")} placeholder="10.0.1.0/24" value={draft.managedSubnetCidr} onChange={(managedSubnetCidr) => onChange({ ...draft, managedSubnetCidr })} />
         </div>
       )}
 
       <CloudRichSelect
         description={usableKeyPairs.length === 0
-          ? "No existing AWS key pair matches this credential's private key."
-          : "Only AWS key pairs matching this credential's private key are available."}
-        label="SSH Key"
+          ? t("No existing AWS key pair matches this credential's private key.")
+          : t("Only AWS key pairs matching this credential's private key are available.")}
+        label={t("SSH Key")}
         options={[
           {
             value: MANAGED_KEY_OPTION,
-            label: "Credential key (managed)",
-            description: `Import and GUID-tag the ${options.credentialKey.type} public key stored with this credential.`,
+            label: t("Credential key (managed)"),
+            description: t("Import and GUID-tag the {type} public key stored with this credential.", { type: options.credentialKey.type }),
           },
           ...options.keyPairs.map((keyPair) => ({
             value: keyPair.name,
             label: keyPair.name,
             description: keyPair.isCredentialMatch
-              ? [keyPair.keyType, shortFingerprint(keyPair.fingerprint), "Matches credential key"].filter(Boolean).join(" · ")
-              : "Unavailable — public key does not match this credential.",
+              ? [keyPair.keyType, shortFingerprint(keyPair.fingerprint), t("Matches credential key")].filter(Boolean).join(" · ")
+              : t("Unavailable — public key does not match this credential."),
             isDisabled: !keyPair.isCredentialMatch,
           })),
         ]}
-        placeholder="Choose an SSH key"
+        placeholder={t("Choose an SSH key")}
         selectedDescription={draft.sshKeyMode === "managed"
-          ? "A new tagged AWS key pair"
-          : [selectedKey?.keyType, shortFingerprint(selectedKey?.fingerprint), "Existing matching key"].filter(Boolean).join(" · ")}
+          ? t("A new tagged AWS key pair")
+          : [selectedKey?.keyType, shortFingerprint(selectedKey?.fingerprint), t("Existing matching key")].filter(Boolean).join(" · ")}
         value={selectedKeyValue}
         onChange={selectKey}
       />
 
-      <CloudTextField inputMode="numeric" label="Root Volume (GiB)" value={draft.volumeSizeGiB} onChange={(volumeSizeGiB) => onChange({ ...draft, volumeSizeGiB })} />
+      <CloudTextField inputMode="numeric" label={t("Root Volume (GiB)")} value={draft.volumeSizeGiB} onChange={(volumeSizeGiB) => onChange({ ...draft, volumeSizeGiB })} />
 
       <div className="flex min-h-16 items-center rounded-2xl bg-surface-secondary px-4 py-3 md:col-span-2">
         <Switch className="w-full justify-between" isSelected={useElasticIp} onChange={onElasticIpChange}>
           <Switch.Content>
-            <Label>Elastic IP</Label>
-            <Description>Keep the operator endpoint stable and publicly routable. Turn this off only when this computer can reach the VPC private address.</Description>
+            <Label>{t("Elastic IP")}</Label>
+            <Description>{t("Keep the operator endpoint stable and publicly routable. Turn this off only when this computer can reach the VPC private address.")}</Description>
           </Switch.Content>
           <Switch.Control><Switch.Thumb /></Switch.Control>
         </Switch>
@@ -2527,10 +2611,11 @@ function AzureInfrastructureFields({
   readonly onPublicIpChange: (value: boolean) => void;
   readonly onRetry: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
   if (isLoading) {
     return (
       <div aria-live="polite" className="grid gap-4 md:grid-cols-2">
-        <p className="sr-only">Loading Azure infrastructure options</p>
+        <p className="sr-only">{t("Loading Azure infrastructure options")}</p>
         {Array.from({ length: 8 }, (_, index) => (
           <div className="space-y-2" key={index}>
             <Skeleton className="h-3 w-28 rounded-lg" />
@@ -2544,8 +2629,8 @@ function AzureInfrastructureFields({
   if (error) {
     return (
       <div className="space-y-3">
-        <InlineMessage tone="danger" title="Azure discovery failed" detail={error} />
-        <Button variant="outline" onPress={onRetry}>Try Again</Button>
+        <InlineMessage tone="danger" title={t("Azure discovery failed")} detail={error} />
+        <Button variant="outline" onPress={onRetry}>{t("Try Again")}</Button>
       </div>
     );
   }
@@ -2576,42 +2661,42 @@ function AzureInfrastructureFields({
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <CloudTextField
-        description="Inherited from the selected Azure CLI credential."
+        description={t("Inherited from the selected Azure CLI credential.")}
         isReadOnly
-        label="Location"
+        label={t("Location")}
         value={location}
         onChange={() => undefined}
       />
       <CloudTextField
-        description="Azure VM size available in the selected subscription and location."
-        label="VM Size"
+        description={t("Azure VM size available in the selected subscription and location.")}
+        label={t("VM Size")}
         placeholder="Standard_B2s"
         value={draft.vmSize}
         onChange={(vmSize) => onChange({ ...draft, vmSize })}
       />
       <CloudTextField
-        description="Publisher:offer:sku:version or a managed-image resource ID."
-        label="Image Reference"
+        description={t("Publisher:offer:sku:version or a managed-image resource ID.")}
+        label={t("Image Reference")}
         placeholder="Canonical:ubuntu-24_04-lts:server:latest"
         value={draft.imageReference}
         onChange={(imageReference) => onChange({ ...draft, imageReference })}
       />
       <CloudTextField
-        description="Linux account provisioned with the selected or generated SSH public key."
-        label="Linux SSH Username"
+        description={t("Linux account provisioned with the selected or generated SSH public key.")}
+        label={t("Linux SSH Username")}
         placeholder="azureuser"
         value={draft.sshUsername}
         onChange={(sshUsername) => onChange({ ...draft, sshUsername })}
       />
       <CloudRichSelect
-        description="Choose a discovered VNet or create a tagged isolated network."
-        label="Virtual Network"
+        description={t("Choose a discovered VNet or create a tagged isolated network.")}
+        label={t("Virtual Network")}
         value={selectedVnetValue}
         options={[
           {
             value: MANAGED_AZURE_VNET_OPTION,
-            label: "Create a new managed VNet",
-            description: "Cloud Deployment creates and tags an isolated VNet and subnet.",
+            label: t("Create a new managed VNet"),
+            description: t("Cloud Deployment creates and tags an isolated VNet and subnet."),
           },
           ...options.virtualNetworks.map((vnet) => ({
             value: vnet.id,
@@ -2620,29 +2705,29 @@ function AzureInfrastructureFields({
           })),
         ]}
         selectedDescription={draft.networkMode === "managed"
-          ? "A new GUID-tagged Azure virtual network"
+          ? t("A new GUID-tagged Azure virtual network")
           : selectedVnet?.addressPrefixes.join(", ")}
         onChange={selectVnet}
       />
       <CloudTextField
-        description="30 to 4095 GiB."
+        description={t("30 to 4095 GiB.")}
         inputMode="numeric"
-        label="OS Disk (GiB)"
+        label={t("OS Disk (GiB)")}
         value={draft.osDiskSizeGiB}
         onChange={(osDiskSizeGiB) => onChange({ ...draft, osDiskSizeGiB })}
       />
       {draft.networkMode === "managed" ? (
         <>
           <CloudTextField
-            description="Canonical private IPv4 CIDR between /16 and /28."
-            label="Managed VNet CIDR"
+            description={t("Canonical private IPv4 CIDR between /16 and /28.")}
+            label={t("Managed VNet CIDR")}
             placeholder="10.0.0.0/16"
             value={draft.managedVnetCidr}
             onChange={(managedVnetCidr) => onChange({ ...draft, managedVnetCidr })}
           />
           <CloudTextField
-            description="Must be contained by the managed VNet CIDR."
-            label="Managed Subnet CIDR"
+            description={t("Must be contained by the managed VNet CIDR.")}
+            label={t("Managed Subnet CIDR")}
             placeholder="10.0.1.0/24"
             value={draft.managedSubnetCidr}
             onChange={(managedSubnetCidr) => onChange({ ...draft, managedSubnetCidr })}
@@ -2650,15 +2735,15 @@ function AzureInfrastructureFields({
         </>
       ) : (
         <CloudRichSelect
-          description="Only subnets from the selected VNet are shown."
+          description={t("Only subnets from the selected VNet are shown.")}
           isDisabled={!draft.vnetId || subnets.length === 0}
-          label="Subnet"
+          label={t("Subnet")}
           options={subnets.map((subnet) => ({
             value: subnet.id,
             label: `${subnet.name} · ${subnet.resourceGroupName}`,
             description: subnet.addressPrefixes.join(", ") || subnet.id,
           }))}
-          placeholder={draft.vnetId && subnets.length === 0 ? "No subnets available" : "Choose a subnet"}
+          placeholder={draft.vnetId && subnets.length === 0 ? t("No subnets available") : t("Choose a subnet")}
           selectedDescription={selectedSubnet?.addressPrefixes.join(", ")}
           value={draft.subnetId}
           onChange={(subnetId) => onChange({ ...draft, subnetId })}
@@ -2667,8 +2752,8 @@ function AzureInfrastructureFields({
       <div className="flex min-h-16 items-center rounded-2xl bg-surface-secondary px-4 py-3 md:col-span-2">
         <Switch className="w-full justify-between" isSelected={usePublicIp} onChange={onPublicIpChange}>
           <Switch.Content>
-            <Label>Public IP</Label>
-            <Description>Attach a tagged Standard public IP for SSH and the Sliver operator endpoint. Turn this off only when this computer can reach the VNet private address.</Description>
+            <Label>{t("Public IP")}</Label>
+            <Description>{t("Attach a tagged Standard public IP for SSH and the Sliver operator endpoint. Turn this off only when this computer can reach the VNet private address.")}</Description>
           </Switch.Content>
           <Switch.Control><Switch.Thumb /></Switch.Control>
         </Switch>
@@ -2692,7 +2777,6 @@ function DeploymentCard({
   onFinishCardAction,
   onFeedback,
   onOpenDetails,
-  onOpenSoftware,
   onOpenNewOperator,
   onRefresh,
   onTerminated,
@@ -2711,11 +2795,14 @@ function DeploymentCard({
   readonly onFinishCardAction: (deploymentId: string, action: CloudDeploymentCardAction) => void;
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onOpenDetails?: () => void;
-  readonly onOpenSoftware?: () => void;
   readonly onOpenNewOperator?: () => void;
   readonly onRefresh: () => Promise<void>;
   readonly onTerminated?: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
+  const language = useApplicationLanguage();
+  const textRef = useRef(t);
+  textRef.current = t;
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [destroyPlan, setDestroyPlan] = useState<DestroyCloudDeploymentPlan | null>(null);
   const [sshHostKeyReview, setSshHostKeyReview] = useState<SshHostKeyReview | null>(null);
@@ -2751,8 +2838,8 @@ function DeploymentCard({
     if ((deployment.status === "running" || deployment.status === "stopped") && !runtimeIsStable) {
       onFeedback({
         tone: "warning",
-        title: "Cloud action unavailable",
-        detail: "Wait until the provider confirms this server is running or stopped before using power controls.",
+        title: textRef.current("Cloud action unavailable"),
+        detail: textRef.current("Wait until the provider confirms this server is running or stopped before using power controls."),
       });
       return;
     }
@@ -2762,13 +2849,13 @@ function DeploymentCard({
     try {
       const result = await api.runLifecycleAction({ deploymentId: deployment.id, expectedRevision: revision, action });
       if (!result.ok) {
-        onFeedback({ tone: "danger", title: `${titleCase(action)} failed`, detail: result.error ?? "The provider rejected the request." });
+        onFeedback({ tone: "danger", title: textRef.current("{action} failed", { action: textRef.current(action === "start" ? "Start" : action === "stop" ? "Stop" : "Reboot") }), detail: result.error ?? textRef.current("The provider rejected the request.") });
         return;
       }
-      onFeedback({ tone: "success", title: `${titleCase(action)} requested`, detail: `${deployment.name} was updated by ${providerLabel(deployment.provider)}.` });
+      onFeedback({ tone: "success", title: textRef.current("{action} requested", { action: textRef.current(action === "start" ? "Start" : action === "stop" ? "Stop" : "Reboot") }), detail: textRef.current("{name} was updated by {provider}.", { name: deployment.name, provider: providerLabel(deployment.provider) }) });
       await onRefresh();
     } catch (error) {
-      onFeedback({ tone: "danger", title: `${titleCase(action)} failed`, detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: textRef.current("{action} failed", { action: textRef.current(action === "start" ? "Start" : action === "stop" ? "Stop" : "Reboot") }), detail: errorMessage(error) });
     } finally {
       actionInFlight.current = false;
       setPendingAction(null);
@@ -2783,7 +2870,7 @@ function DeploymentCard({
     try {
       const result = await api.prepareDestroyDeployment({ deploymentId: deployment.id, expectedRevision: revision });
       if (!result.ok || !result.value) {
-        onFeedback({ tone: "danger", title: "Could not review termination", detail: result.error ?? "The provider assets could not be verified." });
+        onFeedback({ tone: "danger", title: textRef.current("Could not review termination"), detail: result.error ?? textRef.current("The provider assets could not be verified.") });
         actionInFlight.current = false;
         onFinishCardAction(deployment.id, "terminate");
         return;
@@ -2791,7 +2878,7 @@ function DeploymentCard({
       setDestroyPlan(result.value);
     } catch (error) {
       actionInFlight.current = false;
-      onFeedback({ tone: "danger", title: "Could not review termination", detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: textRef.current("Could not review termination"), detail: errorMessage(error) });
       onFinishCardAction(deployment.id, "terminate");
     } finally {
       setPendingAction(null);
@@ -2807,14 +2894,14 @@ function DeploymentCard({
     try {
       const result = await api.executeDestroyDeployment({ token: reviewedPlan.token });
       if (!result.ok) {
-        onFeedback({ tone: "danger", title: "Termination failed", detail: result.error ?? "The reviewed termination was rejected." });
+        onFeedback({ tone: "danger", title: textRef.current("Termination failed"), detail: result.error ?? textRef.current("The reviewed termination was rejected.") });
         return;
       }
-      onFeedback({ tone: "success", title: "Instance terminated", detail: `${deployment.name} and its verified managed assets were removed.` });
+      onFeedback({ tone: "success", title: textRef.current("Instance terminated"), detail: textRef.current("{name} and its verified managed assets were removed.", { name: deployment.name }) });
       await onRefresh();
       onTerminated?.();
     } catch (error) {
-      onFeedback({ tone: "danger", title: "Termination failed", detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: textRef.current("Termination failed"), detail: errorMessage(error) });
     } finally {
       destroyExecutionInFlight.current = false;
       actionInFlight.current = false;
@@ -2837,9 +2924,9 @@ function DeploymentCard({
     try {
       const result = await api.openSshWindow({ deploymentId: deployment.id });
       if (!result.ok || !result.value) {
-        const detail = safeSshErrorMessage(result.error, "The SSH session could not be opened.");
+        const detail = safeSshErrorMessage(result.error, textRef.current("The SSH session could not be opened."));
         if (errorSurface === "host-key-dialog") setSshHostKeyReviewError(detail);
-        else onFeedback({ tone: "danger", title: "SSH connection failed", detail });
+        else onFeedback({ tone: "danger", title: textRef.current("SSH connection failed"), detail });
         return;
       }
       if (result.value.status === "host-key-review") {
@@ -2848,9 +2935,9 @@ function DeploymentCard({
         setSshHostKeyReview(null);
       }
     } catch (error) {
-      const detail = safeSshErrorMessage(error, "The SSH session could not be opened.");
+      const detail = safeSshErrorMessage(error, textRef.current("The SSH session could not be opened."));
       if (errorSurface === "host-key-dialog") setSshHostKeyReviewError(detail);
-      else onFeedback({ tone: "danger", title: "SSH connection failed", detail });
+      else onFeedback({ tone: "danger", title: textRef.current("SSH connection failed"), detail });
     } finally {
       sshRequestInFlight.current = false;
       setIsOpeningSsh(false);
@@ -2867,7 +2954,7 @@ function DeploymentCard({
       if (!result.ok || !result.value) {
         setSshHostKeyReviewError(safeSshErrorMessage(
           result.error,
-          "The reviewed SSH host could not be connected.",
+          textRef.current("The reviewed SSH host could not be connected."),
         ));
         return;
       }
@@ -2879,7 +2966,7 @@ function DeploymentCard({
     } catch (error) {
       setSshHostKeyReviewError(safeSshErrorMessage(
         error,
-        "The reviewed SSH host could not be connected.",
+        textRef.current("The reviewed SSH host could not be connected."),
       ));
     } finally {
       sshRequestInFlight.current = false;
@@ -2893,26 +2980,26 @@ function DeploymentCard({
     : deployment.status === "stopped" && runtimeIsStable
       ? "start"
       : null;
-  const lifecycleLabel = lifecycleAction === "stop" ? "Stop" : "Start";
-  const sshUnavailableReason = deploymentSshUnavailableReason(deployment, hasSshCredential);
+  const lifecycleLabel = lifecycleAction === "stop" ? t("Stop") : t("Start");
+  const sshUnavailableReason = localizedCloudReason(deploymentSshUnavailableReason(deployment, hasSshCredential), t);
   const sshActionDisabledReason = isOpeningSsh
-    ? `An SSH session for ${deployment.name} is already opening.`
+    ? t("An SSH session for {name} is already opening.", { name: deployment.name })
     : pendingAction !== null
-      ? `Wait for the current ${deployment.name} server action to finish.`
+      ? t("Wait for the current {name} server action to finish.", { name: deployment.name })
       : sshUnavailableReason;
-  const operatorUnavailableReason = deploymentOperatorUnavailableReason(deployment, hasSshCredential);
+  const operatorUnavailableReason = localizedCloudReason(deploymentOperatorUnavailableReason(deployment, hasSshCredential), t);
   const operatorActionDisabledReason = !onOpenNewOperator
-    ? "Finish deployment setup before adding an operator."
+    ? t("Finish deployment setup before adding an operator.")
     : isOpeningSsh
-      ? `Wait for the ${deployment.name} SSH session to finish opening before adding an operator.`
+      ? t("Wait for the {name} SSH session to finish opening before adding an operator.", { name: deployment.name })
       : pendingAction !== null
-        ? `Wait for the current ${deployment.name} server action to finish before adding an operator.`
+        ? t("Wait for the current {name} server action to finish before adding an operator.", { name: deployment.name })
         : operatorUnavailableReason;
   const renameUnavailable = deployment.status === "provisioning" || deployment.status === "deleting" ||
     !(deployment.provider === "aws" ? deployment.runtime.instanceId : deployment.runtime.vmId);
   const beginRename = useCallback((): void => {
     if (renameUnavailable) {
-      onFeedback({ tone: "danger", title: "Rename unavailable", detail: "Wait until this instance is ready before renaming it." });
+      onFeedback({ tone: "danger", title: textRef.current("Rename unavailable"), detail: textRef.current("Wait until this instance is ready before renaming it.") });
       return;
     }
     if (actionInFlight.current || !onBeginCardAction(deployment.id, "rename")) return;
@@ -2940,7 +3027,7 @@ function DeploymentCard({
     onActionRequestHandled?.(actionRequest);
     if (actionRequest.action === "operator") {
       if (operatorActionDisabledReason) {
-        onFeedback({ tone: "danger", title: "Operator creation unavailable", detail: operatorActionDisabledReason });
+        onFeedback({ tone: "danger", title: textRef.current("Operator creation unavailable"), detail: operatorActionDisabledReason });
       } else {
         onOpenNewOperator?.();
       }
@@ -2970,8 +3057,12 @@ function DeploymentCard({
       showDetails={embedded || !hasEmbeddedCloudLogin}
     />
   ) : embedded && showCloudLogin && credential?.provider === "aws" && "profileName" in credential ? (
-    <p className="text-sm leading-6">{awsProfileRenewalGuidance(credential.authentication)}</p>
+    <p className="text-sm leading-6">{awsProfileRenewalGuidance(credential.authentication, language)}</p>
   ) : null;
+  const sshHostIntroduction = t(
+    "This is the first SSH connection to {name}. Confirm the host key with a trusted source before connecting.",
+    { name: "__SSH_HOST_NAME__" },
+  ).split("__SSH_HOST_NAME__");
 
   return (
     <Card className={isDeploymentView ? "w-full" : "h-fit"} variant="secondary">
@@ -2981,18 +3072,18 @@ function DeploymentCard({
         </span>
         <div className="min-w-0 flex-1">
           <Card.Title className="truncate">{deployment.name}</Card.Title>
-          <Card.Description>{providerLabel(deployment.provider)} · {deployment.remoteHost ?? "Address pending"}</Card.Description>
+          <Card.Description>{providerLabel(deployment.provider)} · {deployment.remoteHost ?? t("Address pending")}</Card.Description>
         </div>
         <Chip color={(deployment.status === "running" || deployment.status === "stopped") && !runtimeIsStable ? "warning" : statusColor(deployment.status)} size="sm" variant="soft">
-          {deploymentStatusLabel(deployment)}
+          {translatedDeploymentStatus(deployment, t)}
         </Chip>
       </Card.Header>
       <Card.Content className="space-y-4">
         {isDeploymentView ? <DeploymentStepper currentStep={3} /> : null}
         {deployment.status === "provisioning" || deployment.status === "deleting" || isDeploymentView ? (
-          <ProgressBar aria-label={`${deployment.name} deployment progress`} value={progress}>
+          <ProgressBar aria-label={t("{name} deployment progress", { name: deployment.name })} value={progress}>
             <div className="mb-2 flex items-center justify-between gap-3 text-xs">
-              <span className="font-medium text-foreground">{phaseLabel(deployment.phase)}</span>
+              <span className="font-medium text-foreground">{translatedDeploymentPhase(deployment.phase, t)}</span>
               <ProgressBar.Output className="tabular-nums text-muted">{progress}%</ProgressBar.Output>
             </div>
             <ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track>
@@ -3002,7 +3093,7 @@ function DeploymentCard({
           <InlineMessage
             action={cloudLoginAction(true)}
             detail={deployment.lastError}
-            title="Last operation failed"
+            title={t("Last operation failed")}
             tone="danger"
           />
         ) : null}
@@ -3010,17 +3101,17 @@ function DeploymentCard({
           <InlineMessage
             action={deployment.lastError ? null : cloudLoginAction(true)}
             detail={refreshError}
-            title="Status refresh failed"
+            title={t("Status refresh failed")}
             tone="warning"
           />
         ) : null}
         {!hasEmbeddedCloudLogin ? cloudLoginAction(false) : null}
         {isDeploymentView && deployment.provider === "aws" ? <AwsStatusChecks deployment={deployment} /> : null}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-          <DeploymentDetail label="Management ID" value={deployment.id} mono />
-          <DeploymentDetail label={deployment.provider === "aws" ? "Instance" : "Virtual Machine"} value={runtimeId(deployment)} mono />
-          <DeploymentDetail label="Operator Config" value={deployment.operatorConfigFileName ?? "Pending"} mono />
-          <DeploymentDetail label="Managed Assets" value={String(deployment.managedAssets.length)} />
+          <DeploymentDetail label={t("Management ID")} value={deployment.id} mono />
+          <DeploymentDetail label={deployment.provider === "aws" ? t("Instance") : t("Virtual Machine")} value={runtimeId(deployment)} mono />
+          <DeploymentDetail label={t("Operator Config")} value={deployment.operatorConfigFileName ?? t("Pending")} mono />
+          <DeploymentDetail label={t("Managed Assets")} value={deployment.managedAssets.length.toLocaleString(language)} />
         </dl>
 
         {isDeploymentView ? (
@@ -3032,11 +3123,11 @@ function DeploymentCard({
         ) : null}
       </Card.Content>
       <Card.Footer className="flex w-full flex-wrap items-center gap-2">
-        <div aria-label={`Access and operator actions for ${deployment.name}`} className="flex flex-wrap items-center gap-2" role="group">
+        <div aria-label={t("Access and operator actions for {name}", { name: deployment.name })} className="flex flex-wrap items-center gap-2" role="group">
           <Tooltip delay={0}>
             <Button
               aria-disabled={sshActionDisabledReason !== undefined}
-              aria-label={`SSH to ${deployment.name}`}
+              aria-label={t("SSH to {name}", { name: deployment.name })}
               className={sshActionDisabledReason ? "cursor-not-allowed opacity-50" : ""}
               isPending={isOpeningSsh}
               size="sm"
@@ -3048,30 +3139,21 @@ function DeploymentCard({
               <FontAwesomeIcon aria-hidden icon={faTerminal} /> SSH
             </Button>
             <Tooltip.Content>
-              {sshActionDisabledReason ?? `Open an SSH session for ${deployment.name}`}
+              {sshActionDisabledReason ?? t("Open an SSH session for {name}", { name: deployment.name })}
             </Tooltip.Content>
           </Tooltip>
           <Button
-            aria-label={`Edit firewall for ${deployment.name}`}
-            isDisabled={!onOpenDetails || deployment.managedAssets.length === 0 || deployment.status === "provisioning" || deployment.status === "deleting" || pendingAction !== null}
+            aria-label={t("Details for {name}", { name: deployment.name })}
+            isDisabled={!onOpenDetails || deployment.status === "provisioning" || deployment.status === "deleting" || pendingAction !== null}
             size="sm"
             variant="outline"
             onPress={() => onOpenDetails?.()}
           >
-            <FontAwesomeIcon aria-hidden icon={faShieldHalved} /> Firewall
-          </Button>
-          <Button
-            aria-label={`Software for ${deployment.name}`}
-            isDisabled={!onOpenSoftware || deployment.status === "provisioning" || deployment.status === "deleting" || pendingAction !== null}
-            size="sm"
-            variant="outline"
-            onPress={() => onOpenSoftware?.()}
-          >
-            <FontAwesomeIcon aria-hidden icon={faCubes} /> Software
+            <FontAwesomeIcon aria-hidden icon={faCircleInfo} /> {t("Details")}
           </Button>
           <Tooltip delay={0}>
             <Button
-              aria-label={`New Operator for ${deployment.name}`}
+              aria-label={t("New Operator for {name}", { name: deployment.name })}
               aria-disabled={operatorActionDisabledReason !== undefined}
               className={operatorActionDisabledReason ? "cursor-not-allowed opacity-50" : ""}
               data-new-operator-trigger={deployment.id}
@@ -3081,14 +3163,14 @@ function DeploymentCard({
                 if (!operatorActionDisabledReason) onOpenNewOperator?.();
               }}
             >
-              <FontAwesomeIcon aria-hidden icon={faUserPlus} /> New Operator
+              <FontAwesomeIcon aria-hidden icon={faUserPlus} /> {t("New Operator")}
             </Button>
             <Tooltip.Content>
-              {operatorActionDisabledReason ?? `Add an operator to ${deployment.name}`}
+              {operatorActionDisabledReason ?? t("Add an operator to {name}", { name: deployment.name })}
             </Tooltip.Content>
           </Tooltip>
         </div>
-        <div aria-label={`Lifecycle actions for ${deployment.name}`} className="ml-auto flex flex-wrap items-center justify-end gap-2" role="group">
+        <div aria-label={t("Lifecycle actions for {name}", { name: deployment.name })} className="ml-auto flex flex-wrap items-center justify-end gap-2" role="group">
           <Dropdown
             isOpen={serverActionsOpen}
             onOpenChange={(isOpen) => {
@@ -3101,7 +3183,7 @@ function DeploymentCard({
           >
             <Tooltip delay={0}>
               <Button
-                aria-label={`Server actions for ${deployment.name}`}
+                aria-label={t("Server actions for {name}", { name: deployment.name })}
                 isIconOnly
                 isPending={pendingAction === "prepare-destroy"}
                 ref={serverActionsTrigger}
@@ -3110,11 +3192,11 @@ function DeploymentCard({
               >
                 <FontAwesomeIcon aria-hidden icon={faEllipsisVertical} />
               </Button>
-              <Tooltip.Content>Server actions</Tooltip.Content>
+              <Tooltip.Content>{t("Server actions")}</Tooltip.Content>
             </Tooltip>
             <Dropdown.Popover className="min-w-52" placement="bottom end">
               <Dropdown.Menu
-                aria-label={`Server actions for ${deployment.name}`}
+                aria-label={t("Server actions for {name}", { name: deployment.name })}
                 onAction={(key) => {
                   const action = String(key);
                   if (action === "rename") beginRename();
@@ -3122,9 +3204,9 @@ function DeploymentCard({
                   else if (action === "start" || action === "stop" || action === "reboot") void lifecycle(action);
                 }}
               >
-                <Dropdown.Item id="rename" isDisabled={renameUnavailable || pendingAction !== null} textValue="Rename">
+                <Dropdown.Item id="rename" isDisabled={renameUnavailable || pendingAction !== null} textValue={t("Rename")}>
                   <FontAwesomeIcon aria-hidden className="size-3.5 text-muted" icon={faPen} />
-                  <Label>Rename</Label>
+                  <Label>{t("Rename")}</Label>
                 </Dropdown.Item>
                 <Separator />
                 <Dropdown.Item
@@ -3142,19 +3224,19 @@ function DeploymentCard({
                 <Dropdown.Item
                   id="reboot"
                   isDisabled={deployment.status !== "running" || !runtimeIsStable || pendingAction !== null}
-                  textValue="Reboot"
+                  textValue={t("Reboot")}
                 >
                   <FontAwesomeIcon aria-hidden className="size-3.5 text-warning" icon={faRotate} />
-                  <Label>Reboot</Label>
+                  <Label>{t("Reboot")}</Label>
                 </Dropdown.Item>
                 <Dropdown.Item
                   id="terminate"
                   isDisabled={deployment.status === "provisioning" || deployment.status === "deleting" || pendingAction !== null}
-                  textValue="Terminate"
+                  textValue={t("Terminate")}
                   variant="danger"
                 >
                   <FontAwesomeIcon aria-hidden className="size-3.5 text-danger" icon={faTrash} />
-                  <Label>Terminate</Label>
+                  <Label>{t("Terminate")}</Label>
                 </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown.Popover>
@@ -3167,7 +3249,7 @@ function DeploymentCard({
         initial={renameTarget}
         onCancel={closeRename}
         onRenamed={async (renamed) => {
-          onFeedback({ tone: "success", title: "Instance renamed", detail: `${renameTarget.name} is now ${renamed.name}.` });
+          onFeedback({ tone: "success", title: textRef.current("Instance renamed"), detail: textRef.current("{oldName} is now {newName}.", { oldName: renameTarget.name, newName: renamed.name }) });
           try { await onRefresh(); } finally { closeRename(); }
         }}
       /> : null}
@@ -3177,23 +3259,23 @@ function DeploymentCard({
           <AlertDialog.Dialog className="sm:max-w-[460px]">
             <AlertDialog.Header>
               <AlertDialog.Icon status="danger"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} className="size-5" /></AlertDialog.Icon>
-              <AlertDialog.Heading>Terminate {destroyPlan?.deploymentName ?? "deployment"}?</AlertDialog.Heading>
+              <AlertDialog.Heading>{t("Terminate {name}?", { name: destroyPlan?.deploymentName ?? t("deployment") })}</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               <div className="space-y-3 text-sm leading-6 text-muted">
-                <p>The provider assets were re-checked against this deployment’s management ID.</p>
-                <p>This terminates the server and removes its verified managed infrastructure. The local operator configuration is no longer managed afterward.</p>
+                <p>{t("The provider assets were re-checked against this deployment’s management ID.")}</p>
+                <p>{t("This terminates the server and removes its verified managed infrastructure. The local operator configuration is no longer managed afterward.")}</p>
                 {deployment.provider === "azure" && deployment.runtime.resourceGroupName ? (
                   <p className="text-warning">
-                    Azure will recursively delete the dedicated resource group <span className="font-mono">{deployment.runtime.resourceGroupName}</span> after confirming it is empty. Do not add unrelated resources while termination is running.
+                    {t("Azure will recursively delete the dedicated resource group {group} after confirming it is empty. Do not add unrelated resources while termination is running.", { group: deployment.runtime.resourceGroupName })}
                   </p>
                 ) : null}
-                {destroyPlan ? <p className="text-xs">Review expires {new Date(destroyPlan.expiresAt).toLocaleTimeString()}.</p> : null}
+                {destroyPlan ? <p className="text-xs">{t("Review expires {time}.", { time: new Date(destroyPlan.expiresAt).toLocaleTimeString(language) })}</p> : null}
               </div>
             </AlertDialog.Body>
             <AlertDialog.Footer>
-              <Button isDisabled={pendingAction === "destroy"} variant="tertiary" onPress={cancelDestroyReview}>Cancel</Button>
-              <Button isPending={pendingAction === "destroy"} variant="danger" onPress={() => void executeDestroy()}>Terminate Instance</Button>
+              <Button isDisabled={pendingAction === "destroy"} variant="tertiary" onPress={cancelDestroyReview}>{t("Cancel")}</Button>
+              <Button isPending={pendingAction === "destroy"} variant="danger" onPress={() => void executeDestroy()}>{t("Terminate Instance")}</Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
         </AlertDialog.Container>
@@ -3215,33 +3297,34 @@ function DeploymentCard({
               <AlertDialog.Icon status="warning">
                 <FontAwesomeIcon aria-hidden icon={faKey} className="size-5" />
               </AlertDialog.Icon>
-              <AlertDialog.Heading>Verify SSH host</AlertDialog.Heading>
+              <AlertDialog.Heading>{t("Verify SSH host")}</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               {sshHostKeyReview ? (
                 <div className="space-y-4 text-sm leading-6 text-muted">
                   <p>
-                    This is the first SSH connection to <span className="font-medium text-foreground">{sshHostKeyReview.name}</span>.
-                    Confirm the host key with a trusted source before connecting.
+                    {sshHostIntroduction[0]}
+                    <span className="font-medium text-foreground">{sshHostKeyReview.name}</span>
+                    {sshHostIntroduction[1]}
                   </p>
                   <dl className="space-y-3 rounded-2xl bg-surface-secondary p-4">
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-muted">Server</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-muted">{t("Server")}</dt>
                       <dd className="mt-1 break-all font-mono text-foreground">{sshHostKeyReview.host}:{sshHostKeyReview.port}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-muted">SHA-256 fingerprint</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-muted">{t("SHA-256 fingerprint")}</dt>
                       <dd className="mt-1 break-all font-mono text-foreground">{sshHostKeyReview.fingerprint}</dd>
                     </div>
                   </dl>
                   <p>
-                    Connecting pins this key for future sessions. A changed key will be rejected until it is reviewed separately.
+                    {t("Connecting pins this key for future sessions. A changed key will be rejected until it is reviewed separately.")}
                   </p>
-                  <p className="text-xs">Review expires {new Date(sshHostKeyReview.expiresAt).toLocaleTimeString()}.</p>
+                  <p className="text-xs">{t("Review expires {time}.", { time: new Date(sshHostKeyReview.expiresAt).toLocaleTimeString(language) })}</p>
                   {sshHostKeyReviewError ? (
                     <InlineMessage
                       tone="danger"
-                      title="SSH connection failed"
+                      title={t("SSH connection failed")}
                       detail={sshHostKeyReviewError}
                     />
                   ) : null}
@@ -3257,7 +3340,7 @@ function DeploymentCard({
                   setSshHostKeyReviewError(null);
                 }}
               >
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button
                 isPending={isOpeningSsh}
@@ -3267,7 +3350,7 @@ function DeploymentCard({
                   else void approveSshHostKey();
                 }}
               >
-                {sshHostKeyReviewError ? "Re-check Host" : "Trust & Connect"}
+                {sshHostKeyReviewError ? t("Re-check Host") : t("Trust & Connect")}
               </Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
@@ -3277,6 +3360,20 @@ function DeploymentCard({
       <LifecycleProgressModal action={pendingAction} deploymentName={deployment.name} />
     </Card>
   );
+}
+
+function localizedCloudReason(reason: string | undefined, t: ReturnType<typeof useCloudDeploymentMiddleText>): string | undefined {
+  return reason && isCloudDeploymentMiddlePhrase(reason) ? t(reason) : reason;
+}
+
+function translatedDeploymentStatus(deployment: CloudDeploymentRecord, t: ReturnType<typeof useCloudDeploymentMiddleText>): string {
+  const status = deploymentStatusLabel(deployment);
+  return isCloudDeploymentMiddlePhrase(status) ? t(status) : status;
+}
+
+function translatedDeploymentPhase(phase: CloudDeploymentRecord["phase"], t: ReturnType<typeof useCloudDeploymentMiddleText>): string {
+  const label = phaseLabel(phase);
+  return isCloudDeploymentMiddlePhrase(label) ? t(label) : label;
 }
 
 function NewOperatorForm({
@@ -3300,6 +3397,9 @@ function NewOperatorForm({
   readonly onFinishMutation: () => void;
   readonly onMutationBlocked: (lock: OperatorMutationLock) => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
+  const textRef = useRef(t);
+  textRef.current = t;
   const [operatorName, setOperatorName] = useState(mutationLock?.operatorName ?? "");
   const [publicIp, setPublicIp] = useState(
     mutationLock?.publicIp ?? deployment.runtime.publicIpAddress ?? "",
@@ -3318,17 +3418,17 @@ function NewOperatorForm({
     ? null
     : OPERATOR_NAME_PATTERN.test(operatorName)
       ? null
-      : "Use 1–128 letters, numbers, underscores, or hyphens.";
+      : t("Use 1–128 letters, numbers, underscores, or hyphens.");
   const publicIpError = publicIp.length === 0
     ? null
     : validIpv4Address(publicIp.trim())
       ? null
-      : "Enter a valid public IPv4 address.";
+      : t("Enter a valid public IPv4 address.");
   const portError = port.length === 0
     ? null
     : validOperatorPort(port)
       ? null
-      : "Enter a TCP port from 1 to 65535.";
+      : t("Enter a TCP port from 1 to 65535.");
   const isValid = OPERATOR_NAME_PATTERN.test(operatorName) &&
     validIpv4Address(publicIp.trim()) &&
     validOperatorPort(port);
@@ -3363,13 +3463,13 @@ function NewOperatorForm({
         permissions,
       });
       if (!result.ok || !result.value) {
-        blockRetry("unknown", result.error ?? "The operator configuration could not be created.");
+        blockRetry("unknown", result.error ?? textRef.current("The operator configuration could not be created."));
         return;
       }
       if (!result.value.saved) {
         if (result.value.mutationState === "not-started") {
           if (result.value.error) setError(result.value.error);
-          else setSaveNotice("The save dialog was closed before a configuration file was saved.");
+          else setSaveNotice(textRef.current("The save dialog was closed before a configuration file was saved."));
         } else {
           blockRetry(result.value.mutationState, result.value.error);
         }
@@ -3378,8 +3478,8 @@ function NewOperatorForm({
       onBack();
       onFeedback({
         tone: "success",
-        title: "Operator config saved",
-        detail: `${operatorName} now has ${operatorPermissionAccessLabel(permissions)} on ${deployment.name}. ${result.value.fileName} was saved to disk.`,
+        title: textRef.current("Operator config saved"),
+        detail: textRef.current("{operator} now has {access} on {server}. {file} was saved to disk.", { operator: operatorName, access: localizedCloudReason(operatorPermissionAccessLabel(permissions), textRef.current) ?? "", server: deployment.name, file: result.value.fileName }),
       });
     } catch (caught) {
       blockRetry("unknown", errorMessage(caught));
@@ -3392,12 +3492,12 @@ function NewOperatorForm({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header
-        aria-label="New operator header"
+        aria-label={t("New operator header")}
         className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
       >
         <div>
           <Button
-            aria-label="Back to managed servers"
+            aria-label={t("Back to managed servers")}
             autoFocus={mutationLock !== undefined}
             isDisabled={isSaving}
             size="sm"
@@ -3405,7 +3505,7 @@ function NewOperatorForm({
             onPress={onBack}
           >
             <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
-            Back to managed servers
+            {t("Back to managed servers")}
           </Button>
         </div>
         <section aria-labelledby="new-operator-heading">
@@ -3414,8 +3514,8 @@ function NewOperatorForm({
               <FontAwesomeIcon aria-hidden className="size-5" icon={faUserPlus} />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">Operator management</p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight" id="new-operator-heading">New Operator</h1>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted">{t("Operator management")}</p>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight" id="new-operator-heading">{t("New Operator")}</h1>
               <p className="mt-1 truncate text-sm text-muted">{deployment.name} · {providerLabel(deployment.provider)}</p>
             </div>
           </div>
@@ -3423,18 +3523,18 @@ function NewOperatorForm({
       </header>
 
       <ScrollShadow
-        aria-label="New operator form content"
+        aria-label={t("New operator form content")}
         className="min-h-0 flex-1 overflow-y-auto pb-12"
         orientation="vertical"
         role="region"
         size={48}
       >
-        <form aria-label={`New Operator for ${deployment.name}`} className="mx-auto w-full max-w-2xl" onSubmit={(event) => void submit(event)}>
+        <form aria-label={t("New Operator for {name}", { name: deployment.name })} className="w-full" onSubmit={(event) => void submit(event)}>
           <Card variant="secondary">
             <Card.Header>
-              <Card.Title>Create an operator configuration</Card.Title>
+              <Card.Title>{t("Create an operator configuration")}</Card.Title>
               <Card.Description>
-                First choose where to save the configuration. The app then connects over SSH and uses the Sliver server CLI to create and retrieve the operator profile.
+                {t("First choose where to save the configuration. The app then connects over SSH and uses the Sliver server CLI to create and retrieve the operator profile.")}
               </Card.Description>
             </Card.Header>
             <Card.Content className="space-y-5">
@@ -3442,14 +3542,14 @@ function NewOperatorForm({
                 <InlineMessage
                   detail={error}
                   title={mutationState === "created"
-                    ? "Operator created — recovery required"
+                    ? t("Operator created — recovery required")
                     : mutationState === "unknown"
-                      ? "Operator outcome requires review"
-                      : "Operator not created"}
+                      ? t("Operator outcome requires review")
+                      : t("Operator not created")}
                   tone="danger"
                 />
               ) : null}
-              {saveNotice ? <InlineMessage detail={saveNotice} title="Configuration not saved" tone="info" /> : null}
+              {saveNotice ? <InlineMessage detail={saveNotice} title={t("Configuration not saved")} tone="info" /> : null}
               <TextField
                 fullWidth
                 isDisabled={isSaving || retryBlocked}
@@ -3463,7 +3563,7 @@ function NewOperatorForm({
                   setSaveNotice(null);
                 }}
               >
-                <Label>Operator Name</Label>
+                <Label>{t("Operator Name")}</Label>
                 <Input
                   autoComplete="off"
                   autoFocus={mutationLock === undefined}
@@ -3474,13 +3574,13 @@ function NewOperatorForm({
                 />
                 {operatorNameError
                   ? <FieldError>{operatorNameError}</FieldError>
-                  : <Description>1–128 letters, numbers, underscores, or hyphens.</Description>}
+                  : <Description>{t("1–128 letters, numbers, underscores, or hyphens.")}</Description>}
               </TextField>
               <CloudNativeSelect
-                description={operatorPermissionDescription(permissions)}
+                description={localizedCloudReason(operatorPermissionDescription(permissions), t)}
                 isDisabled={isSaving || retryBlocked}
-                label="Permissions"
-                options={OPERATOR_PERMISSION_OPTIONS}
+                label={t("Permissions")}
+                options={OPERATOR_PERMISSION_OPTIONS.map(({ value }) => ({ value, label: t(value === "all" ? "Full access" : value === "builder" ? "Remote builder" : "Crackstation") }))}
                 value={permissions}
                 onChange={(value) => {
                   if (!isCloudOperatorPermission(value)) return;
@@ -3503,7 +3603,7 @@ function NewOperatorForm({
                     setSaveNotice(null);
                   }}
                 >
-                  <Label>Public IP</Label>
+                  <Label>{t("Public IP")}</Label>
                   <Input
                     autoComplete="off"
                     inputMode="decimal"
@@ -3513,7 +3613,7 @@ function NewOperatorForm({
                   />
                   {publicIpError
                     ? <FieldError>{publicIpError}</FieldError>
-                    : <Description>Address embedded in the saved operator configuration.</Description>}
+                    : <Description>{t("Address embedded in the saved operator configuration.")}</Description>}
                 </TextField>
                 <TextField
                   fullWidth
@@ -3528,7 +3628,7 @@ function NewOperatorForm({
                     setSaveNotice(null);
                   }}
                 >
-                  <Label>Port</Label>
+                  <Label>{t("Port")}</Label>
                   <Input
                     autoComplete="off"
                     inputMode="numeric"
@@ -3537,14 +3637,14 @@ function NewOperatorForm({
                     placeholder="31337"
                     spellCheck={false}
                   />
-                  {portError ? <FieldError>{portError}</FieldError> : <Description>TCP port.</Description>}
+                  {portError ? <FieldError>{portError}</FieldError> : <Description>{t("TCP port.")}</Description>}
                 </TextField>
               </div>
             </Card.Content>
             <Card.Footer className="flex flex-wrap justify-end gap-2">
-              <Button isDisabled={isSaving} type="button" variant="tertiary" onPress={onBack}>Cancel</Button>
+              <Button isDisabled={isSaving} type="button" variant="tertiary" onPress={onBack}>{t("Cancel")}</Button>
               <Button isDisabled={!isValid || isSaving || retryBlocked} isPending={isSaving} type="submit" variant="primary">
-                Create Operator
+                {t("Create Operator")}
               </Button>
             </Card.Footer>
           </Card>
@@ -3598,6 +3698,8 @@ function InstanceStatusRefreshMessage({
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onRefresh: () => Promise<void>;
 }): React.JSX.Element | null {
+  const t = useCloudDeploymentMiddleText();
+  const language = useApplicationLanguage();
   const loginCredential = canLoginCloudCredential(credential) ? credential : undefined;
   const cloudLogin = useCloudLoginActionController({
     api,
@@ -3615,77 +3717,208 @@ function InstanceStatusRefreshMessage({
       isEmbedded={Boolean(message)}
     />
   ) : credential?.provider === "aws" && "profileName" in credential ? (
-    <p className="text-sm leading-6">{awsProfileRenewalGuidance(credential.authentication)}</p>
+    <p className="text-sm leading-6">{awsProfileRenewalGuidance(credential.authentication, language)}</p>
   ) : null;
 
   if (message) {
-    return <InlineMessage action={loginAction} tone="warning" title="Status refresh failed" detail={message} />;
+    return <InlineMessage action={loginAction} tone="warning" title={t("Status refresh failed")} detail={message} />;
   }
   return cloudLogin.isPending || cloudLogin.error !== null ? loginAction : null;
 }
 
-function ManagedSoftwareView({
+function CloudServerOperations({
+  active,
   api,
   deployment,
-  onBack,
+  hasSshCredential,
+  onFeedback,
 }: {
+  readonly active: boolean;
   readonly api: CloudDeploymentAPI;
   readonly deployment: CloudDeploymentRecord;
-  readonly onBack: () => void;
+  readonly hasSshCredential: boolean;
+  readonly onFeedback: (feedback: Feedback) => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [logs, setLogs] = useState<{ readonly text: string; readonly truncated: boolean } | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [openingConfig, setOpeningConfig] = useState(false);
+  const outputRef = useRef<HTMLDivElement | null>(null);
+  const followOutputRef = useRef(true);
+  const unavailableReason = localizedCloudReason(deploymentSshUnavailableReason(deployment, hasSshCredential), t);
+
+  useEffect(() => {
+    if (unavailableReason) setLogsOpen(false);
+  }, [unavailableReason]);
+
+  useEffect(() => {
+    if (!active || !logsOpen || unavailableReason) return;
+    let mounted = true;
+    let pending = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const load = async (): Promise<void> => {
+      if (pending || document.visibilityState === "hidden") return;
+      pending = true;
+      try {
+        const result = await api.getServerLogs({ deploymentId: deployment.id });
+        if (!mounted) return;
+        if (result.ok) {
+          setLogs(result.value);
+          setLogsError(null);
+        } else {
+          setLogsError(safeSshErrorMessage(result.error, t("Server logs could not be loaded.")));
+        }
+      } catch (error) {
+        if (mounted) setLogsError(safeSshErrorMessage(error, t("Server logs could not be loaded.")));
+      } finally {
+        pending = false;
+        if (mounted) setLogsLoading(false);
+      }
+    };
+    const schedule = (): void => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+      if (document.visibilityState !== "hidden") {
+        void load();
+        timer = setInterval(() => void load(), 2_000);
+      }
+    };
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      mounted = false;
+      if (timer !== undefined) clearInterval(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [active, api, deployment.id, logsOpen, t, unavailableReason]);
+
+  useEffect(() => {
+    const output = outputRef.current;
+    if (output && followOutputRef.current) output.scrollTop = output.scrollHeight;
+  }, [logs?.text, logsOpen]);
+
+  const showLogs = (): void => {
+    followOutputRef.current = true;
+    setLogs(null);
+    setLogsError(null);
+    setLogsLoading(true);
+    setLogsOpen(true);
+  };
+
+  const openConfig = async (): Promise<void> => {
+    if (openingConfig || unavailableReason) return;
+    setOpeningConfig(true);
+    try {
+      const result = await api.openServerConfig({ deploymentId: deployment.id });
+      if (!result.ok) {
+        onFeedback({
+          tone: "danger",
+          title: t("Server config could not be opened."),
+          detail: safeSshErrorMessage(result.error, t("The server config could not be opened over SSH.")),
+        });
+      }
+    } catch (error) {
+      onFeedback({
+        tone: "danger",
+        title: t("Server config could not be opened."),
+        detail: safeSshErrorMessage(error, t("The server config could not be opened over SSH.")),
+      });
+    } finally {
+      setOpeningConfig(false);
+    }
+  };
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header aria-label="Managed software header" className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4">
-        <Button aria-label="Back to managed servers" size="sm" variant="ghost" onPress={onBack}>
-          <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
-          Managed Servers
-        </Button>
-        <section aria-labelledby="managed-software-heading" className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
-              <FontAwesomeIcon aria-hidden icon={faCubes} className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">{deployment.name}</p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight" id="managed-software-heading">Managed software</h1>
-              <p className="mt-1 text-sm text-muted">{providerLabel(deployment.provider)} · {deployment.remoteHost ?? "Address pending"}</p>
+    <Card variant="secondary">
+      <Card.Header>
+        <Card.Title>{t("Server access")}</Card.Title>
+        <Card.Description>{t("Read server logs and edit the server config over SSH.")}</Card.Description>
+      </Card.Header>
+      <Card.Content className="space-y-4">
+        <div aria-label={t("Server actions")} className="flex flex-wrap items-center gap-2" role="group">
+          <Button
+            isDisabled={Boolean(unavailableReason)}
+            size="sm"
+            variant={logsOpen ? "secondary" : "outline"}
+            onPress={showLogs}
+          >{t("View server logs")}</Button>
+          <Button
+            isDisabled={Boolean(unavailableReason)}
+            isPending={openingConfig}
+            size="sm"
+            variant="outline"
+            onPress={() => void openConfig()}
+          >{t("Edit server config")}</Button>
+          {logsOpen ? (
+            <Button size="sm" variant="tertiary" onPress={() => setLogsOpen(false)}>{t("Hide terminal")}</Button>
+          ) : null}
+        </div>
+        {unavailableReason ? <p className="text-sm text-muted" role="status">{unavailableReason}</p> : null}
+        {logsOpen ? (
+          <section aria-label={t("Server logs")} className="space-y-2">
+            <div>
+              <h3 className="text-sm font-semibold">{t("Server logs")}</h3>
+              <p className="mt-1 text-xs leading-5 text-muted">{t("Read-only recent output from this managed server.")}</p>
             </div>
-          </div>
-          <Chip color={statusColor(deployment.status)} variant="soft">
-            {deployment.status === "deleting" ? "Terminating" : titleCase(deployment.status)}
-          </Chip>
-        </section>
-      </header>
-      <ScrollShadow aria-label="Managed software content" className="min-h-0 flex-1 overflow-y-auto pb-12" orientation="vertical" role="region" size={48}>
-        <ManagedSoftwarePanel
-          api={api}
-          credentialId={deployment.credentialId}
-          deploymentId={deployment.id}
-          publicIp={deployment.runtime.publicIpAddress}
-          serverRunning={deployment.status === "running" && deployment.runtime.instanceState === "running"}
-        />
-      </ScrollShadow>
-    </div>
+            {logs?.truncated ? <p className="text-xs text-warning">{t("Showing the latest server logs.")}</p> : null}
+            {logsError ? <p className="text-xs text-danger" role="alert">{logsError}</p> : null}
+            <div
+              aria-label={t("Server logs")}
+              aria-live="off"
+              className="h-64 overflow-auto rounded-xl border border-default bg-black p-4 font-mono text-xs leading-5 text-zinc-200 [overflow-wrap:anywhere] whitespace-pre-wrap"
+              ref={outputRef}
+              role="log"
+              tabIndex={0}
+              onScroll={(event) => {
+                const output = event.currentTarget;
+                followOutputRef.current = output.scrollHeight - output.scrollTop - output.clientHeight < 48;
+              }}
+            >
+              {logs?.text ? <AnsiTerminalText text={logs.text} /> : (
+                <span className="text-zinc-400">
+                  {logsError ? t("Server logs could not be loaded.") : logsLoading ? t("Loading server logs…") : t("No server logs have been written yet.")}
+                </span>
+              )}
+            </div>
+          </section>
+        ) : null}
+      </Card.Content>
+    </Card>
   );
 }
 
 function AwsInstanceDetails({
+  active,
   api,
   deployment,
+  hasSshCredential,
   notices,
   revision,
+  selectedTab,
   onBack,
   onFeedback,
   onRefresh,
+  onTabChange,
 }: {
+  readonly active: boolean;
   readonly api: CloudDeploymentAPI;
   readonly deployment: AwsCloudDeploymentRecord;
+  readonly hasSshCredential: boolean;
   readonly notices: React.JSX.Element;
   readonly revision: number;
+  readonly selectedTab: CloudDetailsTab;
   readonly onBack: () => void;
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onRefresh: () => Promise<void>;
+  readonly onTabChange: (tab: CloudDetailsTab) => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
+  const tailText = useCloudDeploymentTailText();
+  const textRef = useRef(t);
+  textRef.current = t;
+  const language = useApplicationLanguage();
   const currentEgressIpv4 = useCurrentEgressIpv4Lookup(api);
   const [firewall, setFirewall] = useState<AwsFirewallSnapshot | null>(null);
   const [selectedDirection, setSelectedDirection] = useState<AwsFirewallDirection>("ingress");
@@ -3701,10 +3934,10 @@ function AwsInstanceDetails({
   const copyInstanceId = async (): Promise<void> => {
     try {
       const result = await api.copyInstanceId({ deploymentId: deployment.id });
-      if (!result.ok) throw new Error(result.error ?? "The instance ID could not be copied.");
-      toast.success("Instance ID copied");
+      if (!result.ok) throw new Error(result.error ?? textRef.current("The instance ID could not be copied."));
+      toast.success(textRef.current("Instance ID copied"));
     } catch (error) {
-      toast.danger("Could not copy instance ID", { description: errorMessage(error) });
+      toast.danger(textRef.current("Could not copy instance ID"), { description: errorMessage(error) });
     }
   };
 
@@ -3716,7 +3949,7 @@ function AwsInstanceDetails({
       const result = await api.listFirewallRules({ deploymentId: deployment.id });
       if (generation !== loadGeneration.current) return;
       if (!result.ok || !result.value || result.value.provider !== "aws") {
-        setRulesError(result.error ?? "AWS EC2 firewall rules could not be loaded.");
+        setRulesError(result.error ?? textRef.current("AWS EC2 firewall rules could not be loaded."));
         return;
       }
       setFirewall(result.value);
@@ -3758,20 +3991,20 @@ function AwsInstanceDetails({
       if (!result.ok || !result.value || result.value.provider !== "aws") {
         onFeedback({
           tone: "danger",
-          title: "Current IP rule failed",
-          detail: result.error ?? `The managed access rules for ${deployment.name} could not be updated.`,
+          title: textRef.current("Current IP rule failed"),
+          detail: result.error ?? textRef.current("The managed access rules for {name} could not be updated.", { name: deployment.name }),
         });
         await Promise.allSettled([onRefresh(), loadRules()]);
         return;
       }
       onFeedback({
         tone: "success",
-        title: "Current IP allowed",
-        detail: `${cidr} was added to the managed SSH and operator access ranges for ${deployment.name}.`,
+        title: textRef.current("Current IP allowed"),
+        detail: textRef.current("{cidr} was added to the managed SSH and operator access ranges for {name}.", { cidr, name: deployment.name }),
       });
       await Promise.allSettled([onRefresh(), loadRules()]);
     } catch (error) {
-      onFeedback({ tone: "danger", title: "Current IP rule failed", detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: textRef.current("Current IP rule failed"), detail: errorMessage(error) });
       await Promise.allSettled([onRefresh(), loadRules()]);
     } finally {
       setPendingMutation(null);
@@ -3793,7 +4026,7 @@ function AwsInstanceDetails({
         ? await api.createFirewallRule({ deploymentId: deployment.id, expectedRevision: revision, rule: parsed.value })
         : await api.updateFirewallRule({ deploymentId: deployment.id, expectedRevision: revision, ruleId: editor.ruleId, rule: parsed.value });
       if (!result.ok || !result.value || result.value.provider !== "aws") {
-        setEditorError(result.error ?? `The firewall rule could not be ${action === "create" ? "created" : "updated"}.`);
+        setEditorError(result.error ?? textRef.current(action === "create" ? "The firewall rule could not be created." : "The firewall rule could not be updated."));
         return;
       }
       setFirewall(result.value);
@@ -3801,8 +4034,8 @@ function AwsInstanceDetails({
       setEditor(null);
       onFeedback({
         tone: "success",
-        title: action === "create" ? "Firewall rule added" : "Firewall rule updated",
-        detail: `${deployment.name} now uses the updated ${directionLabel(parsed.value.direction).toLowerCase()} policy.`,
+        title: textRef.current(action === "create" ? "Firewall rule added" : "Firewall rule updated"),
+        detail: textRef.current("{name} now uses the updated {direction} policy.", { name: deployment.name, direction: textRef.current(parsed.value.direction === "ingress" ? "inbound" : "outbound") }),
       });
       await onRefresh();
     } catch (error) {
@@ -3823,15 +4056,15 @@ function AwsInstanceDetails({
         ruleId: deleteRule.id,
       });
       if (!result.ok || !result.value || result.value.provider !== "aws") {
-        setDeleteError(result.error ?? "The firewall rule could not be deleted.");
+        setDeleteError(result.error ?? textRef.current("The firewall rule could not be deleted."));
         return;
       }
       setFirewall(result.value);
       setDeleteRule(null);
       onFeedback({
         tone: "success",
-        title: "Firewall rule deleted",
-        detail: `${ruleTypeLabel(deleteRule)} was removed from ${deployment.name}.`,
+        title: textRef.current("Firewall rule deleted"),
+        detail: textRef.current("{rule} was removed from {name}.", { rule: ruleTypeLabel(deleteRule, tailText), name: deployment.name }),
       });
       await onRefresh();
     } catch (error) {
@@ -3844,8 +4077,8 @@ function AwsInstanceDetails({
   const ingressRules = firewall?.rules.filter(({ direction }) => direction === "ingress") ?? [];
   const egressRules = firewall?.rules.filter(({ direction }) => direction === "egress") ?? [];
   const visibleRules = selectedDirection === "ingress" ? ingressRules : egressRules;
-  const securityGroupId = firewall?.securityGroupId ?? deployment.runtime.securityGroupIds[0] ?? "Pending";
-  const securityGroupName = firewall?.securityGroupName ?? "Managed security group";
+  const securityGroupId = firewall?.securityGroupId ?? deployment.runtime.securityGroupIds[0] ?? t("Pending");
+  const securityGroupName = firewall?.securityGroupName ?? t("Managed security group");
   const currentEgressAddress = currentEgressIpv4.state.status === "success"
     ? currentEgressIpv4.state.value.address
     : null;
@@ -3859,6 +4092,7 @@ function AwsInstanceDetails({
     !awsFirewallHasSpecificIngressRangeFor(firewall.rules, currentEgressAddress),
   );
   const columns = awsFirewallColumns({
+    language,
     currentEgressAddress,
     direction: selectedDirection,
     isPending: pendingMutation !== null,
@@ -3871,184 +4105,223 @@ function AwsInstanceDetails({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header
-        aria-label="Instance details header"
-        className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
-        data-testid="aws-instance-sticky-header"
-      >
-        <div>
-          <Button
-            aria-label="Back to managed servers"
-            size="sm"
-            variant="ghost"
-            onPress={onBack}
-          >
-            <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
-            Managed Servers
-          </Button>
-        </div>
-        <section aria-labelledby="aws-instance-heading" className="space-y-4">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
-                <FontAwesomeIcon aria-hidden icon={faAmazon} className="size-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted">Instance details</p>
-                <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight" id="aws-instance-heading">{deployment.name}</h1>
-                <p className="mt-1 truncate text-sm text-muted">AWS EC2 · {deployment.runtime.instanceId ?? "Instance pending"}</p>
-              </div>
-            </div>
-            <Chip color={statusColor(deployment.status)} variant="soft">
-              {deployment.status === "deleting" ? "Terminating" : titleCase(deployment.status)}
-            </Chip>
+      <Tabs className="flex min-h-0 flex-1 flex-col" selectedKey={selectedTab} variant="secondary" onSelectionChange={(key) => {
+        if (key === "information" || key === "software" || key === "firewall") onTabChange(key);
+      }}>
+        <header
+          aria-label={t("Instance details header")}
+          className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
+          data-testid="aws-instance-sticky-header"
+        >
+          <div>
+            <Button
+              aria-label={t("Back to managed servers")}
+              size="sm"
+              variant="ghost"
+              onPress={onBack}
+            >
+              <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
+              {t("Managed Servers")}
+            </Button>
           </div>
-        </section>
-      </header>
-
-      <ScrollShadow
-        aria-label="Instance details content"
-        className="min-h-0 flex-1 overflow-y-auto pb-12"
-        orientation="vertical"
-        role="region"
-        size={48}
-      >
-        <div className="space-y-6">
-          {notices}
-
-          <Card variant="secondary">
-            <Card.Content>
-              <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                <DeploymentDetail
-                  label="Instance ID"
-                  value={deployment.runtime.instanceId ?? "Pending"}
-                  mono
-                  onCopy={deployment.runtime.instanceId ? () => { void copyInstanceId(); } : undefined}
-                />
-                <DeploymentDetail label="Instance type" value={deployment.spec.instanceType} mono />
-                <DeploymentDetail label="Availability Zone" value={deployment.runtime.availabilityZone ?? "Pending"} mono />
-                <DeploymentDetail
-                  label="Public IP"
-                  value={deployment.runtime.publicIpAddress ?? "None"}
-                  mono
-                  onCopy={deployment.runtime.publicIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "public"); } : undefined}
-                />
-                <DeploymentDetail
-                  label="Private IP"
-                  value={deployment.runtime.privateIpAddress ?? "Pending"}
-                  mono
-                  onCopy={deployment.runtime.privateIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "private"); } : undefined}
-                />
-                <DeploymentDetail label="VPC" value={firewall?.vpcId ?? deployment.runtime.vpcId ?? deployment.spec.vpcId ?? "Pending"} mono />
-                <DeploymentDetail label="Subnet" value={deployment.runtime.subnetId ?? deployment.spec.subnetId ?? "Pending"} mono />
-                <DeploymentDetail label="Security group" value={securityGroupId} mono />
-              </dl>
-            </Card.Content>
-          </Card>
-
-          <Card variant="secondary">
-            <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
-              <div className="min-w-0 flex-1">
-                <Card.Title>Firewall rules</Card.Title>
-                <Card.Description>
-                  {securityGroupName} · {securityGroupId}
-                </Card.Description>
+          <section aria-labelledby="aws-instance-heading" className="space-y-4">
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
+                  <FontAwesomeIcon aria-hidden icon={faAmazon} className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted">{t("Instance details")}</p>
+                  <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight" id="aws-instance-heading">{deployment.name}</h1>
+                  <p className="mt-1 truncate text-sm text-muted">AWS EC2 · {deployment.runtime.instanceId ?? t("Instance pending")}</p>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
-                <Tooltip delay={0}>
-                  <Button
-                    aria-label="Refresh firewall rules"
-                    isDisabled={isLoadingRules || pendingMutation !== null}
-                    isIconOnly
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void Promise.allSettled([
-                      loadRules(),
-                      currentEgressIpv4.refresh(),
-                    ])}
-                  >
-                    <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoadingRules ? "animate-spin" : ""} />
-                  </Button>
-                  <Tooltip.Content>Refresh firewall rules</Tooltip.Content>
-                </Tooltip>
-                {canAllowCurrentEgressIpv4 && currentEgressCidr ? (
-                  <Button
-                    aria-label={`Allow current IP ${currentEgressCidr}`}
-                    className="text-success"
-                    isDisabled={pendingMutation !== null}
-                    isPending={pendingMutation === "current-ip"}
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void allowCurrentEgressIpv4()}
-                  >
-                    <FontAwesomeIcon aria-hidden icon={faShieldHalved} />
-                    Allow my IP
-                  </Button>
-                ) : null}
-                <Button
-                  isDisabled={!firewall || isLoadingRules || pendingMutation !== null}
-                  size="sm"
-                  variant="primary"
-                  onPress={openCreateRule}
-                >
-                  <FontAwesomeIcon aria-hidden icon={faPlus} />
-                  Add rule
-                </Button>
-              </div>
-            </Card.Header>
-            <Card.Content className="space-y-4">
-              <Tabs
-                selectedKey={selectedDirection}
-                variant="secondary"
-                onSelectionChange={(key) => {
-                  if (key === "ingress" || key === "egress") setSelectedDirection(key);
-                }}
-              >
-                <Tabs.ListContainer className="w-fit max-w-full">
-                  <Tabs.List aria-label="Firewall rule direction" className="w-fit whitespace-nowrap">
-                    <Tabs.Tab className="min-w-28 whitespace-nowrap" id="ingress">
-                      Inbound
-                      <Chip className="ml-1" size="sm" variant="soft">{ingressRules.length}</Chip>
-                      <Tabs.Indicator />
-                    </Tabs.Tab>
-                    <Tabs.Tab className="min-w-28 whitespace-nowrap" id="egress">
-                      Outbound
-                      <Chip className="ml-1" size="sm" variant="soft">{egressRules.length}</Chip>
-                      <Tabs.Indicator />
-                    </Tabs.Tab>
-                  </Tabs.List>
-                </Tabs.ListContainer>
-                <Tabs.Panel className="pt-4" id="ingress">
-                  <AwsFirewallRulesContent
-                    columns={columns}
-                    direction="ingress"
-                    firewall={firewall}
-                    isLoading={isLoadingRules}
-                    isPending={pendingMutation !== null}
-                    rules={visibleRules}
-                    rulesError={rulesError}
-                    onEdit={openEditRule}
-                    onRetry={() => void loadRules()}
-                  />
-                </Tabs.Panel>
-                <Tabs.Panel className="pt-4" id="egress">
-                  <AwsFirewallRulesContent
-                    columns={columns}
-                    direction="egress"
-                    firewall={firewall}
-                    isLoading={isLoadingRules}
-                    isPending={pendingMutation !== null}
-                    rules={visibleRules}
-                    rulesError={rulesError}
-                    onEdit={openEditRule}
-                    onRetry={() => void loadRules()}
-                  />
-                </Tabs.Panel>
-              </Tabs>
-            </Card.Content>
-          </Card>
-        </div>
-      </ScrollShadow>
+              <Chip color={statusColor(deployment.status)} variant="soft">
+                {translatedDeploymentStatus(deployment, t)}
+              </Chip>
+            </div>
+          </section>
+          <Tabs.ListContainer className="w-fit max-w-full">
+            <Tabs.List aria-label={t("Server detail sections")} className="w-fit whitespace-nowrap">
+              <Tabs.Tab id="information">{t("Information")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="software">{t("Software")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="firewall">{t("Firewall")}<Tabs.Indicator /></Tabs.Tab>
+            </Tabs.List>
+          </Tabs.ListContainer>
+        </header>
+
+        <ScrollShadow
+          aria-label={t("Instance details content")}
+          className="min-h-0 flex-1 overflow-y-auto pb-12"
+          orientation="vertical"
+          role="region"
+          size={48}
+        >
+          <div className="space-y-6">
+            {notices}
+            <Tabs.Panel className="space-y-6" id="information">
+              <Card variant="secondary">
+                <Card.Header>
+                  <Card.Title>{t("Instance metadata")}</Card.Title>
+                </Card.Header>
+                <Card.Content>
+                  <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <DeploymentDetail
+                      label={t("Instance ID")}
+                      value={deployment.runtime.instanceId ?? t("Pending")}
+                      mono
+                      onCopy={deployment.runtime.instanceId ? () => { void copyInstanceId(); } : undefined}
+                    />
+                    <DeploymentDetail label={t("Instance type")} value={deployment.spec.instanceType} mono />
+                    <DeploymentDetail label={t("Availability Zone")} value={deployment.runtime.availabilityZone ?? t("Pending")} mono />
+                    <DeploymentDetail
+                      label={t("Public IP")}
+                      value={deployment.runtime.publicIpAddress ?? t("None")}
+                      mono
+                      onCopy={deployment.runtime.publicIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "public", language); } : undefined}
+                    />
+                    <DeploymentDetail
+                      label={t("Private IP")}
+                      value={deployment.runtime.privateIpAddress ?? t("Pending")}
+                      mono
+                      onCopy={deployment.runtime.privateIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "private", language); } : undefined}
+                    />
+                    <DeploymentDetail label="VPC" value={firewall?.vpcId ?? deployment.runtime.vpcId ?? deployment.spec.vpcId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Subnet")} value={deployment.runtime.subnetId ?? deployment.spec.subnetId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Security group")} value={securityGroupId} mono />
+                  </dl>
+                </Card.Content>
+              </Card>
+
+              <CloudServerOperations
+                active={active && selectedTab === "information"}
+                api={api}
+                deployment={deployment}
+                hasSshCredential={hasSshCredential}
+                onFeedback={onFeedback}
+              />
+            </Tabs.Panel>
+
+            <Tabs.Panel className="space-y-4" id="software">
+              {selectedTab === "software" ? (
+                <ManagedSoftwarePanel
+                  api={api}
+                  credentialId={deployment.credentialId}
+                  deploymentId={deployment.id}
+                  publicIp={deployment.runtime.publicIpAddress}
+                  serverRunning={deployment.status === "running" && deployment.runtime.instanceState === "running"}
+                />
+              ) : null}
+            </Tabs.Panel>
+
+            <Tabs.Panel id="firewall">
+              {selectedTab === "firewall" ? (
+                <Card variant="secondary">
+                  <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
+                    <div className="min-w-0 flex-1">
+                      <Card.Title>{t("Firewall rules")}</Card.Title>
+                      <Card.Description>
+                        {securityGroupName} · {securityGroupId}
+                      </Card.Description>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
+                      <Tooltip delay={0}>
+                        <Button
+                          aria-label={t("Refresh firewall rules")}
+                          isDisabled={isLoadingRules || pendingMutation !== null}
+                          isIconOnly
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void Promise.allSettled([
+                            loadRules(),
+                            currentEgressIpv4.refresh(),
+                          ])}
+                        >
+                          <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoadingRules ? "animate-spin" : ""} />
+                        </Button>
+                        <Tooltip.Content>{t("Refresh firewall rules")}</Tooltip.Content>
+                      </Tooltip>
+                      {canAllowCurrentEgressIpv4 && currentEgressCidr ? (
+                        <Button
+                          aria-label={t("Allow current IP {cidr}", { cidr: currentEgressCidr })}
+                          className="text-success"
+                          isDisabled={pendingMutation !== null}
+                          isPending={pendingMutation === "current-ip"}
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void allowCurrentEgressIpv4()}
+                        >
+                          <FontAwesomeIcon aria-hidden icon={faShieldHalved} />
+                          {t("Allow my IP")}
+                        </Button>
+                      ) : null}
+                      <Button
+                        isDisabled={!firewall || isLoadingRules || pendingMutation !== null}
+                        size="sm"
+                        variant="primary"
+                        onPress={openCreateRule}
+                      >
+                        <FontAwesomeIcon aria-hidden icon={faPlus} />
+                        {t("Add rule")}
+                      </Button>
+                    </div>
+                  </Card.Header>
+                  <Card.Content className="space-y-4">
+                    <Tabs
+                      selectedKey={selectedDirection}
+                      variant="secondary"
+                      onSelectionChange={(key) => {
+                        if (key === "ingress" || key === "egress") setSelectedDirection(key);
+                      }}
+                    >
+                      <Tabs.ListContainer className="w-fit max-w-full">
+                        <Tabs.List aria-label={t("Firewall rule direction")} className="w-fit whitespace-nowrap">
+                          <Tabs.Tab className="min-w-28 whitespace-nowrap" id="ingress">
+                            {t("Inbound")}
+                            <Chip className="ml-1" size="sm" variant="soft">{ingressRules.length.toLocaleString(language)}</Chip>
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                          <Tabs.Tab className="min-w-28 whitespace-nowrap" id="egress">
+                            {t("Outbound")}
+                            <Chip className="ml-1" size="sm" variant="soft">{egressRules.length.toLocaleString(language)}</Chip>
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                        </Tabs.List>
+                      </Tabs.ListContainer>
+                      <Tabs.Panel className="pt-4" id="ingress">
+                        <AwsFirewallRulesContent
+                          columns={columns}
+                          direction="ingress"
+                          firewall={firewall}
+                          isLoading={isLoadingRules}
+                          isPending={pendingMutation !== null}
+                          rules={visibleRules}
+                          rulesError={rulesError}
+                          onEdit={openEditRule}
+                          onRetry={() => void loadRules()}
+                        />
+                      </Tabs.Panel>
+                      <Tabs.Panel className="pt-4" id="egress">
+                        <AwsFirewallRulesContent
+                          columns={columns}
+                          direction="egress"
+                          firewall={firewall}
+                          isLoading={isLoadingRules}
+                          isPending={pendingMutation !== null}
+                          rules={visibleRules}
+                          rulesError={rulesError}
+                          onEdit={openEditRule}
+                          onRetry={() => void loadRules()}
+                        />
+                      </Tabs.Panel>
+                    </Tabs>
+                  </Card.Content>
+                </Card>
+              ) : null}
+            </Tabs.Panel>
+          </div>
+        </ScrollShadow>
+      </Tabs>
 
       <AwsFirewallRuleSheet
         editor={editor}
@@ -4080,22 +4353,22 @@ function AwsInstanceDetails({
               <AlertDialog.Icon status="danger">
                 <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} className="size-5" />
               </AlertDialog.Icon>
-              <AlertDialog.Heading>Delete firewall rule?</AlertDialog.Heading>
+              <AlertDialog.Heading>{t("Delete firewall rule?")}</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               <div className="space-y-3 text-sm leading-6 text-muted">
                 <p>
                   {deleteRule
-                    ? `${ruleTypeLabel(deleteRule)} access for ${deleteRule.peer} will be removed from ${directionLabel(deleteRule.direction).toLowerCase()}.`
-                    : "This managed firewall rule will be removed."}
+                    ? t("{rule} access for {peer} will be removed from {direction}.", { rule: ruleTypeLabel(deleteRule, tailText), peer: deleteRule.peer, direction: t(deleteRule.direction === "ingress" ? "inbound" : "outbound") })
+                    : t("This managed firewall rule will be removed.")}
                 </p>
-                <p>This change takes effect immediately in AWS EC2.</p>
-                {deleteError ? <InlineMessage tone="danger" title="Rule deletion failed" detail={deleteError} /> : null}
+                <p>{t("This change takes effect immediately in AWS EC2.")}</p>
+                {deleteError ? <InlineMessage tone="danger" title={t("Rule deletion failed")} detail={deleteError} /> : null}
               </div>
             </AlertDialog.Body>
             <AlertDialog.Footer>
-              <Button isDisabled={pendingMutation === "delete"} variant="tertiary" onPress={() => setDeleteRule(null)}>Cancel</Button>
-              <Button isPending={pendingMutation === "delete"} variant="danger" onPress={() => void removeRule()}>Delete rule</Button>
+              <Button isDisabled={pendingMutation === "delete"} variant="tertiary" onPress={() => setDeleteRule(null)}>{t("Cancel")}</Button>
+              <Button isPending={pendingMutation === "delete"} variant="danger" onPress={() => void removeRule()}>{t("Delete rule")}</Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
         </AlertDialog.Container>
@@ -4105,22 +4378,34 @@ function AwsInstanceDetails({
 }
 
 function AzureInstanceDetails({
+  active,
   api,
   deployment,
+  hasSshCredential,
   notices,
   revision,
+  selectedTab,
   onBack,
   onFeedback,
   onRefresh,
+  onTabChange,
 }: {
+  readonly active: boolean;
   readonly api: CloudDeploymentAPI;
   readonly deployment: AzureCloudDeploymentRecord;
+  readonly hasSshCredential: boolean;
   readonly notices: React.JSX.Element;
   readonly revision: number;
+  readonly selectedTab: CloudDetailsTab;
   readonly onBack: () => void;
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onRefresh: () => Promise<void>;
+  readonly onTabChange: (tab: CloudDetailsTab) => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentMiddleText();
+  const textRef = useRef(t);
+  textRef.current = t;
+  const language = useApplicationLanguage();
   const currentEgressIpv4 = useCurrentEgressIpv4Lookup(api);
   const [firewall, setFirewall] = useState<AzureFirewallSnapshot | null>(null);
   const [selectedDirection, setSelectedDirection] = useState<AzureFirewallDirection>("ingress");
@@ -4141,7 +4426,7 @@ function AzureInstanceDetails({
       const result = await api.listFirewallRules({ deploymentId: deployment.id });
       if (generation !== loadGeneration.current) return;
       if (!result.ok || !result.value || result.value.provider !== "azure") {
-        setRulesError(result.error ?? "Azure network security group rules could not be loaded.");
+        setRulesError(result.error ?? textRef.current("Azure network security group rules could not be loaded."));
         return;
       }
       setFirewall(result.value);
@@ -4184,20 +4469,20 @@ function AzureInstanceDetails({
       if (!result.ok || !result.value || result.value.provider !== "azure") {
         onFeedback({
           tone: "danger",
-          title: "Current IP rule failed",
-          detail: result.error ?? `The managed access rules for ${deployment.name} could not be updated.`,
+          title: textRef.current("Current IP rule failed"),
+          detail: result.error ?? textRef.current("The managed access rules for {name} could not be updated.", { name: deployment.name }),
         });
         await Promise.allSettled([onRefresh(), loadRules()]);
         return;
       }
       onFeedback({
         tone: "success",
-        title: "Current IP allowed",
-        detail: `${cidr} was added to the managed SSH and operator access ranges for ${deployment.name}.`,
+        title: textRef.current("Current IP allowed"),
+        detail: textRef.current("{cidr} was added to the managed SSH and operator access ranges for {name}.", { cidr, name: deployment.name }),
       });
       await Promise.allSettled([onRefresh(), loadRules()]);
     } catch (error) {
-      onFeedback({ tone: "danger", title: "Current IP rule failed", detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: textRef.current("Current IP rule failed"), detail: errorMessage(error) });
       await Promise.allSettled([onRefresh(), loadRules()]);
     } finally {
       setPendingMutation(null);
@@ -4219,7 +4504,7 @@ function AzureInstanceDetails({
         ? await api.createFirewallRule({ deploymentId: deployment.id, expectedRevision: revision, rule: parsed.value })
         : await api.updateFirewallRule({ deploymentId: deployment.id, expectedRevision: revision, ruleId: editor.ruleId, rule: parsed.value });
       if (!result.ok || !result.value || result.value.provider !== "azure") {
-        setEditorError(result.error ?? `The network security rule could not be ${action === "create" ? "created" : "updated"}.`);
+        setEditorError(result.error ?? textRef.current(action === "create" ? "The network security rule could not be created." : "The network security rule could not be updated."));
         return;
       }
       setFirewall(result.value);
@@ -4227,8 +4512,8 @@ function AzureInstanceDetails({
       setEditor(null);
       onFeedback({
         tone: "success",
-        title: action === "create" ? "Firewall rule added" : "Firewall rule updated",
-        detail: `${deployment.name} now uses the updated ${directionLabel(parsed.value.direction).toLowerCase()} policy.`,
+        title: textRef.current(action === "create" ? "Firewall rule added" : "Firewall rule updated"),
+        detail: textRef.current("{name} now uses the updated {direction} policy.", { name: deployment.name, direction: textRef.current(parsed.value.direction === "ingress" ? "inbound" : "outbound") }),
       });
       await onRefresh();
     } catch (error) {
@@ -4249,15 +4534,15 @@ function AzureInstanceDetails({
         ruleId: deleteRule.id,
       });
       if (!result.ok || !result.value || result.value.provider !== "azure") {
-        setDeleteError(result.error ?? "The network security rule could not be deleted.");
+        setDeleteError(result.error ?? textRef.current("The network security rule could not be deleted."));
         return;
       }
       setFirewall(result.value);
       setDeleteRule(null);
       onFeedback({
         tone: "success",
-        title: "Firewall rule deleted",
-        detail: `${deleteRule.name} was removed from ${deployment.name}.`,
+        title: textRef.current("Firewall rule deleted"),
+        detail: textRef.current("{rule} was removed from {name}.", { rule: deleteRule.name, name: deployment.name }),
       });
       await onRefresh();
     } catch (error) {
@@ -4269,8 +4554,8 @@ function AzureInstanceDetails({
 
   const ingressRules = firewall?.rules.filter(({ direction }) => direction === "ingress") ?? [];
   const egressRules = firewall?.rules.filter(({ direction }) => direction === "egress") ?? [];
-  const nsgId = firewall?.networkSecurityGroupId ?? deployment.runtime.networkSecurityGroupId ?? "Pending";
-  const nsgName = firewall?.networkSecurityGroupName ?? "Managed network security group";
+  const nsgId = firewall?.networkSecurityGroupId ?? deployment.runtime.networkSecurityGroupId ?? t("Pending");
+  const nsgName = firewall?.networkSecurityGroupName ?? t("Managed network security group");
   const currentEgressAddress = currentEgressIpv4.state.status === "success"
     ? currentEgressIpv4.state.value.address
     : null;
@@ -4284,6 +4569,7 @@ function AzureInstanceDetails({
     !azureFirewallHasSpecificIngressRangeFor(firewall.rules, currentEgressAddress),
   );
   const columns = azureFirewallColumns({
+    language,
     currentEgressAddress,
     deploymentId: deployment.id,
     direction: selectedDirection,
@@ -4298,166 +4584,203 @@ function AzureInstanceDetails({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header
-        aria-label="Virtual machine details header"
-        className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
-        data-testid="azure-instance-sticky-header"
-      >
-        <div>
-          <Button aria-label="Back to managed servers" size="sm" variant="ghost" onPress={onBack}>
-            <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
-            Managed Servers
-          </Button>
-        </div>
-        <section aria-labelledby="azure-instance-heading" className="space-y-4">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
-                <FontAwesomeIcon aria-hidden icon={faMicrosoft} className="size-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted">Virtual machine details</p>
-                <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight" id="azure-instance-heading">{deployment.name}</h1>
-                <p className="mt-1 truncate text-sm text-muted">Microsoft Azure · {deployment.runtime.vmName ?? "VM pending"}</p>
-              </div>
-            </div>
-            <Chip color={statusColor(deployment.status)} variant="soft">
-              {deployment.status === "deleting" ? "Terminating" : titleCase(deployment.status)}
-            </Chip>
+      <Tabs className="flex min-h-0 flex-1 flex-col" selectedKey={selectedTab} variant="secondary" onSelectionChange={(key) => {
+        if (key === "information" || key === "software" || key === "firewall") onTabChange(key);
+      }}>
+        <header
+          aria-label={t("Virtual machine details header")}
+          className="sticky top-0 z-20 shrink-0 space-y-3 bg-background pb-4"
+          data-testid="azure-instance-sticky-header"
+        >
+          <div>
+            <Button aria-label={t("Back to managed servers")} size="sm" variant="ghost" onPress={onBack}>
+              <FontAwesomeIcon aria-hidden icon={faArrowLeft} />
+              {t("Managed Servers")}
+            </Button>
           </div>
-        </section>
-      </header>
-
-      <ScrollShadow
-        aria-label="Virtual machine details content"
-        className="min-h-0 flex-1 overflow-y-auto pb-12"
-        orientation="vertical"
-        role="region"
-        size={48}
-      >
-        <div className="space-y-6">
-          {notices}
-          <Card variant="secondary">
-            <Card.Header>
-              <Card.Title>Virtual machine summary</Card.Title>
-              <Card.Description>Compute and network identifiers for this tagged managed server.</Card.Description>
-            </Card.Header>
-            <Card.Content>
-              <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                <DeploymentDetail label="VM name" value={deployment.runtime.vmName ?? "Pending"} mono />
-                <DeploymentDetail label="VM size" value={deployment.spec.vmSize} mono />
-                <DeploymentDetail label="Location" value={deployment.spec.location} mono />
-                <DeploymentDetail label="Resource group" value={firewall?.resourceGroupName ?? deployment.runtime.resourceGroupName ?? "Pending"} mono />
-                <DeploymentDetail
-                  label="Public IP"
-                  value={deployment.runtime.publicIpAddress ?? "None"}
-                  mono
-                  onCopy={deployment.runtime.publicIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "public"); } : undefined}
-                />
-                <DeploymentDetail
-                  label="Private IP"
-                  value={deployment.runtime.privateIpAddress ?? "Pending"}
-                  mono
-                  onCopy={deployment.runtime.privateIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "private"); } : undefined}
-                />
-                <DeploymentDetail label="VNet" value={deployment.runtime.vnetId ?? deployment.spec.vnetId ?? "Pending"} mono />
-                <DeploymentDetail label="Subnet" value={deployment.runtime.subnetId ?? deployment.spec.subnetId ?? "Pending"} mono />
-                <DeploymentDetail label="Network security group" value={nsgId} mono />
-                <DeploymentDetail label="Network interface" value={deployment.runtime.networkInterfaceId ?? "Pending"} mono />
-                <DeploymentDetail label="OS disk" value={deployment.runtime.osDiskId ?? "Pending"} mono />
-                <DeploymentDetail label="Provisioning" value={deployment.runtime.provisioningState ?? "Pending"} />
-              </dl>
-            </Card.Content>
-          </Card>
-
-          <Card variant="secondary">
-            <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
-              <div className="min-w-0 flex-1">
-                <Card.Title>Firewall rules</Card.Title>
-                <Card.Description>{nsgName} · {nsgId}</Card.Description>
+          <section aria-labelledby="azure-instance-heading" className="space-y-4">
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-secondary text-muted">
+                  <FontAwesomeIcon aria-hidden icon={faMicrosoft} className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted">{t("Virtual machine details")}</p>
+                  <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight" id="azure-instance-heading">{deployment.name}</h1>
+                  <p className="mt-1 truncate text-sm text-muted">Microsoft Azure · {deployment.runtime.vmName ?? t("VM pending")}</p>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
-                <Tooltip delay={0}>
-                  <Button
-                    aria-label="Refresh firewall rules"
-                    isDisabled={isLoadingRules || pendingMutation !== null}
-                    isIconOnly
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void Promise.allSettled([
-                      loadRules(),
-                      currentEgressIpv4.refresh(),
-                    ])}
-                  >
-                    <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoadingRules ? "animate-spin" : ""} />
-                  </Button>
-                  <Tooltip.Content>Refresh firewall rules</Tooltip.Content>
-                </Tooltip>
-                {canAllowCurrentEgressIpv4 && currentEgressCidr ? (
-                  <Button
-                    aria-label={`Allow current IP ${currentEgressCidr}`}
-                    className="text-success"
-                    isDisabled={pendingMutation !== null}
-                    isPending={pendingMutation === "current-ip"}
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void allowCurrentEgressIpv4()}
-                  >
-                    <FontAwesomeIcon aria-hidden icon={faShieldHalved} />
-                    Allow my IP
-                  </Button>
-                ) : null}
-                <Button
-                  isDisabled={!firewall || isLoadingRules || pendingMutation !== null}
-                  size="sm"
-                  variant="primary"
-                  onPress={openCreateRule}
-                >
-                  <FontAwesomeIcon aria-hidden icon={faPlus} /> Add rule
-                </Button>
-              </div>
-            </Card.Header>
-            <Card.Content className="space-y-4">
-              <Tabs
-                selectedKey={selectedDirection}
-                variant="secondary"
-                onSelectionChange={(key) => {
-                  if (key === "ingress" || key === "egress") setSelectedDirection(key);
-                }}
-              >
-                <Tabs.ListContainer className="w-fit max-w-full">
-                  <Tabs.List aria-label="Firewall rule direction" className="w-fit whitespace-nowrap">
-                    <Tabs.Tab className="min-w-28 whitespace-nowrap" id="ingress">
-                      Inbound <Chip className="ml-1" size="sm" variant="soft">{ingressRules.length}</Chip>
-                      <Tabs.Indicator />
-                    </Tabs.Tab>
-                    <Tabs.Tab className="min-w-28 whitespace-nowrap" id="egress">
-                      Outbound <Chip className="ml-1" size="sm" variant="soft">{egressRules.length}</Chip>
-                      <Tabs.Indicator />
-                    </Tabs.Tab>
-                  </Tabs.List>
-                </Tabs.ListContainer>
-                {(["ingress", "egress"] as const).map((direction) => (
-                  <Tabs.Panel className="pt-4" id={direction} key={direction}>
-                    <AzureFirewallRulesContent
-                      columns={columns}
-                      deploymentId={deployment.id}
-                      direction={direction}
-                      firewall={firewall}
-                      isLoading={isLoadingRules}
-                      isPending={pendingMutation !== null}
-                      rules={direction === "ingress" ? ingressRules : egressRules}
-                      rulesError={rulesError}
-                      onEdit={openEditRule}
-                      onRetry={() => void loadRules()}
+              <Chip color={statusColor(deployment.status)} variant="soft">
+                {translatedDeploymentStatus(deployment, t)}
+              </Chip>
+            </div>
+          </section>
+          <Tabs.ListContainer className="w-fit max-w-full">
+            <Tabs.List aria-label={t("Server detail sections")} className="w-fit whitespace-nowrap">
+              <Tabs.Tab id="information">{t("Information")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="software">{t("Software")}<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="firewall">{t("Firewall")}<Tabs.Indicator /></Tabs.Tab>
+            </Tabs.List>
+          </Tabs.ListContainer>
+        </header>
+
+        <ScrollShadow
+          aria-label={t("Virtual machine details content")}
+          className="min-h-0 flex-1 overflow-y-auto pb-12"
+          orientation="vertical"
+          role="region"
+          size={48}
+        >
+          <div className="space-y-6">
+            {notices}
+            <Tabs.Panel className="space-y-6" id="information">
+              <Card variant="secondary">
+                <Card.Header>
+                  <Card.Title>{t("Virtual machine metadata")}</Card.Title>
+                  <Card.Description>{t("Compute and network identifiers for this tagged managed server.")}</Card.Description>
+                </Card.Header>
+                <Card.Content>
+                  <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <DeploymentDetail label={t("VM name")} value={deployment.runtime.vmName ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("VM size")} value={deployment.spec.vmSize} mono />
+                    <DeploymentDetail label={t("Location")} value={deployment.spec.location} mono />
+                    <DeploymentDetail label={t("Resource group")} value={firewall?.resourceGroupName ?? deployment.runtime.resourceGroupName ?? t("Pending")} mono />
+                    <DeploymentDetail
+                      label={t("Public IP")}
+                      value={deployment.runtime.publicIpAddress ?? t("None")}
+                      mono
+                      onCopy={deployment.runtime.publicIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "public", language); } : undefined}
                     />
-                  </Tabs.Panel>
-                ))}
-              </Tabs>
-            </Card.Content>
-          </Card>
-        </div>
-      </ScrollShadow>
+                    <DeploymentDetail
+                      label={t("Private IP")}
+                      value={deployment.runtime.privateIpAddress ?? t("Pending")}
+                      mono
+                      onCopy={deployment.runtime.privateIpAddress ? () => { void copyCloudIpAddress(api, deployment.id, "private", language); } : undefined}
+                    />
+                    <DeploymentDetail label="VNet" value={deployment.runtime.vnetId ?? deployment.spec.vnetId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Subnet")} value={deployment.runtime.subnetId ?? deployment.spec.subnetId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Network security group")} value={nsgId} mono />
+                    <DeploymentDetail label={t("Network interface")} value={deployment.runtime.networkInterfaceId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("OS disk")} value={deployment.runtime.osDiskId ?? t("Pending")} mono />
+                    <DeploymentDetail label={t("Provisioning")} value={deployment.runtime.provisioningState ?? t("Pending")} />
+                  </dl>
+                </Card.Content>
+              </Card>
+
+              <CloudServerOperations
+                active={active && selectedTab === "information"}
+                api={api}
+                deployment={deployment}
+                hasSshCredential={hasSshCredential}
+                onFeedback={onFeedback}
+              />
+            </Tabs.Panel>
+
+            <Tabs.Panel className="space-y-4" id="software">
+              {selectedTab === "software" ? (
+                <ManagedSoftwarePanel
+                  api={api}
+                  credentialId={deployment.credentialId}
+                  deploymentId={deployment.id}
+                  publicIp={deployment.runtime.publicIpAddress}
+                  serverRunning={deployment.status === "running" && deployment.runtime.instanceState === "running"}
+                />
+              ) : null}
+            </Tabs.Panel>
+
+            <Tabs.Panel id="firewall">
+              {selectedTab === "firewall" ? (
+                <Card variant="secondary">
+                  <Card.Header className="flex-col items-stretch gap-4 sm:flex-row sm:items-start">
+                    <div className="min-w-0 flex-1">
+                      <Card.Title>{t("Firewall rules")}</Card.Title>
+                      <Card.Description>{nsgName} · {nsgId}</Card.Description>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
+                      <Tooltip delay={0}>
+                        <Button
+                          aria-label={t("Refresh firewall rules")}
+                          isDisabled={isLoadingRules || pendingMutation !== null}
+                          isIconOnly
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void Promise.allSettled([
+                            loadRules(),
+                            currentEgressIpv4.refresh(),
+                          ])}
+                        >
+                          <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className={isLoadingRules ? "animate-spin" : ""} />
+                        </Button>
+                        <Tooltip.Content>{t("Refresh firewall rules")}</Tooltip.Content>
+                      </Tooltip>
+                      {canAllowCurrentEgressIpv4 && currentEgressCidr ? (
+                        <Button
+                          aria-label={t("Allow current IP {cidr}", { cidr: currentEgressCidr })}
+                          className="text-success"
+                          isDisabled={pendingMutation !== null}
+                          isPending={pendingMutation === "current-ip"}
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void allowCurrentEgressIpv4()}
+                        >
+                          <FontAwesomeIcon aria-hidden icon={faShieldHalved} />
+                          {t("Allow my IP")}
+                        </Button>
+                      ) : null}
+                      <Button
+                        isDisabled={!firewall || isLoadingRules || pendingMutation !== null}
+                        size="sm"
+                        variant="primary"
+                        onPress={openCreateRule}
+                      >
+                        <FontAwesomeIcon aria-hidden icon={faPlus} /> {t("Add rule")}
+                      </Button>
+                    </div>
+                  </Card.Header>
+                  <Card.Content className="space-y-4">
+                    <Tabs
+                      selectedKey={selectedDirection}
+                      variant="secondary"
+                      onSelectionChange={(key) => {
+                        if (key === "ingress" || key === "egress") setSelectedDirection(key);
+                      }}
+                    >
+                      <Tabs.ListContainer className="w-fit max-w-full">
+                        <Tabs.List aria-label={t("Firewall rule direction")} className="w-fit whitespace-nowrap">
+                          <Tabs.Tab className="min-w-28 whitespace-nowrap" id="ingress">
+                            {t("Inbound")} <Chip className="ml-1" size="sm" variant="soft">{ingressRules.length.toLocaleString(language)}</Chip>
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                          <Tabs.Tab className="min-w-28 whitespace-nowrap" id="egress">
+                            {t("Outbound")} <Chip className="ml-1" size="sm" variant="soft">{egressRules.length.toLocaleString(language)}</Chip>
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                        </Tabs.List>
+                      </Tabs.ListContainer>
+                      {(["ingress", "egress"] as const).map((direction) => (
+                        <Tabs.Panel className="pt-4" id={direction} key={direction}>
+                          <AzureFirewallRulesContent
+                            columns={columns}
+                            deploymentId={deployment.id}
+                            direction={direction}
+                            firewall={firewall}
+                            isLoading={isLoadingRules}
+                            isPending={pendingMutation !== null}
+                            rules={direction === "ingress" ? ingressRules : egressRules}
+                            rulesError={rulesError}
+                            onEdit={openEditRule}
+                            onRetry={() => void loadRules()}
+                          />
+                        </Tabs.Panel>
+                      ))}
+                    </Tabs>
+                  </Card.Content>
+                </Card>
+              ) : null}
+            </Tabs.Panel>
+          </div>
+        </ScrollShadow>
+      </Tabs>
 
       <AzureFirewallRuleSheet
         editor={editor}
@@ -4487,18 +4810,18 @@ function AzureInstanceDetails({
           <AlertDialog.Dialog className="sm:max-w-[460px]">
             <AlertDialog.Header>
               <AlertDialog.Icon status="danger"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} className="size-5" /></AlertDialog.Icon>
-              <AlertDialog.Heading>Delete firewall rule?</AlertDialog.Heading>
+              <AlertDialog.Heading>{t("Delete firewall rule?")}</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               <div className="space-y-3 text-sm leading-6 text-muted">
-                <p>{deleteRule ? `${deleteRule.name} will be removed from ${directionLabel(deleteRule.direction).toLowerCase()}.` : "This network security rule will be removed."}</p>
-                <p>This change takes effect immediately in Microsoft Azure.</p>
-                {deleteError ? <InlineMessage tone="danger" title="Rule deletion failed" detail={deleteError} /> : null}
+                <p>{deleteRule ? t("{rule} will be removed from {direction}.", { rule: deleteRule.name, direction: t(deleteRule.direction === "ingress" ? "inbound" : "outbound") }) : t("This network security rule will be removed.")}</p>
+                <p>{t("This change takes effect immediately in Microsoft Azure.")}</p>
+                {deleteError ? <InlineMessage tone="danger" title={t("Rule deletion failed")} detail={deleteError} /> : null}
               </div>
             </AlertDialog.Body>
             <AlertDialog.Footer>
-              <Button isDisabled={pendingMutation === "delete"} variant="tertiary" onPress={() => setDeleteRule(null)}>Cancel</Button>
-              <Button isPending={pendingMutation === "delete"} variant="danger" onPress={() => void removeRule()}>Delete rule</Button>
+              <Button isDisabled={pendingMutation === "delete"} variant="tertiary" onPress={() => setDeleteRule(null)}>{t("Cancel")}</Button>
+              <Button isPending={pendingMutation === "delete"} variant="danger" onPress={() => void removeRule()}>{t("Delete rule")}</Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
         </AlertDialog.Container>
@@ -4530,9 +4853,10 @@ function AzureFirewallRulesContent({
   readonly onEdit: (rule: AzureFirewallRule) => void;
   readonly onRetry: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   if (isLoading && !firewall) {
     return (
-      <div aria-label={`Loading ${directionLabel(direction).toLowerCase()} rules`} className="space-y-2 py-2">
+      <div aria-label={t("Loading {direction} rules", { direction: t(direction === "ingress" ? "Inbound" : "Outbound") })} className="space-y-2 py-2">
         <Skeleton className="h-10 w-full rounded-xl" />
         <Skeleton className="h-12 w-full rounded-xl" />
         <Skeleton className="h-12 w-full rounded-xl" />
@@ -4542,16 +4866,16 @@ function AzureFirewallRulesContent({
   if (rulesError && !firewall) {
     return (
       <div className="space-y-3">
-        <InlineMessage tone="danger" title="Firewall rules unavailable" detail={rulesError} />
-        <Button size="sm" variant="outline" onPress={onRetry}>Try again</Button>
+        <InlineMessage tone="danger" title={t("Firewall rules unavailable")} detail={rulesError} />
+        <Button size="sm" variant="outline" onPress={onRetry}>{t("Try again")}</Button>
       </div>
     );
   }
   return (
     <div className="space-y-3">
-      {rulesError ? <InlineMessage tone="warning" title="Refresh failed" detail={`${rulesError} The last loaded rules remain visible.`} /> : null}
+      {rulesError ? <InlineMessage tone="warning" title={t("Refresh failed")} detail={t("{error} The last loaded rules remain visible.", { error: rulesError })} /> : null}
       <DataGrid
-        aria-label={`${directionLabel(direction)} firewall rules`}
+        aria-label={t("{direction} firewall rules", { direction: t(direction === "ingress" ? "Inbound" : "Outbound") })}
         className="firewall-rules-grid [&_tbody_tr]:cursor-[var(--cursor-interactive)]"
         columns={columns}
         contentClassName="min-w-[1050px]"
@@ -4564,8 +4888,8 @@ function AzureFirewallRulesContent({
         }}
         renderEmptyState={() => (
           <div className="py-8 text-center">
-            <p className="text-sm font-medium">No {directionLabel(direction).toLowerCase()} rules</p>
-            <p className="mt-1 text-xs text-muted">Add a network security rule for the traffic this server needs.</p>
+            <p className="text-sm font-medium">{t(direction === "ingress" ? "No inbound rules" : "No outbound rules")}</p>
+            <p className="mt-1 text-xs text-muted">{t("Add a network security rule for the traffic this server needs.")}</p>
           </div>
         )}
         verticalAlign="top"
@@ -4590,6 +4914,7 @@ function AzureFirewallRuleSheet({
   readonly onClose: () => void;
   readonly onSave: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   const draft = editor?.draft;
   const isEdit = editor?.mode === "edit";
   const publicIngress = Boolean(
@@ -4617,41 +4942,41 @@ function AzureFirewallRuleSheet({
       <Sheet.Backdrop variant="blur">
         <Sheet.Content className="h-full w-full max-w-[540px]">
           <Sheet.Dialog className="h-full">
-            <Sheet.CloseTrigger aria-label="Close firewall rule editor" isDisabled={isPending} />
+            <Sheet.CloseTrigger aria-label={t("Close firewall rule editor")} isDisabled={isPending} />
             <Sheet.Header>
-              <Sheet.Heading>{isEdit ? "Edit firewall rule" : "Add firewall rule"}</Sheet.Heading>
+              <Sheet.Heading>{t(isEdit ? "Edit firewall rule" : "Add firewall rule")}</Sheet.Heading>
               <p className="text-sm leading-6 text-muted">
-                {isEdit ? "Update this Azure network security rule. Its resource name stays fixed." : "Create one rule in the deployment network security group."}
+                {t(isEdit ? "Update this Azure network security rule. Its resource name stays fixed." : "Create one rule in the deployment network security group.")}
               </p>
             </Sheet.Header>
             <Sheet.Body className="min-h-0 space-y-5 overflow-auto">
               {draft ? (
                 <>
-                  {error ? <InlineMessage tone="danger" title="Firewall rule invalid" detail={error} /> : null}
+                  {error ? <InlineMessage tone="danger" title={t("Firewall rule invalid")} detail={localizedTailReason(error, t) ?? error} /> : null}
                   {publicIngress ? (
-                    <InlineMessage tone="warning" title="Public inbound access" detail="This allow rule accepts inbound traffic from the public Internet. Review the source and destination ports before saving." />
+                    <InlineMessage tone="warning" title={t("Public inbound access")} detail={t("This allow rule accepts inbound traffic from the public Internet. Review the source and destination ports before saving.")} />
                   ) : null}
                   <div className="grid gap-4 sm:grid-cols-2">
                     <CloudTextField
-                      description={isEdit ? "Rule names cannot be changed after creation." : "Unique within this network security group."}
+                      description={t(isEdit ? "Rule names cannot be changed after creation." : "Unique within this network security group.")}
                       isDisabled={isEdit || isPending}
-                      label="Name"
+                      label={t("Name")}
                       placeholder="allow-operator-ssh"
                       value={draft.name}
                       onChange={(name) => updateDraft({ ...draft, name })}
                     />
                     <CloudTextField
-                      description="100–4096; lower numbers run first."
+                      description={t("100–4096; lower numbers run first.")}
                       inputMode="numeric"
                       isDisabled={isPending}
-                      label="Priority"
+                      label={t("Priority")}
                       value={draft.priority}
                       onChange={(priority) => updateDraft({ ...draft, priority })}
                     />
                     <CloudNativeSelect
                       isDisabled={isPending}
-                      label="Direction"
-                      options={[{ value: "ingress", label: "Inbound" }, { value: "egress", label: "Outbound" }]}
+                      label={t("Direction")}
+                      options={[{ value: "ingress", label: t("Inbound") }, { value: "egress", label: t("Outbound") }]}
                       value={draft.direction}
                       onChange={(direction) => {
                         if (direction === "ingress" || direction === "egress") updateDraft({ ...draft, direction });
@@ -4659,8 +4984,8 @@ function AzureFirewallRuleSheet({
                     />
                     <CloudNativeSelect
                       isDisabled={isPending}
-                      label="Access"
-                      options={[{ value: "allow", label: "Allow" }, { value: "deny", label: "Deny" }]}
+                      label={t("Access")}
+                      options={[{ value: "allow", label: t("Allow") }, { value: "deny", label: t("Deny") }]}
                       value={draft.access}
                       onChange={(access) => {
                         if (access === "allow" || access === "deny") updateDraft({ ...draft, access });
@@ -4668,9 +4993,9 @@ function AzureFirewallRuleSheet({
                     />
                     <CloudNativeSelect
                       isDisabled={isPending}
-                      label="Protocol"
+                      label={t("Protocol")}
                       options={[
-                        { value: "*", label: "Any" },
+                        { value: "*", label: t("Any") },
                         { value: "tcp", label: "TCP" },
                         { value: "udp", label: "UDP" },
                         { value: "icmp", label: "ICMP" },
@@ -4683,39 +5008,39 @@ function AzureFirewallRuleSheet({
                       }}
                     />
                     <CloudTextArea
-                      description="One port, ordered range, or * per line. Multiple values use Azure augmented-rule semantics."
+                      description={t("One port, ordered range, or * per line. Multiple values use Azure augmented-rule semantics.")}
                       isDisabled={isPending}
-                      label="Source Port Ranges"
+                      label={t("Source Port Ranges")}
                       value={draft.sourcePortRanges}
                       onChange={(sourcePortRanges) => updateDraft({ ...draft, sourcePortRanges })}
                     />
                     <CloudTextArea
-                      description="One CIDR, IP address, *, or Azure service tag per line."
+                      description={t("One CIDR, IP address, *, or Azure service tag per line.")}
                       isDisabled={isPending}
-                      label="Source Address Prefixes"
+                      label={t("Source Address Prefixes")}
                       value={draft.sourceAddressPrefixes}
                       onChange={(sourceAddressPrefixes) => updateDraft({ ...draft, sourceAddressPrefixes })}
                     />
                     <CloudTextArea
-                      description="One port, ordered range, or * per line. Multiple values use Azure augmented-rule semantics."
+                      description={t("One port, ordered range, or * per line. Multiple values use Azure augmented-rule semantics.")}
                       isDisabled={isPending}
-                      label="Destination Port Ranges"
+                      label={t("Destination Port Ranges")}
                       value={draft.destinationPortRanges}
                       onChange={(destinationPortRanges) => updateDraft({ ...draft, destinationPortRanges })}
                     />
                     <CloudTextArea
-                      description="One CIDR, IP address, *, or Azure service tag per line."
+                      description={t("One CIDR, IP address, *, or Azure service tag per line.")}
                       isDisabled={isPending}
-                      label="Destination Address Prefixes"
+                      label={t("Destination Address Prefixes")}
                       value={draft.destinationAddressPrefixes}
                       onChange={(destinationAddressPrefixes) => updateDraft({ ...draft, destinationAddressPrefixes })}
                     />
                   </div>
                   <CloudTextField
-                    description="Optional Azure network security rule description (140 characters maximum)."
+                    description={t("Optional Azure network security rule description (140 characters maximum).")}
                     isDisabled={isPending}
-                    label="Description"
-                    placeholder="Why this access is needed"
+                    label={t("Description")}
+                    placeholder={t("Why this access is needed")}
                     value={draft.description}
                     onChange={(description) => updateDraft({ ...draft, description })}
                   />
@@ -4723,8 +5048,8 @@ function AzureFirewallRuleSheet({
               ) : null}
             </Sheet.Body>
             <Sheet.Footer>
-              <Button isDisabled={isPending} variant="tertiary" onPress={onClose}>Cancel</Button>
-              <Button isPending={isPending} variant="primary" onPress={onSave}>{isEdit ? "Save changes" : "Add rule"}</Button>
+              <Button isDisabled={isPending} variant="tertiary" onPress={onClose}>{t("Cancel")}</Button>
+              <Button isPending={isPending} variant="primary" onPress={onSave}>{t(isEdit ? "Save changes" : "Add rule")}</Button>
             </Sheet.Footer>
           </Sheet.Dialog>
         </Sheet.Content>
@@ -4734,6 +5059,7 @@ function AzureFirewallRuleSheet({
 }
 
 function azureFirewallColumns({
+  language,
   currentEgressAddress,
   deploymentId,
   direction,
@@ -4741,6 +5067,7 @@ function azureFirewallColumns({
   onDelete,
   onEdit,
 }: {
+  readonly language: ReturnType<typeof useApplicationLanguage>;
   readonly currentEgressAddress: string | null;
   readonly deploymentId: string;
   readonly direction: AzureFirewallDirection;
@@ -4748,10 +5075,11 @@ function azureFirewallColumns({
   readonly onDelete: (rule: AzureFirewallRule) => void;
   readonly onEdit: (rule: AzureFirewallRule) => void;
 }): DataGridColumn<AzureFirewallRule>[] {
+  const t = (phrase: Parameters<typeof cloudDeploymentTailText>[1], values?: Readonly<Record<string, string>>) => cloudDeploymentTailText(language, phrase, values);
   return [
     {
       id: "name",
-      header: "Name",
+      header: t("Name"),
       isRowHeader: true,
       minWidth: 190,
       cell: (rule) => (
@@ -4761,20 +5089,20 @@ function azureFirewallColumns({
         >
           <span className="max-w-48 truncate font-mono text-xs" title={rule.name}>{rule.name}</span>
           <div className="flex flex-wrap gap-1">
-            <Chip size="sm" variant="soft">{rule.isDefault ? "Azure default" : azureFirewallRuleProtectionReason(rule, deploymentId) ? "Sliver GUI baseline" : rule.managed ? "Sliver GUI" : "Azure"}</Chip>
+            <Chip size="sm" variant="soft">{rule.isDefault ? t("Azure default") : azureFirewallRuleProtectionReason(rule, deploymentId) ? t("Sliver GUI baseline") : rule.managed ? "Sliver GUI" : "Azure"}</Chip>
             {rule.editUnsupportedReason ? (
-              <Chip color="warning" size="sm" title={rule.editUnsupportedReason} variant="soft">Edit unavailable</Chip>
+              <Chip color="warning" size="sm" title={rule.editUnsupportedReason} variant="soft">{t("Edit unavailable")}</Chip>
             ) : null}
           </div>
         </div>
       ),
     },
-    { id: "priority", header: "Priority", minWidth: 90, accessorKey: "priority" },
-    { id: "access", header: "Access", minWidth: 90, cell: (rule) => titleCase(rule.access) },
-    { id: "protocol", header: "Protocol", minWidth: 90, cell: (rule) => rule.protocol === "*" ? "Any" : rule.protocol.toUpperCase() },
+    { id: "priority", header: t("Priority"), minWidth: 90, accessorKey: "priority" },
+    { id: "access", header: t("Access"), minWidth: 90, cell: (rule) => t(rule.access === "allow" ? "Allow" : "Deny") },
+    { id: "protocol", header: t("Protocol"), minWidth: 90, cell: (rule) => rule.protocol === "*" ? t("Any") : rule.protocol.toUpperCase() },
     {
       id: "source",
-      header: direction === "ingress" ? "Source" : "Source address",
+      header: t(direction === "ingress" ? "Source" : "Source address"),
       minWidth: 170,
       cell: (rule) => (
         <AzureFirewallEndpoint
@@ -4788,7 +5116,7 @@ function azureFirewallColumns({
     },
     {
       id: "destination",
-      header: direction === "egress" ? "Destination" : "Destination address",
+      header: t(direction === "egress" ? "Destination" : "Destination address"),
       minWidth: 190,
       cell: (rule) => (
         <AzureFirewallEndpoint
@@ -4802,7 +5130,7 @@ function azureFirewallColumns({
     },
     {
       id: "actions",
-      header: "Actions",
+      header: t("Actions"),
       align: "end",
       minWidth: 104,
       cell: (rule) => (
@@ -4814,7 +5142,7 @@ function azureFirewallColumns({
         >
           <Tooltip delay={0}>
             <Button
-              aria-label={`Edit firewall rule ${rule.name}`}
+              aria-label={t("Edit firewall rule {name}", { name: rule.name })}
               isDisabled={isPending || Boolean(azureFirewallRuleEditUnsupportedReason(rule, deploymentId))}
               isIconOnly
               size="sm"
@@ -4823,11 +5151,11 @@ function azureFirewallColumns({
             >
               <FontAwesomeIcon aria-hidden icon={faPen} />
             </Button>
-            <Tooltip.Content>{azureFirewallRuleEditUnsupportedReason(rule, deploymentId) ?? "Edit rule"}</Tooltip.Content>
+            <Tooltip.Content>{localizedTailReason(azureFirewallRuleEditUnsupportedReason(rule, deploymentId), t) ?? t("Edit rule")}</Tooltip.Content>
           </Tooltip>
           <Tooltip delay={0}>
             <Button
-              aria-label={`Delete firewall rule ${rule.name}`}
+              aria-label={t("Delete firewall rule {name}", { name: rule.name })}
               isDisabled={isPending || Boolean(azureFirewallRuleProtectionReason(rule, deploymentId))}
               isIconOnly
               size="sm"
@@ -4836,7 +5164,7 @@ function azureFirewallColumns({
             >
               <FontAwesomeIcon aria-hidden icon={faTrash} />
             </Button>
-            <Tooltip.Content>{azureFirewallRuleProtectionReason(rule, deploymentId) ?? "Delete rule"}</Tooltip.Content>
+            <Tooltip.Content>{localizedTailReason(azureFirewallRuleProtectionReason(rule, deploymentId), t) ?? t("Delete rule")}</Tooltip.Content>
           </Tooltip>
         </div>
       ),
@@ -4857,6 +5185,7 @@ function AzureFirewallEndpoint({
   readonly portRanges: readonly string[];
   readonly ruleAccent: FirewallIpv4Accent;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   return (
     <div className="flex min-w-0 flex-col gap-1 font-mono text-xs">
       {addressPrefixes.map((prefix, index) => (
@@ -4867,9 +5196,9 @@ function AzureFirewallEndpoint({
         />
       ))}
       {applicationSecurityGroupIds.map((id, index) => (
-        <span className="max-w-72 truncate" key={`asg-${index}-${id}`} title={id}>ASG · {id}</span>
+        <span className="max-w-72 truncate" key={`asg-${index}-${id}`} title={id}>{t("ASG")} · {id}</span>
       ))}
-      <span className="text-muted">Ports · {portRanges.join(", ")}</span>
+      <span className="text-muted">{t("Ports")} · {portRanges.join(", ")}</span>
     </div>
   );
 }
@@ -4881,12 +5210,13 @@ function FirewallIpv4Cidr({
   readonly accent: FirewallIpv4Accent;
   readonly value: string;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   return (
     <span className="inline-flex w-fit flex-wrap items-center gap-1.5">
       <span>{value}</span>
       {accent ? (
         <Chip color={accent} size="sm" variant="soft">
-          {accent === "danger" ? "Any IPv4" : "Current IP"}
+          {t(accent === "danger" ? "Any IPv4" : "Current IP")}
         </Chip>
       ) : null}
     </span>
@@ -5114,9 +5444,10 @@ function AwsFirewallRulesContent({
   readonly onEdit: (rule: AwsFirewallRule) => void;
   readonly onRetry: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   if (isLoading && !firewall) {
     return (
-      <div aria-label={`Loading ${directionLabel(direction).toLowerCase()} rules`} className="space-y-2 py-2">
+      <div aria-label={t("Loading {direction} rules", { direction: t(direction === "ingress" ? "Inbound" : "Outbound") })} className="space-y-2 py-2">
         <Skeleton className="h-10 w-full rounded-xl" />
         <Skeleton className="h-12 w-full rounded-xl" />
         <Skeleton className="h-12 w-full rounded-xl" />
@@ -5126,16 +5457,16 @@ function AwsFirewallRulesContent({
   if (rulesError && !firewall) {
     return (
       <div className="space-y-3">
-        <InlineMessage tone="danger" title="Firewall rules unavailable" detail={rulesError} />
-        <Button size="sm" variant="outline" onPress={onRetry}>Try again</Button>
+        <InlineMessage tone="danger" title={t("Firewall rules unavailable")} detail={rulesError} />
+        <Button size="sm" variant="outline" onPress={onRetry}>{t("Try again")}</Button>
       </div>
     );
   }
   return (
     <div className="space-y-3">
-      {rulesError ? <InlineMessage tone="warning" title="Refresh failed" detail={`${rulesError} The last loaded rules remain visible.`} /> : null}
+      {rulesError ? <InlineMessage tone="warning" title={t("Refresh failed")} detail={t("{error} The last loaded rules remain visible.", { error: rulesError })} /> : null}
       <DataGrid
-        aria-label={`${directionLabel(direction)} firewall rules`}
+        aria-label={t("{direction} firewall rules", { direction: t(direction === "ingress" ? "Inbound" : "Outbound") })}
         className="firewall-rules-grid [&_tbody_tr]:cursor-[var(--cursor-interactive)]"
         columns={columns}
         contentClassName="min-w-[900px]"
@@ -5148,8 +5479,8 @@ function AwsFirewallRulesContent({
         }}
         renderEmptyState={() => (
           <div className="py-8 text-center">
-            <p className="text-sm font-medium">No {directionLabel(direction).toLowerCase()} rules</p>
-            <p className="mt-1 text-xs text-muted">Add a managed rule to allow the traffic this server needs.</p>
+            <p className="text-sm font-medium">{t(direction === "ingress" ? "No inbound rules" : "No outbound rules")}</p>
+            <p className="mt-1 text-xs text-muted">{t("Add a managed rule to allow the traffic this server needs.")}</p>
           </div>
         )}
         verticalAlign="top"
@@ -5174,6 +5505,7 @@ function AwsFirewallRuleSheet({
   readonly onClose: () => void;
   readonly onSave: () => void;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   const draft = editor?.draft;
   const isEdit = editor?.mode === "edit";
   const selectedPreset = AWS_FIREWALL_PRESETS.find(({ id }) => id === draft?.preset);
@@ -5201,33 +5533,33 @@ function AwsFirewallRuleSheet({
       <Sheet.Backdrop variant="blur">
         <Sheet.Content className="h-full w-full max-w-[500px]">
           <Sheet.Dialog className="h-full">
-            <Sheet.CloseTrigger aria-label="Close firewall rule editor" isDisabled={isPending} />
+            <Sheet.CloseTrigger aria-label={t("Close firewall rule editor")} isDisabled={isPending} />
             <Sheet.Header>
-              <Sheet.Heading>{isEdit ? "Edit firewall rule" : "Add firewall rule"}</Sheet.Heading>
+              <Sheet.Heading>{t(isEdit ? "Edit firewall rule" : "Add firewall rule")}</Sheet.Heading>
               <p className="text-sm leading-6 text-muted">
-                {isEdit
+                {t(isEdit
                   ? "AWS keeps the rule direction and peer kind fixed. Other rule fields can be updated."
-                  : "Create one managed rule in the deployment security group."}
+                  : "Create one managed rule in the deployment security group.")}
               </p>
             </Sheet.Header>
             <Sheet.Body className="min-h-0 space-y-5 overflow-auto">
               {draft ? (
                 <>
-                  {error ? <InlineMessage tone="danger" title="Firewall rule invalid" detail={error} /> : null}
+                  {error ? <InlineMessage tone="danger" title={t("Firewall rule invalid")} detail={localizedTailReason(error, t) ?? error} /> : null}
                   {publicIngress ? (
                     <InlineMessage
                       tone="warning"
-                      title="Public inbound access"
-                      detail={`${draft.peer.trim()} allows this port or protocol from every ${draft.peerType === "ipv4" ? "IPv4" : "IPv6"} address. Review the exposure before saving.`}
+                      title={t("Public inbound access")}
+                      detail={t("{peer} allows this port or protocol from every {version} address. Review the exposure before saving.", { peer: draft.peer.trim(), version: draft.peerType === "ipv4" ? "IPv4" : "IPv6" })}
                     />
                   ) : null}
                   <CloudNativeSelect
-                    description={isEdit ? "Direction cannot be changed after AWS creates a rule." : undefined}
+                    description={isEdit ? t("Direction cannot be changed after AWS creates a rule.") : undefined}
                     isDisabled={isEdit || isPending}
-                    label="Direction"
+                    label={t("Direction")}
                     options={[
-                      { value: "ingress", label: "Inbound" },
-                      { value: "egress", label: "Outbound" },
+                      { value: "ingress", label: t("Inbound") },
+                      { value: "egress", label: t("Outbound") },
                     ]}
                     value={draft.direction}
                     onChange={(direction) => {
@@ -5235,24 +5567,24 @@ function AwsFirewallRuleSheet({
                     }}
                   />
                   <CloudRichSelect
-                    description={selectedPreset?.description}
+                    description={selectedPreset ? t(selectedPreset.description as Parameters<typeof t>[0]) : undefined}
                     isDisabled={isPending}
-                    label="Type"
+                    label={t("Type")}
                     options={AWS_FIREWALL_PRESETS.map((preset) => ({
                       value: preset.id,
-                      label: preset.label,
-                      description: preset.description,
+                      label: t(preset.label as Parameters<typeof t>[0]),
+                      description: t(preset.description as Parameters<typeof t>[0]),
                     }))}
                     value={draft.preset}
                     onChange={(presetId) => updateDraft(applyAwsFirewallPreset(draft, presetId))}
                   />
                   {draft.preset === "custom-protocol" ? (
                     <CloudTextField
-                      description="Use the canonical IP protocol number from 0 to 255."
+                      description={t("Use the canonical IP protocol number from 0 to 255.")}
                       inputMode="numeric"
                       isDisabled={isPending}
-                      label="Protocol number"
-                      placeholder="For example, 50"
+                      label={t("Protocol number")}
+                      placeholder={t("For example, 50")}
                       value={draft.protocol}
                       onChange={(protocol) => updateDraft({ ...draft, protocol })}
                     />
@@ -5260,32 +5592,32 @@ function AwsFirewallRuleSheet({
                   {awsFirewallPresetNeedsPorts(draft.preset) ? (
                     <div className="grid gap-4 sm:grid-cols-2">
                       <CloudTextField
-                        description={awsFirewallPresetUsesIcmp(draft.preset) ? "-1 means every type." : "0–65535"}
+                        description={awsFirewallPresetUsesIcmp(draft.preset) ? t("-1 means every type.") : "0–65535"}
                         inputMode="numeric"
                         isDisabled={isPending}
-                        label={awsFirewallPresetUsesIcmp(draft.preset) ? "ICMP type" : "From port"}
+                        label={t(awsFirewallPresetUsesIcmp(draft.preset) ? "ICMP type" : "From port")}
                         value={draft.fromPort}
                         onChange={(fromPort) => updateDraft({ ...draft, fromPort })}
                       />
                       <CloudTextField
-                        description={awsFirewallPresetUsesIcmp(draft.preset) ? "-1 means every code." : "0–65535"}
+                        description={awsFirewallPresetUsesIcmp(draft.preset) ? t("-1 means every code.") : "0–65535"}
                         inputMode="numeric"
                         isDisabled={isPending}
-                        label={awsFirewallPresetUsesIcmp(draft.preset) ? "ICMP code" : "To port"}
+                        label={t(awsFirewallPresetUsesIcmp(draft.preset) ? "ICMP code" : "To port")}
                         value={draft.toPort}
                         onChange={(toPort) => updateDraft({ ...draft, toPort })}
                       />
                     </div>
                   ) : null}
                   <CloudNativeSelect
-                    description={isEdit ? "Peer type cannot be changed after AWS creates a rule." : undefined}
+                    description={isEdit ? t("Peer type cannot be changed after AWS creates a rule.") : undefined}
                     isDisabled={isEdit || isPending}
-                    label={draft.direction === "ingress" ? "Source type" : "Destination type"}
+                    label={t(draft.direction === "ingress" ? "Source type" : "Destination type")}
                     options={[
                       { value: "ipv4", label: "IPv4 CIDR" },
                       { value: "ipv6", label: "IPv6 CIDR" },
-                      { value: "prefix-list", label: "Prefix list" },
-                      { value: "security-group", label: "Security group" },
+                      { value: "prefix-list", label: t("Prefix list") },
+                      { value: "security-group", label: t("Security group") },
                     ]}
                     value={draft.peerType}
                     onChange={(peerType) => {
@@ -5293,18 +5625,18 @@ function AwsFirewallRuleSheet({
                     }}
                   />
                   <CloudTextField
-                    description={awsFirewallPeerDescription(draft.direction, draft.peerType)}
+                    description={awsFirewallPeerDescription(draft.direction, draft.peerType, t)}
                     isDisabled={isPending}
-                    label={draft.direction === "ingress" ? "Source" : "Destination"}
+                    label={t(draft.direction === "ingress" ? "Source" : "Destination")}
                     placeholder={awsFirewallPeerPlaceholder(draft.peerType)}
                     value={draft.peer}
                     onChange={(peer) => updateDraft({ ...draft, peer })}
                   />
                   <CloudTextField
-                    description="Optional AWS security-group rule description."
+                    description={t("Optional AWS security-group rule description.")}
                     isDisabled={isPending}
-                    label="Description"
-                    placeholder="Why this access is needed"
+                    label={t("Description")}
+                    placeholder={t("Why this access is needed")}
                     value={draft.description}
                     onChange={(description) => updateDraft({ ...draft, description })}
                   />
@@ -5312,8 +5644,8 @@ function AwsFirewallRuleSheet({
               ) : null}
             </Sheet.Body>
             <Sheet.Footer>
-              <Button isDisabled={isPending} variant="tertiary" onPress={onClose}>Cancel</Button>
-              <Button isPending={isPending} variant="primary" onPress={onSave}>{isEdit ? "Save changes" : "Add rule"}</Button>
+              <Button isDisabled={isPending} variant="tertiary" onPress={onClose}>{t("Cancel")}</Button>
+              <Button isPending={isPending} variant="primary" onPress={onSave}>{t(isEdit ? "Save changes" : "Add rule")}</Button>
             </Sheet.Footer>
           </Sheet.Dialog>
         </Sheet.Content>
@@ -5323,22 +5655,25 @@ function AwsFirewallRuleSheet({
 }
 
 function awsFirewallColumns({
+  language,
   currentEgressAddress,
   direction,
   isPending,
   onDelete,
   onEdit,
 }: {
+  readonly language: ReturnType<typeof useApplicationLanguage>;
   readonly currentEgressAddress: string | null;
   readonly direction: AwsFirewallDirection;
   readonly isPending: boolean;
   readonly onDelete: (rule: AwsFirewallRule) => void;
   readonly onEdit: (rule: AwsFirewallRule) => void;
 }): DataGridColumn<AwsFirewallRule>[] {
+  const t = (phrase: Parameters<typeof cloudDeploymentTailText>[1], values?: Readonly<Record<string, string>>) => cloudDeploymentTailText(language, phrase, values);
   return [
     {
       id: "id",
-      header: "Rule ID",
+      header: t("Rule ID"),
       isRowHeader: true,
       minWidth: 180,
       cell: (rule) => (
@@ -5353,31 +5688,31 @@ function awsFirewallColumns({
     },
     {
       id: "peerType",
-      header: direction === "ingress" ? "IP version / source type" : "IP version / destination type",
+      header: t(direction === "ingress" ? "IP version / source type" : "IP version / destination type"),
       minWidth: 155,
-      cell: (rule) => awsFirewallPeerTypeLabel(rule.peerType),
+      cell: (rule) => awsFirewallPeerTypeLabel(rule.peerType, t),
     },
     {
       id: "type",
-      header: "Type",
+      header: t("Type"),
       minWidth: 130,
-      cell: ruleTypeLabel,
+      cell: (rule) => ruleTypeLabel(rule, t),
     },
     {
       id: "protocol",
-      header: "Protocol",
+      header: t("Protocol"),
       minWidth: 100,
-      cell: (rule) => awsFirewallProtocolLabel(rule.protocol),
+      cell: (rule) => awsFirewallProtocolLabel(rule.protocol, t),
     },
     {
       id: "ports",
-      header: "Port range",
+      header: t("Port range"),
       minWidth: 120,
-      cell: awsFirewallPortRange,
+      cell: (rule) => awsFirewallPortRange(rule, t),
     },
     {
       id: "peer",
-      header: direction === "ingress" ? "Source" : "Destination",
+      header: t(direction === "ingress" ? "Source" : "Destination"),
       minWidth: 180,
       cellClassName: "font-mono text-xs",
       cell: (rule) => (
@@ -5393,7 +5728,7 @@ function awsFirewallColumns({
     },
     {
       id: "actions",
-      header: "Actions",
+      header: t("Actions"),
       align: "end",
       minWidth: 104,
       cell: (rule) => (
@@ -5405,7 +5740,7 @@ function awsFirewallColumns({
         >
           <Tooltip delay={0}>
             <Button
-              aria-label={`Edit firewall rule ${rule.id}`}
+              aria-label={t("Edit firewall rule {name}", { name: rule.id })}
               isDisabled={isPending}
               isIconOnly
               size="sm"
@@ -5414,11 +5749,11 @@ function awsFirewallColumns({
             >
               <FontAwesomeIcon aria-hidden icon={faPen} />
             </Button>
-            <Tooltip.Content>Edit rule</Tooltip.Content>
+            <Tooltip.Content>{t("Edit rule")}</Tooltip.Content>
           </Tooltip>
           <Tooltip delay={0}>
             <Button
-              aria-label={`Delete firewall rule ${rule.id}`}
+              aria-label={t("Delete firewall rule {name}", { name: rule.id })}
               isDisabled={isPending}
               isIconOnly
               size="sm"
@@ -5427,7 +5762,7 @@ function awsFirewallColumns({
             >
               <FontAwesomeIcon aria-hidden icon={faTrash} />
             </Button>
-            <Tooltip.Content>Delete rule</Tooltip.Content>
+            <Tooltip.Content>{t("Delete rule")}</Tooltip.Content>
           </Tooltip>
         </div>
       ),
@@ -5579,45 +5914,56 @@ function isAwsFirewallPeerType(value: string): value is AwsFirewallPeerType {
   return value === "ipv4" || value === "ipv6" || value === "prefix-list" || value === "security-group";
 }
 
-function directionLabel(direction: AwsFirewallDirection): string {
-  return direction === "ingress" ? "Inbound" : "Outbound";
+type CloudTailText = ReturnType<typeof useCloudDeploymentTailText>;
+const englishCloudTailText: CloudTailText = (phrase, values) => cloudDeploymentTailText("en", phrase, values);
+
+function localizedTailReason(reason: string | null | undefined, t: CloudTailText): string | null {
+  if (!reason) return null;
+  if (isCloudDeploymentTailPhrase(reason)) return t(reason);
+  const peer = /^Enter a valid (IPv4|IPv6|Prefix list|Security group) value\.$/u.exec(reason);
+  if (peer) return t("Enter a valid {type} value.", { type: t(peer[1] as CloudDeploymentTailPhrase) });
+  return reason;
 }
 
-function awsFirewallPeerTypeLabel(peerType: AwsFirewallPeerType): string {
+function awsFirewallPeerTypeLabel(peerType: AwsFirewallPeerType, t: CloudTailText = englishCloudTailText): string {
   const labels: Record<AwsFirewallPeerType, string> = {
     ipv4: "IPv4",
     ipv6: "IPv6",
     "prefix-list": "Prefix list",
     "security-group": "Security group",
   };
-  return labels[peerType];
+  const label = labels[peerType];
+  return isCloudDeploymentTailPhrase(label) ? t(label) : label;
 }
 
-function awsFirewallProtocolLabel(protocol: string): string {
-  if (protocol === "-1") return "All";
+function awsFirewallProtocolLabel(protocol: string, t: CloudTailText = englishCloudTailText): string {
+  if (protocol === "-1") return t("All");
   if (protocol === "icmpv6") return "ICMPv6";
   return protocol.toUpperCase();
 }
 
-function awsFirewallPortRange(rule: AwsFirewallRuleSpec): string {
-  if (rule.fromPort === null || rule.toPort === null) return "All";
+function awsFirewallPortRange(rule: AwsFirewallRuleSpec, t: CloudTailText = englishCloudTailText): string {
+  if (rule.fromPort === null || rule.toPort === null) return t("All");
   if (rule.protocol === "icmp" || rule.protocol === "icmpv6") {
-    return rule.fromPort === -1 ? "All types / codes" : `Type ${rule.fromPort} / code ${rule.toPort}`;
+    return rule.fromPort === -1 ? t("All types / codes") : t("Type {type} / code {code}", { type: String(rule.fromPort), code: String(rule.toPort) });
   }
   return rule.fromPort === rule.toPort ? String(rule.fromPort) : `${rule.fromPort}–${rule.toPort}`;
 }
 
-function ruleTypeLabel(rule: AwsFirewallRuleSpec): string {
+function ruleTypeLabel(rule: AwsFirewallRuleSpec, t: CloudTailText = englishCloudTailText): string {
   const presetId = awsFirewallPresetForRule(rule);
-  return AWS_FIREWALL_PRESETS.find(({ id }) => id === presetId)?.label ?? "Custom";
+  const label = AWS_FIREWALL_PRESETS.find(({ id }) => id === presetId)?.label ?? "Custom";
+  return isCloudDeploymentTailPhrase(label) ? t(label) : label;
 }
 
 function awsFirewallPeerDescription(
   direction: AwsFirewallDirection,
   peerType: AwsFirewallPeerType,
+  t: CloudTailText = englishCloudTailText,
 ): string {
-  const side = direction === "ingress" ? "traffic may come from" : "traffic may go to";
-  return `${awsFirewallPeerTypeLabel(peerType)} ${side}. Public /0 CIDRs are allowed but highlighted before saving.`;
+  return t(direction === "ingress"
+    ? "{type} traffic may come from. Public /0 CIDRs are allowed but highlighted before saving."
+    : "{type} traffic may go to. Public /0 CIDRs are allowed but highlighted before saving.", { type: awsFirewallPeerTypeLabel(peerType, t) });
 }
 
 function awsFirewallPeerPlaceholder(peerType: AwsFirewallPeerType): string {
@@ -5641,24 +5987,25 @@ function CredentialsPanel({
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onRefresh: () => Promise<void>;
 }): React.JSX.Element {
+  const t = useCloudCredentialText();
   const [showForm, setShowForm] = useState(snapshot.credentials.length === 0);
 
   return (
     <div className="space-y-6">
       <section className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-lg font-semibold">Provider Credentials</h2>
+          <h2 className="text-lg font-semibold">{t("Provider Credentials")}</h2>
           <p className="mt-1 max-w-3xl text-sm text-muted">
-            Secrets never return to this window after saving. Existing SSH keys use a native picker and short-lived token; generated keys stay in the main process.
+            {t("Secrets never return to this window after saving. Existing SSH keys use a native picker and short-lived token; generated keys stay in the main process.")}
           </p>
         </div>
         <Button variant={showForm ? "tertiary" : "primary"} onPress={() => setShowForm((value) => !value)}>
-          {showForm ? "Close Form" : "Add Credential"}
+          {t(showForm ? "Close Form" : "Add Credential")}
         </Button>
       </section>
 
       {!snapshot.secureCredentialStorage ? (
-        <InlineMessage tone="warning" title="Session-only storage" detail="OS-backed encryption is unavailable, so newly added secrets remain in memory and must be added again after restart." />
+        <InlineMessage tone="warning" title={t("Session-only storage")} detail={t("OS-backed encryption is unavailable, so newly added secrets remain in memory and must be added again after restart.")} />
       ) : null}
 
       {showForm ? (
@@ -5669,7 +6016,7 @@ function CredentialsPanel({
           onCancel={() => setShowForm(false)}
           onCreated={async (label) => {
             setShowForm(false);
-            onFeedback({ tone: "success", title: "Credential saved", detail: `${label} is ready for connection testing and deployments.` });
+            onFeedback({ tone: "success", title: t("Credential saved"), detail: t("{label} is ready for connection testing and deployments.", { label }) });
             await onRefresh();
           }}
         />
@@ -5679,10 +6026,10 @@ function CredentialsPanel({
         <EmptyState className="min-h-72 rounded-2xl bg-surface-secondary">
           <EmptyState.Header>
             <EmptyState.Media variant="icon"><FontAwesomeIcon aria-hidden icon={faKey} className="size-5 text-accent" /></EmptyState.Media>
-            <EmptyState.Title>No Provider Credentials</EmptyState.Title>
-            <EmptyState.Description>Add an AWS or Azure credential to start deploying.</EmptyState.Description>
+            <EmptyState.Title>{t("No Provider Credentials")}</EmptyState.Title>
+            <EmptyState.Description>{t("Add an AWS or Azure credential to start deploying.")}</EmptyState.Description>
           </EmptyState.Header>
-          <EmptyState.Content><Button onPress={() => setShowForm(true)}>Add Credential</Button></EmptyState.Content>
+          <EmptyState.Content><Button onPress={() => setShowForm(true)}>{t("Add Credential")}</Button></EmptyState.Content>
         </EmptyState>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -5708,6 +6055,8 @@ function CredentialForm({
   readonly onCancel: () => void;
   readonly onCreated: (label: string) => Promise<void>;
 }): React.JSX.Element {
+  const t = useCloudCredentialText();
+  const language = useApplicationLanguage();
   const initialAwsProfile = preferredAwsProfile(awsProfiles);
   const [provider, setProvider] = useState<CloudProvider>("aws");
   const [awsAuthentication, setAwsAuthentication] = useState<"" | "login" | "profile" | "access-keys">(
@@ -6053,18 +6402,18 @@ function CredentialForm({
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Add Provider Credential</Card.Title>
-        <Card.Description>Connect a cloud account and choose how to authenticate.</Card.Description>
+        <Card.Title>{t("Add Provider Credential")}</Card.Title>
+        <Card.Description>{t("Connect a cloud account and choose how to authenticate.")}</Card.Description>
       </Card.Header>
       <Card.Content className="space-y-5">
-        {error ? <InlineMessage tone="danger" title="Credential not saved" detail={error} /> : null}
+        {error ? <InlineMessage tone="danger" title={t("Credential not saved")} detail={localizedCredentialReason(error, t)} /> : null}
         {provider === "aws" && awsAuthentication === "login" && (awsConsoleSession.isOpening || awsConsoleSession.isReady || awsConsoleSession.error) ? (
           <div className="space-y-3">
             <AwsConsoleSessionInstructions controller={awsConsoleSession} />
             <div className="flex flex-wrap gap-2">
-              {awsConsoleSession.isReady ? <Button variant="primary" onPress={() => void save()}>Continue to Authorization</Button> : null}
+              {awsConsoleSession.isReady ? <Button variant="primary" onPress={() => void save()}>{t("Continue to Authorization")}</Button> : null}
               {awsConsoleSession.isOpening || awsConsoleSession.isReady ? (
-                <Button variant="tertiary" onPress={awsConsoleSession.reset}>Cancel AWS Login</Button>
+                <Button variant="tertiary" onPress={awsConsoleSession.reset}>{t("Cancel AWS Login")}</Button>
               ) : null}
             </div>
           </div>
@@ -6072,10 +6421,10 @@ function CredentialForm({
         {isSaving && loginPending.current ? (
           <div role="status" className="space-y-2 text-sm text-muted">
             <AwsLoginStatus phase={awsLoginProgress.phase} />
-            <p>This window will save the credential when sign-in finishes.</p>
+            <p>{t("This window will save the credential when sign-in finishes.")}</p>
             {awsLoginProgress.phase === "waiting-for-authorization" ? <AwsLoginRecoveryDetails controller={awsLoginLink} /> : null}
             <div className="flex flex-wrap gap-2 pt-2 text-foreground">
-              <Button isPending={isCancellingLogin} variant="tertiary" onPress={() => void cancelLogin()}>Cancel AWS Login</Button>
+              <Button isPending={isCancellingLogin} variant="tertiary" onPress={() => void cancelLogin()}>{t("Cancel AWS Login")}</Button>
               <Button
                 isDisabled={isCancellingLogin || awsLoginProgress.phase !== "waiting-for-authorization"}
                 isPending={awsLoginLink.isCopying}
@@ -6084,20 +6433,20 @@ function CredentialForm({
                   if (loginPending.current && !isCancellingLogin && awsLoginProgress.phase === "waiting-for-authorization") void awsLoginLink.copy();
                 }}
               >
-                Copy Sign-in Link
+                {t("Copy Sign-in Link")}
               </Button>
-              <Button isDisabled={isCancellingLogin} variant="outline" onPress={() => void cancelLogin("restart")}>Start Over</Button>
-              <Button isDisabled={isCancellingLogin} variant="tertiary" onPress={() => void cancelLogin("choose")}>Choose Another Method</Button>
+              <Button isDisabled={isCancellingLogin} variant="outline" onPress={() => void cancelLogin("restart")}>{t("Start Over")}</Button>
+              <Button isDisabled={isCancellingLogin} variant="tertiary" onPress={() => void cancelLogin("choose")}>{t("Choose Another Method")}</Button>
             </div>
           </div>
         ) : null}
         {isAzureLoginPending ? (
-          <p role="status" className="text-sm text-muted">Complete Azure Login in your browser, then return here to choose a subscription.</p>
+          <p role="status" className="text-sm text-muted">{t("Complete Azure Login in your browser, then return here to choose a subscription.")}</p>
         ) : null}
         <fieldset className="space-y-5" disabled={isSaving || isCancellingLogin || isAzureLoginPending || isCancellingAzureLogin}>
         <div className="grid gap-4 md:grid-cols-2">
           <CloudNativeSelect
-            label="Provider"
+            label={t("Provider")}
             value={provider}
             options={[{ value: "aws", label: "AWS" }, { value: "azure", label: "Microsoft Azure" }]}
             onChange={(value) => {
@@ -6121,18 +6470,18 @@ function CredentialForm({
               }
             }}
           />
-          <CloudTextField label="Label" placeholder={provider === "aws" ? "Production AWS" : "Production Azure"} value={label} onChange={setLabel} />
-          <CloudTextField label="SSH Username" placeholder={provider === "aws" ? "ubuntu" : "azureuser"} value={sshUsername} onChange={setSshUsername} />
+          <CloudTextField label={t("Label")} placeholder={t(provider === "aws" ? "Production AWS" : "Production Azure")} value={label} onChange={setLabel} />
+          <CloudTextField label={t("SSH Username")} placeholder={provider === "aws" ? "ubuntu" : "azureuser"} value={sshUsername} onChange={setSshUsername} />
           <div className="flex min-h-16 items-end gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">SSH Private Key <span className="font-normal text-muted">(optional)</span></p>
+              <p className="text-sm font-medium">{t("SSH Private Key")} <span className="font-normal text-muted">{t("(optional)")}</span></p>
               <p aria-live="polite" className="mt-1 text-xs leading-5 text-muted">
-                {keySelection?.fileName ?? "No key selected — a new Ed25519 key will be generated automatically."}
+                {keySelection?.fileName ?? t("No key selected — a new Ed25519 key will be generated automatically.")}
               </p>
             </div>
             {keySelection ? (
               <Button
-                aria-label="Use an automatically generated SSH key"
+                aria-label={t("Use an automatically generated SSH key")}
                 size="sm"
                 variant="tertiary"
                 onPress={() => {
@@ -6141,10 +6490,10 @@ function CredentialForm({
                   setError(null);
                 }}
               >
-                Use Generated Key
+                {t("Use Generated Key")}
               </Button>
             ) : null}
-            <Button isPending={isPicking} size="sm" variant="outline" onPress={() => void pickKey()}>{keySelection ? "Choose Again" : "Choose Key"}</Button>
+            <Button isPending={isPicking} size="sm" variant="outline" onPress={() => void pickKey()}>{t(keySelection ? "Choose Again" : "Choose Key")}</Button>
           </div>
         </div>
 
@@ -6152,19 +6501,19 @@ function CredentialForm({
           <div className="grid gap-4 md:grid-cols-2">
             <CloudNativeSelect
               description={awsAuthentication === "profile"
-                ? "Resolve credentials from the selected local AWS CLI profile at use time."
+                ? t("Resolve credentials from the selected local AWS CLI profile at use time.")
                 : awsAuthentication === "login"
-                  ? "Sign in with your AWS console account in your browser. No AWS CLI required."
+                  ? t("Sign in with your AWS console account in your browser. No AWS CLI required.")
                   : awsAuthentication === "access-keys"
-                    ? "Store access keys in Cloud Deployment's encrypted credential vault."
-                    : "Choose the sign-in method your AWS identity uses."}
-              label="AWS Authentication"
+                    ? t("Store access keys in Cloud Deployment's encrypted credential vault.")
+                    : t("Choose the sign-in method your AWS identity uses.")}
+              label={t("AWS Authentication")}
               value={awsAuthentication}
-              placeholder="Choose an authentication method"
+              placeholder={t("Choose an authentication method")}
               options={[
-                { value: "login", label: "AWS Login" },
-                ...(awsProfiles.length > 0 ? [{ value: "profile", label: "AWS CLI Profile" }] : []),
-                { value: "access-keys", label: "Access Keys" },
+                { value: "login", label: t("AWS Login") },
+                ...(awsProfiles.length > 0 ? [{ value: "profile", label: t("AWS CLI Profile") }] : []),
+                { value: "access-keys", label: t("Access Keys") },
               ]}
               onChange={(value) => {
                 if (value !== "" && value !== "login" && value !== "profile" && value !== "access-keys") return;
@@ -6184,14 +6533,14 @@ function CredentialForm({
             />
             {awsAuthentication === "profile" ? (
               <CloudNativeSelect
-                description="Only the profile name is stored; AWS credential values remain in the shared AWS files."
-                label="AWS CLI Profile"
+                description={t("Only the profile name is stored; AWS credential values remain in the shared AWS files.")}
+                label={t("AWS CLI Profile")}
                 value={awsProfileName}
                 options={awsProfiles.map((profile) => ({
                   value: profile.name,
                   label: profile.region ? `${profile.name} · ${profile.region}` : profile.name,
                 }))}
-                placeholder="Choose a local profile"
+                placeholder={t("Choose a local profile")}
                 onChange={(value) => {
                   setAwsProfileName(value);
                   const profile = awsProfiles.find(({ name }) => name === value);
@@ -6200,30 +6549,30 @@ function CredentialForm({
                 }}
               />
             ) : null}
-            <CloudTextField label="Default Region" placeholder="us-east-1" value={defaultRegion} onChange={setDefaultRegion} />
+            <CloudTextField label={t("Default Region")} placeholder="us-east-1" value={defaultRegion} onChange={setDefaultRegion} />
             {awsAuthentication === "access-keys" ? (
               <>
-                <CloudTextField autoComplete="off" label="Access Key ID" placeholder="AKIA…" type="password" value={accessKeyId} onChange={setAccessKeyId} />
-                <CloudTextField autoComplete="new-password" label="Secret Access Key" type="password" value={secretAccessKey} onChange={setSecretAccessKey} />
-                <CloudTextField autoComplete="new-password" description="Optional for temporary STS credentials." label="Session Token" type="password" value={sessionToken} onChange={setSessionToken} />
+                <CloudTextField autoComplete="off" label={t("Access Key ID")} placeholder="AKIA…" type="password" value={accessKeyId} onChange={setAccessKeyId} />
+                <CloudTextField autoComplete="new-password" label={t("Secret Access Key")} type="password" value={secretAccessKey} onChange={setSecretAccessKey} />
+                <CloudTextField autoComplete="new-password" description={t("Optional for temporary STS credentials.")} label={t("Session Token")} type="password" value={sessionToken} onChange={setSessionToken} />
               </>
             ) : awsAuthentication === "profile" ? (
               <p className="text-sm leading-6 text-muted md:col-span-2">
-                {awsProfileRenewalGuidance(awsProfiles.find(({ name }) => name === awsProfileName)?.authentication)}
+                {awsProfileRenewalGuidance(awsProfiles.find(({ name }) => name === awsProfileName)?.authentication, language)}
               </p>
             ) : awsAuthentication === "login" ? (
               <div className="space-y-2 text-sm leading-6 text-muted md:col-span-2">
-                <p>For IAM users and supported federated console identities. IAM users and roles need SignInLocalDevelopmentAccess permission. Your AWS password stays with AWS.</p>
-                <p>Sign in to the intended AWS account in your browser first, then return here and continue to app authorization. IAM Identity Center (SSO) uses an AWS CLI profile.</p>
+                <p>{t("For IAM users and supported federated console identities. IAM users and roles need SignInLocalDevelopmentAccess permission. Your AWS password stays with AWS.")}</p>
+                <p>{t("Sign in to the intended AWS account in your browser first, then return here and continue to app authorization. IAM Identity Center (SSO) uses an AWS CLI profile.")}</p>
               </div>
             ) : null}
             {awsProfileDiscoveryError ? (
               <div className="md:col-span-2">
-                <InlineMessage tone="warning" title="AWS profiles unavailable" detail={awsProfileDiscoveryError} />
+                <InlineMessage tone="warning" title={t("AWS profiles unavailable")} detail={awsProfileDiscoveryError} />
               </div>
             ) : awsProfiles.length === 0 ? (
               <div className="md:col-span-2">
-                <InlineMessage tone="info" title="No local AWS profiles found" detail="For IAM Identity Center (SSO), configure and sign in to an AWS CLI profile, then reopen this form. For a console identity, choose AWS Login; otherwise use access keys." />
+                <InlineMessage tone="info" title={t("No local AWS profiles found")} detail={t("For IAM Identity Center (SSO), configure and sign in to an AWS CLI profile, then reopen this form. For a console identity, choose AWS Login; otherwise use access keys.")} />
               </div>
             ) : null}
           </div>
@@ -6231,11 +6580,11 @@ function CredentialForm({
           <div className="grid gap-4 md:grid-cols-2">
             <CloudNativeSelect
               description={azureAuthentication === "login"
-                ? "Sign in with Microsoft in your browser. No Azure CLI required."
-                : "Use the selected account from your local Azure CLI."}
-              label="Azure Authentication"
+                ? t("Sign in with Microsoft in your browser. No Azure CLI required.")
+                : t("Use the selected account from your local Azure CLI.")}
+              label={t("Azure Authentication")}
               value={azureAuthentication}
-              options={[{ value: "login", label: "Azure Login" }, { value: "cli", label: "Azure CLI" }]}
+              options={[{ value: "login", label: t("Azure Login") }, { value: "cli", label: t("Azure CLI") }]}
               onChange={(value) => {
                 if (value !== "login" && value !== "cli") return;
                 azureModeChosen.current = true;
@@ -6247,8 +6596,8 @@ function CredentialForm({
             {azureAuthentication === "login" ? (
               <>
                 <CloudTextField
-                  description="Optional. Leave blank to use your current directory."
-                  label="Directory (Tenant) ID"
+                  description={t("Optional. Leave blank to use your current directory.")}
+                  label={t("Directory (Tenant) ID")}
                   value={azureLoginTenantId}
                   onChange={(value) => {
                     void discardAzureLogin();
@@ -6256,8 +6605,8 @@ function CredentialForm({
                   }}
                 />
                 <CloudTextField
-                  description="Optional. Use your organization's application ID if required."
-                  label="Application (Client) ID"
+                  description={t("Optional. Use your organization's application ID if required.")}
+                  label={t("Application (Client) ID")}
                   value={azureLoginClientId}
                   onChange={(value) => {
                     void discardAzureLogin();
@@ -6266,26 +6615,26 @@ function CredentialForm({
                 />
                 <div className="flex flex-col items-start justify-end gap-2">
                   <p className="text-sm text-muted">
-                    {azureLoginSession ? "Signed in. Choose a subscription, then save this credential." : "Sign in to discover subscriptions in your Azure directory."}
+                    {t(azureLoginSession ? "Signed in. Choose a subscription, then save this credential." : "Sign in to discover subscriptions in your Azure directory.")}
                   </p>
                   <Button variant="outline" onPress={() => void beginAzureLogin()}>
-                    {azureLoginSession ? "Sign In Again" : "Sign In to Azure"}
+                    {t(azureLoginSession ? "Sign In Again" : "Sign In to Azure")}
                   </Button>
                 </div>
               </>
             ) : null}
             <CloudNativeSelect
               description={azureAuthentication === "login"
-                ? "Choose a subscription from your signed-in directory."
-                : "Only the selected subscription and tenant IDs are stored. Access tokens remain in the local Azure CLI cache."}
+                ? t("Choose a subscription from your signed-in directory.")
+                : t("Only the selected subscription and tenant IDs are stored. Access tokens remain in the local Azure CLI cache.")}
               isDisabled={(azureAuthentication === "cli" && isDiscoveringAzure) || selectedAzureAccounts.length === 0}
-              label={azureAuthentication === "login" ? "Azure Subscription" : "Azure CLI Subscription"}
+              label={t(azureAuthentication === "login" ? "Azure Subscription" : "Azure CLI Subscription")}
               value={azureSubscriptionId}
               options={selectedAzureAccounts.map((account) => ({
                 value: account.subscriptionId,
                 label: `${account.name} · ${account.subscriptionId} · ${account.cloudName}`,
               }))}
-              placeholder={azureAuthentication === "cli" && isDiscoveringAzure ? "Discovering Azure CLI accounts…" : "Choose a subscription"}
+              placeholder={t(azureAuthentication === "cli" && isDiscoveringAzure ? "Discovering Azure CLI accounts…" : "Choose a subscription")}
               onChange={(subscriptionId) => {
                 const account = selectedAzureAccounts.find((candidate) => candidate.subscriptionId === subscriptionId);
                 setAzureSubscriptionId(subscriptionId);
@@ -6294,56 +6643,66 @@ function CredentialForm({
               }}
             />
             <CloudTextField
-              description="Directory associated with the selected subscription."
+              description={t("Directory associated with the selected subscription.")}
               isReadOnly
-              label="Tenant ID"
+              label={t("Tenant ID")}
               value={azureTenantId}
               onChange={() => undefined}
             />
             <CloudTextField
-              description="Azure region used for new managed resources."
-              label="Default Location"
+              description={t("Azure region used for new managed resources.")}
+              label={t("Default Location")}
               placeholder="eastus"
               value={defaultLocation}
               onChange={setDefaultLocation}
             />
             {azureAuthentication === "cli" ? (
-              <p className="self-end text-sm leading-6 text-muted">Existing Azure CLI credentials are reused. Choose Azure Login to sign in through the app.</p>
+              <p className="self-end text-sm leading-6 text-muted">{t("Existing Azure CLI credentials are reused. Choose Azure Login to sign in through the app.")}</p>
             ) : null}
             {azureAuthentication === "cli" && azureDiscoveryError ? (
               <div className="md:col-span-2">
-                <InlineMessage tone="warning" title="Azure CLI accounts unavailable" detail={azureDiscoveryError} />
+                <InlineMessage tone="warning" title={t("Azure CLI accounts unavailable")} detail={azureDiscoveryError} />
               </div>
             ) : azureAuthentication === "cli" && !isDiscoveringAzure && azureAccounts.length === 0 ? (
               <div className="md:col-span-2">
-                <InlineMessage tone="info" title="No Azure CLI subscriptions found" detail="Choose Azure Login to sign in through the app, or run az login and reopen this form." />
+                <InlineMessage tone="info" title={t("No Azure CLI subscriptions found")} detail={t("Choose Azure Login to sign in through the app, or run az login and reopen this form.")} />
               </div>
             ) : null}
           </div>
         )}
 
         {keySelection ? (
-          <CloudTextField autoComplete="new-password" description="Optional. Used once to unlock the selected key." label="SSH Key Passphrase" type="password" value={sshPassphrase} onChange={setSshPassphrase} />
+          <CloudTextField autoComplete="new-password" description={t("Optional. Used once to unlock the selected key.")} label={t("SSH Key Passphrase")} type="password" value={sshPassphrase} onChange={setSshPassphrase} />
         ) : null}
         </fieldset>
       </Card.Content>
       <Card.Footer className="flex flex-wrap justify-end gap-2">
         {isAzureLoginPending || isCancellingAzureLogin ? (
-          <Button isPending={isCancellingAzureLogin} variant="tertiary" onPress={() => void discardAzureLogin()}>Cancel Azure Login</Button>
+          <Button isPending={isCancellingAzureLogin} variant="tertiary" onPress={() => void discardAzureLogin()}>{t("Cancel Azure Login")}</Button>
         ) : !(isSaving && loginPending.current) ? (
-          <Button isDisabled={isSaving} variant="tertiary" onPress={onCancel}>Cancel</Button>
+          <Button isDisabled={isSaving} variant="tertiary" onPress={onCancel}>{t("Cancel")}</Button>
         ) : null}
         {!(provider === "aws" && awsAuthentication === "login" && (awsConsoleSession.isOpening || awsConsoleSession.isReady || isSaving)) ? (
           <Button isDisabled={isCancellingLogin || isAzureLoginPending || isCancellingAzureLogin || (provider === "aws" && !awsAuthentication) || (provider === "azure" && azureAuthentication === "login" && !azureLoginSession)} isPending={isSaving} variant="primary" onPress={() => {
             if (provider === "aws" && awsAuthentication === "login") void beginConsoleSignIn();
             else void save();
           }}>
-            {provider === "aws" && awsAuthentication === "login" ? "Sign In to AWS Console" : "Save Credential"}
+            {t(provider === "aws" && awsAuthentication === "login" ? "Sign In to AWS Console" : "Save Credential")}
           </Button>
         ) : null}
       </Card.Footer>
     </Card>
   );
+}
+
+function localizedCredentialReason(reason: string, t: ReturnType<typeof useCloudCredentialText>): string {
+  if (isCloudCredentialPhrase(reason)) return t(reason);
+  const loginAction = /^(AWS Login|Azure Login) could not be (completed|cancelled)\.$/u.exec(reason);
+  if (loginAction) {
+    const phrase = `${loginAction[1]} could not be ${loginAction[2]}.`;
+    if (isCloudCredentialPhrase(phrase)) return t(phrase);
+  }
+  return reason;
 }
 
 function CredentialCard({
@@ -6357,6 +6716,8 @@ function CredentialCard({
   readonly onFeedback: (feedback: Feedback) => void;
   readonly onRefresh: () => Promise<void>;
 }): React.JSX.Element {
+  const t = useCloudCredentialText();
+  const language = useApplicationLanguage();
   const [pending, setPending] = useState<"test" | "delete" | "login" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [testResult, setTestResult] = useState<CloudCredentialTestResult | null>(null);
@@ -6379,14 +6740,14 @@ function CredentialCard({
       const result = await api.testCredential({ credentialId: credential.id });
       if (!result.ok || !result.value) {
         setTestResult(null);
-        onFeedback({ tone: "danger", title: "Connection test failed", detail: result.error ?? "The provider rejected the credential." });
+        onFeedback({ tone: "danger", title: t("Connection test failed"), detail: result.error ?? t("The provider rejected the credential.") });
         return;
       }
       setTestResult(result.value);
-      onFeedback(permissionTestFeedback(result.value));
+      onFeedback(permissionTestFeedback(result.value, language));
     } catch (error) {
       setTestResult(null);
-      onFeedback({ tone: "danger", title: "Connection test failed", detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: t("Connection test failed"), detail: errorMessage(error) });
     } finally {
       setPending(null);
     }
@@ -6397,14 +6758,14 @@ function CredentialCard({
     try {
       const result = await api.deleteCredential({ credentialId: credential.id });
       if (!result.ok) {
-        onFeedback({ tone: "danger", title: "Credential not deleted", detail: result.error ?? "The credential may still be used by a deployment." });
+        onFeedback({ tone: "danger", title: t("Credential not deleted"), detail: result.error ?? t("The credential may still be used by a deployment.") });
         return;
       }
       setConfirmDelete(false);
-      onFeedback({ tone: "success", title: "Credential deleted", detail: `${credential.label} was removed from Cloud Deployment.` });
+      onFeedback({ tone: "success", title: t("Credential deleted"), detail: t("{label} was removed from Cloud Deployment.", { label: credential.label }) });
       await onRefresh();
     } catch (error) {
-      onFeedback({ tone: "danger", title: "Credential not deleted", detail: errorMessage(error) });
+      onFeedback({ tone: "danger", title: t("Credential not deleted"), detail: errorMessage(error) });
     } finally {
       setPending(null);
     }
@@ -6420,29 +6781,29 @@ function CredentialCard({
           <Card.Title className="truncate">{credential.label}</Card.Title>
           <Card.Description>
             {credential.provider === "aws"
-              ? `${awsCredentialAuthenticationLabel(credential)} · ${credential.defaultRegion}`
-              : `${azureCredentialAuthenticationLabel(credential)} · ${credential.defaultLocation}`}
+              ? `${awsCredentialAuthenticationLabel(credential, language)} · ${credential.defaultRegion}`
+              : `${azureCredentialAuthenticationLabel(credential, language)} · ${credential.defaultLocation}`}
           </Card.Description>
         </div>
-        {credential.persistence === "session" ? <Chip color="warning" size="sm" variant="soft">Session</Chip> : null}
+        {credential.persistence === "session" ? <Chip color="warning" size="sm" variant="soft">{t("Session")}</Chip> : null}
       </Card.Header>
       <Card.Content>
         <dl className="grid grid-cols-2 gap-4 text-sm">
-          <DeploymentDetail label="Provider" value={providerLabel(credential.provider)} />
+          <DeploymentDetail label={t("Provider")} value={providerLabel(credential.provider)} />
           {credential.provider === "aws" ? (
             <DeploymentDetail
-              label="Authentication"
-              value={awsCredentialAuthenticationLabel(credential)}
+              label={t("Authentication")}
+              value={awsCredentialAuthenticationLabel(credential, language)}
             />
           ) : (
-            <DeploymentDetail label="Subscription" value={credential.subscriptionId} mono />
+            <DeploymentDetail label={t("Subscription")} value={credential.subscriptionId} mono />
           )}
-          <DeploymentDetail label="SSH User" value={credential.sshUsername} mono />
-          <DeploymentDetail label="Added" value={new Date(credential.createdAt).toLocaleDateString()} />
-          <DeploymentDetail label="Credential ID" value={credential.id} mono />
+          <DeploymentDetail label={t("SSH User")} value={credential.sshUsername} mono />
+          <DeploymentDetail label={t("Added")} value={new Date(credential.createdAt).toLocaleDateString(language)} />
+          <DeploymentDetail label={t("Credential ID")} value={credential.id} mono />
         </dl>
         {credential.provider === "aws" && "profileName" in credential && !loginCredential ? (
-          <p className="mt-4 text-sm leading-6 text-muted">{awsProfileRenewalGuidance(credential.authentication)}</p>
+          <p className="mt-4 text-sm leading-6 text-muted">{awsProfileRenewalGuidance(credential.authentication, language)}</p>
         ) : null}
         {testResult ? <CredentialPermissionSummary api={api} result={testResult} onHide={() => setTestResult(null)} /> : null}
         {loginCredential && (cloudLogin.isPending || cloudLogin.error) ? (
@@ -6457,23 +6818,23 @@ function CredentialCard({
         ) : null}
       </Card.Content>
       <Card.Footer className="flex flex-wrap items-center gap-2">
-        <ButtonGroup aria-label={`Connection actions for ${credential.label}`} size="sm" variant="outline">
+        <ButtonGroup aria-label={t("Connection actions for {label}", { label: credential.label })} size="sm" variant="outline">
           {loginCredential ? (
             <Button
-              aria-label={`${credential.provider === "aws" ? "AWS Login" : "Azure Login"} for ${credential.label}`}
+              aria-label={t("{login} for {label}", { login: t(credential.provider === "aws" ? "AWS Login" : "Azure Login"), label: credential.label })}
               isDisabled={pending !== null}
               isPending={cloudLogin.isAuthorizing || cloudLogin.awsConsoleSession.isOpening}
               onPress={() => void cloudLogin.login()}
             >
-              {credential.provider === "aws" ? "AWS Login" : "Azure Login"}
+              {t(credential.provider === "aws" ? "AWS Login" : "Azure Login")}
             </Button>
           ) : null}
-          <Button aria-label={`Test connection for ${credential.label}`} isDisabled={pending !== null} isPending={pending === "test"} onPress={() => void test()}>
+          <Button aria-label={t("Test connection for {label}", { label: credential.label })} isDisabled={pending !== null} isPending={pending === "test"} onPress={() => void test()}>
             {loginCredential ? <ButtonGroup.Separator /> : null}
-            Test Connection
+            {t("Test Connection")}
           </Button>
         </ButtonGroup>
-        <Button aria-label={`Delete ${credential.label}`} className="ml-auto" isDisabled={pending !== null} size="sm" variant="danger-soft" onPress={() => setConfirmDelete(true)}>Delete</Button>
+        <Button aria-label={t("Delete {label}", { label: credential.label })} className="ml-auto" isDisabled={pending !== null} size="sm" variant="danger-soft" onPress={() => setConfirmDelete(true)}>{t("Delete")}</Button>
       </Card.Footer>
 
       <AlertDialog.Backdrop isOpen={confirmDelete} variant="blur" onOpenChange={(open) => { if (!open && pending !== "delete") setConfirmDelete(false); }}>
@@ -6481,14 +6842,14 @@ function CredentialCard({
           <AlertDialog.Dialog className="sm:max-w-[420px]">
             <AlertDialog.Header>
               <AlertDialog.Icon status="danger"><FontAwesomeIcon aria-hidden icon={faTriangleExclamation} /></AlertDialog.Icon>
-              <AlertDialog.Heading>Delete {credential.label}?</AlertDialog.Heading>
+              <AlertDialog.Heading>{t("Delete {label}?", { label: credential.label })}</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
-              <p className="text-sm leading-6 text-muted">The encrypted or in-memory secret is removed. Credentials referenced by managed deployments cannot be deleted.</p>
+              <p className="text-sm leading-6 text-muted">{t("The encrypted or in-memory secret is removed. Credentials referenced by managed deployments cannot be deleted.")}</p>
             </AlertDialog.Body>
             <AlertDialog.Footer>
-              <Button isDisabled={pending === "delete"} variant="tertiary" onPress={() => setConfirmDelete(false)}>Cancel</Button>
-              <Button isPending={pending === "delete"} variant="danger" onPress={() => void remove()}>Delete Credential</Button>
+              <Button isDisabled={pending === "delete"} variant="tertiary" onPress={() => setConfirmDelete(false)}>{t("Cancel")}</Button>
+              <Button isPending={pending === "delete"} variant="danger" onPress={() => void remove()}>{t("Delete Credential")}</Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
         </AlertDialog.Container>
@@ -6506,29 +6867,32 @@ function canLoginCloudCredential(
   return "loginSessionArn" in credential;
 }
 
-function awsProfileRenewalGuidance(authentication: AwsCliProfileSummary["authentication"]): string {
+function awsProfileRenewalGuidance(authentication: AwsCliProfileSummary["authentication"], language: ReturnType<typeof useApplicationLanguage> = "en"): string {
+  const t = (phrase: Parameters<typeof cloudDeploymentTailText>[1]) => cloudDeploymentTailText(language, phrase);
   switch (authentication?.method) {
-    case "sso": return "IAM Identity Center (SSO): refresh this profile with the AWS CLI, then test the connection. Console login cannot renew an SSO session.";
+    case "sso": return t("IAM Identity Center (SSO): refresh this profile with the AWS CLI, then test the connection. Console login cannot renew an SSO session.");
     case "console-login": return authentication.canConsoleLogin
-      ? "This console-login profile supports AWS Login with its configured identity. Existing valid profile credentials are reused."
-      : "Refresh this console-login profile with the AWS CLI, then test the connection.";
-    case "static": return "This profile uses access keys. Update its AWS credentials when needed, then test the connection.";
-    case "process": return "This profile uses an external credential process. Renew access through that tool, then test the connection.";
-    case "role": return "This profile assumes a role. Renew its source credentials with the AWS CLI or your identity provider, then test the connection. Interactive MFA prompts are unavailable here.";
-    default: return "Existing profile credentials are reused. Renew this profile with the AWS CLI or your identity provider, then test the connection. Interactive MFA prompts are unavailable here.";
+      ? t("This console-login profile supports AWS Login with its configured identity. Existing valid profile credentials are reused.")
+      : t("Refresh this console-login profile with the AWS CLI, then test the connection.");
+    case "static": return t("This profile uses access keys. Update its AWS credentials when needed, then test the connection.");
+    case "process": return t("This profile uses an external credential process. Renew access through that tool, then test the connection.");
+    case "role": return t("This profile assumes a role. Renew its source credentials with the AWS CLI or your identity provider, then test the connection. Interactive MFA prompts are unavailable here.");
+    default: return t("Existing profile credentials are reused. Renew this profile with the AWS CLI or your identity provider, then test the connection. Interactive MFA prompts are unavailable here.");
   }
 }
 
-function awsCredentialAuthenticationLabel(credential: Extract<CloudCredentialSummary, { readonly provider: "aws" }>): string {
+function awsCredentialAuthenticationLabel(credential: Extract<CloudCredentialSummary, { readonly provider: "aws" }>, language: ReturnType<typeof useApplicationLanguage> = "en"): string {
+  const t = (phrase: Parameters<typeof cloudDeploymentTailText>[1]) => cloudDeploymentTailText(language, phrase);
   if ("profileName" in credential) {
-    return `${"loginSessionArn" in credential ? "AWS CLI + AWS Login" : "AWS CLI"} · ${credential.profileName}`;
+    return `${t("loginSessionArn" in credential ? "AWS CLI + AWS Login" : "AWS CLI")} · ${credential.profileName}`;
   }
-  return "loginSessionArn" in credential ? "AWS Login" : "Access keys";
+  return t("loginSessionArn" in credential ? "AWS Login" : "Access keys");
 }
 
-function azureCredentialAuthenticationLabel(credential: Extract<CloudCredentialSummary, { readonly provider: "azure" }>): string {
-  if ("authentication" in credential && credential.authentication === "login") return "Azure Login";
-  return "loginAccountId" in credential ? "Azure CLI + Azure Login" : "Azure CLI";
+function azureCredentialAuthenticationLabel(credential: Extract<CloudCredentialSummary, { readonly provider: "azure" }>, language: ReturnType<typeof useApplicationLanguage> = "en"): string {
+  const t = (phrase: Parameters<typeof cloudDeploymentTailText>[1]) => cloudDeploymentTailText(language, phrase);
+  if ("authentication" in credential && credential.authentication === "login") return t("Azure Login");
+  return t("loginAccountId" in credential ? "Azure CLI + Azure Login" : "Azure CLI");
 }
 
 interface AwsLoginLinkCopyController {
@@ -6618,16 +6982,17 @@ function useAwsConsoleSessionPreparation(api: CloudDeploymentAPI): AwsConsoleSes
 }
 
 function AwsConsoleSessionInstructions({ controller }: { readonly controller: AwsConsoleSessionPreparationController }): React.JSX.Element {
+  const t = useCloudCredentialText();
   return (
     <div role="status" className="space-y-2 text-sm leading-6 text-muted">
-      <p className="font-medium text-foreground">Sign in to AWS Console</p>
-      {controller.isOpening ? <p>Opening the AWS Console in your browser…</p> : null}
+      <p className="font-medium text-foreground">{t("Sign in to AWS Console")}</p>
+      {controller.isOpening ? <p>{t("Opening the AWS Console in your browser…")}</p> : null}
       <ol className="list-decimal space-y-1 pl-5">
-        <li>Sign in to the intended AWS account and reach the console. Federated users should use their usual organization sign-in in the same browser and profile.</li>
-        <li>Return here and choose Continue to Authorization. Keep using the same browser and profile for app authorization.</li>
+        <li>{t("Sign in to the intended AWS account and reach the console. Federated users should use their usual organization sign-in in the same browser and profile.")}</li>
+        <li>{t("Return here and choose Continue to Authorization. Keep using the same browser and profile for app authorization.")}</li>
       </ol>
-      <p>Opening the page or returning here does not verify your session. Continue confirms that you have signed in.</p>
-      {controller.error ? <p className="text-danger">{controller.error}</p> : null}
+      <p>{t("Opening the page or returning here does not verify your session. Continue confirms that you have signed in.")}</p>
+      {controller.error ? <p className="text-danger">{localizedCredentialReason(controller.error, t)}</p> : null}
     </div>
   );
 }
@@ -6660,10 +7025,11 @@ function useAwsLoginProgress(api: CloudDeploymentAPI): {
 }
 
 function AwsLoginStatus({ phase }: { readonly phase: AwsLoginPhase | null }): React.JSX.Element {
-  if (phase === "opening-browser") return <p>Opening your browser for AWS Login…</p>;
-  if (phase === "exchanging-authorization") return <p>AWS approval received. Completing sign-in…</p>;
-  if (phase === null) return <p>Finishing AWS Login…</p>;
-  return <p>Complete AWS Login in your browser, then return here. Waiting for AWS to return authorization; the app cannot see errors on the AWS browser page.</p>;
+  const t = useCloudCredentialText();
+  if (phase === "opening-browser") return <p>{t("Opening your browser for AWS Login…")}</p>;
+  if (phase === "exchanging-authorization") return <p>{t("AWS approval received. Completing sign-in…")}</p>;
+  if (phase === null) return <p>{t("Finishing AWS Login…")}</p>;
+  return <p>{t("Complete AWS Login in your browser, then return here. Waiting for AWS to return authorization; the app cannot see errors on the AWS browser page.")}</p>;
 }
 
 function useAwsLoginLinkCopy(api: CloudDeploymentAPI): AwsLoginLinkCopyController {
@@ -6720,12 +7086,13 @@ function useAwsLoginLinkCopy(api: CloudDeploymentAPI): AwsLoginLinkCopyControlle
 }
 
 function AwsLoginRecoveryDetails({ controller }: { readonly controller: AwsLoginLinkCopyController }): React.JSX.Element {
+  const t = useCloudCredentialText();
   return (
     <>
-      <p>If AWS shows 400 Bad Request after account selection, your console browser session may have expired. Start Over, sign in to the intended account until the AWS Console opens, then return and Continue to Authorization.</p>
-      <p>Start Over cancels this authorization before opening the console. You can also copy this attempt's sign-in link into a private browser window on this computer while the attempt remains open. Private browsing does not resolve missing permissions.</p>
-      {controller.isCopied ? <p>Sign-in link copied.</p> : null}
-      {controller.error ? <p className="text-danger">{controller.error}</p> : null}
+      <p>{t("If AWS shows 400 Bad Request after account selection, your console browser session may have expired. Start Over, sign in to the intended account until the AWS Console opens, then return and Continue to Authorization.")}</p>
+      <p>{t("Start Over cancels this authorization before opening the console. You can also copy this attempt's sign-in link into a private browser window on this computer while the attempt remains open. Private browsing does not resolve missing permissions.")}</p>
+      {controller.isCopied ? <p>{t("Sign-in link copied.")}</p> : null}
+      {controller.error ? <p className="text-danger">{localizedCredentialReason(controller.error, t)}</p> : null}
     </>
   );
 }
@@ -6760,6 +7127,7 @@ function useCloudLoginActionController({
   readonly onPendingChange: (pending: boolean) => void;
   readonly onRefresh: () => Promise<void>;
 }): CloudLoginActionController {
+  const t = useCloudCredentialText();
   const [isPending, setIsPending] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -6830,7 +7198,7 @@ function useCloudLoginActionController({
       }
       succeededAttempt.current = currentAttempt;
       setRestartRequested(false);
-      onFeedback({ tone: "success", title: `${loginName} complete`, detail: `${credential.label} is signed in.` });
+      onFeedback({ tone: "success", title: t("{login} complete", { login: loginName }), detail: t("{label} is signed in.", { label: credential.label }) });
       await onRefresh();
     } catch (caught) {
       if (mounted.current && attempt.current === currentAttempt && !cancelled.current) setError(errorMessage(caught));
@@ -6947,6 +7315,7 @@ function CloudLoginAction({
   readonly showDetails?: boolean;
   readonly showLoginButton?: boolean;
 }): React.JSX.Element {
+  const t = useCloudCredentialText();
   const loginName = credential.provider === "aws" ? "AWS Login" : "Azure Login";
 
   return (
@@ -6956,9 +7325,9 @@ function CloudLoginAction({
       ) : null}
       {showDetails && controller.error && !controller.awsConsoleSession.error ? isEmbedded ? (
         <p className="text-sm leading-5 opacity-80">
-          <span className="font-semibold">{loginName} failed.</span> {controller.error}
+          <span className="font-semibold">{t("{login} failed.", { login: loginName })}</span> {localizedCredentialReason(controller.error, t)}
         </p>
-      ) : <InlineMessage tone="danger" title={`${loginName} failed`} detail={controller.error} /> : null}
+      ) : <InlineMessage tone="danger" title={t("{login} failed", { login: loginName })} detail={localizedCredentialReason(controller.error, t)} /> : null}
       {showDetails && controller.isAuthorizing ? credential.provider === "aws" ? (
         <div {...(isEmbedded ? {} : { role: "status" })} className="space-y-2 text-sm text-muted">
           <AwsLoginStatus phase={controller.awsLoginPhase} />
@@ -6966,12 +7335,12 @@ function CloudLoginAction({
         </div>
       ) : (
         <p {...(isEmbedded ? {} : { role: "status" })} className="text-sm text-muted">
-          Complete {loginName} in your browser, then return here.
+          {t("Complete {login} in your browser, then return here.", { login: loginName })}
         </p>
       ) : null}
       {showLoginButton || (showDetails && controller.isPending) ? <div className="flex flex-wrap gap-2">
         {showLoginButton && !controller.awsConsoleSession.isOpening && !controller.awsConsoleSession.isReady ? <Button
-          aria-label={`${loginName} for ${credential.label}${isEmbedded ? " from error message" : ""}`}
+          aria-label={t(isEmbedded ? "{login} for {label} from error message" : "{login} for {label}", { login: loginName, label: credential.label })}
           isDisabled={(isDisabled && !controller.isPending) || (controller.isPending && !showDetails)}
           isPending={controller.isAuthorizing && showDetails}
           size="sm"
@@ -6982,16 +7351,16 @@ function CloudLoginAction({
         </Button> : null}
         {showDetails && controller.isPending ? (
           <>
-            {controller.awsConsoleSession.isReady ? <Button size="sm" variant="primary" onPress={() => void controller.continueAuthorization()}>Continue to Authorization</Button> : null}
+            {controller.awsConsoleSession.isReady ? <Button size="sm" variant="primary" onPress={() => void controller.continueAuthorization()}>{t("Continue to Authorization")}</Button> : null}
             <Button isPending={controller.isCancelling} size="sm" variant="tertiary" onPress={() => void controller.cancel()}>
-              Cancel {loginName}
+              {t("Cancel {login}", { login: loginName })}
             </Button>
             {credential.provider === "aws" && controller.isAuthorizing ? (
               <>
                 <Button isDisabled={controller.isCancelling || controller.awsLoginPhase !== "waiting-for-authorization"} isPending={controller.awsLoginLink.isCopying} size="sm" variant="outline" onPress={() => void controller.copyAwsLoginLink()}>
-                  Copy Sign-in Link
+                  {t("Copy Sign-in Link")}
                 </Button>
-                <Button isDisabled={controller.isCancelling} size="sm" variant="outline" onPress={() => void controller.restart()}>Start Over</Button>
+                <Button isDisabled={controller.isCancelling} size="sm" variant="outline" onPress={() => void controller.restart()}>{t("Start Over")}</Button>
               </>
             ) : null}
           </>
@@ -7010,6 +7379,8 @@ function CredentialPermissionSummary({
   readonly result: CloudCredentialTestResult;
   readonly onHide: () => void;
 }): React.JSX.Element {
+  const t = useCloudCredentialText();
+  const language = useApplicationLanguage();
   const [isCopying, setIsCopying] = useState(false);
   const { missing, required, unverifiable, verified } = result.permissions;
   const issueIds = [...missing, ...unverifiable];
@@ -7025,12 +7396,12 @@ function CredentialPermissionSummary({
     try {
       const copied = await api.copyAwsPermissionsTerraform();
       if (!copied.ok) {
-        toast.danger("Could not copy Terraform", { description: copied.error ?? "The clipboard could not be updated." });
+        toast.danger(t("Could not copy Terraform"), { description: copied.error ?? t("The clipboard could not be updated.") });
         return;
       }
-      toast.success("Terraform copied to clipboard");
+      toast.success(t("Terraform copied to clipboard"));
     } catch (error) {
-      toast.danger("Could not copy Terraform", { description: errorMessage(error) });
+      toast.danger(t("Could not copy Terraform"), { description: errorMessage(error) });
     } finally {
       setIsCopying(false);
     }
@@ -7040,33 +7411,33 @@ function CredentialPermissionSummary({
     <div className={`mt-4 rounded-2xl px-4 py-3 ${feedbackToneClass(tone)}`} role="status">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">
-          {missing.length > 0 ? "Permissions missing" : unverifiable.length > 0 ? "Some permissions remain unverified" : "Permissions verified"}
+          {t(missing.length > 0 ? "Permissions missing" : unverifiable.length > 0 ? "Some permissions remain unverified" : "Permissions verified")}
         </p>
         <span className="text-xs tabular-nums opacity-80">
-          {verified.length} verified · {missing.length} missing · {unverifiable.length} unverified
+          {t("{verified} verified · {missing} missing · {unverified} unverified", { verified: verified.length.toLocaleString(language), missing: missing.length.toLocaleString(language), unverified: unverifiable.length.toLocaleString(language) })}
         </span>
       </div>
       {issueIds.length === 0 ? (
-        <p className="mt-1 text-xs opacity-80">All required provider capabilities were confirmed.</p>
+        <p className="mt-1 text-xs opacity-80">{t("All required provider capabilities were confirmed.")}</p>
       ) : unverifiable.length > 0 ? (
-        <p className="mt-1 text-xs opacity-80">Unverified permissions need additional context or resource-specific checks.</p>
+        <p className="mt-1 text-xs opacity-80">{t("Unverified permissions need additional context or resource-specific checks.")}</p>
       ) : null}
       <details className="mt-2 text-xs">
         <summary className="cursor-[var(--cursor-interactive)] font-medium">
-          {issueIds.length > 0 ? "Review permission IDs" : `View all ${required.length} required permissions`}
+          {issueIds.length > 0 ? t("Review permission IDs") : t("View all {count} required permissions", { count: required.length.toLocaleString(language) })}
         </summary>
         {result.provider === "aws" ? (
-          <p className="mt-2 opacity-80">AWS evaluates administrator and wildcard grants, including * and ec2:*, automatically. Explicit denials still apply.</p>
+          <p className="mt-2 opacity-80">{t("AWS evaluates administrator and wildcard grants, including * and ec2:*, automatically. Explicit denials still apply.")}</p>
         ) : null}
         <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto pl-4">
           {required.map(({ id }) => {
-            const status = missingIds.has(id)
+            const status = t(missingIds.has(id)
               ? "missing"
               : unverifiableIds.has(id)
                 ? "could not verify safely"
                 : verifiedIds.has(id)
                   ? "verified"
-                  : "not reported";
+                  : "not reported");
             return (
               <li key={id}>
                 <span className="font-mono">{id}</span>{labels.get(id) ? ` — ${labels.get(id)}` : ""} · {status}
@@ -7077,9 +7448,9 @@ function CredentialPermissionSummary({
       </details>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {result.provider === "aws" ? (
-          <Button isPending={isCopying} size="sm" variant="outline" onPress={() => void copyTerraform()}>Copy as Terraform</Button>
+          <Button isPending={isCopying} size="sm" variant="outline" onPress={() => void copyTerraform()}>{t("Copy as Terraform")}</Button>
         ) : null}
-        <Button className="ml-auto" size="sm" variant="ghost" onPress={onHide}>Hide</Button>
+        <Button className="ml-auto" size="sm" variant="ghost" onPress={onHide}>{t("Hide")}</Button>
       </div>
     </div>
   );
@@ -7246,14 +7617,15 @@ function CloudRichSelect<Value extends string | number>({
   );
 }
 
-async function copyCloudIpAddress(api: CloudDeploymentAPI, deploymentId: string, kind: "public" | "private"): Promise<void> {
-  const label = kind === "public" ? "Public IP" : "Private IP";
+async function copyCloudIpAddress(api: CloudDeploymentAPI, deploymentId: string, kind: "public" | "private", language: ReturnType<typeof useApplicationLanguage> = "en"): Promise<void> {
+  const t = (phrase: Parameters<typeof cloudDeploymentTailText>[1], values?: Readonly<Record<string, string>>) => cloudDeploymentTailText(language, phrase, values);
+  const label = t(kind === "public" ? "Public IP" : "Private IP");
   try {
     const result = await api.copyIpAddress({ deploymentId, kind });
-    if (!result.ok) throw new Error(result.error ?? `The ${label.toLowerCase()} could not be copied.`);
-    toast.success(`${label} copied`);
+    if (!result.ok) throw new Error(result.error ?? t("The {label} could not be copied.", { label }));
+    toast.success(t("{label} copied", { label }));
   } catch (error) {
-    toast.danger(`Could not copy ${label.toLowerCase()}`, { description: errorMessage(error) });
+    toast.danger(t("Could not copy {label}", { label }), { description: errorMessage(error) });
   }
 }
 
@@ -7263,6 +7635,7 @@ function DeploymentDetail({ label, value, mono = false, onCopy }: {
   readonly mono?: boolean;
   readonly onCopy?: (() => void) | undefined;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{label}</dt>
@@ -7272,7 +7645,7 @@ function DeploymentDetail({ label, value, mono = false, onCopy }: {
             <span className="min-w-0 truncate">{value}</span>
             <Tooltip delay={0}>
               <Button
-                aria-label={`Copy ${label}`}
+                aria-label={t("Copy {label}", { label })}
                 className="size-6 min-w-0 shrink-0 p-0"
                 isIconOnly
                 size="sm"
@@ -7281,7 +7654,7 @@ function DeploymentDetail({ label, value, mono = false, onCopy }: {
               >
                 <FontAwesomeIcon aria-hidden className="size-3" icon={faCopy} />
               </Button>
-              <Tooltip.Content>Copy {label}</Tooltip.Content>
+              <Tooltip.Content>{t("Copy {label}", { label })}</Tooltip.Content>
             </Tooltip>
           </>
         ) : value}
@@ -7291,47 +7664,50 @@ function DeploymentDetail({ label, value, mono = false, onCopy }: {
 }
 
 function AwsStatusChecks({ deployment }: { readonly deployment: AwsCloudDeploymentRecord }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   const checksPassed = Number(deployment.runtime.instanceHealth === "ok") +
     Number(deployment.runtime.systemHealth === "ok");
   const deploymentFailed = deployment.status === "failed";
   return (
-    <section aria-label="AWS instance status checks" className="rounded-2xl bg-surface p-4">
+    <section aria-label={t("AWS instance status checks")} className="rounded-2xl bg-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold">AWS Status Checks</h3>
-          <p className="mt-1 text-xs leading-5 text-muted">SSH starts only after the instance is running and both EC2 reachability checks pass.</p>
+          <h3 className="text-sm font-semibold">{t("AWS Status Checks")}</h3>
+          <p className="mt-1 text-xs leading-5 text-muted">{t("SSH starts only after the instance is running and both EC2 reachability checks pass.")}</p>
         </div>
         <Chip color={checksPassed === 2 ? "success" : "warning"} size="sm" variant="soft">
-          {checksPassed}/2 checks passed
+          {t("{count}/2 checks passed", { count: String(checksPassed) })}
         </Chip>
       </div>
       <div className="grid gap-2 sm:grid-cols-3">
         <AwsStatusCheck
           isFailed={deploymentFailed && deployment.runtime.instanceState !== "running"}
           isPassed={deployment.runtime.instanceState === "running"}
-          label="Instance state"
-          value={awsStatusValue(deployment.runtime.instanceState, deploymentFailed)}
+          label={t("Instance state")}
+          value={awsStatusValue(deployment.runtime.instanceState, deploymentFailed, t)}
         />
         <AwsStatusCheck
           isFailed={deployment.runtime.systemHealth === "impaired" || (deploymentFailed && deployment.runtime.systemHealth !== "ok")}
           isPassed={deployment.runtime.systemHealth === "ok"}
-          label="System reachability"
-          value={awsStatusValue(deployment.runtime.systemHealth, deploymentFailed)}
+          label={t("System reachability")}
+          value={awsStatusValue(deployment.runtime.systemHealth, deploymentFailed, t)}
         />
         <AwsStatusCheck
           isFailed={deployment.runtime.instanceHealth === "impaired" || (deploymentFailed && deployment.runtime.instanceHealth !== "ok")}
           isPassed={deployment.runtime.instanceHealth === "ok"}
-          label="Instance reachability"
-          value={awsStatusValue(deployment.runtime.instanceHealth, deploymentFailed)}
+          label={t("Instance reachability")}
+          value={awsStatusValue(deployment.runtime.instanceHealth, deploymentFailed, t)}
         />
       </div>
     </section>
   );
 }
 
-function awsStatusValue(value: string, deploymentFailed: boolean): string {
-  if (deploymentFailed && value !== "ok" && value !== "running") return `${titleCase(value)} · did not pass`;
-  return titleCase(value);
+function awsStatusValue(value: string, deploymentFailed: boolean, t: CloudTailText = englishCloudTailText): string {
+  const label = titleCase(value);
+  const localized = isCloudDeploymentTailPhrase(label) ? t(label) : label;
+  if (deploymentFailed && value !== "ok" && value !== "running") return t("{value} · did not pass", { value: localized });
+  return localized;
 }
 
 function AwsStatusCheck({
@@ -7384,6 +7760,7 @@ function ReviewGroup({ title, rows }: { readonly title: string; readonly rows: r
 }
 
 function FeedbackBanner({ feedback, onDismiss }: { readonly feedback: Feedback; readonly onDismiss: () => void }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   return (
     <Alert status="danger" role="alert">
       <Alert.Indicator />
@@ -7391,7 +7768,7 @@ function FeedbackBanner({ feedback, onDismiss }: { readonly feedback: Feedback; 
         <Alert.Title>{feedback.title}</Alert.Title>
         <Alert.Description>{feedback.detail}</Alert.Description>
       </Alert.Content>
-      <Button size="sm" variant="ghost" onPress={onDismiss}>Dismiss</Button>
+      <Button size="sm" variant="ghost" onPress={onDismiss}>{t("Dismiss")}</Button>
     </Alert>
   );
 }
@@ -7403,6 +7780,7 @@ function LifecycleProgressModal({
   readonly action: string | null;
   readonly deploymentName: string;
 }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   const progressAction = action === "start" || action === "stop" || action === "destroy" ? action : null;
   const verb = progressAction === "start" ? "Starting" : progressAction === "stop" ? "Stopping" : "Terminating";
   const color = progressAction === "stop" ? "warning" : progressAction === "destroy" ? "danger" : "accent";
@@ -7424,11 +7802,11 @@ function LifecycleProgressModal({
             >
               <Spinner color={color} size="sm" />
             </Modal.Icon>
-            <Modal.Heading>{verb} {deploymentName}</Modal.Heading>
+            <Modal.Heading>{t("{verb} {name}", { verb: t(verb as CloudDeploymentTailPhrase), name: deploymentName })}</Modal.Heading>
           </Modal.Header>
           <Modal.Body>
             <p className="text-sm leading-6 text-muted">
-              The provider request is in progress. Deployment state will refresh when it completes.
+              {t("The provider request is in progress. Deployment state will refresh when it completes.")}
             </p>
           </Modal.Body>
         </Modal.Dialog>
@@ -7437,28 +7815,39 @@ function LifecycleProgressModal({
   );
 }
 
-function permissionTestFeedback(result: CloudCredentialTestResult): Feedback {
+function permissionTestFeedback(result: CloudCredentialTestResult, language: ReturnType<typeof useApplicationLanguage> = "en"): Feedback {
+  const t = (phrase: Parameters<typeof cloudDeploymentTailText>[1], values?: Readonly<Record<string, string>>) => cloudDeploymentTailText(language, phrase, values);
   const { missing, unverifiable } = result.permissions;
   if (missing.length > 0) {
     return {
       tone: "danger",
-      title: "Required permissions missing",
-      detail: `${missing.length} missing: ${summarizePermissionIds(missing)}${unverifiable.length > 0 ? ` · ${unverifiable.length} unverified: ${summarizePermissionIds(unverifiable)}` : ""}`,
+      title: t("Required permissions missing"),
+      detail: `${t("{count} missing: {permissions}", { count: missing.length.toLocaleString(language), permissions: summarizePermissionIds(missing, language) })}${unverifiable.length > 0 ? ` · ${t("{count} unverified: {permissions}", { count: unverifiable.length.toLocaleString(language), permissions: summarizePermissionIds(unverifiable, language) })}` : ""}`,
     };
   }
   if (unverifiable.length > 0) {
     return {
       tone: "success",
-      title: "Connection verified",
-      detail: `${unverifiable.length} permission${unverifiable.length === 1 ? "" : "s"} could not be verified safely: ${summarizePermissionIds(unverifiable)}. See the permission details for checks that need additional context or specific resources.`,
+      title: t("Connection verified"),
+      detail: t(unverifiable.length === 1 ? "{count} permission could not be verified safely: {permissions}. See the permission details for checks that need additional context or specific resources." : "{count} permissions could not be verified safely: {permissions}. See the permission details for checks that need additional context or specific resources.", { count: unverifiable.length.toLocaleString(language), permissions: summarizePermissionIds(unverifiable, language) }),
     };
   }
-  return { tone: "success", title: "Connection verified", detail: result.summary };
+  const summary = /^(.+): (\d+)\/(\d+) required (IAM permissions?|RBAC actions?) verified$/u.exec(result.summary);
+  const summaryPhrase = result.provider === "aws"
+    ? result.permissions.required.length === 1
+      ? "{provider}: {verified}/{required} required IAM permission verified"
+      : "{provider}: {verified}/{required} required IAM permissions verified"
+    : result.permissions.required.length === 1
+      ? "{provider}: {verified}/{required} required RBAC action verified"
+      : "{provider}: {verified}/{required} required RBAC actions verified";
+  return { tone: "success", title: t("Connection verified"), detail: summary
+    ? t(summaryPhrase, { provider: summary[1] ?? "", verified: Number(summary[2]).toLocaleString(language), required: Number(summary[3]).toLocaleString(language) })
+    : result.summary };
 }
 
-function summarizePermissionIds(ids: readonly string[]): string {
+function summarizePermissionIds(ids: readonly string[], language: ReturnType<typeof useApplicationLanguage> = "en"): string {
   const visible = ids.slice(0, 3).join(", ");
-  return ids.length > 3 ? `${visible}, +${ids.length - 3} more` : visible;
+  return ids.length > 3 ? `${visible}, +${cloudDeploymentTailText(language, "{count} more", { count: (ids.length - 3).toLocaleString(language) })}` : visible;
 }
 
 function InlineMessage({
@@ -7477,23 +7866,25 @@ function InlineMessage({
 }
 
 function LoadingSurface(): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   return (
     <Card variant="secondary">
       <Card.Content className="flex min-h-64 flex-col items-center justify-center gap-3">
         <FontAwesomeIcon aria-hidden icon={faArrowsRotate} className="size-5 animate-spin text-accent" />
-        <p className="text-sm text-muted">Loading cloud deployments…</p>
+        <p className="text-sm text-muted">{t("Loading cloud deployments…")}</p>
       </Card.Content>
     </Card>
   );
 }
 
 function LoadError({ message, onRetry }: { readonly message: string; readonly onRetry: () => void }): React.JSX.Element {
+  const t = useCloudDeploymentTailText();
   return (
     <Card variant="secondary">
       <Card.Content className="flex min-h-64 flex-col items-center justify-center gap-4 text-center">
         <FontAwesomeIcon aria-hidden icon={faTriangleExclamation} className="size-6 text-danger" />
-        <div><h2 className="font-semibold">Cloud Deployment is unavailable</h2><p className="mt-1 max-w-lg text-sm text-muted">{message}</p></div>
-        <Button variant="outline" onPress={onRetry}>Try Again</Button>
+        <div><h2 className="font-semibold">{t("Cloud Deployment is unavailable")}</h2><p className="mt-1 max-w-lg text-sm text-muted">{localizedTailReason(message, t)}</p></div>
+        <Button variant="outline" onPress={onRetry}>{t("Try Again")}</Button>
       </Card.Content>
     </Card>
   );
@@ -8076,7 +8467,9 @@ function scrubCredentialInput(input: CreateCloudCredentialInput): void {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Cloud Deployment encountered an unexpected error.";
+  if (error instanceof Error) return error.message;
+  const displayedLanguage = document.documentElement.lang;
+  return cloudDeploymentTailText(isApplicationLanguage(displayedLanguage) ? displayedLanguage : "en", "Cloud Deployment encountered an unexpected error.");
 }
 
 function hasDeploymentSshHost(deployment: CloudDeploymentRecord): boolean {

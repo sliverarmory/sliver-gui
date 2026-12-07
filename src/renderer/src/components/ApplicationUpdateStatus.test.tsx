@@ -8,6 +8,8 @@ import { deferred } from "../../../tests/renderer-test-helpers";
 import type { ApplicationUpdateState } from "../../../shared/application-update-contracts";
 import type { SliverDesktopAPI } from "../../../shared/contracts";
 import { ApplicationUpdateStatus } from "./ApplicationUpdateStatus";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
+import type { ApplicationLanguage } from "../../../shared/application-settings-contracts";
 
 let updateListener: ((state: ApplicationUpdateState) => void) | undefined;
 const unsubscribe = vi.fn();
@@ -312,15 +314,31 @@ describe("application update status", () => {
     expect(await screen.findByText("Update 0.2.0 ready")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Restart" })).toBeInTheDocument();
   });
+
+  it("updates an already visible toast when the application language changes", async () => {
+    installUpdateAPI();
+    const view = renderUpdateStatus(true, "pt-BR");
+    expect(await screen.findByRole("button", { name: "Verificar atualizações" })).toBeInTheDocument();
+
+    view.rerender(updateStatusTree(true, "de"));
+    expect(await screen.findByRole("button", { name: "Nach Updates suchen" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Verificar atualizações" })).not.toBeInTheDocument();
+  });
 });
 
-function renderUpdateStatus(showIdleControl = false) {
-  return render(
+function updateStatusTree(showIdleControl: boolean, language: ApplicationLanguage) {
+  return (
     <>
-      <ApplicationUpdateStatus showIdleControl={showIdleControl} />
+      <ApplicationLocaleProvider language={language}>
+        <ApplicationUpdateStatus showIdleControl={showIdleControl} />
+      </ApplicationLocaleProvider>
       <Toast.Provider maxVisibleToasts={4} placement="bottom" />
-    </>,
+    </>
   );
+}
+
+function renderUpdateStatus(showIdleControl = false, language: ApplicationLanguage = "en") {
+  return render(updateStatusTree(showIdleControl, language));
 }
 
 function installUpdateAPI(overrides: Partial<SliverDesktopAPI> = {}): SliverDesktopAPI {

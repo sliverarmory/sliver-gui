@@ -5,6 +5,9 @@ import type {
   CloudProvisioningTranscript,
 } from "../../../shared/cloud-deployment-ipc";
 import type { TerminalRuntimeAsset } from "../../../shared/stream-contracts";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { auxiliaryCopy } from "../i18n/auxiliary-copy";
+import { formatMessage } from "../i18n/messages";
 import {
   GhosttyTerminal,
   type GhosttyTerminalAppearance,
@@ -51,6 +54,9 @@ export function CloudProvisioningTerminal({
   readonly transcript: CloudProvisioningTranscript | undefined;
   readonly labels?: CloudProvisioningTerminalLabels;
 }): React.JSX.Element {
+  const copy = useLocalizedCopy(auxiliaryCopy);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const transportRef = useRef<ReadonlyProvisioningTransport | undefined>(undefined);
   if (!transportRef.current) transportRef.current = new ReadonlyProvisioningTransport();
   const transport = transportRef.current;
@@ -58,41 +64,41 @@ export function CloudProvisioningTerminal({
   const [runtimeError, setRuntimeError] = useState<string | undefined>();
 
   useEffect(() => {
-    transport.update(transcript);
+    transport.update(transcript, copyRef.current);
   }, [transcript, transport]);
 
   useEffect(() => {
     let active = true;
     if (runtime) return () => { active = false; };
-    void loadCloudTerminalRuntime(api).then((loaded) => {
+    void loadCloudTerminalRuntime(api, copyRef.current.provisioningRuntimeUnavailable).then((loaded) => {
       if (active) setRuntime(loaded);
     }).catch((error: unknown) => {
-      if (active) setRuntimeError(error instanceof Error ? error.message : "Terminal runtime is unavailable");
+      if (active) setRuntimeError(error instanceof Error ? error.message : copyRef.current.provisioningRuntimeUnavailable);
     });
     return () => { active = false; };
   }, [api, runtime]);
 
   return (
-    <section aria-label={labels?.sectionAriaLabel ?? "SSH provisioning output"} className="space-y-2">
+    <section aria-label={labels?.sectionAriaLabel ?? copy.provisioningOutput} className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold">{labels?.title ?? "SSH Provisioning Output"}</h3>
+          <h3 className="text-sm font-semibold">{labels?.title ?? copy.provisioningTitle}</h3>
           <p className="mt-1 text-xs leading-5 text-muted">
-            {labels?.description ?? "Read-only stdout from the secure provisioning session."}
+            {labels?.description ?? copy.provisioningDescription}
           </p>
         </div>
         <span className="text-xs text-muted">
           {transcript?.status === "failed"
-            ? labels?.failed ?? "Session failed"
+            ? labels?.failed ?? copy.provisioningFailed
             : transcript?.status === "complete"
-              ? labels?.complete ?? "Complete"
+              ? labels?.complete ?? copy.provisioningComplete
               : transcript?.chunks.length
-                ? labels?.live ?? "Live"
-                : labels?.waiting ?? "Waiting for SSH"}
+                ? labels?.live ?? copy.provisioningLive
+                : labels?.waiting ?? copy.provisioningWaiting}
         </span>
       </div>
       {transcript?.truncated ? (
-        <p className="text-xs text-warning">Earlier output was removed from this bounded in-memory transcript.</p>
+        <p className="text-xs text-warning">{copy.provisioningTruncated}</p>
       ) : null}
       {runtimeError ? (
         <div className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground" role="alert">
@@ -102,7 +108,7 @@ export function CloudProvisioningTerminal({
         <GhosttyTerminal
           key={deploymentId}
           appearance={CLOUD_PROVISIONING_TERMINAL_APPEARANCE}
-          ariaLabel={labels?.terminalAriaLabel ?? `Read-only SSH provisioning output for ${deploymentId}`}
+          ariaLabel={labels?.terminalAriaLabel ?? formatMessage(copy.provisioningTerminal, { id: deploymentId })}
           className="h-64 min-h-64 w-full overflow-hidden rounded-xl border border-default bg-black"
           disableInput
           onReady={() => transport.ready()}
@@ -110,8 +116,8 @@ export function CloudProvisioningTerminal({
           wasmBytes={runtime.bytes}
         />
       ) : (
-        <div aria-label="Loading SSH terminal" className="grid h-64 place-items-center rounded-xl border border-default bg-black text-xs text-zinc-400">
-          Loading terminal…
+        <div aria-label={copy.loadingSshTerminal} className="grid h-64 place-items-center rounded-xl border border-default bg-black text-xs text-zinc-400">
+          {copy.loadingTerminal}
         </div>
       )}
     </section>
@@ -157,7 +163,7 @@ export class ReadonlyProvisioningTransport implements GhosttyTerminalTransport {
     }
   }
 
-  update(transcript: CloudProvisioningTranscript | undefined): void {
+  update(transcript: CloudProvisioningTranscript | undefined, copy: (typeof auxiliaryCopy)["en"] = auxiliaryCopy.en): void {
     if (!transcript || this.#closeReason) return;
     if (this.#ready && this.#subscription) {
       for (const chunk of transcript.chunks) {
@@ -173,8 +179,8 @@ export class ReadonlyProvisioningTransport implements GhosttyTerminalTransport {
     }));
     if (transcript.status !== "streaming") {
       this.#closeReason = transcript.status === "failed"
-        ? "SSH provisioning failed"
-        : "SSH provisioning complete";
+        ? copy.sshProvisioningFailed
+        : copy.sshProvisioningComplete;
       if (this.#ready && this.#subscription) {
         this.#subscription.onClose(this.#closeReason);
         this.#subscription = undefined;
@@ -206,12 +212,12 @@ export class ReadonlyProvisioningTransport implements GhosttyTerminalTransport {
   }
 }
 
-async function loadCloudTerminalRuntime(api: TerminalRuntimeAPI): Promise<TerminalRuntimeAsset> {
+async function loadCloudTerminalRuntime(api: TerminalRuntimeAPI, unavailableMessage: string): Promise<TerminalRuntimeAsset> {
   if (cachedCloudTerminalRuntime) return cachedCloudTerminalRuntime;
   if (pendingCloudTerminalRuntime) return pendingCloudTerminalRuntime;
   const request = api.getTerminalRuntime()
     .then((result) => {
-      if (!result.ok || !result.value) throw new Error(result.error ?? "Terminal runtime is unavailable");
+      if (!result.ok || !result.value) throw new Error(result.error ?? unavailableMessage);
       const bytes = Uint8Array.from(result.value.bytes);
       cachedCloudTerminalRuntime = Object.freeze({
         version: result.value.version,

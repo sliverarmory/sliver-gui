@@ -36,6 +36,23 @@ describe("Sliver release Minisign verification", () => {
     )).resolves.toBeUndefined();
   });
 
+  it("matches Node's BLAKE2b digest across multiple file chunks", async () => {
+    const directory = await testDirectory();
+    const fileName = "sliver-server_darwin-arm64";
+    const artifactPath = join(directory, fileName);
+    const artifact = Buffer.alloc(3 * 64 * 1024 + 37);
+    for (let index = 0; index < artifact.length; index += 1) artifact[index] = index % 251;
+    const fixture = signedFixture(artifact, fileName);
+    await writeFile(artifactPath, artifact);
+
+    await expect(verifySliverReleaseMinisign(
+      artifactPath,
+      fixture.signature,
+      fileName,
+      fixture.publicKey,
+    )).resolves.toBeUndefined();
+  });
+
   it("rejects altered artifact bytes and an invalid signature", async () => {
     const directory = await testDirectory();
     const fileName = "sliver-server_linux-arm64";

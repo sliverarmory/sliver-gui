@@ -22,7 +22,11 @@ function languageFromLocale(locale: string): string | undefined {
   try {
     // Electron's Linux source emits Chromium locale names with optional @variants.
     const languageTag = locale.replace(/@[a-z0-9]+(?:_[a-z0-9]+)*$/iu, "");
-    return new Intl.Locale(languageTag).language;
+    const parsed = new Intl.Locale(languageTag);
+    // This catalog is written for Brazil; a Portuguese preference for another
+    // region should continue to the next preferred language.
+    if (parsed.language === "pt") return parsed.region === "BR" ? "pt-BR" : undefined;
+    return parsed.language;
   } catch {
     return undefined;
   }

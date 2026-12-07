@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WEBSITE_LIMITS, type WebsiteContentDetail } from "../../../shared/website-contracts";
 import { WebsiteContentPreview } from "./WebsiteContentPreview";
 import { createWebsiteContentPreview, decodeWebsiteEditableText, WEBSITE_SOURCE_DISPLAY_BYTES } from "./website-content-preview";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const encoder = new TextEncoder();
 
@@ -31,6 +32,14 @@ afterEach(() => {
 });
 
 describe("WebsiteContentPreview", () => {
+  it("localizes preview names and empty-file copy in Brazilian Portuguese", () => {
+    render(<ApplicationLocaleProvider language="pt-BR">
+      <WebsiteContentPreview content={detail("", { previewState: "empty" })} />
+    </ApplicationLocaleProvider>);
+    expect(screen.getByRole("region", { name: "Prévia do conteúdo do site" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Este arquivo está vazio.");
+  });
+
   it.each([
     ["HTML", '<!doctype html><script>window.sliver.deleteWebsite({name:"target"});fetch("https://attacker.invalid")</script><img src="https://attacker.invalid/pixel" onerror="window.open(\'file:///etc/passwd\')"><iframe srcdoc="<script>alert(1)</script>"></iframe>'],
     ["SVG", '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script><image href="https://attacker.invalid/image"/><foreignObject><iframe src="file:///etc/passwd"/></foreignObject></svg>'],

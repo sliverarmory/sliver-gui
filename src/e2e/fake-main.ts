@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { join } from "node:path";
 
-import { app } from "electron";
+import { app, net } from "electron";
 import { BehaviorSubject, Subject } from "rxjs";
 import {
   clientpb,
@@ -39,6 +39,7 @@ import {
 import { BEACON_TEXT_READ_PROBE_BYTES } from "../main/sliver-client-adapter.js";
 import { loadTerminalRuntime } from "../main/terminal-runtime.js";
 import { resolveManagedServerFromDeployments } from "../main/managed-server-resolver.js";
+import { verifySliverReleaseMinisign } from "../main/sliver-release-signature.js";
 import type { ManagedSshTarget } from "../shared/ssh-contracts.js";
 import type {
   LocalRedirectorOverview,
@@ -75,11 +76,14 @@ import {
 } from "./beacon-interact-fixture.js";
 import { createCloudDnsFixture } from "./cloud-dns-fixture.js";
 import { createWebsiteFixture } from "./website-fixture.js";
+import { createFakeLocalDeploymentFixture, type FakeLocalInstallControl } from "./local-deployment-fixture.js";
 
 interface FakeMainState {
   configFactoryCalls: number;
   dialogCalls: number;
   methods: string[];
+  crackRuns: Array<{ credentialIds: string[]; hashType: number; attackMode: number; positionalArguments: string[] }>;
+  crackJobIds: string[];
   portForwards: Array<{ id: string; sessionId: string; requestedBind: { host: string; port: number }; bind: { host: string; port: number };
     target: { host: string; port: number }; closed: boolean }>;
   socks5Starts: Array<{ id: string; sessionId: string; requestedBind: { host: string; port: number }; bind: { host: string; port: number };
@@ -205,6 +209,7 @@ interface FakeMainControl {
   releaseProcessResponseHold(): void;
   holdWebsiteAddContent(afterWrites?: number): void;
   releaseWebsiteAddContentHold(): void;
+  completeCrackJob(id: string): void;
 }
 
 declare global {
@@ -212,6 +217,8 @@ declare global {
   // It is inspected externally by Playwright and is never part of dist/.
   var __SLIVER_GUI_E2E_STATE__: FakeMainState;
   var __SLIVER_GUI_E2E_CONTROL__: FakeMainControl;
+  var __SLIVER_GUI_E2E_LOCAL_INSTALL__: FakeLocalInstallControl | undefined;
+  var __SLIVER_GUI_E2E_VERIFY_MINISIGN__: typeof verifySliverReleaseMinisign;
   var __SLIVER_GUI_PROTOCOL_E2E_HANDLER__: typeof createAppProtocolHandler;
 }
 
@@ -227,6 +234,8 @@ const state: FakeMainState = {
   configFactoryCalls: 0,
   dialogCalls: 0,
   methods: [],
+  crackRuns: [],
+  crackJobIds: [],
   portForwards: [],
   socks5Starts: [],
   rdpConnections: [],
@@ -306,6 +315,7 @@ const beaconResponseDetailsFixture = process.argv.includes("--beacon-response-de
 const beaconManagementDenialFixture = process.argv.includes("--beacon-management-denial-fixture");
 const beaconExecutionFixture = process.argv.includes("--beacon-execution-fixture");
 const beaconBC03Fixture = process.argv.includes("--beacon-bc03-fixture");
+const crackFixture = process.argv.includes("--crack-fixture");
 if (registryLayoutFixture && overviewPivotFixture) {
   throw new Error("The Registry layout and Overview pivot fixtures cannot be enabled together");
 }
@@ -350,6 +360,11 @@ const registry = new ConnectionRegistry({
     return createFakeClient(config, state);
   },
 });
+
+const fakeCloudConfigs = new Map([
+  [E2E_AWS_DEPLOYMENT_ID, "multiplayer: true\n"],
+  [E2E_AZURE_DEPLOYMENT_ID, "multiplayer: true\n"],
+]);
 
 const cloudDeploymentController: ApplicationCloudDeploymentController = {
   ...createCloudDnsFixture(process.argv.includes("--dns-fixture")),
@@ -416,6 +431,24 @@ const cloudDeploymentController: ApplicationCloudDeploymentController = {
     return { ok: true, value: { target: fakeSshTarget(deploymentId), runtime } };
   },
   getTerminalRuntime: async () => ({ ok: true, value: await loadTerminalRuntime() }),
+  getServerLogs: async ({ deploymentId }) => {
+    if (!fakeCloudConfigs.has(deploymentId)) return { ok: false, error: "Unknown managed server fixture" };
+    return { ok: true, value: { text: `Managed ${deploymentId} server log ready\n`, truncated: false } };
+  },
+  loadManagedServerConfig: async (deploymentId) => {
+    const text = fakeCloudConfigs.get(deploymentId);
+    if (text === undefined) throw new Error("Unknown managed server fixture");
+    return { text, expectedSha256: createHash("sha256").update(text).digest("hex") };
+  },
+  saveManagedServerConfig: async (deploymentId, expectedSha256, text) => {
+    const current = fakeCloudConfigs.get(deploymentId);
+    if (current === undefined) throw new Error("Unknown managed server fixture");
+    if (createHash("sha256").update(current).digest("hex") !== expectedSha256) {
+      throw new Error("The managed server configuration changed outside the editor. Reopen it and try again.");
+    }
+    fakeCloudConfigs.set(deploymentId, text);
+    return { expectedSha256: createHash("sha256").update(text).digest("hex") };
+  },
   detectCurrentEgressIpv4: () => ({
     ok: true,
     value: { address: "198.51.100.77", cidr: "198.51.100.77/32" },
@@ -655,7 +688,33 @@ const preferredSystemLanguages = (process.argv.find((argument) => (
 ))?.slice(preferredSystemLanguagesArg.length) ?? "en-US").split(",");
 app.getPreferredSystemLanguages = () => [...preferredSystemLanguages];
 
+if (process.argv.includes("--fake-local-release-catalog")) {
+  const originalFetch = net.fetch.bind(net);
+  const catalogUrl = "https://api.github.com/repos/BishopFox/sliver/releases/latest";
+  const assetName = `sliver-server_${process.platform}-${process.arch}`;
+  const releaseUrl = (name: string): string =>
+    `https://github.com/BishopFox/sliver/releases/download/v1.2.3/${name}`;
+  const catalog = {
+    tag_name: "v1.2.3",
+    assets: [
+      { name: assetName, size: 10, browser_download_url: releaseUrl(assetName) },
+      { name: `${assetName}.minisig`, size: 10, browser_download_url: releaseUrl(`${assetName}.minisig`) },
+    ],
+  };
+  Object.defineProperty(net, "fetch", {
+    configurable: true,
+    value: (input: string, init?: RequestInit): Promise<Response> => input === catalogUrl
+      ? Promise.resolve(new Response(JSON.stringify(catalog), { status: 200, headers: { "content-type": "application/json" } }))
+      : originalFetch(input, init),
+  });
+}
+
 app.setPath("userData", requiredArgument("--user-data-directory="));
+const localInstallFixture = process.argv.includes("--fake-local-install-progress")
+  ? createFakeLocalDeploymentFixture(requiredArgument("--fake-local-server-config="))
+  : undefined;
+globalThis.__SLIVER_GUI_E2E_LOCAL_INSTALL__ = localInstallFixture?.control;
+globalThis.__SLIVER_GUI_E2E_VERIFY_MINISIGN__ = verifySliverReleaseMinisign;
 void startApplication({
   registry,
   applicationAssetsDirectory: `${repositoryRoot}/build`,
@@ -675,6 +734,7 @@ void startApplication({
   beagleRuntimeRootDirectory: repositoryRoot,
   armoryPreloadPath: `${repositoryRoot}/dist/preload/armory.cjs`,
   cloudDeploymentController,
+  ...(localInstallFixture ? { localDeploymentController: localInstallFixture.controller } : {}),
 }).then((handle) => {
   (globalThis as typeof globalThis & { __SLIVER_GUI_E2E_OPEN_RDP_FILES__?: (paths: readonly string[]) => Promise<void> }).__SLIVER_GUI_E2E_OPEN_RDP_FILES__ = (paths) => handle.openRdpFiles(paths);
 }).catch((error: unknown) => {
@@ -990,6 +1050,43 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
       Collection: "manual",
     }),
   ];
+  if (crackFixture) {
+    credentialStore.push(clientpb.Credential.create({
+      ID: "bef19990-4371-4b1d-a568-120978c8d418",
+      Username: "crack-e2e-second",
+      Hash: "e2fc714c4727ee9395f324cd2e7f331f",
+      HashType: clientpb.HashType.MD5,
+      Collection: "crack-e2e",
+    }));
+  }
+  const crackStationHostId = "64a678c5-62fb-450f-96db-269791476a7e";
+  const seededCrackJobId = "2f0e61a3-9709-4518-acbe-a9fe65e746e7";
+  const seededCrackResultId = "56a2382e-31bc-4090-b183-4a6bf3123db3";
+  let crackJobStore: clientpb.CrackJob[] = crackFixture ? [clientpb.CrackJob.create({
+    ID: seededCrackJobId,
+    CreatedAt: "1796414400",
+    CompletedAt: "1796414402",
+    UpdatedAt: "1796433602",
+    Status: clientpb.CrackJobStatus.COMPLETED,
+    ResultCount: "1",
+    Keyspace: "100",
+    Command: {
+      AttackMode: clientpb.CrackAttackMode.BRUTEFORCE,
+      HashType: clientpb.HashType.MD5,
+      HashMode: 0,
+      Hashes: ["8f14e45fceea167a5a36dedd4bea2543"],
+      PositionalArguments: ["?d?d"],
+    },
+    Results: [{
+      ID: seededCrackResultId,
+      CrackJobID: seededCrackJobId,
+      Hash: "8f14e45fceea167a5a36dedd4bea2543",
+      Plaintext: Buffer.from("FAKE_CRACK_RESULT_SECRET_DO_NOT_RENDER_BY_DEFAULT"),
+      CreatedAt: "1796414402",
+    }],
+  })] : [];
+  const crackFileStore = new Map<string, clientpb.CrackFile>();
+  const crackFileChunks = new Map<string, Buffer[]>();
   let workspaceFiles = filesLayoutFixture ? Array.from({ length: 105 }, (_, index) => {
     const isDirectory = index < 80;
     const number = String(index + 1).padStart(3, "0");
@@ -1036,6 +1133,24 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
   let heldWebsiteAddContent: (() => void) | undefined;
 
   globalThis.__SLIVER_GUI_E2E_CONTROL__ = {
+    completeCrackJob(id) {
+      const job = crackJobStore.find((candidate) => candidate.ID === id);
+      if (!job || job.Status !== clientpb.CrackJobStatus.IN_PROGRESS) throw new Error("Unknown active fake crack job");
+      job.Status = clientpb.CrackJobStatus.COMPLETED;
+      job.CompletedAt = String(Math.floor(Date.now() / 1_000));
+      job.UpdatedAt = String(Math.floor(Date.now() / 1_000));
+      const credential = credentialStore.find((item) => item.ID === job.Command?.CredentialIDs[0]);
+      if (!credential) throw new Error("Fake crack job has no selected credential");
+      credential.IsCracked = true;
+      credential.Plaintext = "FAKE_CRACK_COMPLETED_SECRET_DO_NOT_RENDER_BY_DEFAULT";
+      job.Results = [clientpb.CrackResult.create({
+        ID: randomUUID(), CrackJobID: job.ID, CredentialID: credential.ID,
+        Hash: credential.Hash, Plaintext: Buffer.from(credential.Plaintext), CreatedAt: job.CompletedAt,
+      })];
+      job.ResultCount = "1";
+      eventSubject.next(fakeEvent("credential-cracked"));
+      eventSubject.next(fakeEvent("crack-job-updated"));
+    },
     setEventStreamStatus(status) {
       eventStreamState.next(status === "connected" || status === "connecting"
         ? { status, attempt: 0 }
@@ -1446,7 +1561,20 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
     },
     async getCrackstations() {
       record("getCrackstations");
-      return clientpb.Crackstations.create({ Crackstations: overviewPivotFixture ? [
+      return clientpb.Crackstations.create({ Crackstations: crackFixture ? [
+        {
+          ID: "9ed8446c-b3b9-4494-84d2-a11126038924",
+          Name: "e2e-crackstation",
+          HostUUID: crackStationHostId,
+          OperatorName: config.operator,
+          GOOS: "darwin",
+          GOARCH: "arm64",
+          HashcatVersion: "v7.1.2-e2e",
+          Benchmarks: { 0: "1000000" },
+          Status: { State: clientpb.States.IDLE, HostUUID: crackStationHostId, Name: "e2e-crackstation" },
+          Capabilities: ["crack-query-v1"],
+        },
+      ] : overviewPivotFixture ? [
         {
           Name: "overview-crackstation", HostUUID: "8fd48f35-c2c2-4d62-8584-8cd274486301",
           OperatorName: config.operator, GOOS: "linux", GOARCH: "amd64", Version: "fixture-1.0",
@@ -1571,6 +1699,136 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
       record("credentialSniffHashType");
       if (/^[0-9a-f]{32}$/iu.test(hash)) return clientpb.HashType.MD5;
       return clientpb.HashType.INVALID;
+    },
+    async crack(command) {
+      record("crack");
+      if (!crackFixture) return unsupported("crack");
+      if (command.Keyspace || command.TotalCandidates || command.Lookup || command.IdentifyMode || command.HashInfo) {
+        const mode = command.Keyspace ? clientpb.CrackQueryMode.CRACK_QUERY_KEYSPACE
+          : command.TotalCandidates ? clientpb.CrackQueryMode.CRACK_QUERY_TOTAL_CANDIDATES
+            : command.Lookup ? clientpb.CrackQueryMode.CRACK_QUERY_LOOKUP
+              : command.IdentifyMode ? clientpb.CrackQueryMode.CRACK_QUERY_IDENTIFY
+                : clientpb.CrackQueryMode.CRACK_QUERY_HASH_INFO;
+        return clientpb.CrackResponse.create({ Query: {
+          Mode: mode, Value: "10000", CrackstationHostUUID: crackStationHostId,
+          CrackstationName: "e2e-crackstation", HashcatVersion: "v7.1.2-e2e",
+        } });
+      }
+      testState.crackRuns.push({
+        credentialIds: [...command.CredentialIDs], hashType: command.HashType,
+        attackMode: command.AttackMode, positionalArguments: [...command.PositionalArguments],
+      });
+      const job = clientpb.CrackJob.create({
+        ID: randomUUID(), CreatedAt: String(Math.floor(Date.now() / 1_000)), Status: clientpb.CrackJobStatus.IN_PROGRESS,
+        UpdatedAt: String(Math.floor(Date.now() / 1_000)), Command: command,
+        Keyspace: "10000", ResultCount: "0", Tasks: [{
+          ID: randomUUID(), HostUUID: crackStationHostId, State: clientpb.CrackTaskState.CRACK_TASK_QUEUED,
+        }],
+      });
+      crackJobStore = [job, ...crackJobStore];
+      testState.crackJobIds.push(job.ID);
+      eventSubject.next(fakeEvent("crack-job-created"));
+      return clientpb.CrackResponse.create({ Job: job, Keyspace: "10000" });
+    },
+    async crackJobs() {
+      record("crackJobs");
+      return clientpb.CrackJobs.create({ Jobs: crackJobStore.map((job) => ({
+        ID: job.ID, CreatedAt: job.CreatedAt, CompletedAt: job.CompletedAt, Status: job.Status,
+        Err: job.Err, UpdatedAt: job.UpdatedAt, ResultCount: job.ResultCount, Keyspace: job.Keyspace,
+      })) });
+    },
+    async crackJobById(id) {
+      record("crackJobById");
+      const job = crackJobStore.find((candidate) => candidate.ID === id);
+      if (!job) throw new Error("Unknown deterministic crack job");
+      // RPC responses own their byte buffers. Keep the fixture store separate from
+      // the response so the main process can zeroize returned plaintext safely.
+      return clientpb.CrackJob.decode(clientpb.CrackJob.encode(job).finish());
+    },
+    async crackJobControl(action, id) {
+      record(`crackJob${action[0]!.toUpperCase()}${action.slice(1)}`);
+      const job = crackJobStore.find((candidate) => candidate.ID === id);
+      if (!job) throw new Error("Unknown deterministic crack job");
+      if (action === "remove") {
+        crackJobStore = crackJobStore.filter((candidate) => candidate.ID !== id);
+        eventSubject.next(fakeEvent("crack-job-updated"));
+        return undefined;
+      }
+      job.Status = action === "cancel" ? clientpb.CrackJobStatus.CANCELLED
+        : action === "pause" ? clientpb.CrackJobStatus.PAUSED : clientpb.CrackJobStatus.IN_PROGRESS;
+      job.UpdatedAt = String(Math.floor(Date.now() / 1_000));
+      eventSubject.next(fakeEvent("crack-job-updated"));
+      return clientpb.CrackJob.decode(clientpb.CrackJob.encode(job).finish());
+    },
+    async crackTop() {
+      record("crackTop");
+      return clientpb.CrackTopSnapshot.create({
+        ObservedAt: String(Math.floor(Date.now() / 1_000)),
+        Crackstations: crackFixture ? [{
+          ID: "9ed8446c-b3b9-4494-84d2-a11126038924", Name: "e2e-crackstation",
+          HostUUID: crackStationHostId, State: clientpb.States.IDLE, StatusAvailable: true,
+        }] : [],
+        Jobs: crackJobStore.map((job) => ({
+          ID: job.ID, CreatedAt: job.CreatedAt, CompletedAt: job.CompletedAt,
+          UpdatedAt: job.UpdatedAt, ResultCount: job.ResultCount, Status: job.Status,
+          AttackMode: job.Command?.AttackMode ?? clientpb.CrackAttackMode.STRAIGHT,
+          HashType: job.Command?.HashType ?? clientpb.HashType.MD5,
+          Tasks: [],
+        })),
+      });
+    },
+    async crackstationBenchmarks() {
+      record("crackstationBenchmarks");
+      return clientpb.CrackBenchmarkSnapshots.create({ Snapshots: crackFixture ? [{
+        Name: "e2e-crackstation", HostUUID: crackStationHostId, OperatorName: config.operator,
+        CurrentHashcatVersion: "v7.1.2-e2e", BenchmarkHashcatVersion: "v7.1.2-e2e",
+        BenchmarkSchemaVersion: 1, BenchmarkedAt: "2026-12-04T20:00:00Z",
+        Online: true, Fresh: true, Benchmarks: { 0: "1000000" },
+      }] : [] });
+    },
+    async crackFilesList(type) {
+      record("crackFilesList");
+      return clientpb.CrackFiles.create({
+        Files: [...crackFileStore.values()].filter((file) => file.Type === type),
+        CurrentDiskUsage: String([...crackFileStore.values()].reduce((sum, file) => sum + Number(file.UncompressedSize), 0)),
+        MaxDiskUsage: String(50 * 1024 * 1024),
+      });
+    },
+    async crackFileCreate(file) {
+      record("crackFileCreate");
+      const created = clientpb.CrackFile.create({ ...file, ID: randomUUID(),
+        CreatedAt: String(Math.floor(Date.now() / 1_000)), LastModified: String(Math.floor(Date.now() / 1_000)),
+        MaxFileSize: String(10 * 1024 * 1024), ChunkSize: String(1024 * 1024),
+      });
+      crackFileStore.set(created.ID, created);
+      crackFileChunks.set(created.ID, []);
+      return clientpb.CrackFile.create(created);
+    },
+    async crackFileChunkUpload(chunk) {
+      record("crackFileChunkUpload");
+      const chunks = crackFileChunks.get(chunk.CrackFileID);
+      if (!chunks) throw new Error("Unknown deterministic crack file");
+      chunks.push(Buffer.from(chunk.Data));
+    },
+    async crackFileComplete(file) {
+      record("crackFileComplete");
+      const uploaded = crackFileStore.get(file.ID);
+      const chunks = crackFileChunks.get(file.ID);
+      if (!uploaded || !chunks) throw new Error("Unknown deterministic crack file");
+      const bytes = Buffer.concat(chunks);
+      if (bytes.length !== Number(uploaded.UncompressedSize)) throw new Error("Incomplete deterministic crack file");
+      if (createHash("sha256").update(bytes).digest("hex") !== file.Sha2256) {
+        throw new Error("Deterministic crack file digest mismatch");
+      }
+      uploaded.Sha2256 = file.Sha2256;
+      uploaded.LastModified = String(Math.floor(Date.now() / 1_000));
+      eventSubject.next(fakeEvent("crack-file-updated"));
+    },
+    async crackFileDelete(file) {
+      record("crackFileDelete");
+      crackFileStore.delete(file.ID);
+      crackFileChunks.delete(file.ID);
+      eventSubject.next(fakeEvent("crack-file-updated"));
     },
     async renameSession(sessionId: string, name: string) {
       record("renameSession");

@@ -169,6 +169,23 @@ function installSliverAPI(
     stopWebsiteRenderedPreview: vi.fn(failedOperation),
     openWebsiteTextEditor: vi.fn(failedOperation),
     listCredentials: vi.fn(failedOperation),
+    previewCrackCredentials: vi.fn(failedOperation),
+    executeCrack: vi.fn(failedOperation),
+    listCrackJobs: vi.fn(failedOperation),
+    getCrackJob: vi.fn(failedOperation),
+    controlCrackJob: vi.fn(failedOperation),
+    getCrackTop: vi.fn(failedOperation),
+    listCrackStations: vi.fn(failedOperation),
+    listCrackBenchmarks: vi.fn(failedOperation),
+    listCrackFiles: vi.fn(failedOperation),
+    selectCrackKeyboardMapping: vi.fn(failedOperation),
+    addCrackFile: vi.fn(failedOperation),
+    cancelCrackFileUpload: vi.fn(failedOperation),
+    removeCrackFile: vi.fn(failedOperation),
+    revealCrackResult: vi.fn(failedOperation),
+    copyCrackResult: vi.fn(failedOperation),
+    onCrackFileUploadProgress: vi.fn(() => vi.fn()),
+    onCrackDataChanged: vi.fn(() => vi.fn()),
     listLocalNetworkInterfaces: vi.fn(failedOperation),
     listSavedConfigs,
     listSessionShells: vi.fn(failedOperation),
@@ -199,6 +216,7 @@ function installSliverAPI(
     openBeagleWindow: vi.fn(failedOperation),
     openAdCollectorArmory: vi.fn(failedOperation),
     openCloudDeploymentWindow: vi.fn(failedOperation),
+    openLocalDeploymentWindow: vi.fn(failedOperation),
     openRdpWindow: vi.fn(failedOperation),
     openTargetRdpWindow: vi.fn(failedOperation),
     copyManagedServerSshCommand: vi.fn(async () => ({ ok: true as const })),
@@ -764,7 +782,7 @@ describe("App startup", () => {
     expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
   });
 
-  it("offers Cloud Deployment by default and opens its window from the command palette", async () => {
+  it("offers Cloud Manager by default and opens its window from the command palette", async () => {
     const user = userEvent.setup();
     const api = installSliverAPI(vi.fn().mockResolvedValue({ ok: true, value: [] }));
     vi.mocked(api.openCloudDeploymentWindow).mockResolvedValue({ ok: true });
@@ -782,7 +800,7 @@ describe("App startup", () => {
     const overview = await screen.findByRole("menuitem", { name: /^Overview/u });
     expect(overview).not.toHaveAttribute("aria-disabled", "true");
     expect(overview).toHaveTextContent("Current");
-    const cloudDeployment = await screen.findByRole("menuitem", { name: /Cloud Deployment/u });
+    const cloudDeployment = await screen.findByRole("menuitem", { name: /Cloud Manager/u });
     expect(cloudDeployment).not.toHaveAttribute("aria-disabled", "true");
     await user.click(cloudDeployment);
 
@@ -805,7 +823,7 @@ describe("App startup", () => {
     await user.type(screen.getByRole("searchbox", { name: "Search commands" }), "rdp");
     const matchingCommand = await screen.findByRole("menuitem", { name: /^Remote Desktop/u });
     expect(matchingCommand).not.toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByRole("menuitem", { name: /Cloud Deployment/u })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Cloud Manager/u })).not.toBeInTheDocument();
     await user.click(matchingCommand);
 
     await waitFor(() => expect(api.openRdpWindow).toHaveBeenCalledExactlyOnceWith());

@@ -6,6 +6,12 @@ import type {
   AwsLoginProgress,
 } from "../shared/cloud-deployment-ipc.js";
 import type { SoftwareInstallProgress } from "../shared/software-deployment-contracts.js";
+import { parseApplicationSettingsState, type ApplicationSettingsState } from "../shared/application-settings-contracts.js";
+import {
+  DEPLOYMENT_MANAGER_IPC_EVENTS,
+  type DeploymentDestination,
+  type DeploymentManagerAPI,
+} from "../shared/deployment-manager-contracts.js";
 import type {
   ApplicationContextMenuActionRequest,
   ApplicationContextMenuAPI,
@@ -16,11 +22,14 @@ import type {
   ApplicationContextMenuShortcut,
   ApplicationContextMenuVisibilityRequest,
 } from "../shared/application-context-menu-contracts.js";
+import { exposeLocalDeploymentBridge } from "./local-deployment-bridge.js";
 
 // Keep this sandboxed preload single-file: Electron's sandboxed `require` does
 // not load Rollup chunks. The preload test locks this literal to the shared
 // main-process contract.
 const CHANNELS = Object.freeze({
+  getApplicationSettings: "sliver:cloud-deployment:application-settings:get",
+  openLocalDeploymentWindow: "sliver:cloud-deployment:local-window:open",
   getSnapshot: "sliver:cloud-deployment:snapshot:get",
   refreshDeployments: "sliver:cloud-deployment:status:refresh",
   copyInstanceId: "sliver:cloud-deployment:instance-id:copy",
@@ -70,11 +79,14 @@ const CHANNELS = Object.freeze({
   executeDestroyDeployment: "sliver:cloud-deployment:destroy:execute",
   openSshWindow: "sliver:cloud-deployment:ssh-window:open",
   approveSshHostKey: "sliver:cloud-deployment:ssh-host-key:approve",
+  getServerLogs: "sliver:cloud-deployment:server-logs:get",
+  openServerConfig: "sliver:cloud-deployment:server-config:open",
   changed: "sliver:cloud-deployment:changed",
   awsLoginProgress: "sliver:cloud-deployment:aws:login:progress",
   softwareInstallProgress: "sliver:cloud-deployment:software:install:progress",
   navigationRequested: "sliver:cloud-deployment:navigation-requested",
   themeChanged: "sliver:cloud-deployment:theme-changed",
+  applicationSettingsChanged: "sliver:application-settings:changed",
 });
 const CONTEXT_MENU_CHANNELS = Object.freeze({
   menuRequested: "sliver:application-context-menu:requested",
@@ -113,9 +125,27 @@ interface RestrictedMutationObserverConstructor {
 }
 
 const themeListeners = new Set<(dark: boolean) => void>();
+const applicationSettingsListeners = new Set<(state: ApplicationSettingsState) => void>();
 const navigationListeners = new Set<(request: CloudDeploymentNavigationRequest) => void>();
+const destinationListeners = new Set<(destination: DeploymentDestination) => void>();
 let latestTheme: boolean | undefined;
+let latestApplicationSettings: ApplicationSettingsState | undefined;
 let pendingNavigationRequest: CloudDeploymentNavigationRequest | undefined;
+let latestDestination: DeploymentDestination | undefined;
+
+ipcRenderer.on(DEPLOYMENT_MANAGER_IPC_EVENTS.destinationChanged, (_event, ...payload: unknown[]) => {
+  if (payload.length !== 1 || (payload[0] !== "cloud" && payload[0] !== "local")) return;
+  latestDestination = payload[0];
+  for (const listener of destinationListeners) listener(latestDestination);
+});
+
+ipcRenderer.on(CHANNELS.applicationSettingsChanged, (_event, ...payload: unknown[]) => {
+  if (payload.length !== 1) return;
+  let state: ApplicationSettingsState;
+  try { state = parseApplicationSettingsState(payload[0]); } catch { return; }
+  latestApplicationSettings = state;
+  for (const listener of applicationSettingsListeners) listener(state);
+});
 
 ipcRenderer.on(CHANNELS.themeChanged, (_event, ...payload: unknown[]) => {
   if (payload.length !== 1 || typeof payload[0] !== "boolean") return;
@@ -135,6 +165,18 @@ ipcRenderer.on(CHANNELS.navigationRequested, (_event, ...payload: unknown[]) => 
 });
 
 const api: CloudDeploymentAPI = {
+  getApplicationSettings: () => ipcRenderer.invoke(CHANNELS.getApplicationSettings),
+  openLocalDeploymentWindow: () => ipcRenderer.invoke(CHANNELS.openLocalDeploymentWindow),
+  onApplicationSettingsChanged: (listener) => {
+    if (typeof listener !== "function") throw new TypeError("application settings listener must be a function");
+    applicationSettingsListeners.add(listener);
+    if (latestApplicationSettings) {
+      queueMicrotask(() => {
+        if (applicationSettingsListeners.has(listener) && latestApplicationSettings) listener(latestApplicationSettings);
+      });
+    }
+    return () => applicationSettingsListeners.delete(listener);
+  },
   getSnapshot: () => ipcRenderer.invoke(CHANNELS.getSnapshot),
   refreshDeployments: () => ipcRenderer.invoke(CHANNELS.refreshDeployments),
   copyInstanceId: (input) => ipcRenderer.invoke(CHANNELS.copyInstanceId, input),
@@ -184,6 +226,8 @@ const api: CloudDeploymentAPI = {
   executeDestroyDeployment: (input) => ipcRenderer.invoke(CHANNELS.executeDestroyDeployment, input),
   openSshWindow: (input) => ipcRenderer.invoke(CHANNELS.openSshWindow, input),
   approveSshHostKey: (input) => ipcRenderer.invoke(CHANNELS.approveSshHostKey, input),
+  getServerLogs: (input) => ipcRenderer.invoke(CHANNELS.getServerLogs, input),
+  openServerConfig: (input) => ipcRenderer.invoke(CHANNELS.openServerConfig, input),
   onChanged: (listener) => {
     if (typeof listener !== "function") throw new TypeError("change listener must be a function");
     const handler = (_event: Electron.IpcRendererEvent, ...payload: unknown[]): void => {
@@ -252,6 +296,19 @@ const api: CloudDeploymentAPI = {
 installRestrictedTargetContextMenuSignal();
 
 contextBridge.exposeInMainWorld("cloudDeployment", Object.freeze(api));
+exposeLocalDeploymentBridge();
+contextBridge.exposeInMainWorld("deploymentManager", Object.freeze({
+  onDestinationChanged: (listener) => {
+    if (typeof listener !== "function") throw new TypeError("deployment destination listener must be a function");
+    destinationListeners.add(listener);
+    if (latestDestination !== undefined) {
+      queueMicrotask(() => {
+        if (destinationListeners.has(listener) && latestDestination !== undefined) listener(latestDestination);
+      });
+    }
+    return () => destinationListeners.delete(listener);
+  },
+} satisfies DeploymentManagerAPI));
 contextBridge.exposeInMainWorld("applicationContextMenu", Object.freeze({
   onMenuRequested: (listener) => {
     if (typeof listener !== "function") throw new TypeError("context-menu listener must be a function");

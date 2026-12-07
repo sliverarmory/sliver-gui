@@ -120,6 +120,21 @@ const invokeArguments = {
   deleteCredential: ["b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0"],
   copyCredentialSecret: [{ id: "b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0", field: "hash" }],
   clearCredentialClipboard: [],
+  previewCrackCredentials: [{ credentialIds: [], hashType: 0 }],
+  executeCrack: [{ credentialIds: [], hashType: 0, options: { "backend-info": true } }],
+  listCrackJobs: [],
+  getCrackJob: ["b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0"],
+  controlCrackJob: [{ id: "b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0", action: "pause" }],
+  getCrackTop: [],
+  listCrackStations: [],
+  listCrackBenchmarks: [{ all: false }],
+  listCrackFiles: ["wordlist"],
+  addCrackFile: [{ kind: "wordlist", name: "test.txt" }],
+  cancelCrackFileUpload: [],
+  removeCrackFile: [{ kind: "wordlist", id: "b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0" }],
+  revealCrackResult: [{ jobId: "b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0", resultId: "b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0" }],
+  copyCrackResult: [{ jobId: "b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0", resultId: "b5aa8e99-3e16-4c7c-8fc7-5f4f3b6c42c0" }],
+  selectCrackKeyboardMapping: [],
   listTargets: [{ mode: "session", limit: 100, query: "prod-mac" }],
   selectTarget: [{
     mode: "session",
@@ -191,6 +206,7 @@ const invokeArguments = {
   getBofExecutionResult: [{ id: "bof_request_1" }],
   saveBofOutput: [{ id: "bof_request_1", stream: "stdout" }],
   addBofOutputToLoot: [{ id: "bof_request_1", stream: "stdout", name: "BOF output" }],
+  openLocalDeploymentWindow: [],
 } satisfies InvokeArgumentsByMethod;
 
 const electronMocks = vi.hoisted(() => ({

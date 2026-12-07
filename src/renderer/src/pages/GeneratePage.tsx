@@ -71,20 +71,16 @@ import { cloneGenerateInput, defaultGenerateInput } from "../../../shared/genera
 import {
   firstGenerateInputError,
   validateGenerateInput,
+  type GenerateInputErrors,
 } from "../../../shared/generate-validation";
 import { appendListenerEndpoint } from "./generate-listener-endpoint";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { GENERATE_COPY, type GenerateCopy } from "../i18n/generate-copy";
+import { formatMessage } from "../i18n/messages";
 
 interface GeneratePageProps {
   snapshot: SliverSnapshot;
 }
-
-const formatLabels: Record<ArtifactFormat, string> = {
-  executable: "Executable",
-  service: "Windows service",
-  shared: "Shared library",
-  shellcode: "Shellcode",
-  archive: "Go archive",
-};
 
 const operatingSystemIcons: Record<string, IconDefinition> = {
   aix: faServer,
@@ -132,17 +128,21 @@ const formatPriority = [
   "archive",
 ] as const satisfies readonly ArtifactFormat[];
 
-const implantTypeOptions = [
-  { value: "session", label: "Interactive session", icon: faTerminal },
-  { value: "beacon", label: "Asynchronous beacon", icon: faSatelliteDish },
-] satisfies readonly SelectFieldOption<GenerateInput["implantType"]>[];
+function implantTypeOptions(copy: GenerateCopy): readonly SelectFieldOption<GenerateInput["implantType"]>[] {
+  return [
+    { value: "session", label: copy.interactiveSession, icon: faTerminal },
+    { value: "beacon", label: copy.asynchronousBeacon, icon: faSatelliteDish },
+  ];
+}
 
-const connectionStrategyOptions = [
-  { value: "", label: "Sequential", icon: faListOl },
-  { value: "s", label: "Random start", icon: faShuffle },
-  { value: "r", label: "Random", icon: faDice },
-  { value: "rd", label: "Random domain", icon: faGlobe },
-] satisfies readonly SelectFieldOption<GenerateInput["connectionStrategy"]>[];
+function connectionStrategyOptions(copy: GenerateCopy): readonly SelectFieldOption<GenerateInput["connectionStrategy"]>[] {
+  return [
+    { value: "", label: copy.sequential, icon: faListOl },
+    { value: "s", label: copy.randomStart, icon: faShuffle },
+    { value: "r", label: copy.random, icon: faDice },
+    { value: "rd", label: copy.randomDomain, icon: faGlobe },
+  ];
+}
 
 const ONE_TO_THREE_VALUES = {
   "1": 1,
@@ -158,28 +158,36 @@ const ONE_TO_TWO_VALUES = {
 type OneToThreeSelection = keyof typeof ONE_TO_THREE_VALUES;
 type OneToTwoSelection = keyof typeof ONE_TO_TWO_VALUES;
 
-const entropyOptions = [
-  { value: "1", label: "None", icon: faBan },
-  { value: "2", label: "Low", icon: faGaugeSimple },
-  { value: "3", label: "High", icon: faGaugeHigh },
-] satisfies readonly SelectFieldOption<OneToThreeSelection>[];
+function entropyOptions(copy: GenerateCopy): readonly SelectFieldOption<OneToThreeSelection>[] {
+  return [
+    { value: "1", label: copy.none, icon: faBan },
+    { value: "2", label: copy.low, icon: faGaugeSimple },
+    { value: "3", label: copy.high, icon: faGaugeHigh },
+  ];
+}
 
-const exitBehaviorOptions = [
-  { value: "1", label: "Thread", icon: faCodeBranch },
-  { value: "2", label: "Process", icon: faGear },
-  { value: "3", label: "SEH", icon: faShieldHalved },
-] satisfies readonly SelectFieldOption<OneToThreeSelection>[];
+function exitBehaviorOptions(copy: GenerateCopy): readonly SelectFieldOption<OneToThreeSelection>[] {
+  return [
+    { value: "1", label: copy.thread, icon: faCodeBranch },
+    { value: "2", label: copy.process, icon: faGear },
+    { value: "3", label: "SEH", icon: faShieldHalved },
+  ];
+}
 
-const bypassOptions = [
-  { value: "1", label: "None", icon: faBan },
-  { value: "2", label: "Abort on failure", icon: faCircleXmark },
-  { value: "3", label: "Continue on failure", icon: faArrowRight },
-] satisfies readonly SelectFieldOption<OneToThreeSelection>[];
+function bypassOptions(copy: GenerateCopy): readonly SelectFieldOption<OneToThreeSelection>[] {
+  return [
+    { value: "1", label: copy.none, icon: faBan },
+    { value: "2", label: copy.abortOnFailure, icon: faCircleXmark },
+    { value: "3", label: copy.continueOnFailure, icon: faArrowRight },
+  ];
+}
 
-const headerOptions = [
-  { value: "1", label: "Overwrite", icon: faEraser },
-  { value: "2", label: "Copy", icon: faCopy },
-] satisfies readonly SelectFieldOption<OneToTwoSelection>[];
+function headerOptions(copy: GenerateCopy): readonly SelectFieldOption<OneToTwoSelection>[] {
+  return [
+    { value: "1", label: copy.overwrite, icon: faEraser },
+    { value: "2", label: copy.copy, icon: faCopy },
+  ];
+}
 
 const formatIcons: Record<ArtifactFormat, IconDefinition> = {
   executable: faFileCode,
@@ -211,8 +219,15 @@ function architectureOption(arch: string): SelectFieldOption {
   };
 }
 
-function formatOption(format: ArtifactFormat): SelectFieldOption<ArtifactFormat> {
-  return { value: format, label: formatLabels[format], icon: formatIcons[format] };
+function formatOption(format: ArtifactFormat, copy: GenerateCopy): SelectFieldOption<ArtifactFormat> {
+  const labels: Record<ArtifactFormat, string> = {
+    executable: copy.executable,
+    service: copy.service,
+    shared: copy.shared,
+    shellcode: copy.shellcode,
+    archive: copy.archive,
+  };
+  return { value: format, label: labels[format], icon: formatIcons[format] };
 }
 
 function prioritizedUnique<Value extends string>(
@@ -310,6 +325,9 @@ function oneToTwoSelection(value: 1 | 2): OneToTwoSelection {
 }
 
 export function GeneratePage({ snapshot }: GeneratePageProps) {
+  const copy = useLocalizedCopy(GENERATE_COPY);
+  const language = useApplicationLanguage();
+  const number = new Intl.NumberFormat(language);
   const [form, setForm] = useState<GenerateInput>(() => cloneGenerateInput(defaultGenerateInput));
   const c2Modified = useRef(false);
   const [profileName, setProfileName] = useState("");
@@ -356,16 +374,17 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
       target.os === form.os && target.arch === form.arch && target.format === form.format,
   );
   const formErrors = useMemo(() => {
-    const errors = validateGenerateInput(form);
+    const rawErrors = validateGenerateInput(form);
+    const errors = Object.fromEntries(Object.entries(rawErrors).map(([key, message]) => [key, localizeGenerateError(message, copy)])) as GenerateInputErrors;
     const targetSupported = targets.some(
       (target) =>
         target.os === form.os && target.arch === form.arch && target.format === form.format,
     );
     if (compilerReady && !targetSupported) {
-      errors.target = "Select a target and output format advertised by the connected server.";
+      errors.target = copy.targetNotAdvertised;
     }
     return errors;
-  }, [compilerReady, form, targets]);
+  }, [compilerReady, copy, form, targets]);
   const formValidationError = firstGenerateInputError(formErrors);
   const formIsValid = formValidationError === undefined;
   const hardeningErrorCount = [
@@ -427,14 +446,14 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
 
   async function generate() {
     if (!compilerReady) {
-      toast.danger("Generation unavailable", {
-        description: "Wait for the connected server to advertise a supported compiler target.",
+      toast.danger(copy.generationUnavailable, {
+        description: copy.waitForTargets,
       });
       return;
     }
     if (!formIsValid) {
-      toast.danger("Invalid generation settings", {
-        description: formValidationError ?? "Fix the indicated fields before generating.",
+      toast.danger(copy.invalidGeneration, {
+        description: formValidationError ?? copy.fixBeforeGenerating,
       });
       return;
     }
@@ -442,15 +461,15 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
     try {
       const result = await window.sliver.generate(form);
       if (!result.ok || !result.value) {
-        toast.danger("Generation failed", { description: result.error ?? "The server rejected the request." });
+        toast.danger(copy.generationFailed, { description: result.error ?? copy.serverRejected });
         return;
       }
       if (result.value.saved) {
-        toast.success("Artifact generated", {
+        toast.success(copy.artifactGenerated, {
           description: `${result.value.fileName} · ${formatBytes(result.value.size)}`,
         });
       } else {
-        toast.info("Artifact generated", { description: "Saving was cancelled; the build remains archived on the server." });
+        toast.info(copy.artifactGenerated, { description: copy.saveCancelled });
       }
     } finally {
       setIsGenerating(false);
@@ -459,30 +478,30 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
 
   async function saveProfile(overwrite: boolean) {
     if (!compilerReady) {
-      toast.danger("Profile unavailable", {
-        description: "A supported compiler target must be loaded before saving this profile.",
+      toast.danger(copy.profileUnavailable, {
+        description: copy.targetRequiredForProfile,
       });
       return;
     }
     if (!formIsValid) {
-      toast.danger("Invalid profile settings", {
-        description: formValidationError ?? "Fix the indicated fields before saving this profile.",
+      toast.danger(copy.invalidProfile, {
+        description: formValidationError ?? copy.fixBeforeSaving,
       });
       return;
     }
     const trimmed = profileName.trim();
     if (!trimmed) {
-      toast.warning("Profile name required", { description: "Name the reusable configuration before saving it." });
+      toast.warning(copy.profileNameRequired, { description: copy.nameProfile });
       return;
     }
     setIsSaving(true);
     try {
       const result = await window.sliver.saveProfile({ profileName: trimmed, config: form, overwrite });
       if (!result.ok) {
-        toast.danger("Could not save profile", { description: result.error });
+        toast.danger(copy.saveProfileFailed, { description: result.error });
         return;
       }
-      toast.success("Profile saved", { description: `${trimmed} is ready for future builds.` });
+      toast.success(copy.profileSaved, { description: formatMessage(copy.profileReady, { name: trimmed }) });
     } finally {
       setIsSaving(false);
     }
@@ -490,8 +509,8 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
 
   function requestProfileSave() {
     if (!profileInventoryAuthoritative) {
-      toast.danger("Profile inventory incomplete", {
-        description: "Wait for the complete profile inventory to synchronize before creating or replacing a profile.",
+      toast.danger(copy.profileInventoryIncomplete, {
+        description: copy.waitProfileInventory,
       });
       return;
     }
@@ -507,7 +526,7 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
     <div className="generate-page">
       <fieldset
         aria-busy={isGenerating}
-        aria-label="Implant generation configuration"
+        aria-label={copy.configuration}
         className="contents"
         disabled={isGenerating}
       >
@@ -515,12 +534,12 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
         <div className="page-stack">
           <section className="page-heading">
             <div>
-              <div className="eyebrow"><FontAwesomeIcon icon={faBolt} /> Build pipeline</div>
-              <h1>Generate implant</h1>
-              <p>Configure a reproducible artifact, compile it on the connected server, and save it locally.</p>
+              <div className="eyebrow"><FontAwesomeIcon icon={faBolt} /> {copy.buildPipeline}</div>
+              <h1>{copy.generateImplant}</h1>
+              <p>{copy.pageDescription}</p>
             </div>
             <Chip size="sm" variant="soft" color="accent">
-              {targets.length} compiler targets
+              {formatMessage(copy.compilerTargets, { count: number.format(targets.length) })}
             </Chip>
           </section>
 
@@ -539,9 +558,9 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
                 className={`mt-0.5 size-4 shrink-0 ${compilerDomain.status === "loading" ? "animate-spin" : ""}`}
               />
               <div>
-                <p className="font-medium">{compilerStatusTitle(compilerDomain.status, targets.length)}</p>
+                <p className="font-medium">{compilerStatusTitle(compilerDomain.status, targets.length, copy)}</p>
                 <p className="mt-0.5 text-xs opacity-80">
-                  {compilerDomain.error ?? compilerStatusDescription(compilerDomain.status, targets.length)}
+                  {compilerDomain.error ?? compilerStatusDescription(compilerDomain.status, targets.length, copy)}
                 </p>
               </div>
             </div>
@@ -551,31 +570,31 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
         <Card.Header className="flex-row items-center gap-3">
           <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faCode} /></span>
           <div className="min-w-0 flex-1">
-            <Card.Title>Artifact</Card.Title>
-            <Card.Description>Choose the build identity, target, and output container.</Card.Description>
+            <Card.Title>{copy.artifact}</Card.Title>
+            <Card.Description>{copy.artifactDescription}</Card.Description>
           </div>
         </Card.Header>
         <Card.Content className="form-grid">
           <Field
-            label="Build name"
+            label={copy.buildName}
             value={form.name}
             onChange={(value) => update("name", value.toLowerCase())}
-            placeholder="Random if left blank"
-            description="Letters, numbers, dots, dashes, and underscores."
+            placeholder={copy.randomIfBlank}
+            description={copy.nameDescription}
             error={formErrors.name}
           />
           <SelectField
-            label="Implant type"
+            label={copy.implantType}
             value={form.implantType}
             onChange={(value) => update("implantType", value)}
-            options={implantTypeOptions}
+            options={implantTypeOptions(copy)}
           />
           <div className="col-span-full flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-muted">
-              Common targets are shown by default. Extended targets may have limited command support.
+              {copy.commonTargets}
             </p>
             <Checkbox
-              aria-label="All platforms"
+              aria-label={copy.allPlatforms}
               isDisabled={compilerDomain.status !== "ready" || !hasExtendedTargets}
               isSelected={showAllPlatforms}
               variant="secondary"
@@ -585,12 +604,12 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
                 <Checkbox.Control>
                   <Checkbox.Indicator />
                 </Checkbox.Control>
-                All platforms
+                {copy.allPlatforms}
               </Checkbox.Content>
             </Checkbox>
           </div>
           <SelectField
-            label="Operating system"
+            label={copy.operatingSystem}
             value={form.os}
             onChange={changeOperatingSystem}
             options={operatingSystems.map(operatingSystemOption)}
@@ -598,7 +617,7 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
             error={formErrors.os}
           />
           <SelectField
-            label="Architecture"
+            label={copy.architecture}
             value={form.arch}
             onChange={changeArchitecture}
             options={architectures.map(architectureOption)}
@@ -606,15 +625,15 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
             error={formErrors.arch}
           />
           <SelectField
-            label="Output format"
+            label={copy.outputFormat}
             value={form.format}
             onChange={(value) => update("format", value)}
-            options={formats.map(formatOption)}
+            options={formats.map((format) => formatOption(format, copy))}
             disabled={!compilerReady}
             error={formErrors.format ?? formErrors.target}
           />
           <Field
-            label="Template"
+            label={copy.template}
             value={form.templateName}
             onChange={(value) => update("templateName", value)}
             placeholder="sliver"
@@ -625,7 +644,7 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
               role="status"
             >
               <FontAwesomeIcon aria-hidden icon={faCircleExclamation} className="mt-0.5 size-3.5 shrink-0" />
-              This is an extended platform target. The server can compile it, but some commands and features may be unavailable.
+              {copy.extendedTarget}
             </div>
           ) : null}
         </Card.Content>
@@ -635,17 +654,17 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
         <Card.Header className="flex-row items-center gap-3">
           <span aria-hidden="true" className="section-icon"><FontAwesomeIcon icon={faGlobe} /></span>
           <div className="min-w-0 flex-1">
-            <Card.Title>Command and control</Card.Title>
-            <Card.Description>Endpoints are attempted in the listed order unless a strategy is selected.</Card.Description>
+            <Card.Title>{copy.commandControl}</Card.Title>
+            <Card.Description>{copy.c2Description}</Card.Description>
           </div>
         </Card.Header>
         <Card.Content className="space-y-6">
           <AreaField
-            label="C2 endpoints"
+            label={copy.c2Endpoints}
             value={form.c2}
             onChange={(value) => update("c2", value)}
             placeholder={"mtls://team.example:8888\nhttps://fallback.example"}
-            description="One URL per line or comma-separated. Endpoints without a scheme default to mTLS."
+            description={copy.c2FieldDescription}
             error={formErrors.c2}
             mono
             required
@@ -657,20 +676,20 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
                 onPress={() => setIsListenerSelectorOpen(true)}
               >
                 <FontAwesomeIcon aria-hidden icon={faPlus} className="size-3" />
-                Add listener
+                {copy.addListener}
               </Button>
             }
           />
           <div className="form-grid form-grid--three">
             <SelectField
-              label="Connection strategy"
+              label={copy.connectionStrategy}
               value={form.connectionStrategy}
               onChange={(value) => update("connectionStrategy", value)}
-              description="Sequential is the deterministic default."
-              options={connectionStrategyOptions}
+              description={copy.sequentialDefault}
+              options={connectionStrategyOptions(copy)}
             />
             <Field
-              label="Reconnect delay (seconds)"
+              label={copy.reconnectDelay}
               type="number"
               min={0}
               value={String(form.reconnectSeconds)}
@@ -678,7 +697,7 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
               error={formErrors.reconnectSeconds}
             />
             <Field
-              label="Poll timeout (seconds)"
+              label={copy.pollTimeout}
               type="number"
               min={0}
               value={String(form.pollTimeoutSeconds)}
@@ -689,7 +708,7 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
           {form.implantType === "beacon" ? (
             <div className="form-grid">
               <Field
-                label="Beacon interval (seconds)"
+                label={copy.beaconInterval}
                 type="number"
                 min={5}
                 value={String(form.beaconIntervalSeconds)}
@@ -697,7 +716,7 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
                 error={formErrors.beaconIntervalSeconds}
               />
               <Field
-                label="Beacon jitter (seconds)"
+                label={copy.beaconJitter}
                 type="number"
                 min={0}
                 value={String(form.beaconJitterSeconds)}
@@ -712,51 +731,51 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
       <details className="advanced-section">
         <summary>
           <span>
-            <FontAwesomeIcon icon={faShieldHalved} /> Build hardening
+            <FontAwesomeIcon icon={faShieldHalved} /> {copy.buildHardening}
             {hardeningErrorCount > 0 ? (
               <span className="ml-2 text-xs font-medium text-danger">
-                {hardeningErrorCount} {hardeningErrorCount === 1 ? "invalid field" : "invalid fields"}
+                {formatMessage(hardeningErrorCount === 1 ? copy.invalidField : copy.invalidFields, { count: number.format(hardeningErrorCount) })}
               </span>
             ) : null}
           </span>
           <FontAwesomeIcon icon={faChevronRight} className="advanced-chevron" />
         </summary>
         <div className="advanced-content grid gap-x-8 gap-y-4 md:grid-cols-2">
-          <SwitchRow label="Obfuscate symbols" description="Randomize identifiers in the generated source." selected={form.obfuscateSymbols} onChange={(value) => update("obfuscateSymbols", value)} />
-          <SwitchRow label="Pure Go networking" description="Prefer the portable Go resolver and networking stack." selected={form.netGo} onChange={(value) => update("netGo", value)} />
-          <SwitchRow label="Evasion" description="Enable target-specific defensive evasion at compile time." selected={form.evasion} onChange={(value) => update("evasion", value)} />
-          <SwitchRow label="Debug build" description="Retain diagnostic information and verbose runtime logging." selected={form.debug} onChange={(value) => update("debug", value)} />
-          <SwitchRow label="Run at load" description="Invoke shared-library entry behavior when the module loads." selected={form.runAtLoad} onChange={(value) => update("runAtLoad", value)} disabled={form.format !== "shared"} />
-          <Field label="Maximum connection errors" type="number" min={0} value={String(form.maxConnectionErrors)} onChange={(value) => updateNumber("maxConnectionErrors", value)} error={formErrors.maxConnectionErrors} />
-          <Field label="Exported symbols" value={form.exports} onChange={(value) => update("exports", value)} placeholder="SymbolOne, SymbolTwo" description="Comma-separated; shared libraries only." error={formErrors.exports} />
-          <Field label="HTTP C2 profile" value={form.httpC2Profile} onChange={(value) => update("httpC2Profile", value)} placeholder="default" />
-          <AreaField label="Canary domains" value={form.canaryDomains} onChange={(value) => update("canaryDomains", value)} placeholder="example.net" description="One domain per line; trailing dots are normalized." rows={3} />
+          <SwitchRow label={copy.obfuscateSymbols} description={copy.obfuscateDescription} selected={form.obfuscateSymbols} onChange={(value) => update("obfuscateSymbols", value)} />
+          <SwitchRow label={copy.pureGo} description={copy.pureGoDescription} selected={form.netGo} onChange={(value) => update("netGo", value)} />
+          <SwitchRow label={copy.evasion} description={copy.evasionDescription} selected={form.evasion} onChange={(value) => update("evasion", value)} />
+          <SwitchRow label={copy.debugBuild} description={copy.debugDescription} selected={form.debug} onChange={(value) => update("debug", value)} />
+          <SwitchRow label={copy.runAtLoad} description={copy.runAtLoadDescription} selected={form.runAtLoad} onChange={(value) => update("runAtLoad", value)} disabled={form.format !== "shared"} />
+          <Field label={copy.maxConnectionErrors} type="number" min={0} value={String(form.maxConnectionErrors)} onChange={(value) => updateNumber("maxConnectionErrors", value)} error={formErrors.maxConnectionErrors} />
+          <Field label={copy.exportedSymbols} value={form.exports} onChange={(value) => update("exports", value)} placeholder="SymbolOne, SymbolTwo" description={copy.exportsDescription} error={formErrors.exports} />
+          <Field label={copy.httpC2Profile} value={form.httpC2Profile} onChange={(value) => update("httpC2Profile", value)} placeholder="default" />
+          <AreaField label={copy.canaryDomains} value={form.canaryDomains} onChange={(value) => update("canaryDomains", value)} placeholder="example.net" description={copy.canaryDescription} rows={3} />
           <div className="form-grid self-start">
-            <Field label="WireGuard peer IP" value={form.wgPeerTunIp} onChange={(value) => update("wgPeerTunIp", value)} placeholder="Assigned automatically" />
-            <Field label="WG key exchange port" type="number" min={1} max={65535} value={String(form.wgKeyExchangePort)} onChange={(value) => updateNumber("wgKeyExchangePort", value)} error={formErrors.wgKeyExchangePort} />
-            <Field label="WG TCP comms port" type="number" min={1} max={65535} value={String(form.wgTcpCommsPort)} onChange={(value) => updateNumber("wgTcpCommsPort", value)} error={formErrors.wgTcpCommsPort} />
+            <Field label={copy.wireguardPeerIp} value={form.wgPeerTunIp} onChange={(value) => update("wgPeerTunIp", value)} placeholder={copy.assignedAutomatically} />
+            <Field label={copy.wgKeyPort} type="number" min={1} max={65535} value={String(form.wgKeyExchangePort)} onChange={(value) => updateNumber("wgKeyExchangePort", value)} error={formErrors.wgKeyExchangePort} />
+            <Field label={copy.wgTcpPort} type="number" min={1} max={65535} value={String(form.wgTcpCommsPort)} onChange={(value) => updateNumber("wgTcpCommsPort", value)} error={formErrors.wgTcpCommsPort} />
           </div>
         </div>
       </details>
 
       <details className="advanced-section">
         <summary>
-          <span><FontAwesomeIcon icon={faShieldHalved} /> Execution limits</span>
+          <span><FontAwesomeIcon icon={faShieldHalved} /> {copy.executionLimits}</span>
           <FontAwesomeIcon icon={faChevronRight} className="advanced-chevron" />
         </summary>
         <div className="advanced-content">
-          <SwitchRow label="Require domain membership" description="Run only when the endpoint is joined to a domain." selected={form.limitDomainJoined} onChange={(value) => update("limitDomainJoined", value)} />
+          <SwitchRow label={copy.requireDomain} description={copy.requireDomainDescription} selected={form.limitDomainJoined} onChange={(value) => update("limitDomainJoined", value)} />
           <div className="form-grid mt-5">
             <DateTimePickerField
-              label="Not after"
+              label={copy.notAfter}
               value={form.limitDatetime}
               onChange={(value) => update("limitDatetime", value)}
               disabled={isGenerating}
             />
-            <Field label="Hostname" value={form.limitHostname} onChange={(value) => update("limitHostname", value)} />
-            <Field label="Username" value={form.limitUsername} onChange={(value) => update("limitUsername", value)} />
-            <Field label="Required file" value={form.limitFileExists} onChange={(value) => update("limitFileExists", value)} placeholder="C:\\ProgramData\\marker" />
-            <Field label="Locale" value={form.limitLocale} onChange={(value) => update("limitLocale", value)} placeholder="en-US" />
+            <Field label={copy.hostname} value={form.limitHostname} onChange={(value) => update("limitHostname", value)} />
+            <Field label={copy.username} value={form.limitUsername} onChange={(value) => update("limitUsername", value)} />
+            <Field label={copy.requiredFile} value={form.limitFileExists} onChange={(value) => update("limitFileExists", value)} placeholder="C:\\ProgramData\\marker" />
+            <Field label={copy.locale} value={form.limitLocale} onChange={(value) => update("limitLocale", value)} placeholder="en-US" />
           </div>
         </div>
       </details>
@@ -764,42 +783,42 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
           {form.format === "shellcode" ? (
             <details className="advanced-section" open>
               <summary>
-                <span><FontAwesomeIcon icon={faCode} /> Shellcode</span>
+                <span><FontAwesomeIcon icon={faCode} /> {copy.shellcode}</span>
                 <FontAwesomeIcon icon={faChevronRight} className="advanced-chevron" />
               </summary>
               <div className="advanced-content">
                 <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
-                  <SwitchRow label="Compress shellcode" description="Reduce the local payload size." selected={form.shellcode.compress} onChange={(value) => updateShellcode("compress", value)} />
-                  <SwitchRow label="Run in a new thread" description="Transfer control through a newly created thread." selected={form.shellcode.runInThread} onChange={(value) => updateShellcode("runInThread", value)} />
-                  <SwitchRow label="Unicode" description="Use the Unicode-compatible execution path." selected={form.shellcode.unicode} onChange={(value) => updateShellcode("unicode", value)} />
+                  <SwitchRow label={copy.compressShellcode} description={copy.compressDescription} selected={form.shellcode.compress} onChange={(value) => updateShellcode("compress", value)} />
+                  <SwitchRow label={copy.newThread} description={copy.newThreadDescription} selected={form.shellcode.runInThread} onChange={(value) => updateShellcode("runInThread", value)} />
+                  <SwitchRow label="Unicode" description={copy.unicodeDescription} selected={form.shellcode.unicode} onChange={(value) => updateShellcode("unicode", value)} />
                 </div>
                 <div className="form-grid form-grid--three mt-5">
                   <SelectField
-                    label="Entropy"
+                    label={copy.entropy}
                     value={oneToThreeSelection(form.shellcode.entropy)}
                     onChange={(value) => updateShellcode("entropy", ONE_TO_THREE_VALUES[value])}
-                    options={entropyOptions}
+                    options={entropyOptions(copy)}
                   />
                   <SelectField
-                    label="Exit behavior"
+                    label={copy.exitBehavior}
                     value={oneToThreeSelection(form.shellcode.exitOption)}
                     onChange={(value) => updateShellcode("exitOption", ONE_TO_THREE_VALUES[value])}
-                    options={exitBehaviorOptions}
+                    options={exitBehaviorOptions(copy)}
                   />
                   <SelectField
-                    label="Bypass"
+                    label={copy.bypass}
                     value={oneToThreeSelection(form.shellcode.bypass)}
                     onChange={(value) => updateShellcode("bypass", ONE_TO_THREE_VALUES[value])}
-                    options={bypassOptions}
+                    options={bypassOptions(copy)}
                   />
                   <SelectField
-                    label="Headers"
+                    label={copy.headers}
                     value={oneToTwoSelection(form.shellcode.headers)}
                     onChange={(value) => updateShellcode("headers", ONE_TO_TWO_VALUES[value])}
-                    options={headerOptions}
+                    options={headerOptions(copy)}
                   />
                   <Field
-                    label="Original entry point"
+                    label={copy.originalEntryPoint}
                     type="number"
                     min={0}
                     value={String(form.shellcode.originalEntryPoint)}
@@ -816,24 +835,24 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
         </div>
       </div>
 
-      <footer aria-label="Generate actions" className="generate-page__footer">
+      <footer aria-label={copy.generateActions} className="generate-page__footer">
         <div className="generate-page__footer-content">
           <div className="generate-page__footer-field">
             <Field
-              label="Reusable profile name"
+              label={copy.reusableProfileName}
               value={profileName}
               onChange={setProfileName}
               placeholder="production-windows"
               description={
                 profileInventoryAuthoritative
-                  ? "Saving an existing name requires explicit replacement confirmation."
-                  : "Saving is unavailable while the profile inventory is incomplete or stale."
+                  ? copy.replaceRequiresConfirmation
+                  : copy.savingUnavailable
               }
             />
           </div>
           <div className="generate-page__footer-actions">
             <Button variant="tertiary" onPress={resetForm}>
-              <FontAwesomeIcon icon={faArrowRotateLeft} /> Reset
+              <FontAwesomeIcon icon={faArrowRotateLeft} /> {copy.reset}
             </Button>
             <Button
               isDisabled={!compilerReady || !profileInventoryAuthoritative || !formIsValid}
@@ -841,13 +860,13 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
               isPending={isSaving}
               onPress={requestProfileSave}
             >
-              <FontAwesomeIcon icon={faFloppyDisk} /> Save profile
+              <FontAwesomeIcon icon={faFloppyDisk} /> {copy.saveProfile}
             </Button>
             <Button isDisabled={!compilerReady || !formIsValid} isPending={isGenerating} onPress={() => void generate()}>
               {({ isPending }) => (
                 <>
                   {isPending ? <Spinner color="current" size="sm" /> : <FontAwesomeIcon icon={faDownload} />}
-                  Generate and save
+                  {copy.generateAndSave}
                 </>
               )}
             </Button>
@@ -859,9 +878,9 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
       <ConfirmDialog
         isOpen={confirmOverwrite}
         onOpenChange={setConfirmOverwrite}
-        title={`Replace ${profileName.trim()}?`}
-        description="This replaces the saved server-side profile configuration. Existing builds are not modified."
-        confirmLabel="Replace profile"
+        title={formatMessage(copy.replaceQuestion, { name: profileName.trim() })}
+        description={copy.replaceDescription}
+        confirmLabel={copy.replaceProfile}
         isPending={isSaving}
         onConfirm={() => saveProfile(true)}
       />
@@ -880,24 +899,72 @@ export function GeneratePage({ snapshot }: GeneratePageProps) {
   );
 }
 
-function compilerStatusTitle(status: SliverSnapshot["domains"]["compiler"]["status"], supportedCount: number): string {
-  if (status === "loading") return "Loading compiler targets";
-  if (status === "error") return "Compiler targets could not be loaded";
-  if (status === "unsupported") return "Generation is unsupported by this server";
-  if (status === "empty" || (status === "ready" && supportedCount === 0)) return "No supported compiler targets";
-  return "Compiler targets are not loaded";
+function compilerStatusTitle(status: SliverSnapshot["domains"]["compiler"]["status"], supportedCount: number, copy: GenerateCopy): string {
+  if (status === "loading") return copy.loadingTargets;
+  if (status === "error") return copy.targetsLoadFailed;
+  if (status === "unsupported") return copy.unsupported;
+  if (status === "empty" || (status === "ready" && supportedCount === 0)) return copy.noSupportedTargets;
+  return copy.targetsNotLoaded;
 }
 
 function compilerStatusDescription(
   status: SliverSnapshot["domains"]["compiler"]["status"],
   supportedCount: number,
+  copy: GenerateCopy,
 ): string {
-  if (status === "loading") return "The connected server is advertising its compiler capabilities.";
+  if (status === "loading") return copy.advertisingCapabilities;
   if (status === "empty" || (status === "ready" && supportedCount === 0)) {
-    return "The server returned no supported target combinations; no fallback targets were fabricated.";
+    return copy.noFallbackTargets;
   }
-  if (status === "unsupported") return "Connect to a compatible Sliver server to generate implants.";
-  return "Wait for the server state to synchronize or reconnect before generating or saving a profile.";
+  if (status === "unsupported") return copy.connectCompatibleServer;
+  return copy.waitServerState;
+}
+
+/** Translate locally generated validation copy without changing shared validation contracts. */
+function localizeGenerateError(message: string, copy: GenerateCopy): string {
+  const simple: Record<string, string> = {
+    "Target OS and architecture are required": copy.targetRequired,
+    "WireGuard key exchange port must be between 1 and 65535": copy.wgKeyPortInvalid,
+    "WireGuard TCP communications port must be between 1 and 65535": copy.wgTcpPortInvalid,
+    "Maximum connection errors must be a non-negative whole number": copy.maxErrorsInvalid,
+    "Beacon interval must be at least 5 seconds": copy.beaconIntervalInvalid,
+    "Beacon jitter cannot exceed the beacon interval": copy.beaconJitterInvalid,
+    "At least one C2 endpoint is required": copy.endpointRequired,
+    "Named pipe C2 is supported only for Windows targets": copy.namedPipeWindowsOnly,
+    "Named pipe endpoints must include a /pipe/ path": copy.namedPipePath,
+    "Shared libraries and Go archives require at least one export": copy.exportsRequired,
+    "Original entry point must be a non-negative whole number": copy.entryPointInvalid,
+    "Invalid generation configuration": copy.invalidConfiguration,
+  };
+  if (simple[message]) return simple[message];
+
+  const nameCharacters = /^Implant name must be alphanumeric or use '\.', '-', and '_' only$/u.exec(message);
+  if (nameCharacters) return formatMessage(copy.nameInvalidCharacters, { label: copy.implantName });
+  const nameDots = /^Implant name cannot be '\.', '\.\.', or start with '\.\.'$/u.exec(message);
+  if (nameDots) return formatMessage(copy.nameInvalidDots, { label: copy.implantName });
+
+  const nonnegativeSeconds = /^(Reconnect interval|Poll timeout|Beacon interval|Beacon jitter) must be a non-negative whole number of seconds$/u.exec(message);
+  if (nonnegativeSeconds) {
+    const labels: Record<string, string> = {
+      "Reconnect interval": copy.reconnectInterval,
+      "Poll timeout": copy.pollTimeoutShort,
+      "Beacon interval": copy.beaconIntervalShort,
+      "Beacon jitter": copy.beaconJitterShort,
+    };
+    return formatMessage(copy.nonnegativeSeconds, { label: labels[nonnegativeSeconds[1]!] ?? nonnegativeSeconds[1]! });
+  }
+  const patterns: readonly [RegExp, string, string][] = [
+    [/^Invalid C2 endpoint: (.+)$/u, copy.invalidEndpoint, "value"],
+    [/^Unsupported C2 protocol '([^']+)'$/u, copy.unsupportedProtocol, "protocol"],
+    [/^C2 endpoint requires a host: (.+)$/u, copy.endpointHostRequired, "value"],
+    [/^Invalid C2 port in '(.+)'$/u, copy.invalidPort, "value"],
+    [/^Shellcode output is not supported for (.+)$/u, copy.unsupportedShellcode, "target"],
+  ];
+  for (const [pattern, template, key] of patterns) {
+    const match = pattern.exec(message);
+    if (match) return formatMessage(template, { [key]: match[1]! });
+  }
+  return message;
 }
 
 function formatBytes(bytes: number): string {

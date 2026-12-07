@@ -4,6 +4,9 @@ import { DropZone } from "@heroui-pro/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFileArrowUp } from "@fortawesome/free-solid-svg-icons";
 import type { WebsiteUploadProgress } from "../../../shared/website-contracts";
+import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { transferCopy } from "../i18n/transfer-copy";
+import { formatMessage } from "../i18n/messages";
 
 interface WebsiteUploadDropZoneProps {
   name: string;
@@ -15,9 +18,21 @@ interface WebsiteUploadDropZoneProps {
 }
 
 export function WebsiteUploadDropZone({ name, isDisabled, isPending, progress, onDropFiles, children }: WebsiteUploadDropZoneProps): React.JSX.Element {
+  const copy = useLocalizedCopy(transferCopy);
+  const language = useApplicationLanguage();
   const nativeFileDrag = useRef(false);
   const droppedFiles = useRef<File[]>([]);
   const uploadProgress = isPending && progress && progress.totalFiles > 0 ? progress : undefined;
+  const uploadCount = uploadProgress ? {
+    current: Math.min(uploadProgress.completedFiles + 1, uploadProgress.totalFiles).toLocaleString(language),
+    total: uploadProgress.totalFiles.toLocaleString(language),
+  } : undefined;
+  const uploadedCount = uploadProgress ? {
+    current: uploadProgress.completedFiles.toLocaleString(language),
+    total: uploadProgress.totalFiles.toLocaleString(language),
+  } : undefined;
+  const pluralRule = uploadProgress ? new Intl.PluralRules(language).select(uploadProgress.totalFiles) : "other";
+  const plural = pluralRule === "one" || pluralRule === "few" || pluralRule === "many" ? pluralRule : "other";
 
   return (
     <DropZone
@@ -33,7 +48,7 @@ export function WebsiteUploadDropZone({ name, isDisabled, isPending, progress, o
       }}
     >
       <DropZone.Area
-        aria-label={name ? `Upload files or directories to ${name}` : "Select a website to upload files"}
+        aria-label={name ? formatMessage(copy.uploadToSite, { name }) : copy.selectWebsite}
         className="relative w-full items-stretch justify-start gap-0 rounded-2xl border-0 p-0 text-start data-[disabled=true]:opacity-100"
         isDisabled={isDisabled}
         getDropOperation={() => nativeFileDrag.current ? "copy" : "cancel"}
@@ -54,15 +69,15 @@ export function WebsiteUploadDropZone({ name, isDisabled, isPending, progress, o
               <p className="flex items-center gap-2 text-sm font-semibold tabular-nums">
                 {isPending ? <Spinner aria-hidden size="sm" /> : null}
                 {uploadProgress
-                  ? `Uploading ${Math.min(uploadProgress.completedFiles + 1, uploadProgress.totalFiles)} of ${uploadProgress.totalFiles} ${uploadProgress.totalFiles === 1 ? "file" : "files"}`
-                  : isPending ? "Uploading website content…" : `Drop to upload to ${name}`}
+                  ? formatMessage(copy.uploading[plural], uploadCount!)
+                  : isPending ? copy.uploadingContent : formatMessage(copy.dropToUpload, { name })}
               </p>
-              {uploadProgress ? <ProgressBar aria-label="Website upload progress" className="w-full" size="sm"
+              {uploadProgress ? <ProgressBar aria-label={copy.uploadProgress} className="w-full" size="sm"
                 value={uploadProgress.completedFiles} maxValue={uploadProgress.totalFiles}
-                valueLabel={`${uploadProgress.completedFiles} of ${uploadProgress.totalFiles} ${uploadProgress.totalFiles === 1 ? "file" : "files"} uploaded`}>
+                valueLabel={formatMessage(copy.uploaded[plural], uploadedCount!)}>
                 <ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track>
               </ProgressBar> : null}
-              <p className="text-xs text-muted">Files and folder contents go to / · File types detected automatically</p>
+              <p className="text-xs text-muted">{copy.uploadHint}</p>
             </div>
           </div> : null}
         </>}

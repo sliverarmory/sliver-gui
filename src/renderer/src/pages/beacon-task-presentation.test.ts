@@ -78,4 +78,11 @@ describe("getBeaconTaskPresentation", () => {
       operationId: "toString" as BeaconTaskDetail["operationId"] & string,
     })).label).toBe("Health check");
   });
+
+  it("localizes known task names and preserves custom server descriptions", () => {
+    expect(getBeaconTaskPresentation(task("LsReq"), "de").label).toBe("Verzeichnisinhalt");
+    expect(getBeaconTaskPresentation(task("TaskReq"), "pt-BR").label).toBe("Execução de payload");
+    expect(getBeaconTaskPresentation(task("FutureReq"), "de").label).toBe("Beacon-Aufgabe");
+    expect(getBeaconTaskPresentation(task("Health check"), "de").label).toBe("Health check");
+  });
 });

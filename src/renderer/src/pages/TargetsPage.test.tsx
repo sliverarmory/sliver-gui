@@ -24,6 +24,7 @@ import { SessionWorkspacePage } from "./SessionWorkspacePage";
 import { TargetExecutionWorkbench } from "./TargetExecutionWorkbench";
 import { TargetsPage } from "./TargetsPage";
 import { formatTimestamp } from "./target-page-model";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { renderWithApplicationContextMenu as render } from "../application-context-menu-test-utils";
 
 vi.mock("../components/ExecutionOutputTerminal", () => ({
@@ -497,6 +498,23 @@ function installAPI(overrides: Partial<SliverDesktopAPI> = {}): SliverDesktopAPI
     stopWebsiteRenderedPreview: vi.fn(failed),
     openWebsiteTextEditor: vi.fn(failed),
     listCredentials: vi.fn(failed),
+    previewCrackCredentials: vi.fn(failed),
+    executeCrack: vi.fn(failed),
+    listCrackJobs: vi.fn(failed),
+    getCrackJob: vi.fn(failed),
+    controlCrackJob: vi.fn(failed),
+    getCrackTop: vi.fn(failed),
+    listCrackStations: vi.fn(failed),
+    listCrackBenchmarks: vi.fn(failed),
+    listCrackFiles: vi.fn(failed),
+    selectCrackKeyboardMapping: vi.fn(failed),
+    addCrackFile: vi.fn(failed),
+    cancelCrackFileUpload: vi.fn(failed),
+    removeCrackFile: vi.fn(failed),
+    revealCrackResult: vi.fn(failed),
+    copyCrackResult: vi.fn(failed),
+    onCrackFileUploadProgress: vi.fn(() => vi.fn()),
+    onCrackDataChanged: vi.fn(() => vi.fn()),
     listLocalNetworkInterfaces: vi.fn(failed),
     listBeaconTasks: vi.fn().mockResolvedValue({
       ok: true,
@@ -527,6 +545,7 @@ function installAPI(overrides: Partial<SliverDesktopAPI> = {}): SliverDesktopAPI
     onSnapshotChanged: vi.fn(() => vi.fn()),
     openInteractionWindow: vi.fn(failed),
     openCloudDeploymentWindow: vi.fn(failed),
+    openLocalDeploymentWindow: vi.fn(failed),
     openRdpWindow: vi.fn(failed),
     openTargetRdpWindow: vi.fn(failed),
     copyManagedServerSshCommand: vi.fn(async () => ({ ok: true as const })),
@@ -622,6 +641,22 @@ function emitResize(record: ResizeObserverRecord, target: Element): void {
 }
 
 describe("TargetsPage", () => {
+  it.each([
+    ["de", "Sliver-Beacons", "Letzte Rückmeldung", "Mit warehouse interagieren"],
+    ["pt-BR", "beacons do Sliver", "Último contato", "Interagir com warehouse"],
+  ] as const)("renders beacon catalog controls in %s", (language, gridName, lastCheckin, interact) => {
+    installAPI();
+    render(
+      <ApplicationLocaleProvider language={language}>
+        <TargetsPage mode="beacon" snapshot={targetSnapshot("none")} onSnapshot={vi.fn()} />
+      </ApplicationLocaleProvider>,
+    );
+
+    const grid = screen.getByRole("grid", { name: gridName });
+    expect(within(grid).getByRole("columnheader", { name: lastCheckin })).toBeInTheDocument();
+    expect(within(grid).getByRole("button", { name: interact })).toBeInTheDocument();
+  });
+
   it.each(["none", "beacon"] as const)("keeps the beacon catalog full width with %s selected and no detail sidebar", (active) => {
     installAPI();
     render(<TargetsPage mode="beacon" snapshot={targetSnapshot(active)} onSnapshot={vi.fn()} />);

@@ -3,6 +3,10 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 
 import { isKeyboardShortcut } from "../../../shared/keyboard-shortcuts";
 import { preferredMonacoExtension } from "../editor/monaco-language-catalog";
+import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { editorAuxCopy } from "../i18n/editor-aux-copy";
+import { editorLoadingCopy } from "../i18n/editor-loading-copy";
+import { editorWorkspaceCopy } from "../i18n/editor-workspace-copy";
 
 type MonacoRuntime = typeof import("../editor/monaco-runtime");
 
@@ -107,9 +111,12 @@ let editorSequence = 0;
  * disposes every model, listener, observer and editor.
  */
 export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
+  const copy = useLocalizedCopy(editorAuxCopy);
+  const loadingCopy = useLocalizedCopy(editorLoadingCopy);
+  const saveLabel = useLocalizedCopy(editorWorkspaceCopy).save;
   const {
     value, modelKey, language = "javascript", readOnly = false,
-    ariaLabel = "Code editor", theme = "dark", className = "", wordWrap = false,
+    ariaLabel = copy.codeEditor, theme = "dark", className = "", wordWrap = false,
     minimap = false, fontSize = 13,
     fontFamily = '"SFMono-Regular", Consolas, "Liberation Mono", monospace',
     tabSize = 2, insertSpaces = true, lineNumbers = "on", renderWhitespace = "selection",
@@ -126,7 +133,7 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
   const ownerId = useRef<string | null>(null);
   if (ownerId.current === null) ownerId.current = String(++editorSequence);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const keybindings = props.keybindings;
 
   useImperativeHandle(props.editorHandleRef, () => {
@@ -204,7 +211,7 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
       const instance = runtime.monaco.editor.create(host, {
         model: null,
         dimension: pendingDimension,
-        ariaLabel: latest.ariaLabel ?? "Code editor",
+        ariaLabel: latest.ariaLabel ?? copy.codeEditor,
         readOnly: latest.readOnly ?? false,
         automaticLayout: false,
         autoDetectHighContrast: false,
@@ -237,14 +244,6 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
       disposables.push(instance.onDidChangeCursorPosition(({ position }) => {
         currentProps.current.onCursorChange?.({ lineNumber: position.lineNumber, column: position.column });
       }));
-      disposables.push(instance.addAction({
-        id: "application.editor.save",
-        label: "Save",
-        ...(latest.useDefaultSaveKeybinding === false ? {} : {
-          keybindings: [runtime.monaco.KeyMod.CtrlCmd | runtime.monaco.KeyCode.KeyS],
-        }),
-        run: () => { currentProps.current.onSave?.(); },
-      }));
       const layout = (): void => {
         if (frame !== undefined) return;
         frame = requestAnimationFrame(() => {
@@ -273,7 +272,7 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
       layout();
       setReady(true);
     }).catch(() => {
-      if (!disposed) setError("The code editor could not be loaded. Reopen this view to try again.");
+      if (!disposed) setError(true);
     });
     return () => {
       disposed = true;
@@ -290,6 +289,21 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
       runtimeRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    const instance = editorRef.current;
+    if (!ready || !runtime || !instance) return;
+    const action = instance.addAction({
+      id: "application.editor.save",
+      label: saveLabel,
+      ...(props.useDefaultSaveKeybinding === false ? {} : {
+        keybindings: [runtime.monaco.KeyMod.CtrlCmd | runtime.monaco.KeyCode.KeyS],
+      }),
+      run: () => { currentProps.current.onSave?.(); },
+    });
+    return () => action.dispose();
+  }, [ready, saveLabel, props.useDefaultSaveKeybinding]);
 
   useEffect(() => {
     const runtime = runtimeRef.current;
@@ -385,8 +399,8 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
   return (
     <div className={`relative h-full min-h-0 min-w-0 w-full overflow-hidden ${className}`} data-code-editor="default">
       <div className="absolute inset-0 min-h-0 min-w-0 overflow-hidden" ref={container} />
-      {!ready && !error && <div className="absolute inset-0 flex items-center justify-center text-sm text-muted" role="status">Loading editor…</div>}
-      {error && <div className="absolute inset-0 flex items-center justify-center p-4 text-sm text-danger" role="alert">{error}</div>}
+      {!ready && !error && <div className="absolute inset-0 flex items-center justify-center text-sm text-muted" role="status">{loadingCopy.loading}</div>}
+      {error && <div className="absolute inset-0 flex items-center justify-center p-4 text-sm text-danger" role="alert">{loadingCopy.loadFailed}</div>}
     </div>
   );
 }

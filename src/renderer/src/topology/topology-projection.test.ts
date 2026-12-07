@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TopologyDocument, TopologyEdge, TopologyNode } from "../../../shared/topology-contracts";
 import { projectTopology, TOPOLOGY_COLLECTION_THRESHOLD } from "./topology-projection";
 import type { TopologyFilters } from "./topology-projection";
+import { localizeTopologyDocument } from "./topology-localization";
 
 const defaults: TopologyFilters = { query: "", kinds: "default", statuses: "all", expanded: new Set() };
 
@@ -30,6 +31,20 @@ function star(count = TOPOLOGY_COLLECTION_THRESHOLD + 1): TopologyDocument {
 }
 
 describe("topology projection", () => {
+  it("searches localized display text without changing projection identities", () => {
+    const source = star();
+    const localized = localizeTopologyDocument({
+      ...source,
+      nodes: source.nodes.map((item, index) => index === 1 ? { ...item, kind: "client", label: "This client" } : item),
+    }, "de");
+    const original = { ...source, nodes: source.nodes.map((item, index) => index === 1 ? { ...item, kind: "client", label: "This client" } : item) };
+    const baseline = projectTopology(original, defaults);
+    const translated = projectTopology(original, defaults, localized);
+    expect(translated.document.nodes.map((item) => item.id)).toEqual(baseline.document.nodes.map((item) => item.id));
+    expect(translated.document.edges.map((item) => item.id)).toEqual(baseline.document.edges.map((item) => item.id));
+    expect(projectTopology(original, { ...defaults, query: "Dieser Client" }, localized).matchCount).toBe(1);
+  });
+
   it("collapses unknown resource kinds without mutating source records or inventing activity", () => {
     const source = star();
     const before = JSON.stringify(source);

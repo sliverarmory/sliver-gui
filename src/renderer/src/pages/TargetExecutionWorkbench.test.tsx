@@ -23,6 +23,8 @@ import type {
 } from "../../../shared/target-contracts";
 import { TargetExecutionWorkbench } from "./TargetExecutionWorkbench";
 import { renderWithApplicationContextMenu as render } from "../application-context-menu-test-utils";
+import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
+import { executionText } from "../i18n/target-execution-copy";
 
 vi.mock("../components/ExecutionOutputTerminal", () => ({
   ExecutionOutputTerminal: ({ bytes }: { bytes: Uint8Array }) => (
@@ -287,6 +289,22 @@ function processRecord(
 }
 
 describe("TargetExecutionWorkbench", () => {
+  it("switches German and Brazilian Portuguese without reloading the target catalog", async () => {
+    expect(executionText("de", "Execution workbench")).not.toBe("Execution workbench");
+    expect(executionText("pt-BR", "Execution workbench")).not.toBe("Execution workbench");
+    const api = installAPI(catalog([capability("execution.process")], beaconTarget, beaconRef));
+    const view = (language: "de" | "pt-BR") => (
+      <ApplicationLocaleProvider language={language}>
+        <TargetExecutionWorkbench expectedTarget={beaconRef} targetIdentity="translated-beacon" />
+      </ApplicationLocaleProvider>
+    );
+    const rendered = render(view("de"));
+    await screen.findByRole("heading", { name: executionText("de", "Execution workbench") });
+    rendered.rerender(view("pt-BR"));
+    await screen.findByRole("heading", { name: executionText("pt-BR", "Execution workbench") });
+    expect(api.listExecutionCatalog).toHaveBeenCalledOnce();
+  });
+
   it("opens a separate Execution view once per request and hides its pop-out control in dedicated windows", async () => {
     const user = userEvent.setup();
     const opening = deferred<void>();
