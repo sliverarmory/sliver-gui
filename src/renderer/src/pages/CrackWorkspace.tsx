@@ -1188,8 +1188,8 @@ function CrackJobsPanel({ active, backendIdentity, copy, isConnected, onInventor
       <Card variant="secondary">
         <Card.Header className="flex-row flex-wrap items-center justify-between gap-3">
           <div><Card.Title>{copy.dashboard}</Card.Title><Card.Description>{top?.observedAt ? formatDate(top.observedAt, language) : copy.refresh}</Card.Description></div>
-          <div className="flex items-center gap-2">
-            <TextField className="w-24" value={timeoutText} variant="secondary" onChange={setTimeoutText}><Label>{copy.timeoutSeconds}</Label><Input max={86400} min={1} type="number" /></TextField>
+          <div className="flex flex-wrap items-end justify-end gap-2">
+            <TextField className="w-44 min-w-max" value={timeoutText} variant="secondary" onChange={setTimeoutText}><Label>{copy.timeoutSeconds}</Label><Input max={86400} min={1} type="number" /></TextField>
             <Select aria-label={copy.pollInterval} className="w-28" value={String(pollIntervalMs)} variant="secondary" onChange={(value) => setPollIntervalMs(Number(value))}>
               <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
               <Select.Popover><ListBox>{[250, 1000, 3000, 5000, 10000].map((milliseconds) => <ListBox.Item id={String(milliseconds)} key={milliseconds} textValue={`${milliseconds / 1000} s`}>{milliseconds / 1000} s<ListBox.ItemIndicator /></ListBox.Item>)}</ListBox></Select.Popover>
