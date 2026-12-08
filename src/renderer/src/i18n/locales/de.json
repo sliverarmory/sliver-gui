@@ -197,6 +197,7 @@
     "websites": { "label": "Websites", "description": "Gehostete Websites und deren Inhalte verwalten." },
     "sessions": { "label": "Sitzungen", "description": "Interaktive Sitzungen durchsuchen." },
     "beacons": { "label": "Beacons", "description": "Asynchrone Beacons durchsuchen." },
+    "ad-explorer": { "label": "AD Explorer", "description": "Active-Directory-Daten sammeln und erkunden." },
     "loot": { "label": "Loot", "description": "Gesammelte Dateien durchsuchen." },
     "credentials": { "label": "Anmeldedaten", "description": "Gesammelte Anmeldedaten durchsuchen." }
   },

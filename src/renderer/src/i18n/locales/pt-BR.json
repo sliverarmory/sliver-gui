@@ -197,6 +197,7 @@
     "websites": { "label": "Sites", "description": "Gerencie sites hospedados e seu conteúdo." },
     "sessions": { "label": "Sessões", "description": "Explore sessões interativas." },
     "beacons": { "label": "Beacons", "description": "Explore beacons assíncronos." },
+    "ad-explorer": { "label": "AD Explorer", "description": "Colete e explore dados do Active Directory." },
     "loot": { "label": "Arquivos coletados", "description": "Explore arquivos coletados." },
     "credentials": { "label": "Credenciais", "description": "Explore credenciais coletadas." }
   },

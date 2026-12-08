@@ -36,6 +36,7 @@ export interface ApplicationMenuActions {
   readonly duplicateConnectedWindow: () => void;
   readonly reportScreenshot?: () => void;
   readonly openCloudDeployment: (request?: CloudDeploymentNavigationRequest) => void;
+  readonly openBeagle: () => void;
   readonly openLocalDeployment?: (sourceWindow?: BaseWindow) => void;
   readonly openArmory: (tab: ArmoryTabId) => void;
   readonly openNetwork: (tab: NetworkTabId, sourceWindow?: BaseWindow) => void;
@@ -240,6 +241,8 @@ export function buildApplicationMenuTemplate(
     {
       label: copy.view,
       submenu: [
+        { id: "beagle.open", label: "AD Explorer", click: () => actions.openBeagle() },
+        { type: "separator" },
         { role: "reload", label: copy.reload },
         { role: "forceReload", label: copy.forceReload },
         { type: "separator" },
