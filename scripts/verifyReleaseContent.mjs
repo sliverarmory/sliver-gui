@@ -135,6 +135,46 @@ const requiredPackagedPrefixes = [
   "node_modules/sliver-script/src/",
   "node_modules/node-pty/lib/",
 ];
+// Eva's Fontsource 5.3.1 files are documented in THIRD_PARTY_NOTICES.md.
+// Pin their bytes so a new renderer font remains an explicit release review.
+const evaFontFiles = Object.freeze([
+  {
+    name: "barlow-condensed-latin-500-normal.woff2",
+    family: "Eva Barlow Condensed",
+    size: 21_424,
+    sha256: "460f141ec8f6c9a1516bfd2bd9fe71656246d7a9d04a0955faf53158d8970c4c",
+  },
+  {
+    name: "barlow-condensed-latin-700-normal.woff2",
+    family: "Eva Barlow Condensed",
+    size: 22_444,
+    sha256: "3787a5a419171630e6890cfa47c4da067474d005cd0ff8dc11ec090fdc3ee2b8",
+  },
+  {
+    name: "courier-prime-latin-700-normal.woff2",
+    family: "Eva Courier Prime",
+    size: 19_348,
+    sha256: "5c7ae1cc9aae183453565c836b74a1b988f5f2e52b65098decb909b3930957ec",
+  },
+  {
+    name: "league-gothic-latin-400-normal.woff2",
+    family: "Eva League Gothic",
+    size: 10_436,
+    sha256: "44dceee4d918f5928d05ad0711d17e1edd421ce7fd7bed91d05642d8d693a8b1",
+  },
+  {
+    name: "newsreader-latin-700-normal.woff2",
+    family: "Eva Newsreader",
+    size: 23_796,
+    sha256: "8b5c3b65cbda1d79ed371d23df3ef1fe194e590558965cf9942042441480ec61",
+  },
+  {
+    name: "share-tech-mono-latin-400-normal.woff2",
+    family: "Eva Share Tech Mono",
+    size: 13_500,
+    sha256: "41e6b9f297f7d9a2df2aaa274092f76d2f72711a15ca455f7f4f4f92caf16b72",
+  },
+]);
 
 async function listFiles(directory) {
   const files = [];
@@ -151,7 +191,7 @@ async function listFiles(directory) {
   return files;
 }
 
-async function verifyTerminalFontAssets(distributionFiles) {
+async function verifyRendererFontAssets(distributionFiles) {
   const manifestPath = join(rootDir, "protocol/terminal-fonts-provenance.json");
   const manifestBytes = await readFile(manifestPath);
   const manifest = JSON.parse(manifestBytes.toString("utf8"));
@@ -241,6 +281,33 @@ async function verifyTerminalFontAssets(distributionFiles) {
     throw new Error("Fira Code must remain the default renderer monospace font");
   }
 
+  const evaFontDirectory = join(rootDir, "src/renderer/src/eva/upstream/fonts");
+  const actualEvaFontNames = (await readdir(evaFontDirectory)).sort();
+  const expectedEvaFontNames = evaFontFiles.map((font) => font.name).sort();
+  if (JSON.stringify(actualEvaFontNames) !== JSON.stringify(expectedEvaFontNames)) {
+    throw new Error("Eva font sources do not match the approved six-file inventory");
+  }
+  const [evaStyles, evaFlowStyles] = await Promise.all([
+    readFile(join(rootDir, "src/renderer/src/eva/upstream/evangelion.css"), "utf8"),
+    readFile(join(rootDir, "src/renderer/src/eva/upstream/styles/evangelion-flow.css"), "utf8"),
+  ]);
+  for (const font of evaFontFiles) {
+    const content = await readFile(join(evaFontDirectory, font.name));
+    if (content.byteLength !== font.size || sha256(content) !== font.sha256) {
+      throw new Error(`Eva font source failed its integrity check: ${font.name}`);
+    }
+    const flowFont = font.name === "courier-prime-latin-700-normal.woff2";
+    const stylesheet = flowFont ? evaFlowStyles : evaStyles;
+    const cssReference = `${flowFont ? "../fonts" : "./fonts"}/${font.name}`;
+    if (
+      !stylesheet.includes(`font-family: "${font.family}"`) ||
+      !stylesheet.includes(`src: url("${cssReference}")`)
+    ) {
+      throw new Error(`Eva CSS does not reference approved font: ${font.name}`);
+    }
+    expectedFiles.push({ sha256: font.sha256, size: font.size });
+  }
+
   const builtFontFiles = distributionFiles.filter((filePath) =>
     filePath.endsWith(".woff2") && filePath.startsWith(join(distDir, "renderer", "assets")),
   );
@@ -248,19 +315,19 @@ async function verifyTerminalFontAssets(distributionFiles) {
     const content = await readFile(filePath);
     return { sha256: sha256(content), size: content.byteLength };
   }));
-  assertExactTerminalFonts(builtFiles, expectedFiles, "Built renderer");
+  assertExactRendererFonts(builtFiles, expectedFiles, "Built renderer");
   return Object.freeze({
     files: Object.freeze(expectedFiles),
     manifestSha256: sha256(manifestBytes),
   });
 }
 
-function assertExactTerminalFonts(actual, expected, label) {
+function assertExactRendererFonts(actual, expected, label) {
   const tokens = (fontFiles) => fontFiles
     .map((file) => `${file.size}:${file.sha256}`)
     .sort((left, right) => left.localeCompare(right));
   if (JSON.stringify(tokens(actual)) !== JSON.stringify(tokens(expected))) {
-    throw new Error(`${label} does not contain the exact pinned terminal font inventory`);
+    throw new Error(`${label} does not contain the exact pinned renderer font inventory`);
   }
 }
 
@@ -277,7 +344,7 @@ for (const filePath of files.filter((path) => /\.(?:c?js|html|css|json)$/u.test(
   assertNoBannedMarkers(content, relative(rootDir, filePath));
 }
 
-const terminalFontEvidence = await verifyTerminalFontAssets(files);
+const rendererFontEvidence = await verifyRendererFontAssets(files);
 
 const licenseInventory = await readFile(join(distDir, "THIRD_PARTY_LICENSES.txt"), "utf8");
 const applicationPackage = JSON.parse(await readFile(join(rootDir, "package.json"), "utf8"));
@@ -438,7 +505,7 @@ if (verifyPackaged) {
     : [await newestPackagedArchive()];
 
   for (const archive of archives) {
-    verifyArchive(archive, terminalFontEvidence, sliverClientEvidence, rdpEvidence.recordBytes);
+    verifyArchive(archive, rendererFontEvidence, sliverClientEvidence, rdpEvidence.recordBytes);
     await verifyExternalBrandAsset(archive);
     await verifyExternalLegalAssets(archive);
     await verifyExternalUpdateSigning(archive, updateSigningEvidence);
@@ -841,7 +908,7 @@ async function newestFile(paths) {
   return dated[0].path;
 }
 
-function verifyArchive(archivePath, terminalFontEvidence, sliverClientEvidence, rdpRecordBytes) {
+function verifyArchive(archivePath, rendererFontEvidence, sliverClientEvidence, rdpRecordBytes) {
   const entries = listPackage(archivePath, { isPack: false }).map(asarEntryPaths);
   const normalizedEntries = entries.map(({ normalizedPath }) => normalizedPath);
   const forbiddenEntries = normalizedEntries.filter((entry) =>
@@ -867,13 +934,13 @@ function verifyArchive(archivePath, terminalFontEvidence, sliverClientEvidence, 
     const content = extractFile(archivePath, entry.lookupPath, false);
     return { sha256: sha256(content), size: content.byteLength };
   });
-  assertExactTerminalFonts(packagedFonts, terminalFontEvidence.files, "Packaged renderer");
+  assertExactRendererFonts(packagedFonts, rendererFontEvidence.files, "Packaged renderer");
   const fontManifestEntry = entries.find(
     ({ normalizedPath }) => normalizedPath === "protocol/terminal-fonts-provenance.json",
   );
   if (
     !fontManifestEntry ||
-    sha256(extractFile(archivePath, fontManifestEntry.lookupPath, false)) !== terminalFontEvidence.manifestSha256
+    sha256(extractFile(archivePath, fontManifestEntry.lookupPath, false)) !== rendererFontEvidence.manifestSha256
   ) {
     throw new Error("Packaged terminal font provenance manifest failed its integrity check");
   }
