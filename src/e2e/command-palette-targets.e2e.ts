@@ -77,7 +77,7 @@ test("command palette searches live targets by name and opens their workspaces w
     await page.screenshot({ animations: "disabled", path: join(artifactDirectory, "command-palette-targets.png") });
 
     await search.fill("m1-session");
-    await chooseOnlyResult(search, palette);
+    await chooseOnlyResult(search, palette, /^m1-session\b/u);
     await page.getByRole("heading", { name: "m1-session", exact: true }).waitFor();
     await page.getByRole("tablist", { name: "Session interaction sections", exact: true }).waitFor();
     await assertActiveTarget(page, "session", "m1_session");
@@ -97,13 +97,13 @@ test("command palette searches live targets by name and opens their workspaces w
     assert.equal(rename.ok, true, rename.error ?? "the fake session rename should succeed");
     await palette.getByRole("menuitem", { name: /^renamed-palette-session\b/u }).waitFor();
     assert.equal(await palette.getByText("m1-session", { exact: true }).count(), 0);
-    await chooseOnlyResult(search, palette);
+    await chooseOnlyResult(search, palette, /^renamed-palette-session\b/u);
     await page.getByRole("heading", { name: "renamed-palette-session", exact: true }).waitFor();
     await assertActiveTarget(page, "session", "m1_session");
 
     await openPalette(page);
     await search.fill("m1-beacon");
-    await chooseOnlyResult(search, palette);
+    await chooseOnlyResult(search, palette, /^m1-beacon\b/u);
     await page.getByRole("heading", { name: "m1-beacon", exact: true }).waitFor();
     await page.getByRole("heading", { name: "Beacon command", exact: true }).waitFor();
     await page.getByRole("navigation", { name: "Beacon workspace breadcrumbs", exact: true }).waitFor();
@@ -137,11 +137,16 @@ async function openPalette(page: Page): Promise<Locator> {
   return palette;
 }
 
-async function chooseOnlyResult(search: Locator, palette: Locator): Promise<void> {
-  await palette.getByRole("menuitem").waitFor();
+async function chooseOnlyResult(search: Locator, palette: Locator, name: RegExp): Promise<void> {
+  const result = palette.getByRole("menuitem", { name, disabled: false });
+  await result.waitFor();
   assert.equal(await palette.getByRole("menuitem").count(), 1);
+  const resultId = await result.getAttribute("id");
+  assert.ok(resultId, "a palette result needs an id for keyboard navigation");
   await search.press("ArrowDown");
-  await search.press("Enter");
+  const id = JSON.stringify(resultId);
+  await palette.locator(`:focus:is([id=${id}], [aria-activedescendant=${id}])`).waitFor();
+  await palette.page().keyboard.press("Enter");
   await palette.waitFor({ state: "hidden" });
 }
 
