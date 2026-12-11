@@ -510,6 +510,49 @@ describe("application protocol lifecycle", () => {
     }
   });
 
+  it("updates a console's native backing with its editor palette while the workspace stays light", async () => {
+    const { nativeTheme } = await import("electron");
+    const { registerIpcHandlers } = await import("./ipc.js");
+    const { GhosttyConfigStore } = await import("./ghostty-config.js");
+    const settings = mockMutableApplicationSettings(true);
+    const fixture = await createConsoleLifecycleFixture();
+    const originalTheme = { shouldUseDarkColors: nativeTheme.shouldUseDarkColors, themeSource: nativeTheme.themeSource };
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    const getState = GhosttyConfigStore.prototype.getState;
+    const ghostty = vi.spyOn(GhosttyConfigStore.prototype, "getState").mockImplementation(function (this: typeof GhosttyConfigStore.prototype) {
+      const state = getState.call(this);
+      return { ...state, dark: { ...state.dark, background: "#142436" }, light: { ...state.light, background: "#faf2ed" } };
+    });
+    try {
+      Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+      Object.assign(nativeTheme, { shouldUseDarkColors: false });
+      const controller = vi.mocked(registerIpcHandlers).mock.calls.at(-1)![8]!;
+      const updateStyle = async (interfaceStyle: "eva" | "classic") => {
+        const { v: _version, revision, systemLanguage: _systemLanguage, ...values } = harness.settingsStore.getState();
+        expect(await controller.update({
+          expectedRevision: revision, settings: { ...values, theme: "light", interfaceStyle },
+        })).toMatchObject({ ok: true });
+      };
+      await updateStyle("eva");
+      expect(await fixture.actions.open(identityFor(fixture.workspaceWindow))).toEqual({ ok: true });
+      const consoleWindow = harness.windows.at(-1)!;
+      expect(consoleWindow.options.backgroundColor).toBe("#09090b");
+      expect(consoleWindow.setBackgroundColor).toHaveBeenLastCalledWith("#142436");
+      expect(fixture.workspaceWindow.setBackgroundColor).toHaveBeenLastCalledWith("#fafafa");
+      expect(nativeTheme.themeSource).toBe("light");
+      await updateStyle("classic");
+      expect(consoleWindow.setBackgroundColor).toHaveBeenLastCalledWith("#faf2ed");
+      await updateStyle("eva");
+      expect(consoleWindow.setBackgroundColor).toHaveBeenLastCalledWith("#142436");
+    } finally {
+      ghostty.mockRestore();
+      Object.defineProperty(process, "platform", platform);
+      Object.assign(nativeTheme, originalTheme);
+      await fixture.application.stop();
+      settings.restore();
+    }
+  });
+
   it("keeps Linux workspace backgrounds opaque across native theme changes", async () => {
     const { nativeTheme } = await import("electron");
     const { startApplication } = await import("./application.js");

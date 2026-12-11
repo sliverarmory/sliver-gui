@@ -460,7 +460,7 @@ test("BC-03 beacon commands retain read results and reviewed Windows actions in 
     await privileges.getByText("FixturePrivilege50", { exact: true }).waitFor();
 
     await selectCommand("Run as");
-    assert.match(await composer.innerText(), /Username/u, `Run as form missing: ${await composer.innerText()}`);
+    await composer.getByRole("textbox", { name: /^Username/u }).waitFor();
     assert.ok(await composer.locator('input[name="username"]').count(),
       `Run as native username input missing: ${await composer.innerText()}`);
     await composer.locator('input[name="username"]').fill("fixture-user");
@@ -580,7 +580,7 @@ test("BC-05 beacon reads use the command picker and exact task output", { timeou
     await selectCommand("Mounts");
     assert.match(await (await submitAndOpen("MountReq")).innerText(), /Fixture volume/u);
     await selectCommand("Read file");
-    assert.match(await composer.innerText(), /File path/u, "Read file must expose its path form");
+    await composer.getByRole("textbox", { name: /^File path/u }).waitFor();
     await composer.getByRole("textbox", { name: /^File path/u }).fill("/Users/e2e/workspace/notes.txt");
     assert.match(await (await submitAndOpen("DownloadReq")).innerText(), /deterministic BC-05 cat output/u);
     await selectCommand("Read file head");
@@ -1437,7 +1437,8 @@ async function assertBeaconExecutionCommands(
         } });
       }, theme);
       assert.equal(saved.ok, true, saved.error ?? "application appearance settings must save");
-      const expectedBackground = theme === "light" ? "rgb(250, 250, 250)" : "rgb(30, 30, 30)";
+      const expectedBackground = theme === "light" && saved.value.interfaceStyle === "classic"
+        ? "rgb(250, 250, 250)" : "rgb(30, 30, 30)";
       const deadline = Date.now() + 5_000;
       let background = "";
       while (background !== expectedBackground && Date.now() < deadline) {
@@ -2040,8 +2041,11 @@ async function assertBeaconHeaderScrollLayout(page: Page, screenshotPath: string
   await page.screenshot({ animations: "disabled" });
   const before = await readLayout();
   const taskBefore = await task.boundingBox();
-  assert.ok(taskBefore && before.summary.top > before.viewport.top && before.radius > 0,
-    "the resting beacon header must have rounded corners below the breadcrumbs");
+  assert.ok(taskBefore && before.summary.top > before.viewport.top,
+    "the resting beacon header must sit below the breadcrumbs");
+  const eva = await page.locator("html").getAttribute("data-interface-style") === "eva";
+  assert.ok(eva ? before.radius === 0 : before.radius > 0,
+    "the resting beacon header must use the selected interface corner shape");
   assert.ok(before.summary.left > before.viewport.left && before.summary.right < before.viewport.right,
     "the resting beacon header must retain the workspace gutters");
   assert.equal(before.shadow.opacity, 0, "the beacon header shadow must be hidden before scrolling");
@@ -2114,7 +2118,7 @@ async function assertBeaconHeaderScrollLayout(page: Page, screenshotPath: string
   assert.ok(Math.abs(restored.summary.top - before.summary.top) <= 1 &&
     Math.abs(restored.summary.left - before.summary.left) <= 1 &&
     Math.abs(restored.summary.right - before.summary.right) <= 1 && restored.radius === before.radius,
-  "scrolling to the top must restore the beacon header position, gutters, and rounded corners");
+  "scrolling to the top must restore the beacon header position, gutters, and corner shape");
   assert.equal(restored.shadow.opacity, 0, "scrolling to the top must hide the beacon header shadow");
 }
 

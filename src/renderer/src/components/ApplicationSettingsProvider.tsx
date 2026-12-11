@@ -18,6 +18,7 @@ import {
   parseApplicationSettingsState,
   parseApplicationSettingsValues,
   resolveApplicationLanguage,
+  usesDarkEditorAndTerminalTheme,
   type ApplicationInterfaceStyle,
   type ApplicationSettingsState,
   type ApplicationSettingsUpdateInput,
@@ -45,6 +46,7 @@ export interface ApplicationSettingsContextValue {
   readonly settings: ApplicationSettingsState;
   readonly ghosttyConfig?: GhosttySettingsSnapshot | undefined;
   readonly nativeTerminalTransparency: boolean;
+  /** Palette for Monaco and Ghostty, including terminal previews and output. */
   readonly resolvedTheme: ResolvedApplicationTheme;
   readonly resolvedAppIcon: ResolvedApplicationIcon;
   readonly isReady: boolean;
@@ -201,13 +203,14 @@ export function ApplicationSettingsProvider({
     return () => media.removeEventListener("change", update);
   }, [settingsApi]);
 
-  const resolvedTheme: ResolvedApplicationTheme = settings.theme === "system"
+  const documentTheme: ResolvedApplicationTheme = settings.theme === "system"
     ? systemDark ? "dark" : "light"
     : settings.theme;
+  const resolvedTheme = usesDarkEditorAndTerminalTheme(settings.interfaceStyle, documentTheme === "dark") ? "dark" : "light";
 
   useLayoutEffect(() => {
-    applyDocumentSettings(resolvedTheme, settings.reduceMotion);
-  }, [resolvedTheme, settings.reduceMotion]);
+    applyDocumentSettings(documentTheme, settings.reduceMotion);
+  }, [documentTheme, settings.reduceMotion]);
 
   useDocumentInterfaceStyle(settings.interfaceStyle);
 

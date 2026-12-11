@@ -230,6 +230,10 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
     color: var(--eu-accent);
     background: var(--surface-secondary);
   }
+  .eva-navigation__footer[data-compact="true"] .connection-summary--trigger {
+    justify-self: center;
+    gap: 0;
+  }
   .eva-navigation__footer[data-compact="true"] .eva-navigation__settings { justify-content: center; }
   .eva-navigation__footer[data-compact="true"] .eva-navigation__settings span { display: none; }
   .eva-navigation__footer .connection-summary {
@@ -250,7 +254,6 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
     background: var(--surface);
     backdrop-filter: none;
   }
-  .header-server { justify-content: flex-start; }
   .header-server__label { border-inline-start: 3px solid var(--eu-accent); padding-inline-start: .65rem; text-align: start; }
   .header-server__label p:first-child {
     font: 700 1rem/1.1 var(--eva-telop);
@@ -279,6 +282,8 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
   }
   .overview-toolbar { padding: .25rem 1.25rem .75rem; }
   .overview-toolbar :is(.search-field__group, .select__trigger) { border-radius: 0; }
+  /* Resource names and relationships are shown exactly as supplied. */
+  .overview-list .eu-btn { text-transform: none; }
   .overview-page__summary, .overview-footer { font-family: var(--eva-mono); }
   .overview-footer { background: var(--surface); border-color: var(--eu-border-soft); }
   .topology-graph {
@@ -299,6 +304,8 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
   .topology-node__icon, .topology-enclosure__icon { color: var(--eu-accent); background: var(--surface-secondary); }
   .topology-graph__controls { border: 1px solid var(--eu-border-soft); box-shadow: none; }
 
+  .eu-btn[data-route-value] { text-transform: none; }
+
   .rdp-screen__message {
     color: var(--eu-ink);
     background: color-mix(in srgb, var(--eu-bg) 88%, transparent);
@@ -316,13 +323,19 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
     background: var(--surface);
     box-shadow: inset 0 -1px var(--eu-border-soft);
   }
-  .terminal-window__toolbar, .text-editor-header {
+  .text-editor-header {
     border-bottom: 1px solid var(--eu-border);
     background: var(--surface);
     color: var(--eu-ink);
   }
-  .terminal-window__toolbar { --color-muted: var(--muted); }
-  .terminal-window__toolbar .terminal-window__tab { border-radius: 0; color: var(--muted); }
-  .terminal-window__toolbar .terminal-window__tab[data-selected="true"] { color: var(--eu-accent); }
-  .terminal-window__tab-indicator { border-radius: 0; background: var(--accent-soft); }
+  /* TerminalWindowChrome supplies the user-selected tint, opacity and text
+     color. Keep the tab strip transparent so the toolbar paints that tint once. */
+  .terminal-window__toolbar { border-bottom: 1px solid var(--eu-border); }
+  .terminal-window__toolbar .terminal-window__tabs { border: 0; background: transparent; }
+  .terminal-window__toolbar .terminal-window__tab { border-radius: 0; color: var(--color-muted); }
+  .terminal-window__toolbar .terminal-window__tab[aria-selected="true"] {
+    background: transparent;
+    box-shadow: inset 0 -2px var(--eu-accent);
+    color: var(--terminal-foreground);
+  }
 }

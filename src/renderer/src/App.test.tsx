@@ -1728,12 +1728,13 @@ describe("Current server menu", () => {
 });
 
 describe("Sidebar navigation", () => {
-  function renderNavigation(open: boolean, icon?: ResolvedApplicationIcon) {
+  function renderNavigation(open: boolean, icon?: ResolvedApplicationIcon, eva = false) {
     const onViewChange = vi.fn();
     const navigation = (
       <Sidebar.Provider collapsible="icon" open={open}>
         <Sidebar className="app-sidebar">
           <NavigationContent
+            eva={eva}
             snapshot={disconnectedSnapshot()}
             view="operations"
             onDisconnect={vi.fn()}
@@ -2059,11 +2060,12 @@ describe("Sidebar navigation", () => {
   });
 
   it.each([
-    ["dark", "icon1a-dark.png"],
-    ["light", "icon1a-light.png"],
-    ["passion", "passion.png"],
-  ] as const)("uses the native %s application icon for the sidebar brand mark", async (icon, fileName) => {
-    renderNavigation(true, icon);
+    ["dark", "icon1a-dark.png", false],
+    ["light", "icon1a-light.png", false],
+    ["passion", "passion.png", false],
+    ["light", "icon1a-light.png", true],
+  ] as const)("shows the native %s icon (%s) in the sidebar (Eva=%s)", async (icon, fileName, eva) => {
+    renderNavigation(true, icon, eva);
 
     const image = document.querySelector<HTMLImageElement>(".brand-mark__image");
     expect(image).not.toBeNull();
@@ -2078,26 +2080,12 @@ describe("Sidebar navigation", () => {
     const generateItem = screen.getByRole("row", { name: "Generate" });
 
     expect(generateItem).toHaveAttribute("aria-disabled", "true");
-    const tooltipTrigger = generateItem.querySelector("[data-slot=tooltip-trigger]");
-    expect(tooltipTrigger).not.toBeNull();
-    expect(tooltipTrigger?.querySelector('[data-slot="sidebar-menu-item-content"]')).not.toBeNull();
-    if (!(tooltipTrigger instanceof HTMLElement)) throw new Error("Generate tooltip trigger is missing");
-    await user.hover(tooltipTrigger);
-    expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent("Generate");
-
-    await user.unhover(tooltipTrigger);
-    const sessionsItem = screen.getByRole("row", { name: "Sessions" });
-    const sessionsTooltipTrigger = sessionsItem.querySelector("[data-slot=tooltip-trigger]");
-    if (!(sessionsTooltipTrigger instanceof HTMLElement)) throw new Error("Sessions tooltip trigger is missing");
-    await user.hover(sessionsTooltipTrigger);
-    expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent("Sessions");
-
-    await user.unhover(sessionsTooltipTrigger);
-    const beaconsItem = screen.getByRole("row", { name: "Beacons" });
-    const beaconsTooltipTrigger = beaconsItem.querySelector("[data-slot=tooltip-trigger]");
-    if (!(beaconsTooltipTrigger instanceof HTMLElement)) throw new Error("Beacons tooltip trigger is missing");
-    await user.hover(beaconsTooltipTrigger);
-    expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent("Beacons");
+    for (const label of ["Generate", "Sessions", "Beacons"]) {
+      const row = screen.getByRole("row", { name: label });
+      await user.hover(row);
+      expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent(label);
+      await user.unhover(row);
+    }
 
     await user.click(generateItem);
     expect(onViewChange).not.toHaveBeenCalled();

@@ -15,6 +15,11 @@
   justify-content: center;
 }
 
+/* Split controls must share one hit-target height at every label length. */
+.eu-shell .button-group--horizontal {
+  align-items: stretch;
+}
+
 .eu-shell .eu-btn[data-full-width] {
   inline-size: 100%;
 }
@@ -28,6 +33,13 @@
 .eu-shell .eu-btn:is([data-appearance="ghost"], [data-appearance="tertiary"]):hover {
   background: var(--eu-surface);
   border-color: var(--eu-border);
+}
+
+.eu-shell .eu-btn[data-appearance="danger-soft"] {
+  background: var(--danger-soft);
+  color: var(--danger-soft-foreground);
+  border-color: var(--danger);
+  box-shadow: none;
 }
 
 .eu-shell :is(.eu-btn, .eu-input, .eu-textarea):focus-visible {
@@ -48,6 +60,12 @@
   gap: 0.3em;
   max-inline-size: 100%;
   vertical-align: middle;
+}
+
+/* The status cell compares the badge's intrinsic width to its available space. */
+.eu-shell .eu-badge.target-status-cell__badge {
+  flex: none;
+  max-inline-size: none;
 }
 
 .eu-shell .eu-badge[data-size="sm"] {

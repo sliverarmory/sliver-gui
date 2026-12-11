@@ -17,6 +17,10 @@
   .tabs__list-container,
   .segment { padding: 0; box-shadow: none; }
   .tabs__list { gap: 0; }
+  /* Menu and option captions use the authored casing in every locale. */
+  :is([role^="menuitem"], .list-box-item) .eu-field-label { text-transform: none; }
+
+  .network-window-tabs__nav, .cloud-deployment-tabs__nav { background: var(--background); }
   .tabs__tab:last-child { border-inline-end: 0; }
 
   /* Eva fills the selected item itself. The accessibility layer still owns

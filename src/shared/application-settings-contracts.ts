@@ -216,6 +216,10 @@ export function isApplicationLanguagePreference(value: unknown): value is Applic
   return value === "system" || isApplicationLanguage(value);
 }
 
+export function usesDarkEditorAndTerminalTheme(style: ApplicationInterfaceStyle | undefined, applicationDark: boolean): boolean {
+  return style === "eva" || applicationDark;
+}
+
 export function resolveApplicationLanguage({ language, systemLanguage }: Pick<ApplicationSettingsState, "language" | "systemLanguage">): ApplicationLanguage {
   return language === "system" ? systemLanguage : language;
 }

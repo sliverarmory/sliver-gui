@@ -79,9 +79,10 @@ describe("ApplicationSettingsProvider", () => {
     expect(document.documentElement).toHaveClass("light");
   });
 
-  it("applies the persisted interface across the document and follows changes from another window", async () => {
+  it.each(["light", "system"] as const)("uses dark editor and terminal colors in Eva with %s appearance and restores Classic colors", async (theme) => {
+    media.setMatches(false);
     let publish!: (state: ApplicationSettingsState) => void;
-    const initial = applicationSettings({ revision: 2, theme: "light", interfaceStyle: "eva" });
+    const initial = applicationSettings({ revision: 2, theme, interfaceStyle: "eva" });
     const api: ApplicationSettingsAPI = {
       getApplicationSettings: vi.fn().mockResolvedValue(initial),
       onApplicationSettingsChanged: vi.fn((listener) => {
@@ -95,12 +96,14 @@ describe("ApplicationSettingsProvider", () => {
     expect(document.body).toHaveClass("eu-shell");
     expect(document.body).toHaveAttribute("data-theme", "amber");
     expect(document.documentElement).toHaveAttribute("data-interface-style", "eva");
+    expect(screen.getByTestId("content-theme")).toHaveTextContent("dark");
     expect(document.documentElement).toHaveAttribute("data-theme", "light");
 
     act(() => publish({ ...initial, revision: 3, interfaceStyle: "classic" }));
     expect(document.body).not.toHaveClass("eu-shell");
     expect(document.body).not.toHaveAttribute("data-theme");
     expect(document.documentElement).not.toHaveAttribute("data-interface-style");
+    expect(screen.getByTestId("content-theme")).toHaveTextContent("light");
     expect(document.documentElement).toHaveAttribute("data-theme", "light");
     expect(screen.getByTestId("revision")).toBe(revision);
   });
@@ -530,6 +533,7 @@ function SettingsProbe(): React.JSX.Element {
       <span>{context.isReady ? "ready" : "loading"}</span>
       <span data-testid="revision">{context.settings.revision}</span>
       <span data-testid="theme">{context.settings.theme}</span>
+      <span data-testid="content-theme">{context.resolvedTheme}</span>
       <span data-testid="app-icon">{context.settings.appIcon}</span>
       <span data-testid="disable-transparency">{String(context.settings.disableWindowTransparency)}</span>
       <span data-testid="rdp-clipboard">{String(context.settings.rdp.clipboard)}</span>

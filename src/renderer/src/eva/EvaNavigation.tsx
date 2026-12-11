@@ -35,7 +35,7 @@ export function EvaNavigation({ title, subtitle, icon, groups, compact, footer, 
   return <>
     <Heading slot="title" className="sr-only">{title}</Heading>
     <header className="eva-masthead" data-compact={compact}>
-      <img src={icon} alt="" draggable={false} />
+      <img className="brand-mark__image" src={icon} alt="" draggable={false} />
       <div className="eva-masthead__identity">
         <div className="eva-masthead__name">Sliver <span>Desktop</span></div>
         <p>{subtitle}</p>

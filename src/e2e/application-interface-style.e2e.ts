@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
 
 import type { ApplicationInterfaceStyle } from "../shared/application-settings-contracts.js";
+import { assertMonacoTheme } from "./monaco-appearance.js";
 import { cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
@@ -29,6 +30,7 @@ test("the interface changes across open windows and portals, preserves an editor
       "--preferred-system-languages=en",
     ],
     cwd: repositoryRoot,
+    env: { ...process.env, SLIVER_GUI_E2E_INTERFACE_STYLE: "classic" },
     bypassCSP: false,
   });
 
@@ -42,11 +44,16 @@ test("the interface changes across open windows and portals, preserves an editor
     await workspace.getByRole("dialog", { name: "Saved configurations" }).getByRole("button", { name: "Cancel" }).click();
     await openSettings(workspace);
     await waitForStyle(workspace, "classic");
+    const colorTheme = workspace.getByRole("radiogroup", { name: "Color theme", exact: true });
+    await colorTheme.getByRole("radio", { name: "Light", exact: true }).click();
+    await colorTheme.getByRole("radio", { name: "Light", exact: true, checked: true, disabled: false }).waitFor();
+    await workspace.locator('html[data-theme="light"]').waitFor();
     const classicHeading = workspace.getByRole("heading", { name: "Appearance", exact: true });
     await classicHeading.scrollIntoViewIfNeeded();
     await workspace.screenshot({ path: join(screenshots, "settings-classic.png"), animations: "disabled" });
 
     const editor = await openEditor(application, workspace);
+    await assertMonacoTheme(editor, "vs");
     const buffer = editor.getByRole("textbox", { name: "Document text", exact: true });
     await buffer.focus();
     // One word forms a single Monaco typing undo group.
@@ -59,11 +66,12 @@ test("the interface changes across open windows and portals, preserves an editor
     await dirty.waitFor();
 
     await workspace.bringToFront();
-    const nativeTheme = await workspace.locator("html").getAttribute("data-theme");
     await chooseStyle(workspace, "eva");
     await waitForStyle(editor, "eva");
-    assert.equal(await workspace.locator("html").getAttribute("data-theme"), nativeTheme);
-    assert.equal(await editor.locator("html").getAttribute("data-theme"), nativeTheme);
+    assert.equal(await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource), "light");
+    assert.equal(await workspace.locator("html").getAttribute("data-theme"), "light");
+    assert.equal(await editor.locator("html").getAttribute("data-theme"), "light");
+    await assertMonacoTheme(editor, "vs-dark");
     await draft.waitFor();
     await dirty.waitFor();
     assert.equal(await buffer.evaluate((field, original) => field === original, originalBuffer), true);
@@ -79,6 +87,7 @@ test("the interface changes across open windows and portals, preserves an editor
 
     const persisted = JSON.parse(await readFile(join(root, "client", "gui", "application-settings.json"), "utf8"));
     assert.equal(persisted.interfaceStyle, "eva");
+    assert.equal(persisted.theme, "light");
     await assertOffline(application);
     await cleanupOwnedApplication(application, "Eva interface restart", 5_000);
     application = undefined;
@@ -108,9 +117,12 @@ test("the interface changes across open windows and portals, preserves an editor
     await restarted.getByRole("radio", { name: "Eva UI", checked: true }).waitFor();
     const restoredEditor = await openEditor(application, restarted);
     await waitForStyle(restoredEditor, "eva");
+    assert.equal(await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource), "light");
+    await assertMonacoTheme(restoredEditor, "vs-dark");
     await restarted.bringToFront();
     await chooseStyle(restarted, "classic");
     await waitForStyle(restoredEditor, "classic");
+    await assertMonacoTheme(restoredEditor, "vs");
     assert.equal(await restarted.locator(".eu-btn").count(), 0);
     assert.equal(await restoredEditor.locator(".eu-btn").count(), 0);
     await assertOffline(application);

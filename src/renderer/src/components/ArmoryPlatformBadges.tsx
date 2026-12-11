@@ -31,7 +31,7 @@ export function ArmoryPlatformBadges({ targets }: { targets: readonly ArmoryPack
       const sortedArchitectures = [...architectures].sort(compareArmoryArchitectures);
       return <Chip key={os} size="sm" variant="soft" className="max-w-full gap-1 px-2" title={sortedArchitectures.map((arch) => `${os}/${arch}`).join(", ")}>
         <FontAwesomeIcon aria-hidden icon={operatingSystemIcons.get(os) ?? faDesktop} className="shrink-0 text-muted" />
-        <Chip.Label className="min-w-0 break-words">
+        <Chip.Label className="min-w-0 break-words normal-case">
           {armoryOperatingSystemLabel(os)}<span className="text-muted"> · {sortedArchitectures.map(armoryArchitectureLabel).join(", ")}</span>
         </Chip.Label>
       </Chip>;

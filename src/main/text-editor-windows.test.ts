@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import type { IpcMainInvokeEvent, WebContents, WebFrameMain } from "electron";
+import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, WebContents, WebFrameMain } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../shared/application-settings-contracts.js";
 import { DEFAULT_TEXT_EDITOR_SETTINGS_STATE } from "../shared/text-editor-settings-contracts.js";
@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 interface MockWindow {
+  readonly options: BrowserWindowConstructorOptions;
   destroyed: boolean;
   webContents: WebContents & { currentUrl: string; send: ReturnType<typeof vi.fn> };
   emit(event: string, ...args: unknown[]): boolean;
@@ -49,7 +50,7 @@ vi.mock("electron", async () => {
       isMinimized = () => false;
       show = vi.fn();
       focus = vi.fn();
-      constructor() { super(); mocks.windows.push(this as unknown as MockWindow); }
+      constructor(readonly options: BrowserWindowConstructorOptions) { super(); mocks.windows.push(this as unknown as MockWindow); }
       isDestroyed(): boolean { return this.destroyed; }
       async loadURL(url: string): Promise<void> {
         this.webContents.currentUrl = url;
@@ -386,6 +387,20 @@ describe("standalone website text editor host", () => {
 });
 
 describe("standalone local text editor host", () => {
+  it.each([["eva", "#09090b"], ["classic", "#fafafa"]] as const)(
+    "uses the %s editor palette for the initial native background in light mode", async (interfaceStyle, backgroundColor) => {
+      manager.dispose();
+      manager = new TextEditorWindows({
+        rendererUrl: URL, preloadPath: "/text-editor.cjs",
+        getApplicationSettings: () => ({ ...DEFAULT_APPLICATION_SETTINGS_STATE, interfaceStyle, theme: "light" }),
+        getEditorSettings: () => DEFAULT_TEXT_EDITOR_SETTINGS_STATE,
+        updateEditorSettings, prepareWindow: vi.fn(),
+      });
+      await manager.open();
+      expect(currentWindow().options.backgroundColor).toBe(backgroundColor);
+    },
+  );
+
   it("validates, updates, and broadcasts standalone editor settings", async () => {
     expect(await invoke(TEXT_EDITOR_IPC.getEditorSettings)).toEqual(DEFAULT_TEXT_EDITOR_SETTINGS_STATE);
     const { v: _version, revision: _revision, ...settings } = DEFAULT_TEXT_EDITOR_SETTINGS_STATE;
