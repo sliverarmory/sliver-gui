@@ -13,6 +13,7 @@ import {
 } from "../../../shared/application-settings-contracts";
 import { renderWithApplicationContextMenu } from "../application-context-menu-test-utils";
 import { ApplicationSettingsProvider, type ApplicationSettingsAPI } from "../components/ApplicationSettingsProvider";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 import { OverviewDocument, OverviewPage } from "./OverviewPage";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
@@ -40,6 +41,37 @@ it.each([
   render(<ApplicationLocaleProvider language={language}><OverviewDocument document={topology()} /></ApplicationLocaleProvider>);
   expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: search })).toBeInTheDocument();
+});
+
+it("shows the localized count and connection state in both interface styles", () => {
+  const source = topology();
+  const summary = (style: "classic" | "eva", document: TopologyDocument) =>
+    <InterfaceStyleContext value={style}>
+      <ApplicationLocaleProvider language="de"><OverviewDocument document={document} /></ApplicationLocaleProvider>
+    </InterfaceStyleContext>;
+  const empty = { ...source, scope: { ...source.scope, connected: false }, nodes: [] };
+  const { rerender } = render(summary("classic", empty));
+  expect(screen.getByText("0 Ressourcen")).toBeVisible();
+  expect(screen.getByText("Letzter bekannter Zustand")).not.toHaveClass("eu-sync-plate");
+  expect(screen.queryByRole("group", { name: "Infrastrukturressourcen" })).toBeNull();
+
+  rerender(summary("eva", empty));
+  const tile = screen.getByRole("group", { name: "Infrastrukturressourcen" });
+  expect(tile).toHaveClass("eu-sync-ro");
+  expect(within(tile).getByText("0")).toBeVisible();
+  const plate = screen.getByText("Letzter bekannter Zustand");
+  expect(plate).toHaveClass("eu-sync-plate");
+  expect(plate).toHaveAttribute("data-tone", "neutral");
+  expect(plate).not.toHaveAttribute("role", "status");
+  expect(plate).not.toHaveAttribute("aria-live");
+  rerender(summary("eva", source));
+  expect(within(tile).getByText("1")).toBeVisible();
+  expect(screen.getByText("Verbunden", { exact: true })).toHaveAttribute("data-tone", "ok");
+
+  rerender(summary("classic", empty));
+  expect(screen.getByText("0 Ressourcen")).toBeVisible();
+  expect(tile).not.toBeInTheDocument();
+  expect(plate).not.toBeInTheDocument();
 });
 
 it("localizes generated topology document content before graph presentation", () => {

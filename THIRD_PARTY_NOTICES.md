@@ -82,6 +82,22 @@ The local adaptation scopes those styles to the selected interface, uses
 the document body as the shell, and bundles fonts for offline rendering.
 The license is reproduced in `LICENSES/Evangelion-UI-MIT.txt`.
 
+The renderer also vendors these MIT-licensed Eva React components and their styles.
+The digests identify the registry responses used for this version.
+
+| Registry item | SHA-256 |
+| --- | --- |
+| [Stat tile](https://www.ff.bio/r/eva-stat-tile.json) | `2bb75b1670fc22332d1561206c146fd23715dd966f538919bddcc7de5afe1e9a` |
+| [Status plate](https://www.ff.bio/r/eva-status-plate.json) | `dc51b7d8ffb2686ac29a37fa91df3d38d3817c42a8f217ef8e977cb18c5434d9` |
+| [Shared tile and plate styles](https://www.ff.bio/r/eva-sync-styles.json) | `a15bc020d869a8ffd5892775aab22f1499d19ef5b3016a63f89715c6f76571a7` |
+| [Progress](https://www.ff.bio/r/eva-progress.json) | `5a8cc803e986fc1b7791bd7d2fc97d7731bb84747cc98a2e06155b048fc594fd` |
+
+The tile and plate use the original React source. Progress omits an unset optional
+formatter for strict TypeScript checking. The bundled CSS scopes the Original
+theme rules to Eva mode and honors the application's reduced-motion setting.
+Progress uses the Apache-2.0 packages `@ui-sdk/core` and `@ui-sdk/react` at
+the registry-specified version `0.1.0-beta.24`.
+
 The Eva interface embeds unmodified Latin WOFF2 files from Fontsource
 5.3.1 under the SIL Open Font License, version 1.1. The license text is
 included in `LICENSES/OFL-1.1.txt`.

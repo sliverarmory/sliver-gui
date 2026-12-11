@@ -10,6 +10,8 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Button, Tooltip, toast } from "../eva/controls";
+import { EvaStatusPlate } from "../eva/upstream/sync/status-plate";
+import { useEvaInterface } from "../eva/use-eva-interface";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../../shared/application-settings-contracts";
@@ -74,6 +76,8 @@ const TEXT_EDITOR_SHORTCUT_ACTIONS = [
 ] as const satisfies readonly KeyboardShortcutAction[];
 type TextEditorShortcutAction = (typeof TEXT_EDITOR_SHORTCUT_ACTIONS)[number];
 
+const DOCUMENT_STATUS_TONES = { readOnly: "neutral", saving: "neutral", unsavedChanges: "warn", saved: "ok" } as const;
+
 /** Document UI only: callers own persistence and native-window lifecycle. */
 export function TextEditorWorkspace({
   document,
@@ -87,6 +91,7 @@ export function TextEditorWorkspace({
   onOpenSettings,
 }: TextEditorWorkspaceProps): React.JSX.Element {
   const copy = useLocalizedCopy(editorWorkspaceCopy);
+  const eva = useEvaInterface();
   const applicationLanguage = useApplicationLanguage();
   const [text, setText] = useState(document.text);
   const [savedText, setSavedText] = useState(document.text);
@@ -109,6 +114,7 @@ export function TextEditorWorkspace({
   const pendingRef = useRef(false);
   const dirtyRef = useRef(false);
   const dirty = text !== savedText;
+  const documentStatus = document.readOnly ? "readOnly" : pending === "save" ? "saving" : dirty ? "unsavedChanges" : "saved";
   const readOnly = document.readOnly || pending === "open";
   const editingContext = useRef({ documentId: document.id, readOnly });
   const apple = isApplePlatform();
@@ -360,7 +366,9 @@ export function TextEditorWorkspace({
     <header className="text-editor-header flex shrink-0 flex-wrap items-center justify-between gap-2 pe-4 ps-[var(--text-editor-header-start,1rem)] py-2">
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
         <h1 className="truncate text-base font-semibold" title={title}>{title}</h1>
-        <p className="shrink-0 text-xs text-muted" role="status">{document.readOnly ? copy.readOnly : pending === "save" ? copy.saving : dirty ? copy.unsavedChanges : copy.saved}</p>
+        {eva
+          ? <EvaStatusPlate className="shrink-0" label={copy[documentStatus]} tone={DOCUMENT_STATUS_TONES[documentStatus]} />
+          : <p className="shrink-0 text-xs text-muted" role="status">{copy[documentStatus]}</p>}
       </div>
       <div className="flex items-center gap-2">
         {onOpen && !document.remote && !document.website && <Tooltip delay={250}>

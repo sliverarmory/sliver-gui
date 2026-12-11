@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
 
 import type { ApplicationInterfaceStyle } from "../shared/application-settings-contracts.js";
+import type { ApplicationUpdateState } from "../shared/application-update-contracts.js";
+import { IPC } from "../shared/contracts.js";
 import { assertMonacoTheme } from "./monaco-appearance.js";
 import { cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
@@ -64,6 +66,7 @@ test("the interface changes across open windows and portals, preserves an editor
     assert.ok(originalBuffer);
     const dirty = editor.getByText("Unsaved changes", { exact: true });
     await dirty.waitFor();
+    assert.equal(await editor.locator(".eu-sync-plate").count(), 0);
 
     await workspace.bringToFront();
     await chooseStyle(workspace, "eva");
@@ -73,7 +76,7 @@ test("the interface changes across open windows and portals, preserves an editor
     assert.equal(await editor.locator("html").getAttribute("data-theme"), "light");
     await assertMonacoTheme(editor, "vs-dark");
     await draft.waitFor();
-    await dirty.waitFor();
+    await editor.locator('.eu-sync-plate[role="status"][data-tone="warn"]').filter({ hasText: "Unsaved changes" }).waitFor();
     assert.equal(await buffer.evaluate((field, original) => field === original, originalBuffer), true);
     await workspace.screenshot({ path: join(screenshots, "settings-eva.png"), animations: "disabled" });
     await editor.screenshot({ path: join(screenshots, "editor-eva.png"), animations: "disabled" });
@@ -83,7 +86,7 @@ test("the interface changes across open windows and portals, preserves an editor
     // Undo the draft through the same mounted editor before restarting the fixture.
     await editor.bringToFront();
     await editor.getByRole("button", { name: "Undo", exact: true }).click();
-    await editor.getByText("Saved", { exact: true }).waitFor();
+    await editor.locator('.eu-sync-plate[role="status"][data-tone="ok"]').filter({ hasText: "Saved" }).waitFor();
 
     const persisted = JSON.parse(await readFile(join(root, "client", "gui", "application-settings.json"), "utf8"));
     assert.equal(persisted.interfaceStyle, "eva");
@@ -120,9 +123,26 @@ test("the interface changes across open windows and portals, preserves an editor
     assert.equal(await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource), "light");
     await assertMonacoTheme(restoredEditor, "vs-dark");
     await restarted.bringToFront();
+    // Drive the existing update toast through preload without starting a download.
+    const preview = await application.browserWindow(restarted);
+    await preview.evaluate((window, event) => window.webContents.send(event.channel, event.state), {
+      channel: IPC.applicationUpdateChanged,
+      state: { status: "downloading", revision: 100, currentVersion: "0.1.0", availableVersion: "0.2.0",
+        progressPercent: 40 } satisfies ApplicationUpdateState,
+    });
+    const download = restarted.getByRole("progressbar", { name: "Downloading application update 0.2.0" });
+    await download.locator(".eu-mtr-fill").waitFor();
+    assert.equal(await download.getAttribute("aria-valuenow"), "40");
+    const track = await download.locator(".eu-prog-track").boundingBox();
+    const fill = await download.locator(".eu-mtr-fill").boundingBox();
+    assert.ok(track && fill && Math.abs(fill.width / track.width - 0.4) < 0.02, "Eva gauge draws 40% progress");
     await chooseStyle(restarted, "classic");
+    await download.locator(".progress-bar__fill").waitFor();
+    assert.equal(await download.getAttribute("aria-valuenow"), "40");
     await waitForStyle(restoredEditor, "classic");
     await assertMonacoTheme(restoredEditor, "vs");
+    await restoredEditor.getByRole("status").filter({ hasText: "Saved" }).waitFor();
+    assert.equal(await restoredEditor.locator(".eu-sync-plate").count(), 0);
     assert.equal(await restarted.locator(".eu-btn").count(), 0);
     assert.equal(await restoredEditor.locator(".eu-btn").count(), 0);
     await assertOffline(application);
@@ -176,6 +196,8 @@ async function verifyEvaNavigation(application: ElectronApplication, page: Page)
   await expand.click();
   await page.locator('nav.eva-navigation[data-compact="false"]').waitFor();
   await page.locator('[data-testid="topology-graph"][aria-busy="false"]').waitFor();
+  await page.locator(".overview-page__summary .eu-sync-ro-v").waitFor();
+  await page.locator('.overview-page__summary .eu-sync-plate[data-tone="neutral"]').waitFor();
   await page.screenshot({ path: join(screenshots, "overview-eva.png"), animations: "disabled" });
 
   const native = await application.browserWindow(page);

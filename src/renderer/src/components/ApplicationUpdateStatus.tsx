@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AlertDialog, Button, ProgressBar, toast } from "../eva/controls";
+import { EvaProgress } from "../eva/upstream/progress";
+import { useEvaInterface } from "../eva/use-eva-interface";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowsRotate,
@@ -319,25 +321,32 @@ function UpdateToastContent({ store }: { readonly store: UpdateToastStore }): Re
       data-layout={hasProgress ? "progress" : detail ? "expanded" : "compact"}
     >
       {hasProgress ? (
-        <ProgressBar
-          aria-label={formatMessage(updateText(language,
+        <UpdateDownloadProgress
+          label={formatMessage(updateText(language,
             state.status === "available" ? "preparingUpdate" : "downloadingUpdate"), {
             version: state.availableVersion,
           })}
-          className="w-full gap-0"
-          isIndeterminate={state.status === "available"}
-          maxValue={100}
-          size="sm"
-          value={state.status === "downloading" ? state.progressPercent : 0}
-        >
-          <ProgressBar.Track className="h-1.5 rounded-full">
-            <ProgressBar.Fill className="rounded-full" />
-          </ProgressBar.Track>
-        </ProgressBar>
+          value={state.status === "downloading" ? state.progressPercent : null}
+        />
       ) : detail ? (
         <p className="text-xs leading-5 text-muted [overflow-wrap:anywhere]">{detail}</p>
       ) : null}
     </div>
+  );
+}
+
+function UpdateDownloadProgress({ label, value }: {
+  label: string;
+  value: number | null;
+}): React.JSX.Element {
+  if (useEvaInterface()) return <EvaProgress aria-label={label} size="sm" tone="amber" value={value} />;
+  return (
+    <ProgressBar aria-label={label} className="w-full gap-0" isIndeterminate={value === null}
+      maxValue={100} size="sm" value={value ?? 0}>
+      <ProgressBar.Track className="h-1.5 rounded-full">
+        <ProgressBar.Fill className="rounded-full" />
+      </ProgressBar.Track>
+    </ProgressBar>
   );
 }
 

@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { EvaStatTile } from "../eva/upstream/sync/stat-tile";
+import { EvaStatusPlate } from "../eva/upstream/sync/status-plate";
+import { useEvaInterface } from "../eva/use-eva-interface";
 import { Button, Chip, Label, ListBox, SearchField, Select, Switch, toast } from "../eva/controls";
 import { faCloudArrowUp, faCopy, faDesktop, faList, faPen, faPlay, faRotate, faServer, faShieldHalved, faStop, faTerminal, faTrashCan, faUserPlus } from "@fortawesome/free-solid-svg-icons";
 import type { ManagedServerReference, SliverSnapshot } from "../../../shared/contracts";
@@ -241,6 +244,8 @@ export function OverviewDocument({ document: sourceDocument, onNavigate, decorat
 }) {
   const copy = useLocalizedCopy(OVERVIEW_COPY);
   const language = useApplicationLanguage();
+  const eva = useEvaInterface();
+  const resourceLabelId = useId();
   const document = sourceDocument;
   const searchDocument = useMemo(() => localizeTopologyDocument(document, language), [document, language]);
   const number = new Intl.NumberFormat(language);
@@ -279,16 +284,26 @@ export function OverviewDocument({ document: sourceDocument, onNavigate, decorat
   const filtering = Boolean(query || selectedKinds !== "default" || selectedStatuses !== "all");
   const visibleNotices = searchDocument.notices.filter((notice) => notice.severity === "warning");
   const resourceCount = document.nodes.filter((node) => node.role === "resource").length;
+  const connectionLabel = document.scope.connected ? copy.connected : copy.lastKnown;
   const updated = document.updatedAt ? new Date(document.updatedAt) : null;
   const updatedLabel = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleTimeString(language) : copy.notObserved;
 
   return <section className="overview-page" aria-label={copy.overview} data-animate-sessions={animateSessions}>
     <div className="overview-page__heading">
       <div><h1>{copy.overview}</h1><p>{copy.subtitle}</p></div>
-      <div className="overview-page__summary"><span>{formatMessage(copy.resourceCount, { count: number.format(resourceCount) })}</span>
-        <Chip size="sm" color={document.scope.connected ? "success" : "default"} variant="soft">
-          {document.scope.connected ? copy.connected : copy.lastKnown}
-        </Chip>
+      <div className="overview-page__summary">
+        {eva ? <>
+          <EvaStatTile
+            role="group"
+            aria-labelledby={resourceLabelId}
+            label={<span id={resourceLabelId}>{copy.infrastructureResources}</span>}
+            value={number.format(resourceCount)}
+          />
+          <EvaStatusPlate label={connectionLabel} tone={document.scope.connected ? "ok" : "neutral"} live={false} />
+        </> : <>
+          <span>{formatMessage(copy.resourceCount, { count: number.format(resourceCount) })}</span>
+          <Chip size="sm" color={document.scope.connected ? "success" : "default"} variant="soft">{connectionLabel}</Chip>
+        </>}
       </div>
     </div>
     <div className="overview-toolbar">

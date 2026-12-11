@@ -8,6 +8,7 @@ import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../../shared/application-
 import type { ApplicationContextMenuItem } from "../../../shared/application-context-menu-contracts";
 import type { TextEditorDocument } from "../../../shared/text-editor-contracts";
 import { renderWithApplicationContextMenu as render } from "../application-context-menu-test-utils";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 
 const editorHandle = vi.hoisted(() => ({
   focus: vi.fn(),
@@ -101,6 +102,39 @@ afterEach(() => {
 });
 
 describe("TextEditorWorkspace", () => {
+  it("updates one Eva status plate as a local document is edited and saved", async () => {
+    const save = deferred<{ title: string }>();
+    const onSave = vi.fn(() => save.promise);
+    const workspace = (style: "classic" | "eva", readOnly = false) => (
+      <InterfaceStyleContext.Provider value={style}>
+        <TextEditorWorkspace document={{ ...document, readOnly }} onSave={onSave} />
+      </InterfaceStyleContext.Provider>
+    );
+    const view = render(workspace("eva"));
+    const status = screen.getByRole("status");
+    expect(status).toHaveClass("eu-sync-plate");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent("Saved");
+    expect(status).toHaveAttribute("data-tone", "ok");
+
+    fireEvent.change(screen.getByLabelText("Document text"), { target: { value: "local edit" } });
+    expect(status).toHaveTextContent("Unsaved changes");
+    expect(status).toHaveAttribute("data-tone", "warn");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(status).toHaveTextContent("Saving…");
+    expect(status).toHaveAttribute("data-tone", "neutral");
+    await act(async () => { save.resolve({ title: document.title }); });
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("Saved");
+
+    view.rerender(workspace("eva", true));
+    expect(status).toHaveTextContent("Read only");
+    expect(status).toHaveAttribute("data-tone", "neutral");
+    view.rerender(workspace("classic", true));
+    expect(screen.getByRole("status")).toHaveTextContent("Read only");
+    expect(screen.getByRole("status")).not.toHaveClass("eu-sync-plate");
+  });
+
   it("keeps website edits dirty after cancellation or connection failure and blocks local file buttons and shortcuts", async () => {
     const onSave = vi.fn().mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error("The backend connection changed; reopen the website editor"));

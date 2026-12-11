@@ -1,0 +1,36 @@
+/* Evangelion UI (MIT). Original theme rules for the EvaProgress gauge. */
+@scope (html[data-interface-style="eva"] > body.eu-shell) {
+  .eu-mtr {
+    --mtr-mint: var(--eu-mint);
+    --mtr-amber: var(--eu-accent);
+    --mtr-red: var(--eu-alert);
+    --mtr-grey: var(--eu-muted);
+    --mtr-c: var(--mtr-mint);
+  }
+  .eu-mtr[data-tone="amber"] { --mtr-c: var(--mtr-amber); }
+  .eu-mtr[data-tone="red"] { --mtr-c: var(--mtr-red); }
+  .eu-mtr[data-tone="grey"] { --mtr-c: var(--mtr-grey); }
+  .eu-mtr .eu-mtr-fill { background: var(--mtr-c); }
+  .eu-mtr-val { margin-inline-start: auto; }
+  .eu-mtr-box.eu-life-box { padding: 12px 14px 14px; }
+  .eu-mtr .eu-prog-track[data-size="sm"] { height: 6px; }
+  .eu-mtr .eu-prog-track[data-size="lg"] { height: 18px; }
+
+  .eu-mtr .eu-prog-track[data-indeterminate] { overflow: hidden; }
+  .eu-mtr .eu-mtr-fill[data-indeterminate] {
+    width: 32%;
+    animation: eu-mtr-sweep 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+  @keyframes eu-mtr-sweep {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(320%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .eu-mtr .eu-mtr-fill[data-indeterminate] { width: 100%; animation: none; opacity: 0.35; }
+  }
+}
+
+@scope (html[data-interface-style="eva"][data-reduce-motion="true"] > body.eu-shell) {
+  .eu-mtr .eu-mtr-fill[data-indeterminate] { width: 100%; animation: none; opacity: 0.35; }
+}

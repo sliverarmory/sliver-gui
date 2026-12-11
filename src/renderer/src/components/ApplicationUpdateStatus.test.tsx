@@ -8,6 +8,7 @@ import { deferred } from "../../../tests/renderer-test-helpers";
 import type { ApplicationUpdateState } from "../../../shared/application-update-contracts";
 import type { SliverDesktopAPI } from "../../../shared/contracts";
 import { ApplicationUpdateStatus } from "./ApplicationUpdateStatus";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import type { ApplicationLanguage } from "../../../shared/application-settings-contracts";
 
@@ -150,6 +151,43 @@ describe("application update status", () => {
     expect(screen.getByRole("progressbar", { name: "Downloading application update 0.2.0" }))
       .toHaveAttribute("aria-valuenow", "16.7");
     expect(screen.queryByText("Preparing…")).not.toBeInTheDocument();
+  });
+
+  it("switches the gauge of a visible update toast and preserves the current progress", async () => {
+    installUpdateAPI({
+      getApplicationUpdateState: vi.fn().mockResolvedValue({
+        status: "available", revision: 1, currentVersion: "0.1.0", availableVersion: "0.2.0",
+      }),
+    });
+    const tree = (style: "classic" | "eva") =>
+      <InterfaceStyleContext value={style}>{updateStatusTree(false, "en")}</InterfaceStyleContext>;
+    const view = render(tree("classic"));
+    const preparing = { name: "Preparing application update 0.2.0" };
+    const classic = await screen.findByRole("progressbar", preparing);
+    expect(classic).toHaveClass("progress-bar");
+    const notification = classic.closest('[data-slot="toast"]');
+    expect(notification).toBeInTheDocument();
+
+    view.rerender(tree("eva"));
+    const gauge = screen.getByRole("progressbar", preparing);
+    expect(gauge).toHaveClass("eu-mtr");
+    expect(gauge).not.toHaveAttribute("aria-valuenow");
+    expect(gauge.querySelector(".eu-mtr-fill")).toHaveAttribute("data-indeterminate");
+    expect(gauge.closest('[data-slot="toast"]')).toBe(notification);
+
+    emit({
+      status: "downloading", revision: 2, currentVersion: "0.1.0", availableVersion: "0.2.0", progressPercent: 16.7,
+    });
+    const downloading = { name: "Downloading application update 0.2.0" };
+    expect(await screen.findByRole("progressbar", downloading)).toBe(gauge);
+    expect(gauge).toHaveAttribute("aria-valuenow", "16.7");
+    expect(gauge.querySelector(".eu-mtr-fill")).toHaveStyle({ width: "16.7%" });
+
+    view.rerender(tree("classic"));
+    const restored = screen.getByRole("progressbar", downloading);
+    expect(restored).toHaveClass("progress-bar");
+    expect(restored).toHaveAttribute("aria-valuenow", "16.7");
+    expect(restored.closest('[data-slot="toast"]')).toBe(notification);
   });
 
   it("checks with zero arguments and accepts the returned revision", async () => {

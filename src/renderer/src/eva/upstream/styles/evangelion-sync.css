@@ -1,0 +1,66 @@
+/* Evangelion UI (MIT). Original theme rules for EvaStatTile and EvaStatusPlate. */
+@scope (body.eu-shell) {
+  .eu-sync-part {
+    --sy-frame: var(--eu-accent, #f08724);
+    --sy-ink: #f4e8dc;
+    --sy-muted: rgba(244, 232, 220, 0.58);
+    --sy-drift: #f08724;
+    --sy-out: #e31c18;
+    --sy-out-ink: #3a0603;
+    --sy-mint: #5ee39b;
+    --sy-label: var(--eva-telop), "Barlow Condensed", sans-serif;
+    --sy-num: var(--eva-display), "League Gothic", sans-serif;
+    --sy-mono: var(--eva-mono), monospace;
+    --sy-jp: var(--eva-mincho), serif;
+  }
+  .eu-sync-part { font-family: var(--sy-label); }
+
+  .eu-sync-plate {
+    display: inline-block;
+    padding: 5px 10px 4px;
+    border: 2px solid currentColor;
+    font: 700 15px/1 var(--sy-label);
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .eu-sync-plate i { margin-left: 6px; font: 800 13px/1 var(--sy-jp); font-style: normal; }
+  .eu-sync-plate[data-tone="neutral"] { color: var(--sy-muted); }
+  .eu-sync-plate[data-tone="ok"] { color: var(--sy-mint); }
+  .eu-sync-plate[data-tone="warn"] { color: var(--sy-drift); }
+  .eu-sync-plate[data-tone="alert"] { color: var(--sy-out-ink); background: var(--sy-out); border-color: var(--sy-out); }
+
+  .eu-sync-ro {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px 9px;
+    min-width: 0;
+  }
+  .eu-sync-ro-k {
+    color: var(--sy-frame);
+    font: 700 12px/1 var(--sy-label);
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .eu-sync-ro-k i { margin-left: 5px; font: 800 10px/1 var(--sy-jp); font-style: normal; color: var(--sy-muted); }
+  .eu-sync-ro-v {
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+    color: var(--sy-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .eu-sync-ro-v b { font: 400 40px/1 var(--sy-num); letter-spacing: 0.01em; }
+  .eu-sync-ro-v small { font: 700 15px/1 var(--sy-label); color: var(--sy-muted); }
+  .eu-sync-ro-sub {
+    min-height: 1em;
+    color: var(--sy-muted);
+    font: 400 11px/1 var(--sy-mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .eu-sync-ro[data-tone="ok"] .eu-sync-ro-v { color: var(--sy-mint); }
+  .eu-sync-ro[data-tone="warn"] .eu-sync-ro-v { color: var(--sy-drift); }
+  .eu-sync-ro[data-tone="alert"] .eu-sync-ro-v { color: var(--sy-out); }
+}
