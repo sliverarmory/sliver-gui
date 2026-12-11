@@ -576,7 +576,6 @@ describe("trusted Electron IPC boundary", () => {
       expectedRevision: 0,
       settings: {
         language: "uk" as const,
-        interfaceStyle: "eva" as const,
         theme: "light" as const,
         appIcon: "passion" as const,
         reduceMotion: true,
@@ -595,7 +594,7 @@ describe("trusted Electron IPC boundary", () => {
     expect(electronMocks.handlers.get(IPC.getApplicationIcon)?.(event)).toBe("light");
     expect(getIcon).toHaveBeenCalledOnce();
     await expect(electronMocks.handlers.get(IPC.updateApplicationSettings)?.(event, input))
-      .resolves.toMatchObject({ ok: true, value: { revision: 1, interfaceStyle: "eva", theme: "light", appIcon: "passion" } });
+      .resolves.toMatchObject({ ok: true, value: { revision: 1, theme: "light", appIcon: "passion" } });
     expect(update).toHaveBeenCalledOnce();
     expect(update.mock.calls[0]?.[0]).toEqual(input);
     expect(Object.isFrozen(update.mock.calls[0]?.[0])).toBe(true);

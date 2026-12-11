@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Chip, Disclosure, Tooltip } from "../eva/controls";
+import { Button, Chip, Disclosure, Tooltip } from "@heroui/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faApple, faLinux, faWindows } from "@fortawesome/free-brands-svg-icons";
 import { faChevronDown, faComputer } from "@fortawesome/free-solid-svg-icons";

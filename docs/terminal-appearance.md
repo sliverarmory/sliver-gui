@@ -47,8 +47,8 @@ Separate light and dark themes are supported:
 theme = light:Catppuccin Latte,dark:Catppuccin Mocha
 ```
 
-Eva UI uses the dark member of the pair. Classic follows the resolved application
-color theme (Light, Dark, or System). An absolute theme-file path can also be
+Sliver GUI chooses the pair member using its own resolved app appearance,
+including the app's light/dark override. An absolute theme-file path can also be
 used as the theme value. These forms follow [Ghostty's theme syntax](https://ghostty.org/docs/features/theme).
 
 ## Sharing themes with native Ghostty

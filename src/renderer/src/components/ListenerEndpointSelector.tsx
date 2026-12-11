@@ -8,8 +8,8 @@ import {
   Modal,
   ScrollShadow,
   Spinner,
-} from "../eva/controls";
-import { EmptyState } from "../eva/empty-state";
+} from "@heroui/react";
+import { EmptyState } from "@heroui-pro/react/empty-state";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCheck,

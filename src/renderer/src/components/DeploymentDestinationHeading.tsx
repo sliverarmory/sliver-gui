@@ -1,6 +1,6 @@
 import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { Button, Dropdown, Label } from "../eva/controls";
+import { Button, Dropdown, Label } from "@heroui/react";
 import { useState } from "react";
 
 import { useShellText } from "../i18n/shell-copy";

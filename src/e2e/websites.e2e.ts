@@ -8,7 +8,6 @@ import { chromium, _electron as electron, type Browser, type ElectronApplication
 
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import type { TextEditorAPI } from "../shared/text-editor-contracts.js";
-import { assertMonacoTheme } from "./monaco-appearance.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
@@ -105,14 +104,6 @@ test("hosted websites support standalone editing, row actions, and fresh browser
     const ownedProcess = application.process();
     context.signal.addEventListener("abort", () => ownedProcess.kill("SIGKILL"), { once: true });
     const page = await application.firstWindow();
-    const appearance = await page.evaluate(async () => {
-      const api = (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver;
-      const { v: _v, systemLanguage: _systemLanguage, revision, ...settings } = await api.getApplicationSettings();
-      return api.updateApplicationSettings({ expectedRevision: revision, settings: { ...settings, theme: "light" } });
-    });
-    assert.ok(appearance.ok && appearance.value, "The fixture must start with an explicit Light preference");
-    await page.locator('html[data-theme="light"]').waitFor();
-
     await application.evaluate(({ shell }) => {
       const state = globalThis as unknown as { __websiteExternalUrls?: string[] };
       state.__websiteExternalUrls = [];
@@ -142,10 +133,7 @@ test("hosted websites support standalone editing, row actions, and fresh browser
     await page.getByRole("heading", { name: "Websites", exact: true, level: 1 }).waitFor();
     assert.equal(await websitesTab.getAttribute("aria-selected"), "true");
     assert.equal(await jobsTab.getAttribute("aria-selected"), "false");
-    const jobsNavigation = infrastructure.getByRole("row", { name: "Jobs & listeners", exact: true });
-    const currentRow = jobsNavigation.and(page.locator('[data-current="true"]'));
-    const currentLink = jobsNavigation.locator('[aria-current="page"]');
-    await currentRow.or(currentLink).waitFor();
+    assert.equal(await infrastructure.getByRole("row", { name: "Jobs & listeners" }).getAttribute("data-current"), "true");
     await jobsTab.click();
     await page.getByRole("heading", { name: "Jobs & listeners", exact: true }).waitFor();
     await jobsTab.press("ArrowRight");
@@ -361,7 +349,6 @@ test("hosted websites support standalone editing, row actions, and fresh browser
     await sourceLines.filter({ hasText: /__WEBSITE_EXECUTED__/u }).waitFor();
     assert.match(await sourceLines.innerText(), /__WEBSITE_EXECUTED__/u);
     assert.ok(await sourceLines.locator('span[class*="mtk"]').count() > 5, "source has syntax tokens");
-    await assertMonacoTheme(preview, appearance.value.interfaceStyle === "eva" ? "vs-dark" : "vs");
     const sourceBeforeTyping = await sourceLines.innerText();
     await source.focus();
     await page.keyboard.type("PREVIEW_MUST_STAY_READ_ONLY");

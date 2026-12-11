@@ -1,6 +1,6 @@
 import { faArrowsRotate, faCheck, faCircle, faPlus, faSpinner, faTrash, faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { Button, Card, Chip, Input, Label, ProgressBar, Tabs, TextArea, TextField, Tooltip } from "../eva/controls";
+import { Button, Card, Chip, Input, Label, ProgressBar, Tabs, TextArea, TextField, Tooltip } from "@heroui/react";
 import { NativeSelect } from "@heroui-pro/react/native-select";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 

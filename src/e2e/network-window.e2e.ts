@@ -130,7 +130,7 @@ test("native Network window manages port forwards, reverse forwards, and SOCKS5"
 
     const reverseStop = network.getByRole("button", { name: /^Stop reverse port forward\b/ });
     const reverseStopAppearance = await reverseStop.evaluate((button) => ({
-      dangerSoft: button.matches('.button--danger-soft, .eu-btn[data-variant="emergency"][data-appearance="danger-soft"]'),
+      dangerSoft: button.classList.contains("button--danger-soft"),
       pinnedCell: button.closest("td")?.hasAttribute("data-pinned") ?? false,
     }));
     assert.deepEqual(reverseStopAppearance, { dangerSoft: true, pinnedCell: false });

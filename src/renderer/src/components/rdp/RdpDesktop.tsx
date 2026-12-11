@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Button } from "../../eva/controls";
+import { Button } from "@heroui/react";
 import type { RdpCursor, RdpInputEvent, RdpScaleMode, RdpTab, RdpWindowAPI } from "../../../../shared/rdp-contracts";
 import { RdpDisplay } from "./rdp-display";
 import { DesktopKeyboard, desktopPoint, specialKeyInputs, unicodeInputs } from "./rdp-input";

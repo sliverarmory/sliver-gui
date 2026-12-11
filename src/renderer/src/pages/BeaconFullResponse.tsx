@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Button, SearchField } from "../eva/controls";
+import { Button, SearchField } from "@heroui/react";
 import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { beaconOutputCopy } from "../i18n/beacon-output-copy";
 import { formatMessage } from "../i18n/messages";

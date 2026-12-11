@@ -1345,7 +1345,6 @@ async function setApplicationTheme(
         appIcon: current.appIcon,
         reduceMotion: current.reduceMotion,
         language: current.language,
-        interfaceStyle: current.interfaceStyle,
         disableWindowTransparency: current.disableWindowTransparency,
         reportScreenshotDirectory: current.reportScreenshotDirectory,
         commandPaletteShortcut: current.commandPaletteShortcut,
@@ -1450,11 +1449,10 @@ async function verifyCollapsedSidebar(page: Page, artifactDirectory: string): Pr
   assert.equal(await sidebar.getAttribute("data-state"), "collapsed");
   await waitForSidebarWidth(page, "--sidebar-width-collapsed");
 
-  const eva = (await page.locator("html").getAttribute("data-interface-style")) === "eva";
-  const brandHeader = sidebar.locator(eva ? ".eva-masthead" : '[data-slot="sidebar-header"]');
-  const brand = brandHeader.locator(eva ? "img" : ".brand-mark");
-  const sessions = sidebar.getByLabel("Sessions", { exact: true });
-  const sessionsContent = sessions.locator(eva ? ".eva-navigation__link" : '[data-slot="sidebar-menu-item-content"]');
+  const brand = sidebar.locator(".brand-mark");
+  const brandHeader = sidebar.locator('[data-slot="sidebar-header"]');
+  const sessions = sidebar.locator('[data-slot="sidebar-menu-item"][aria-label="Sessions"]');
+  const sessionsContent = sessions.locator('[data-slot="sidebar-menu-item-content"]');
   const applicationMenu = sidebar.getByRole("button", { name: /^Current server:/i });
   const applicationMenuIcon = applicationMenu.locator(".connection-summary__menu-icon");
   const [sidebarBox, brandBox, brandHeaderBox, navigationBox, sessionsBox, sessionsContentBox, menuBox, menuIconBox] =
@@ -1487,27 +1485,15 @@ async function verifyCollapsedSidebar(page: Page, artifactDirectory: string): Pr
     Math.abs(brandBox.x + brandBox.width / 2 - sidebarCenter) <= 0.5,
     "collapsed brand mark must be horizontally centered",
   );
-  const topMargin = eva ? await brandHeader.evaluate((element) => {
-    const browser = globalThis as unknown as { getComputedStyle(target: unknown): { marginBlockStart: string } };
-    return Number.parseFloat(browser.getComputedStyle(element).marginBlockStart);
-  }) : 0;
-  const brandNavigationGap = brandHeaderBox.y - topMargin - (navigationBox.y + navigationBox.height);
+  const brandNavigationGap = brandHeaderBox.y - (navigationBox.y + navigationBox.height);
   assert.ok(
     brandNavigationGap >= -0.5 && brandNavigationGap <= 8.5,
     `sidebar brand block must stay immediately below the window navigation controls (${brandNavigationGap}px gap)`,
   );
-  if (eva) {
-    assert.ok(sessionsContentBox.width >= 24 && sessionsContentBox.height >= 24,
-      "collapsed navigation must provide a usable target");
-    const glyph = await sessionsContent.locator("svg").boundingBox();
-    assert.ok(glyph && Math.abs(glyph.x + glyph.width / 2 - sidebarCenter) <= 2,
-      "the collapsed Eva navigation glyph must be centered");
-  } else {
-    assert.ok(
-      Math.abs(sessionsContentBox.width - sessionsContentBox.height) <= 0.5,
-      `collapsed nav target must be square (${sessionsContentBox.width}x${sessionsContentBox.height})`,
-    );
-  }
+  assert.ok(
+    Math.abs(sessionsContentBox.width - sessionsContentBox.height) <= 0.5,
+    `collapsed nav target must be square (${sessionsContentBox.width}x${sessionsContentBox.height})`,
+  );
   assert.ok(
     Math.abs(sessionsContentBox.x + sessionsContentBox.width / 2 - sidebarCenter) <= 0.5,
     "collapsed nav target must be horizontally centered",
@@ -1531,23 +1517,18 @@ async function verifyCollapsedSidebar(page: Page, artifactDirectory: string): Pr
   });
 
   await page.mouse.move(sessionsContentBox.x + 4, sessionsContentBox.y + 4);
-  if (eva) {
-    assert.equal(await sessionsContent.getAttribute("title"), "Sessions",
-      "the compact Eva navigation must expose the native hover label");
-  } else {
-    const sessionsTooltip = page.getByRole("tooltip").filter({ hasText: "Sessions" });
-    await sessionsTooltip.waitFor();
-    await page.screenshot({
-      animations: "disabled",
-      path: join(artifactDirectory, "sidebar-collapsed-tooltip.png"),
-    });
-    await appHeader.hover();
-    await sessionsTooltip.waitFor({ state: "hidden" });
-  }
+  const sessionsTooltip = page.getByRole("tooltip").filter({ hasText: "Sessions" });
+  await sessionsTooltip.waitFor();
+  await page.screenshot({
+    animations: "disabled",
+    path: join(artifactDirectory, "sidebar-collapsed-tooltip.png"),
+  });
+  await appHeader.hover();
+  await sessionsTooltip.waitFor({ state: "hidden" });
 
   await sessions.click();
   await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
-  const operations = sidebar.getByLabel("Jobs & listeners", { exact: true });
+  const operations = sidebar.locator('[data-slot="sidebar-menu-item"][aria-label="Jobs & listeners"]');
   await operations.click();
   await page.getByRole("heading", { name: "Jobs & listeners", exact: true }).waitFor();
 
@@ -2099,7 +2080,7 @@ async function verifySliverConsoleWindow(
         (globalThis as unknown as {
           getComputedStyle(target: unknown): { getPropertyValue(name: string): string };
         }).getComputedStyle(element).getPropertyValue("--terminal-background").trim()),
-      await consolePage.locator("html").getAttribute("data-interface-style") === "eva" ? "#1e1e1e" : "#fafafa",
+      "#fafafa",
     );
     const embeddedFontLoads = await consolePage.evaluate(async (families) => {
       const browserDocument = (globalThis as unknown as {

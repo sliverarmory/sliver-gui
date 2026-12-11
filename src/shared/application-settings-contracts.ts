@@ -4,8 +4,7 @@ import {
   type KeyboardShortcutOverrides,
 } from "./keyboard-shortcuts.js";
 
-export const APPLICATION_SETTINGS_VERSION = 13 as const;
-const PRE_INTERFACE_STYLE_APPLICATION_SETTINGS_VERSION = 12 as const;
+export const APPLICATION_SETTINGS_VERSION = 12 as const;
 const EXPLICIT_LANGUAGE_APPLICATION_SETTINGS_VERSION = 11 as const;
 const PRE_LANGUAGE_APPLICATION_SETTINGS_VERSION = 10 as const;
 const PRE_TRANSPARENT_CLIPBOARD_APPLICATION_SETTINGS_VERSION = 9 as const;
@@ -41,7 +40,6 @@ export type ApplicationLanguage = (typeof APPLICATION_LANGUAGES)[number]["id"];
 export type ApplicationLanguagePreference = ApplicationLanguage | "system";
 export const DEFAULT_APPLICATION_LANGUAGE: ApplicationLanguage = "en";
 
-export type ApplicationInterfaceStyle = "classic" | "eva";
 export type ApplicationTheme = "system" | "light" | "dark";
 export type ApplicationIcon = "auto" | "light" | "dark" | "passion";
 export type ResolvedApplicationIcon = Exclude<ApplicationIcon, "auto">;
@@ -77,7 +75,6 @@ export interface ApplicationRdpSettings {
 
 export interface ApplicationSettingsValues {
   readonly language: ApplicationLanguagePreference;
-  readonly interfaceStyle: ApplicationInterfaceStyle;
   readonly theme: ApplicationTheme;
   readonly appIcon: ApplicationIcon;
   readonly reduceMotion: boolean;
@@ -127,7 +124,6 @@ export const DEFAULT_APPLICATION_RDP_SETTINGS: ApplicationRdpSettings = Object.f
 
 export const DEFAULT_APPLICATION_SETTINGS_VALUES: ApplicationSettingsValues = Object.freeze({
   language: "system",
-  interfaceStyle: "classic",
   theme: "system",
   appIcon: "auto",
   reduceMotion: false,
@@ -163,9 +159,7 @@ const OVERVIEW_KEYS = ["kinds", "statuses", "lightning", "sidebarDisabled", "pre
 const OVERVIEW_STATUSES = new Set(["healthy", "warning", "inactive", "unknown"]);
 const RDP_KEYS = ["clipboard", "transparentClipboard"] as const;
 const PRE_LANGUAGE_SETTINGS_VALUE_KEYS = ["theme", "appIcon", "reduceMotion", "disableWindowTransparency", "reportScreenshotDirectory", "commandPaletteShortcut", "keyboardShortcuts", "terminal", "overview", "rdp"] as const;
-const PRE_INTERFACE_STYLE_VALUE_KEYS = ["language", ...PRE_LANGUAGE_SETTINGS_VALUE_KEYS] as const;
-const PRE_INTERFACE_STYLE_PERSISTED_KEYS = ["v", "revision", ...PRE_INTERFACE_STYLE_VALUE_KEYS] as const;
-const SETTINGS_VALUE_KEYS = ["interfaceStyle", ...PRE_INTERFACE_STYLE_VALUE_KEYS] as const;
+const SETTINGS_VALUE_KEYS = ["language", ...PRE_LANGUAGE_SETTINGS_VALUE_KEYS] as const;
 const PERSISTED_SETTINGS_KEYS = ["v", "revision", ...SETTINGS_VALUE_KEYS] as const;
 const SETTINGS_STATE_KEYS = [...PERSISTED_SETTINGS_KEYS, "systemLanguage"] as const;
 const PRE_LANGUAGE_SETTINGS_STATE_KEYS = ["v", "revision", ...PRE_LANGUAGE_SETTINGS_VALUE_KEYS] as const;
@@ -216,16 +210,8 @@ export function isApplicationLanguagePreference(value: unknown): value is Applic
   return value === "system" || isApplicationLanguage(value);
 }
 
-export function usesDarkEditorAndTerminalTheme(style: ApplicationInterfaceStyle | undefined, applicationDark: boolean): boolean {
-  return style === "eva" || applicationDark;
-}
-
 export function resolveApplicationLanguage({ language, systemLanguage }: Pick<ApplicationSettingsState, "language" | "systemLanguage">): ApplicationLanguage {
   return language === "system" ? systemLanguage : language;
-}
-
-export function isApplicationInterfaceStyle(value: unknown): value is ApplicationInterfaceStyle {
-  return value === "classic" || value === "eva";
 }
 
 export function isApplicationTheme(value: unknown): value is ApplicationTheme {
@@ -329,7 +315,6 @@ export function parseApplicationSettingsValues(value: unknown): ApplicationSetti
   }
   if (
     !isApplicationLanguagePreference(value["language"]) ||
-    !isApplicationInterfaceStyle(value["interfaceStyle"]) ||
     !isApplicationTheme(value["theme"]) ||
     !isApplicationIcon(value["appIcon"]) ||
     typeof value["reduceMotion"] !== "boolean" ||
@@ -353,7 +338,6 @@ export function parseApplicationSettingsValues(value: unknown): ApplicationSetti
   }
   return Object.freeze({
     language: value["language"],
-    interfaceStyle: value["interfaceStyle"],
     theme: value["theme"],
     appIcon: value["appIcon"],
     reduceMotion: value["reduceMotion"],
@@ -380,7 +364,6 @@ export function parseApplicationSettingsState(value: unknown): ApplicationSettin
   try {
     settings = parseApplicationSettingsValues({
       language: value["language"],
-      interfaceStyle: value["interfaceStyle"],
       theme: value["theme"],
       appIcon: value["appIcon"],
       reduceMotion: value["reduceMotion"],
@@ -411,7 +394,6 @@ export function parsePersistedApplicationSettingsState(
     ...legacy,
     v: APPLICATION_SETTINGS_VERSION,
     language: DEFAULT_APPLICATION_SETTINGS_VALUES.language,
-    interfaceStyle: DEFAULT_APPLICATION_SETTINGS_VALUES.interfaceStyle,
     systemLanguage,
   });
   if (isRecord(value) && Number.isInteger(value["v"]) && Number(value["v"]) >= 1 && Number(value["v"]) <= 6 &&
@@ -424,15 +406,10 @@ export function parsePersistedApplicationSettingsState(
     });
   }
   try {
-    if (hasExactKeys(value, PERSISTED_SETTINGS_KEYS) && value["v"] === APPLICATION_SETTINGS_VERSION) {
-      return parseApplicationSettingsState({ ...value, systemLanguage });
-    }
-    if (hasExactKeys(value, PRE_INTERFACE_STYLE_PERSISTED_KEYS) &&
-        (value["v"] === PRE_INTERFACE_STYLE_APPLICATION_SETTINGS_VERSION ||
+    if (hasExactKeys(value, PERSISTED_SETTINGS_KEYS) &&
+        (value["v"] === APPLICATION_SETTINGS_VERSION ||
           (value["v"] === EXPLICIT_LANGUAGE_APPLICATION_SETTINGS_VERSION && isApplicationLanguage(value["language"])))) {
-      return parseApplicationSettingsState({
-        ...value, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: DEFAULT_APPLICATION_SETTINGS_VALUES.interfaceStyle, systemLanguage,
-      });
+      return parseApplicationSettingsState({ ...value, v: APPLICATION_SETTINGS_VERSION, systemLanguage });
     }
     if (hasExactKeys(value, PRE_LANGUAGE_SETTINGS_STATE_KEYS)) {
       if (value["v"] === PRE_LANGUAGE_APPLICATION_SETTINGS_VERSION) return migrate(value);

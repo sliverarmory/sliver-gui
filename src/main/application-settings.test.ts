@@ -26,7 +26,7 @@ import {
 let temporaryDirectory = "";
 let settingsPath = "";
 const defaultPersistedSettings = persistedSettings(DEFAULT_APPLICATION_SETTINGS_STATE);
-const { interfaceStyle: _style, language: _language, ...preLanguageSettings } = defaultPersistedSettings;
+const { language: _language, ...preLanguageSettings } = defaultPersistedSettings;
 
 beforeEach(async () => {
   temporaryDirectory = await mkdtemp(join(tmpdir(), "sliver-gui-application-settings-"));
@@ -58,7 +58,6 @@ describe("ApplicationSettingsStore", () => {
     const persisted = {
       v: APPLICATION_SETTINGS_VERSION,
       revision: 9,
-      interfaceStyle: "eva",
       language: "uk",
       theme: "dark",
       appIcon: "passion",
@@ -96,7 +95,7 @@ describe("ApplicationSettingsStore", () => {
     if (process.platform !== "win32") await chmod(settingsPath, 0o600);
 
     const store = await ApplicationSettingsStore.load(settingsPath, "fr");
-    expect(store.getState()).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: "fr" });
+    expect(store.getState()).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: "fr" });
     expect(resolveApplicationLanguage(store.getState())).toBe("fr");
     expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual(previous);
     const { v: _version, revision, systemLanguage: _systemLanguage, ...settings } = store.getState();
@@ -128,7 +127,7 @@ describe("ApplicationSettingsStore", () => {
     if (process.platform !== "win32") await chmod(settingsPath, 0o600);
 
     const store = await ApplicationSettingsStore.load(settingsPath);
-    expect(store.getState()).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
+    expect(store.getState()).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
     expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual(previous);
     const { v: _version, revision, systemLanguage: _systemLanguage, ...settings } = store.getState();
     await expect(store.update({ expectedRevision: revision, settings: {
@@ -158,7 +157,7 @@ describe("ApplicationSettingsStore", () => {
 
     const store = await ApplicationSettingsStore.load(settingsPath);
 
-    expect(store.getState()).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
+    expect(store.getState()).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
     expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual(previous);
   });
 
@@ -176,7 +175,7 @@ describe("ApplicationSettingsStore", () => {
     if (process.platform !== "win32") await chmod(settingsPath, 0o600);
 
     let store = await ApplicationSettingsStore.load(settingsPath);
-    expect(store.getState()).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard: true, transparentClipboard: false } });
+    expect(store.getState()).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard: true, transparentClipboard: false } });
     expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual(previous);
 
     for (const clipboard of [false, true]) {
@@ -187,7 +186,7 @@ describe("ApplicationSettingsStore", () => {
       });
       expect(result).toEqual({
         ok: true,
-        value: { ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, revision: revision + 1, rdp: { clipboard, transparentClipboard: !clipboard } },
+        value: { ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, revision: revision + 1, rdp: { clipboard, transparentClipboard: !clipboard } },
       });
       expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual(persistedSettings(store.getState()));
       store = await ApplicationSettingsStore.load(settingsPath);
@@ -244,14 +243,14 @@ describe("ApplicationSettingsStore", () => {
     if (process.platform !== "win32") await chmod(settingsPath, 0o600);
 
     const store = await ApplicationSettingsStore.load(settingsPath);
-    expect(store.getState()).toEqual({ ...previous, terminal: { ...previous.terminal, transparentWindows: true }, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, appIcon: "auto", keyboardShortcuts: {}, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
+    expect(store.getState()).toEqual({ ...previous, terminal: { ...previous.terminal, transparentWindows: true }, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, appIcon: "auto", keyboardShortcuts: {}, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
     expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual(previous);
 
     const { v: _version, revision, systemLanguage: _systemLanguage, ...settings } = store.getState();
     const result = await store.update({ expectedRevision: revision, settings: { ...settings, appIcon: "passion" } });
     expect(result).toEqual({
       ok: true,
-      value: { ...previous, terminal: { ...previous.terminal, transparentWindows: true }, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, revision: 10, appIcon: "passion", keyboardShortcuts: {}, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS },
+      value: { ...previous, terminal: { ...previous.terminal, transparentWindows: true }, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, revision: 10, appIcon: "passion", keyboardShortcuts: {}, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS },
     });
     const reloaded = await ApplicationSettingsStore.load(settingsPath);
     expect(reloaded.getState()).toEqual(result.value);
@@ -279,7 +278,6 @@ describe("ApplicationSettingsStore", () => {
     expect(store.getState()).toEqual({
       v: APPLICATION_SETTINGS_VERSION,
       revision: 9,
-      interfaceStyle: "classic",
       language: "system",
       systemLanguage: DEFAULT_APPLICATION_LANGUAGE,
       theme: "dark",
@@ -478,7 +476,6 @@ function updateInput(
   return {
     expectedRevision,
     settings: {
-      interfaceStyle: DEFAULT_APPLICATION_SETTINGS_VALUES.interfaceStyle,
       language: DEFAULT_APPLICATION_SETTINGS_VALUES.language,
       theme: overrides.theme ?? DEFAULT_APPLICATION_SETTINGS_STATE.theme,
       appIcon: overrides.appIcon ?? DEFAULT_APPLICATION_SETTINGS_STATE.appIcon,

@@ -22,7 +22,7 @@ import {
   Spinner,
   TextField,
   Tooltip,
-} from "./eva/controls";
+} from "@heroui/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {

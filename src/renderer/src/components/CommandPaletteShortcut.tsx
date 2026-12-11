@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Button, Kbd } from "../eva/controls";
+import { Button, Kbd } from "@heroui/react";
 
 import {
   DEFAULT_COMMAND_PALETTE_SHORTCUT,

@@ -427,7 +427,6 @@ async function setApplicationTheme(page: Page, theme: "light" | "dark"): Promise
       settings: {
         theme: nextTheme, appIcon: settings.appIcon, reduceMotion: settings.reduceMotion,
         language: settings.language,
-        interfaceStyle: settings.interfaceStyle,
         disableWindowTransparency: settings.disableWindowTransparency,
         reportScreenshotDirectory: settings.reportScreenshotDirectory,
         commandPaletteShortcut: settings.commandPaletteShortcut, keyboardShortcuts: settings.keyboardShortcuts,

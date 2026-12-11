@@ -5,7 +5,6 @@ import { Toast } from "@heroui/react";
 import { config } from "@fortawesome/fontawesome-svg-core";
 import "@fortawesome/fontawesome-svg-core/styles.css";
 import "./styles.css";
-import "./eva/interface.css";
 import { App } from "./App";
 import { InteractionWindowApp } from "./InteractionWindowApp";
 import { SessionShellWindowApp } from "./SessionShellWindowApp";
@@ -22,7 +21,6 @@ import { ApplicationContextMenu } from "./components/ApplicationContextMenu";
 import {
   ApplicationSettingsProvider,
   initializeRendererTheme,
-  type ApplicationSettingsAPI,
 } from "./components/ApplicationSettingsProvider";
 
 config.autoAddCss = false;
@@ -38,46 +36,63 @@ function RendererSurface(): React.JSX.Element {
   if (surface === "managed-shells") return <SessionShellWindowApp />;
   if (surface === "session-panel") return <SessionPanelWindowApp />;
   if (surface === "interaction") return <InteractionWindowApp />;
+  if (surface === "ssh") return <SshWindowApp />;
   return <App />;
 }
 
-/** Portals and notification actions use the same appearance and locale as their window. */
-function RendererWindow({ api, children }: {
-  api: ApplicationSettingsAPI | undefined;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  const content = <>
-    <ApplicationContextMenu>{children}</ApplicationContextMenu>
-    <Toast.Provider placement="bottom" maxVisibleToasts={4} />
-  </>;
-  return api ? <ApplicationSettingsProvider api={api}>{content}</ApplicationSettingsProvider> : content;
-}
-
 function ApplicationRoot(): React.JSX.Element {
-  switch (surface) {
-    case "rdp":
-      return <RendererWindow api={window.rdp}><RdpWindowApp /></RendererWindow>;
-    case "text-editor":
-      return <RendererWindow api={window.textEditor}><TextEditorWindowApp /></RendererWindow>;
-    case "armory":
-      return <RendererWindow api={window.armory}><ArmoryWindowApp /></RendererWindow>;
-    case "network":
-      return <RendererWindow api={window.network}><NetworkWindowApp /></RendererWindow>;
-    case "cloud-deployment":
-      return <RendererWindow api={window.cloudDeployment ?? window.localDeployment}>
-        <DeploymentManagerWindowApp />
-      </RendererWindow>;
-    case "ssh":
-      return <RendererWindow api={window.ssh}><SshWindowApp /></RendererWindow>;
-    default:
-      return <RendererWindow api={window.sliver}>
-        <RendererSurface />
-        <ApplicationUpdateStatus showIdleControl={surface === null} />
-        <ReleaseDownloadToasts />
-      </RendererWindow>;
+  if (surface === "rdp") {
+    return window.rdp ? <ApplicationSettingsProvider api={window.rdp}>
+      <RdpWindowApp />
+    </ApplicationSettingsProvider> : <RdpWindowApp />;
   }
+  if (surface === "text-editor") {
+    return window.textEditor ? <ApplicationSettingsProvider api={window.textEditor}>
+      <TextEditorWindowApp />
+    </ApplicationSettingsProvider> : <TextEditorWindowApp />;
+  }
+  if (surface === "armory") {
+    return window.armory ? (
+      <ApplicationSettingsProvider api={window.armory}>
+        <ArmoryWindowApp />
+      </ApplicationSettingsProvider>
+    ) : <ArmoryWindowApp />;
+  }
+  if (surface === "network") {
+    return window.network ? (
+      <ApplicationSettingsProvider api={window.network}>
+        <NetworkWindowApp />
+      </ApplicationSettingsProvider>
+    ) : <NetworkWindowApp />;
+  }
+  if (surface === "cloud-deployment") {
+    const api = window.cloudDeployment ?? window.localDeployment;
+    return api ? (
+      <ApplicationSettingsProvider api={api}>
+        <DeploymentManagerWindowApp />
+      </ApplicationSettingsProvider>
+    ) : <DeploymentManagerWindowApp />;
+  }
+  return surface === "ssh" ? (
+    window.ssh ? (
+      <ApplicationSettingsProvider api={window.ssh}>
+        <RendererSurface />
+      </ApplicationSettingsProvider>
+    ) : <RendererSurface />
+  ) : (
+    <ApplicationSettingsProvider>
+      <RendererSurface />
+      <ApplicationUpdateStatus showIdleControl={surface === null} />
+      <ReleaseDownloadToasts />
+    </ApplicationSettingsProvider>
+  );
 }
 
 ReactDOM.createRoot(root).render(
-  <React.StrictMode><ApplicationRoot /></React.StrictMode>,
+  <React.StrictMode>
+    <ApplicationContextMenu>
+      <ApplicationRoot />
+    </ApplicationContextMenu>
+    <Toast.Provider placement="bottom" maxVisibleToasts={4} />
+  </React.StrictMode>,
 );

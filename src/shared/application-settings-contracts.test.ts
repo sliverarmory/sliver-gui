@@ -32,7 +32,6 @@ const terminal = {
   transparentWindows: true,
 };
 const settings = {
-  interfaceStyle: "classic" as const,
   language: "fr" as const,
   theme: "light" as const,
   appIcon: "passion" as const,
@@ -45,15 +44,13 @@ const settings = {
   overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS,
   rdp: DEFAULT_APPLICATION_RDP_SETTINGS,
 };
-const { interfaceStyle: _style, ...preInterfaceStyleSettings } = settings;
-const { language: _language, ...preLanguageSettings } = preInterfaceStyleSettings;
+const { language: _language, ...preLanguageSettings } = settings;
 
 describe("application settings contracts", () => {
   it("provides deeply frozen defaults with system language, native transparency, and RDP text clipboard enabled", () => {
     expect(DEFAULT_APPLICATION_SETTINGS_STATE).toEqual({
       v: APPLICATION_SETTINGS_VERSION,
       revision: 0,
-      interfaceStyle: "classic",
       language: "system",
       systemLanguage: "en",
       theme: "system",
@@ -87,7 +84,7 @@ describe("application settings contracts", () => {
     const { disableWindowTransparency: _disableTransparency, rdp: _rdp, ...previousSettings } = preLanguageSettings;
     const legacy = { ...previousSettings, v: 6, revision: 25, terminal: legacyTerminal };
     expect(parsePersistedApplicationSettingsState(legacy)).toEqual({
-      ...legacy, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, terminal: { ...legacyTerminal, transparentWindows: true }, rdp: DEFAULT_APPLICATION_RDP_SETTINGS,
+      ...legacy, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, terminal: { ...legacyTerminal, transparentWindows: true }, rdp: DEFAULT_APPLICATION_RDP_SETTINGS,
     });
     expect(() => parseApplicationSettingsState({ ...legacy, v: APPLICATION_SETTINGS_VERSION })).toThrow();
     expect(() => parseApplicationTerminalSettings({ ...terminal, transparentWindows: "yes" })).toThrow();
@@ -108,7 +105,6 @@ describe("application settings contracts", () => {
     expect(parsePersistedApplicationSettingsState(previous)).toEqual({
       ...previous,
       v: APPLICATION_SETTINGS_VERSION,
-      interfaceStyle: "classic",
       language: "system",
       systemLanguage: DEFAULT_APPLICATION_LANGUAGE,
       disableWindowTransparency: false,
@@ -128,7 +124,7 @@ describe("application settings contracts", () => {
     const previous = { ...previousSettings, v: 8, revision: 37 };
 
     expect(parsePersistedApplicationSettingsState(previous)).toEqual({
-      ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard: true, transparentClipboard: false },
+      ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard: true, transparentClipboard: false },
     });
     expect(() => parseApplicationSettingsState(previous)).toThrow("Invalid application settings state");
     expect(() => parseApplicationSettingsValues(previousSettings)).toThrow("Invalid application settings");
@@ -139,7 +135,7 @@ describe("application settings contracts", () => {
   it.each([false, true])("migrates version-nine settings preserving clipboard=%s with transparent clipboard disabled", (clipboard) => {
     const previous = { ...preLanguageSettings, v: 9, revision: 41, rdp: { clipboard } };
     expect(parsePersistedApplicationSettingsState(previous)).toEqual({
-      ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard, transparentClipboard: false },
+      ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard, transparentClipboard: false },
     });
     expect(() => parseApplicationSettingsState(previous)).toThrow();
     expect(() => parsePersistedApplicationSettingsState({ ...previous, rdp: { clipboard, transparentClipboard: true } })).toThrow();
@@ -155,7 +151,6 @@ describe("application settings contracts", () => {
     expect(parsePersistedApplicationSettingsState(previous, "ja")).toEqual({
       ...previous,
       v: APPLICATION_SETTINGS_VERSION,
-      interfaceStyle: "classic",
       language: "system",
       systemLanguage: "ja",
     });
@@ -171,24 +166,11 @@ describe("application settings contracts", () => {
   });
 
   it.each(APPLICATION_LANGUAGES)("preserves the explicit $id language from version eleven", ({ id: language }) => {
-    const previous = { ...preInterfaceStyleSettings, v: 11, revision: 43, language };
+    const previous = { ...settings, v: 11, revision: 43, language };
     const state = parsePersistedApplicationSettingsState(previous, "uk");
-    expect(state).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", systemLanguage: "uk" });
+    expect(state).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, systemLanguage: "uk" });
     expect(resolveApplicationLanguage(state)).toBe(language);
     expect(() => parsePersistedApplicationSettingsState({ ...previous, language: "system" })).toThrow();
-  });
-
-  it.each(["fr", "system"])("migrates version twelve with its %s language and the classic interface", (language) => {
-    const previous = { ...preInterfaceStyleSettings, language, v: 12, revision: 44 };
-    expect(parsePersistedApplicationSettingsState(previous, "de")).toEqual({
-      ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", systemLanguage: "de",
-    });
-    expect(() => parsePersistedApplicationSettingsState({ ...previous, interfaceStyle: "eva" })).toThrow();
-  });
-
-  it("accepts Eva and rejects unknown interface styles", () => {
-    expect(parseApplicationSettingsValues({ ...settings, interfaceStyle: "eva" }).interfaceStyle).toBe("eva");
-    expect(() => parseApplicationSettingsValues({ ...settings, interfaceStyle: "other" })).toThrow();
   });
 
   it("uses the system language when selected and accepts only the persisted fields on disk", () => {
@@ -283,7 +265,7 @@ describe("application settings contracts", () => {
     };
     expect(() => parseApplicationSettingsState(previous)).toThrow("Invalid application settings state");
     const migrated = parsePersistedApplicationSettingsState(previous);
-    expect(migrated).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, appIcon: "auto", keyboardShortcuts: {}, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
+    expect(migrated).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, appIcon: "auto", keyboardShortcuts: {}, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
     expect(Object.isFrozen(migrated)).toBe(true);
     expect(Object.isFrozen(migrated.terminal)).toBe(true);
   });
@@ -299,7 +281,7 @@ describe("application settings contracts", () => {
       terminal,
     };
     const migrated = parsePersistedApplicationSettingsState(previous);
-    expect(migrated).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, keyboardShortcuts: {}, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
+    expect(migrated).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, keyboardShortcuts: {}, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
     expect(Object.isFrozen(migrated.keyboardShortcuts)).toBe(true);
   });
 
@@ -307,14 +289,14 @@ describe("application settings contracts", () => {
     const { reportScreenshotDirectory: _directory, overview: _overview, disableWindowTransparency: _disableTransparency, rdp: _rdp, ...previousSettings } = preLanguageSettings;
     const previous = { v: 4, revision: 14, ...previousSettings };
     const migrated = parsePersistedApplicationSettingsState(previous);
-    expect(migrated).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
+    expect(migrated).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, reportScreenshotDirectory: null, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS, rdp: DEFAULT_APPLICATION_RDP_SETTINGS });
   });
 
   it("migrates version-five settings without discarding existing preferences", () => {
     const { overview: _overview, disableWindowTransparency: _disableTransparency, rdp: _rdp, ...previousSettings } = preLanguageSettings;
     const previous = { v: 5, revision: 19, ...previousSettings };
     expect(parsePersistedApplicationSettingsState(previous)).toEqual({
-      ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS,
+      ...previous, v: APPLICATION_SETTINGS_VERSION, language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS,
       rdp: DEFAULT_APPLICATION_RDP_SETTINGS,
     });
   });
@@ -372,7 +354,6 @@ describe("application settings contracts", () => {
     expect(parsePersistedApplicationSettingsState(legacy)).toEqual({
       v: APPLICATION_SETTINGS_VERSION,
       revision: 4,
-      interfaceStyle: "classic",
       language: "system",
       systemLanguage: DEFAULT_APPLICATION_LANGUAGE,
       theme: "dark",

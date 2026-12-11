@@ -1,4 +1,4 @@
-import { Button } from "../eva/controls";
+import { Button } from "@heroui/react";
 import { ChatListView } from "@heroui-pro/react";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";

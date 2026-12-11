@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Chip } from "../eva/controls";
+import { Chip } from "@heroui/react";
 
 interface ResponsiveTargetStatusProps {
   label: string;

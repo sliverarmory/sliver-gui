@@ -46,7 +46,7 @@ import {
   Tooltip,
   toast,
   useFilter,
-} from "../eva/controls";
+} from "@heroui/react";
 import { DataGrid } from "@heroui-pro/react/data-grid";
 import type { DataGridColumn, DataGridSelection } from "@heroui-pro/react/data-grid";
 

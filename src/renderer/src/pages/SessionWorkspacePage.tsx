@@ -18,10 +18,10 @@ import {
   Tabs,
   Tooltip,
   toast,
-} from "../eva/controls";
+} from "@heroui/react";
 import { DataGrid } from "@heroui-pro/react/data-grid";
 import type { DataGridColumn } from "@heroui-pro/react/data-grid";
-import { EmptyState } from "../eva/empty-state";
+import { EmptyState } from "@heroui-pro/react/empty-state";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faApple, faLinux, faWindows } from "@fortawesome/free-brands-svg-icons";
 import {

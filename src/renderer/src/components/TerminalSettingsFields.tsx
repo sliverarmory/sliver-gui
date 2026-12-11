@@ -4,7 +4,7 @@ import {
   ListBox,
   NumberField,
   Select,
-} from "../eva/controls";
+} from "@heroui/react";
 
 import { useNumberFormatter } from "@react-aria/i18n";
 import { useMessages } from "../i18n/ApplicationLocaleProvider";

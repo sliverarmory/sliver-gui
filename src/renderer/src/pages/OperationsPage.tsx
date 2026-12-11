@@ -16,7 +16,7 @@ import {
   TextField,
   Tooltip,
   toast,
-} from "../eva/controls";
+} from "@heroui/react";
 import {
   faBolt,
   faCertificate,

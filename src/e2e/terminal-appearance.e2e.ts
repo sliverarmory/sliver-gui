@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
 import type { GhosttySettingsAPI } from "../shared/ghostty-settings-contracts.js";
-import type { ApplicationInterfaceStyle, ApplicationSettingsState } from "../shared/application-settings-contracts.js";
+import type { ApplicationSettingsState } from "../shared/application-settings-contracts.js";
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import { cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
@@ -32,8 +32,6 @@ test("terminal themes, native glass toggle and Monaco config saves work under CS
     await writeFile(configPath, "# Shared with Ghostty\n", { mode: 0o600 });
     await writeFile(join(client, "gui", "ghostty", "themes", "Smoke"),
       "background = #202630\nforeground = #d8dee9\ncursor-color = #88c0d0\ncursor-text = #202630\nselection-background = #4c566a\nselection-foreground = #ffffff\npalette = 2=#a3be8c\nbackground-opacity = 0.75\n", { mode: 0o600 });
-    await writeFile(join(client, "gui", "ghostty", "themes", "Paper"),
-      "background = #f2ead9\nforeground = #352714\n", { mode: 0o600 });
     application = await electron.launch({
       args: ["--enable-sandbox", ...(process.platform === "darwin" ? ["--password-store=basic", "--use-mock-keychain"] : []),
         join(root, ".e2e-dist/src/e2e/fake-main.js"), `--repository-root=${root}`,
@@ -147,37 +145,11 @@ test("terminal themes, native glass toggle and Monaco config saves work under CS
     assert.equal(await compositedBackgroundAlpha(application, terminal), 255);
     await terminal.screenshot({ path: join(artifacts, "console-opaque.png"), animations: "disabled" });
 
-    const original = await workspace.evaluate(() => (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver.getApplicationSettings());
-    const selectGhosttyTheme = async (theme: string): Promise<void> => {
-      const result = await workspace!.evaluate((value) =>
-        (globalThis as unknown as { ghosttySettings: GhosttySettingsAPI }).ghosttySettings.setTheme(value), theme);
-      assert.equal(result.ok, true, result.error);
-    };
-    await selectGhosttyTheme("");
-    await setFixtureAppearance(workspace, "light", "classic");
-    await assertCanvasPalette(terminal, "classic", "#fafafa", "#18181b");
-    await setFixtureAppearance(workspace, "light", "eva");
-    await assertCanvasPalette(terminal, "eva", "#1e1e1e", "#f4f4f5");
-    await terminal.screenshot({ path: join(artifacts, "console-eva-light-appearance.png"), animations: "disabled" });
-    assert.equal(await application.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors), false);
-
-    await selectGhosttyTheme("light:Paper,dark:Smoke");
-    await assertCanvasPalette(terminal, "eva", "#202630", "#d8dee9");
-    if (initial.nativeTerminalTransparency) {
-      assert.equal(await nativeTerminal.evaluate((window) => window.getBackgroundColor().toLowerCase()), "#202630");
-    }
-    await setFixtureAppearance(workspace, "light", "classic");
-    await assertCanvasPalette(terminal, "classic", "#f2ead9", "#352714");
-    if (initial.nativeTerminalTransparency) {
-      assert.equal(await nativeTerminal.evaluate((window) => window.getBackgroundColor().toLowerCase()), "#f2ead9");
-    }
-
-    await setFixtureAppearance(workspace, "light", original.interfaceStyle);
     const openedEditor = application.waitForEvent("window");
     await workspace.getByRole("button", { name: "Edit Ghostty config", exact: true }).click();
     const editor = await openedEditor;
     await editor.locator(".monaco-editor").waitFor();
-    const text = "# Shared with Ghostty\ntheme = light:Paper,dark:Smoke\nbackground = #112233\nforeground = #eeeeee\n";
+    const text = "# Shared with Ghostty\ntheme = Smoke\nbackground = #112233\nforeground = #eeeeee\n";
     await application.evaluate(({ clipboard }, value) => clipboard.writeText(value), text);
     await editor.getByRole("textbox", { name: "Document text", exact: true }).focus();
     await editor.keyboard.press(`${modifier}+a`);
@@ -190,11 +162,6 @@ test("terminal themes, native glass toggle and Monaco config saves work under CS
       const doc = (globalThis as unknown as { document: { querySelector(selector: string): { style: { getPropertyValue(key: string): string } } | null } }).document;
       return doc.querySelector(".terminal-window")?.style.getPropertyValue("--terminal-background") === "#112233";
     });
-    await setFixtureAppearance(workspace, "light", "eva");
-    await assertCanvasPalette(terminal, "eva", "#112233", "#eeeeee");
-    await setFixtureAppearance(workspace, "light", "classic");
-    await assertCanvasPalette(terminal, "classic", "#112233", "#eeeeee");
-    await setFixtureAppearance(workspace, original.theme, original.interfaceStyle);
     await editor.screenshot({ path: join(artifacts, "ghostty-config-editor.png"), animations: "disabled" });
     const current = await workspace.evaluate(() => (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver.getApplicationSettings());
     assert.equal(current.terminal.transparentWindows, false);
@@ -213,53 +180,6 @@ test("terminal themes, native glass toggle and Monaco config saves work under CS
     await rm(temporary, { recursive: true, force: true });
   }
 });
-
-async function setFixtureAppearance(page: Page, theme: ApplicationSettingsState["theme"], interfaceStyle: ApplicationInterfaceStyle): Promise<void> {
-  const result = await page.evaluate(async (appearance) => {
-    const api = (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver;
-    const { v: _version, revision, systemLanguage: _language, ...settings } = await api.getApplicationSettings();
-    return api.updateApplicationSettings({ expectedRevision: revision, settings: { ...settings, ...appearance } });
-  }, { theme, interfaceStyle });
-  assert.equal(result.ok, true, result.error);
-}
-
-interface PixelCanvas {
-  width: number;
-  height: number;
-  getContext(kind: "2d"): { getImageData(x: number, y: number, width: number, height: number): { data: Uint8ClampedArray } };
-}
-
-async function assertCanvasPalette(page: Page, interfaceStyle: ApplicationInterfaceStyle, background: string, foreground: string): Promise<void> {
-  const rootSelector = interfaceStyle === "eva" ? 'html.light[data-interface-style="eva"]' : "html.light:not([data-interface-style])";
-  await page.locator(rootSelector).waitFor();
-  // Check the opaque background and the anti-aliased fake console greeting.
-  // The cursor is at column zero on the following line, outside the sampled columns.
-  const rgb = (hex: string): number[] => [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
-  await page.waitForFunction(({ paper, ink }) => {
-    const { document, devicePixelRatio } = globalThis as unknown as {
-      document: { querySelector(selector: string): PixelCanvas | null };
-      devicePixelRatio: number;
-    };
-    const canvas = document.querySelector('[data-terminal-state="ready"] canvas');
-    if (!canvas || canvas.width < 64 || canvas.height < 16) return false;
-    const pixels = canvas.getContext("2d");
-    const corner = pixels.getImageData(canvas.width - 4, canvas.height - 4, 1, 1).data;
-    if (corner[3] !== 255 || !paper.every((channel, i) => corner[i] === channel)) return false;
-    const left = Math.ceil(16 * devicePixelRatio);
-    const width = Math.min(Math.ceil(240 * devicePixelRatio), canvas.width - left);
-    const height = Math.min(Math.ceil(40 * devicePixelRatio), canvas.height);
-    const glyphs = pixels.getImageData(left, 0, width, height).data;
-    let matches = 0;
-    for (let i = 0; i < glyphs.length; i += 4) {
-      if (glyphs[i + 3] === 255 && ink.every((channel, j) => Math.abs(glyphs[i + j]! - channel) <= 16)) {
-        if (++matches >= 3) return true;
-      }
-    }
-    return false;
-  }, { paper: rgb(background), ink: rgb(foreground) }, { timeout: 6_000 }).catch((cause: unknown) => {
-    throw new Error(`Ghostty did not paint background ${background} and greeting foreground ${foreground}`, { cause });
-  });
-}
 
 async function canvasBackgroundAlpha(page: Page): Promise<number> {
   return await page.locator('[data-terminal-state="ready"] canvas').first().evaluate((element) => {

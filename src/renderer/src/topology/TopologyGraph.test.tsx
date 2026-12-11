@@ -41,7 +41,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   };
 });
 
-vi.mock("../eva/controls", () => ({
+vi.mock("@heroui/react", () => ({
   Button: ({ children, onPress, isDisabled, "aria-label": ariaLabel }: { children: ReactNode; onPress: () => void; isDisabled?: boolean; "aria-label"?: string }) => <button aria-label={ariaLabel} disabled={isDisabled} onClick={onPress}>{children}</button>,
 }));
 

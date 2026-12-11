@@ -1,4 +1,4 @@
-import { EmptyState } from "./eva/empty-state";
+import { EmptyState } from "@heroui-pro/react/empty-state";
 import { NativeSelect } from "@heroui-pro/react/native-select";
 import {
   Alert,
@@ -16,7 +16,7 @@ import {
   Tabs,
   TextField,
   toast,
-} from "./eva/controls";
+} from "@heroui/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBoxOpen,

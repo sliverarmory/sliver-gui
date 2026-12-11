@@ -29,7 +29,7 @@ import {
   faTrashCan,
 } from "@fortawesome/free-solid-svg-icons";
 import { ContextMenu } from "@heroui-pro/react/context-menu";
-import { Label } from "../eva/controls";
+import { Label } from "@heroui/react";
 
 import type {
   ApplicationContextMenuAPI,

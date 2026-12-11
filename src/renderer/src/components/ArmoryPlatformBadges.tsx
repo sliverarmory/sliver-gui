@@ -2,7 +2,7 @@ import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { faApple, faLinux, faWindows } from "@fortawesome/free-brands-svg-icons";
 import { faDesktop } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { Chip } from "../eva/controls";
+import { Chip } from "@heroui/react";
 
 import type { ArmoryPackageTarget } from "../../../shared/armory-contracts";
 import { armoryArchitectureLabel, armoryOperatingSystemLabel, compareArmoryArchitectures, compareArmoryOperatingSystems } from "../armory-platforms";
@@ -31,7 +31,7 @@ export function ArmoryPlatformBadges({ targets }: { targets: readonly ArmoryPack
       const sortedArchitectures = [...architectures].sort(compareArmoryArchitectures);
       return <Chip key={os} size="sm" variant="soft" className="max-w-full gap-1 px-2" title={sortedArchitectures.map((arch) => `${os}/${arch}`).join(", ")}>
         <FontAwesomeIcon aria-hidden icon={operatingSystemIcons.get(os) ?? faDesktop} className="shrink-0 text-muted" />
-        <Chip.Label className="min-w-0 break-words normal-case">
+        <Chip.Label className="min-w-0 break-words">
           {armoryOperatingSystemLabel(os)}<span className="text-muted"> · {sortedArchitectures.map(armoryArchitectureLabel).join(", ")}</span>
         </Chip.Label>
       </Chip>;

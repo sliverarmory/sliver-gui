@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button } from "../eva/controls";
+import { Button } from "@heroui/react";
 import { useSidebar } from "@heroui-pro/react/sidebar";
 import type { ApplicationZoomAPI } from "../../../shared/application-zoom-contracts";
 import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";

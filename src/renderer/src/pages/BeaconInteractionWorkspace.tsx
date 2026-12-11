@@ -31,10 +31,10 @@ import {
   Tooltip,
   toast,
   useFilter,
-} from "../eva/controls";
+} from "@heroui/react";
 import { DataGrid } from "@heroui-pro/react/data-grid";
 import type { DataGridColumn } from "@heroui-pro/react/data-grid";
-import { EmptyState } from "../eva/empty-state";
+import { EmptyState } from "@heroui-pro/react/empty-state";
 
 import type { PageSummary } from "../../../shared/contracts";
 import type { BeaconSummary, TargetCapabilityId, TargetCapabilityState, TargetRef } from "../../../shared/target-contracts";

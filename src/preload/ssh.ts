@@ -589,17 +589,16 @@ function parseManagedTarget(value: unknown): ManagedSshTarget {
 function parseApplicationSettingsState(value: unknown): ApplicationSettingsState {
   const state = exactRecord(
     value,
-    ["v", "revision", "language", "systemLanguage", "interfaceStyle", "theme", "appIcon", "reduceMotion", "disableWindowTransparency", "reportScreenshotDirectory", "commandPaletteShortcut", "keyboardShortcuts", "terminal", "overview", "rdp"],
+    ["v", "revision", "language", "systemLanguage", "theme", "appIcon", "reduceMotion", "disableWindowTransparency", "reportScreenshotDirectory", "commandPaletteShortcut", "keyboardShortcuts", "terminal", "overview", "rdp"],
     "application settings",
   );
-  if (state["v"] !== 13 || !Number.isSafeInteger(state["revision"]) || (state["revision"] as number) < 0) {
+  if (state["v"] !== 12 || !Number.isSafeInteger(state["revision"]) || (state["revision"] as number) < 0) {
     throw new TypeError("Invalid application settings state");
   }
   if (state["language"] !== "system" && !APPLICATION_LANGUAGES.has(stringValue(state["language"]))) {
     throw new TypeError("Invalid application language");
   }
   if (!APPLICATION_LANGUAGES.has(stringValue(state["systemLanguage"]))) throw new TypeError("Invalid system language");
-  if (state["interfaceStyle"] !== "classic" && state["interfaceStyle"] !== "eva") throw new TypeError("Invalid interface style");
   if (!APPLICATION_THEMES.has(stringValue(state["theme"]))) throw new TypeError("Invalid application theme");
   if (!APPLICATION_ICONS.has(stringValue(state["appIcon"]))) throw new TypeError("Invalid application icon");
   if (typeof state["reduceMotion"] !== "boolean") throw new TypeError("Invalid reduced-motion setting");
@@ -646,11 +645,10 @@ function parseApplicationSettingsState(value: unknown): ApplicationSettingsState
   const rdp = exactRecord(state["rdp"], ["clipboard", "transparentClipboard"], "RDP settings");
   if (typeof rdp["clipboard"] !== "boolean" || typeof rdp["transparentClipboard"] !== "boolean") throw new TypeError("Invalid RDP clipboard setting");
   return Object.freeze({
-    v: 13,
+    v: 12,
     revision: state["revision"] as number,
     language: state["language"] as ApplicationSettingsState["language"],
     systemLanguage: state["systemLanguage"] as ApplicationSettingsState["systemLanguage"],
-    interfaceStyle: state["interfaceStyle"],
     theme: state["theme"] as ApplicationSettingsState["theme"],
     appIcon: state["appIcon"] as ApplicationSettingsState["appIcon"],
     reduceMotion: state["reduceMotion"],

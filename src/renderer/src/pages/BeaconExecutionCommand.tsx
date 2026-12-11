@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Tabs, toast } from "../eva/controls";
+import { Button, Tabs, toast } from "@heroui/react";
 
 import type {
   AssemblySource,

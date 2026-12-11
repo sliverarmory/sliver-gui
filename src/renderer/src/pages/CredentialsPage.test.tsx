@@ -238,11 +238,7 @@ describe("CredentialsPage", () => {
     await user.click(screen.getByRole("tab", { name: "Crack" }));
     const picker = screen.getByRole("grid", { name: "Crack credential picker" });
     await waitFor(() => expect(within(picker).getAllByRole("checkbox")).toHaveLength(3));
-<<<<<<< HEAD
     await user.click(within(picker).getByRole("checkbox", { name: /^select all$/i }));
-=======
-    await user.click(within(picker).getByRole("checkbox", { name: "Select All" }));
->>>>>>> feat/eva-ui
     expect(screen.getByRole("button", { name: "Remove from run: alice" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove from run: bob" })).not.toBeInTheDocument();
   });

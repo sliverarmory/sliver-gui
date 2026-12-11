@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Card, Chip, Pagination, Tabs, Tooltip, toast } from "../eva/controls";
+import { Button, Card, Chip, Pagination, Tabs, Tooltip, toast } from "@heroui/react";
 import { DataGrid } from "@heroui-pro/react/data-grid";
 import type {
   DataGridColumn,
   DataGridSelection,
   DataGridSortDescriptor,
 } from "@heroui-pro/react/data-grid";
-import { EmptyState } from "../eva/empty-state";
+import { EmptyState } from "@heroui-pro/react/empty-state";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBoxArchive,
