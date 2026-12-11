@@ -208,6 +208,35 @@ describe("SettingsPage", () => {
     expect(onThemeChange).not.toHaveBeenCalled();
   });
 
+  it("mounts icon and motion previews only in Eva and follows preference changes", () => {
+    const props = settingsProps();
+    const tree = (settings: ApplicationSettingsState) => (
+      <InterfaceStyleContext value={settings.interfaceStyle}>
+        <SettingsPage {...props} settings={settings} />
+      </InterfaceStyleContext>
+    );
+    const { container, rerender } = render(tree(props.settings));
+    expect(container.querySelector(".eva-settings-preview")).toBeNull();
+
+    const eva = { ...props.settings, interfaceStyle: "eva", appIcon: "light" } as const;
+    rerender(tree(eva));
+    expect(container.querySelector(".eu-hex-field")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("img", { name: "App icon · Light" }))
+      .toHaveAttribute("src", expect.stringContaining("icon1a-light.png"));
+    const wave = container.querySelector(".eu-wf");
+    expect(wave).toHaveAttribute("aria-hidden", "true");
+    expect(wave).toHaveAttribute("data-paused", "false");
+
+    rerender(tree({ ...eva, appIcon: "passion", reduceMotion: true }));
+    expect(screen.getByRole("img", { name: "App icon · Passion" }))
+      .toHaveAttribute("src", expect.stringContaining("passion.png"));
+    expect(wave).toHaveAttribute("data-paused", "true");
+
+    rerender(tree(props.settings));
+    expect(container.querySelector(".eva-settings-preview")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Classic" })).toBeChecked();
+  });
+
   it("applies app-wide theme and motion choices directly", async () => {
     const user = userEvent.setup();
     const onThemeChange = vi.fn();

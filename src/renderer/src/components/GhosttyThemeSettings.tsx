@@ -1,6 +1,8 @@
 import { ActionButton } from "../eva/ActionButton";
 import { useMemo, useState } from "react";
 import { Card, Description, Label, ListBox, Select } from "../eva/controls";
+import { EvaPalettePreview } from "../eva/SettingsPreviews";
+import { useEvaInterface } from "../eva/use-eva-interface";
 
 import type { GhosttySettingsSnapshot } from "../../../shared/ghostty-settings-contracts";
 import { useCollator } from "@react-aria/i18n";
@@ -16,6 +18,7 @@ const ANSI_THEME_KEYS = [
 
 export function GhosttyThemeSettings(): React.JSX.Element {
   const { terminal: copy } = useMessages();
+  const eva = useEvaInterface();
   const collator = useCollator();
   const applicationSettings = useApplicationSettings();
   const bridge = window.ghosttySettings;
@@ -35,6 +38,7 @@ export function GhosttyThemeSettings(): React.JSX.Element {
     applicationSettings.settings.reduceMotion,
     config,
   );
+  const evaPalette = eva && preview?.theme ? ANSI_THEME_KEYS.map((key) => preview.theme?.[key]) : undefined;
 
   const performAction = async (action: "theme" | "edit" | "reload", theme?: string): Promise<void> => {
     if (!bridge || pendingAction) return;
@@ -115,6 +119,8 @@ export function GhosttyThemeSettings(): React.JSX.Element {
             </div>
           </div>
         ) : null}
+
+        {evaPalette?.every((color) => color !== undefined) && <EvaPalettePreview colors={evaPalette} />}
 
         {config ? (
           <div className="space-y-2 text-xs leading-5 text-muted">

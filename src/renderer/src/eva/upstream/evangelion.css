@@ -766,40 +766,32 @@
   .table__content { font-variant-numeric: tabular-nums; }
 
   /* 22 · Toast */
-  .eu-toast-stack { display: flex; flex-direction: column; gap: 8px; }
   .eu-toast {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
-    /* a new telop slides down into the top of the stack */
-    transition: opacity 200ms var(--eu-ease-out), transform 200ms var(--eu-ease-out);
-    @starting-style {
-      opacity: 0;
-      transform: translateY(-8px);
-    }
-  }
-  .eu-toast,
-  .toast {
+    /* The window's bottom stack owns the enter, exit and expansion transforms. */
     border: 2px solid var(--eu-accent);
-    background: var(--eu-surface)
+    background: var(--eu-surface);
   }
-  @media (prefers-reduced-motion: reduce) {
-    .eu-toast { transition: opacity 200ms ease; @starting-style { transform: none; } }
-  }
-  .eu-toast[data-variant="mint"],
-  .toast--success { border-color: var(--eu-mint); }
-  .eu-toast[data-variant="emergency"],
-  .toast--danger { border-color: var(--eu-alert); box-shadow: var(--eu-alert-glow); }
+  .eu-toast[data-variant="mint"] { border-color: var(--eu-mint); }
+  .eu-toast[data-variant="emergency"] { border-color: var(--eu-alert); box-shadow: var(--eu-alert-glow); }
   .eu-toast-jp { font: 800 18px/1 var(--eva-mincho), serif; color: var(--eu-accent); transform: scaleX(0.76); transform-origin: left; }
   .eu-toast[data-variant="mint"] .eu-toast-jp { color: var(--eu-mint); }
   .eu-toast[data-variant="emergency"] .eu-toast-jp { color: var(--eu-alert); }
   .eu-toast-msg,
   .toast__description { font: 400 12px/1.3 var(--eva-mono), monospace; color: var(--eu-ink); }
-  .eu-toast-x { min-width: 28px; min-height: 28px; padding: 2px 6px; }
-  .eu-toast-x,
-  .toast__close-button { border: 1px solid var(--eu-border-soft); background: transparent; color: var(--eu-muted); cursor: pointer; }
+  .eu-toast-x {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 2px 6px;
+    border: 1px solid var(--eu-border-soft);
+    background: transparent;
+    color: var(--eu-muted);
+    cursor: pointer;
+  }
 
   /* 23 · Toggle & Toggle Group */
   .eu-toggle-group { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }

@@ -77,7 +77,30 @@ describe("GhosttyThemeSettings", () => {
     expect(bridge.reloadConfig).toHaveBeenCalledExactlyOnceWith();
     await screen.findByText(reloaded.diagnostics[0]!.message);
     expect(screen.getByRole("img", { name: "Terminal theme preview" })).toHaveStyle({ backgroundColor: "#112233", color: "#e0e1e2" });
+    expect(screen.queryAllByRole("meter")).toHaveLength(style === "eva" ? 16 : 0);
     expect(screen.getByText(`${snapshot.configPath}:4`)).toBeInTheDocument();
+  });
+
+  it("plots the active palette's relative luminance and refreshes Eva levels after theme edits", async () => {
+    const bridge = installBridge({
+      ...snapshot,
+      dark: { palette: { 0: "#000000", 1: "#ff0000", 15: "#ffffff" } },
+    });
+    renderSettings("eva");
+    await screen.findByRole("group", { name: "ANSI palette · Relative luminance" });
+    const black = screen.getByRole("meter", { name: "00 · #000000" });
+    expect(black).toHaveAttribute("aria-valuenow", "0");
+    expect(black.querySelectorAll('[data-lit="true"]')).toHaveLength(0);
+    expect(screen.getByRole("meter", { name: "01 · #ff0000" })).toHaveAttribute("aria-valuenow", "21.3");
+    const white = screen.getByRole("meter", { name: "15 · #ffffff" });
+    expect(white).toHaveAttribute("aria-valuenow", "100");
+    expect(white.querySelectorAll('[data-lit="true"]')).toHaveLength(8);
+
+    act(() => bridge.emit({ ...snapshot, revision: 2, dark: { palette: { 1: "#808080" } } }));
+    const gray = screen.getByRole("meter", { name: "01 · #808080" });
+    expect(gray).toHaveAttribute("aria-valuenow", "21.6");
+    expect(gray).toHaveStyle({ color: "#808080" });
+    expect(screen.getAllByRole("meter")).toHaveLength(16);
   });
 
   it("keeps the current theme selected and explains a rejected save", async () => {

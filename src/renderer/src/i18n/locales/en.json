@@ -70,6 +70,7 @@
     "themeDescription": "Applies immediately to open terminals. Config color overrides take precedence.",
     "preview": "Terminal theme preview",
     "previewSample": "The quick brown fox jumps over the lazy dog.",
+    "paletteLuminance": "ANSI palette · Relative luminance",
     "themeDirectory": "Ghostty theme folder",
     "themeDirectoryDescription": "Add theme files here or use themes from your installed Ghostty. Edit the configuration to use a theme path or separate light and dark themes.",
     "configPath": "Configuration file",

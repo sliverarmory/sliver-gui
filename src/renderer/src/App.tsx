@@ -48,12 +48,9 @@ import {
   resolveApplicationLanguage,
   type ApplicationSettingsState,
   type ApplicationSettingsValues,
-  type ResolvedApplicationIcon,
 } from "../../shared/application-settings-contracts";
 import type { BeaconSummary, SessionSummary, TargetRef } from "../../shared/target-contracts";
-import sliverDarkIcon from "../../../build/icon1a-dark.png";
-import sliverLightIcon from "../../../build/icon1a-light.png";
-import sliverPassionIcon from "../../../build/passion.png";
+import { applicationIcons } from "./assets/application-icons";
 import {
   AppCommandPalette,
   type AppCommandPaletteCommand,
@@ -81,12 +78,6 @@ import { formatMessage, messagesForLanguage } from "./i18n/messages";
 import { shellText, useShellText, type ShellCopyKey } from "./i18n/shell-copy";
 
 type ViewId = "overview" | "operations" | "sessions" | "beacons" | "generate" | "artifacts" | "websites" | "loot" | "credentials" | "settings";
-
-const sidebarIcons = {
-  dark: sliverDarkIcon,
-  light: sliverLightIcon,
-  passion: sliverPassionIcon,
-} satisfies Record<ResolvedApplicationIcon, string>;
 
 interface BeaconWorkspaceRoute {
   target: TargetRef;
@@ -1297,7 +1288,7 @@ export function NavigationContent({
       <Heading className="sr-only" slot="title">{shell.navigation}</Heading>
       <Sidebar.Header className="brand-block">
         <div className="brand-mark" aria-hidden="true">
-          <img alt="" className="brand-mark__image" draggable={false} src={sidebarIcons[sidebarIcon]} />
+          <img alt="" className="brand-mark__image" draggable={false} src={applicationIcons[sidebarIcon]} />
         </div>
         <div className="min-w-0" data-sidebar="label">
           <p className="truncate text-sm font-semibold tracking-tight">Sliver Desktop</p>

@@ -2,6 +2,7 @@ import { ActionButton } from "../eva/ActionButton";
 import { GhosttyThemeSettings } from "../components/GhosttyThemeSettings";
 import { useEffect, useRef, useState } from "react";
 import { Card, Label, ListBox, Select, Tabs, toast } from "../eva/controls";
+import { EvaIconPreview, EvaMotionPreview } from "../eva/SettingsPreviews";
 import { SettingsSegment } from "../eva/SettingsSegment";
 
 import {
@@ -56,6 +57,7 @@ export function SettingsPage({
   onTerminalChange,
 }: SettingsPageProps): React.JSX.Element {
   const { settings: copy, terminal: terminalCopy } = useMessages();
+  const eva = settings.interfaceStyle === "eva";
   const selectedLanguage = APPLICATION_LANGUAGES.find(({ id }) => id === settings.language);
   const [terminalDraft, setTerminalDraft] = useState<ConsoleTerminalSettings>(() =>
     copyTerminalSettings(settings.terminal));
@@ -179,13 +181,14 @@ export function SettingsPage({
                 <Card.Title>{copy.appearance}</Card.Title>
                 <Card.Description>{copy.appearanceDescription}</Card.Description>
               </div>
+              {eva && <EvaIconPreview icon={settings.appIcon} />}
             </Card.Header>
             <Card.Content className="space-y-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <p id="interface-style-label" className="text-sm font-medium text-foreground">{copy.interfaceStyle}</p>
                 <SettingsSegment
                   aria-labelledby="interface-style-label"
-                  eva={settings.interfaceStyle === "eva"}
+                  eva={eva}
                   disabled={isSaving}
                   value={settings.interfaceStyle}
                   options={[["classic", copy.classic], ["eva", "Eva UI"]]}
@@ -196,12 +199,12 @@ export function SettingsPage({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">{copy.theme}</p>
                   <p className="mt-1 text-xs leading-5 text-muted">
-                    {settings.interfaceStyle === "eva" ? copy.evaThemeDescription : copy.themeDescription}
+                    {eva ? copy.evaThemeDescription : copy.themeDescription}
                   </p>
                 </div>
                 <SettingsSegment
                   aria-label={copy.theme}
-                  eva={settings.interfaceStyle === "eva"}
+                  eva={eva}
                   disabled={isSaving}
                   value={settings.theme}
                   options={[["system", copy.system], ["light", copy.light], ["dark", copy.dark]]}
@@ -217,7 +220,7 @@ export function SettingsPage({
                 </div>
                 <SettingsSegment
                   aria-label={copy.icon}
-                  eva={settings.interfaceStyle === "eva"}
+                  eva={eva}
                   disabled={isSaving}
                   value={settings.appIcon}
                   options={[["auto", copy.auto], ["light", copy.light], ["dark", copy.dark], ["passion", copy.passion]]}
@@ -240,6 +243,7 @@ export function SettingsPage({
                 <Card.Title>{copy.accessibility}</Card.Title>
                 <Card.Description>{copy.accessibilityDescription}</Card.Description>
               </div>
+              {eva && <EvaMotionPreview reduceMotion={settings.reduceMotion} />}
             </Card.Header>
             <Card.Content className="p-1">
               <SettingsSwitchRow

@@ -70,6 +70,7 @@
     "themeDescription": "El tema se aplica de inmediato a los terminales abiertos. Tienen prioridad los colores definidos en el archivo de configuración.",
     "preview": "Vista previa del tema del terminal",
     "previewSample": "El veloz murciélago toma café con la cigüeña.",
+    "paletteLuminance": "Paleta ANSI · Luminancia relativa",
     "themeDirectory": "Carpeta de temas de Ghostty",
     "themeDirectoryDescription": "Agrega archivos de tema a esta carpeta o usa los temas de tu instalación de Ghostty. Edita la configuración para indicar la ruta de un tema o usar un tema para el modo claro y otro para el oscuro.",
     "configPath": "Archivo de configuración",

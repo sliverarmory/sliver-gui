@@ -70,6 +70,7 @@
     "themeDescription": "Aplicado imediatamente aos terminais abertos. As substituições de cores na configuração têm prioridade.",
     "preview": "Prévia do tema do terminal",
     "previewSample": "Um pequeno jabuti xereta viu dez cegonhas felizes.",
+    "paletteLuminance": "Paleta ANSI · Luminância relativa",
     "themeDirectory": "Pasta de temas do Ghostty",
     "themeDirectoryDescription": "Adicione arquivos de tema aqui ou use os temas da instalação do Ghostty. Edite a configuração para usar um caminho de tema ou temas separados para os modos claro e escuro.",
     "configPath": "Arquivo de configuração",

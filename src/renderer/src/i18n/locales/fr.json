@@ -70,6 +70,7 @@
     "themeDescription": "Le thème s’applique immédiatement aux terminaux ouverts. Les couleurs du fichier de configuration sont prioritaires.",
     "preview": "Aperçu du thème du terminal",
     "previewSample": "Dès l’aube, le renard s’élance à travers le pré.",
+    "paletteLuminance": "Palette ANSI · Luminance relative",
     "themeDirectory": "Dossier des thèmes Ghostty",
     "themeDirectoryDescription": "Ajoutez des fichiers de thème à ce dossier ou utilisez les thèmes de votre installation de Ghostty. Modifiez le fichier de configuration pour indiquer le chemin d’un thème ou choisir un thème pour le mode clair et un autre pour le mode sombre.",
     "configPath": "Fichier de configuration",

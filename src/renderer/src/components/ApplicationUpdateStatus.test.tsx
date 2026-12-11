@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { Toast, toast } from "@heroui/react";
+import { toast } from "@heroui/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +8,7 @@ import { deferred } from "../../../tests/renderer-test-helpers";
 import type { ApplicationUpdateState } from "../../../shared/application-update-contracts";
 import type { SliverDesktopAPI } from "../../../shared/contracts";
 import { ApplicationUpdateStatus } from "./ApplicationUpdateStatus";
+import { NotificationToasts } from "../eva/NotificationToasts";
 import { InterfaceStyleContext } from "../eva/use-eva-interface";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import type { ApplicationLanguage } from "../../../shared/application-settings-contracts";
@@ -170,6 +171,7 @@ describe("application update status", () => {
 
     view.rerender(tree("eva"));
     const gauge = screen.getByRole("progressbar", preparing);
+    expect(notification).toHaveClass("eu-toast");
     expect(gauge).toHaveClass("eu-mtr");
     expect(gauge).not.toHaveAttribute("aria-valuenow");
     expect(gauge.querySelector(".eu-mtr-fill")).toHaveAttribute("data-indeterminate");
@@ -185,6 +187,7 @@ describe("application update status", () => {
 
     view.rerender(tree("classic"));
     const restored = screen.getByRole("progressbar", downloading);
+    expect(notification).not.toHaveClass("eu-toast");
     expect(restored).toHaveClass("progress-bar");
     expect(restored).toHaveAttribute("aria-valuenow", "16.7");
     expect(restored.closest('[data-slot="toast"]')).toBe(notification);
@@ -370,7 +373,7 @@ function updateStatusTree(showIdleControl: boolean, language: ApplicationLanguag
       <ApplicationLocaleProvider language={language}>
         <ApplicationUpdateStatus showIdleControl={showIdleControl} />
       </ApplicationLocaleProvider>
-      <Toast.Provider maxVisibleToasts={4} placement="bottom" />
+      <NotificationToasts />
     </>
   );
 }

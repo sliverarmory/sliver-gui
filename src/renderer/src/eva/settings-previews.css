@@ -1,0 +1,64 @@
+@scope (html[data-interface-style="eva"] > body.eu-shell) {
+  .card__header:has(> .eva-settings-preview) {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem 1rem;
+    padding-block-end: .75rem;
+    border-block-end: 1px solid var(--eu-border-soft);
+  }
+
+  .card__header:has(> .eva-settings-preview) > :first-child {
+    flex: 1 1 15rem;
+  }
+
+  .eva-settings-preview {
+    display: grid;
+    place-items: center;
+    width: min(15rem, 100%);
+    height: 4rem;
+    overflow: hidden;
+    background: var(--eu-bg);
+    pointer-events: none;
+  }
+
+  .eva-settings-preview > * { grid-area: 1 / 1; }
+  .eva-settings-preview svg { width: 100%; height: 100%; }
+  .eva-settings-preview .eu-hex-field {
+    background: radial-gradient(ellipse 28% 85% at center, #ba3a1e88, transparent),
+      linear-gradient(#08051a, #04080b 42%, #051408);
+  }
+
+  .eva-settings-preview img {
+    width: 3.75rem;
+    height: 3.75rem;
+    filter: drop-shadow(0 1px 3px var(--eu-bg));
+  }
+
+  /* One cycle on hover or keyboard focus. The resting plot stays visible. */
+  @media (prefers-reduced-motion: no-preference) {
+    .eva-card:is(:hover, :focus-within) .eu-wf[data-paused="false"] .eu-wf-strands {
+      animation: eva-settings-wave 4s linear;
+    }
+  }
+
+  @keyframes eva-settings-wave {
+    from { transform: translateX(-160px); }
+    to { transform: translateX(0); }
+  }
+
+  /* Line the columns up with the sixteen swatches in the sample above. */
+  .eu-mtr-lb { padding-inline: 1rem; }
+  .eu-mtr-lb-plot, .eu-mtr-lb-labels {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: .25rem;
+  }
+
+  .eu-mtr-lb .eu-life-segs { gap: 2px; }
+  .eu-mtr-lb .eu-life-seg { height: 5px; background: var(--surface-secondary); }
+  .eu-mtr-lb .eu-life-seg[data-lit="true"] { background: currentColor; }
+  .eu-mtr-lb-labels { margin-top: 6px; text-align: center; }
+  .eu-mtr-lb .eu-life-lbl { font: 400 .7rem/1.2 var(--eva-mono); }
+}

@@ -70,6 +70,7 @@
     "themeDescription": "開いているターミナルにもすぐに反映されます。設定ファイルで色を指定している場合は、そちらが優先されます。",
     "preview": "ターミナルテーマのプレビュー",
     "previewSample": "青空の下、キツネが草原を駆け抜けます。",
+    "paletteLuminance": "ANSI パレット・相対輝度",
     "themeDirectory": "Ghostty のテーマフォルダー",
     "themeDirectoryDescription": "このフォルダーにテーマファイルを追加するか、インストール済みの Ghostty のテーマを使用します。設定ファイルでは、テーマのパスやライトとダークそれぞれのテーマを指定できます。",
     "configPath": "設定ファイル",

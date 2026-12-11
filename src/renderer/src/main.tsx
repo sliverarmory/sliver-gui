@@ -1,11 +1,11 @@
 import { ArmoryWindowApp } from "./ArmoryWindowApp";
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { Toast } from "@heroui/react";
 import { config } from "@fortawesome/fontawesome-svg-core";
 import "@fortawesome/fontawesome-svg-core/styles.css";
 import "./styles.css";
 import "./eva/interface.css";
+import { NotificationToasts } from "./eva/NotificationToasts";
 import { App } from "./App";
 import { InteractionWindowApp } from "./InteractionWindowApp";
 import { SessionShellWindowApp } from "./SessionShellWindowApp";
@@ -48,7 +48,7 @@ function RendererWindow({ api, children }: {
 }): React.JSX.Element {
   const content = <>
     <ApplicationContextMenu>{children}</ApplicationContextMenu>
-    <Toast.Provider placement="bottom" maxVisibleToasts={4} />
+    <NotificationToasts />
   </>;
   return api ? <ApplicationSettingsProvider api={api}>{content}</ApplicationSettingsProvider> : content;
 }

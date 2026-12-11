@@ -94,6 +94,11 @@ The digests identify the registry responses used for this version.
 | [Shared tile, plate and strip styles](https://www.ff.bio/r/eva-sync-styles.json) | `a15bc020d869a8ffd5892775aab22f1499d19ef5b3016a63f89715c6f76571a7` |
 | [Progress](https://www.ff.bio/r/eva-progress.json) | `5a8cc803e986fc1b7791bd7d2fc97d7731bb84747cc98a2e06155b048fc594fd` |
 | [Logic Flow](https://www.ff.bio/r/eva-flow.json) | `d45f4fb7f778faf3a83c258632c2f7f2a619196bac1a4ac18affe78d2c34db1d` |
+| [Hex Field](https://www.ff.bio/r/eva-hex-field.json) | `fa8b5af0741c043bd74cc71d7524dd0a1ad7f1f4fbbd831401489cbb3f43a3f2` |
+| [Waveform](https://www.ff.bio/r/eva-waveform.json) | `add6cc42d99762a0d6ecc81a884e922cb6ed1e95a9466b6d9e00c3aeb1b3da75` |
+| [Original Hex Field and Waveform colors](https://www.ff.bio/r/eva-ui.json) | `74ac329a9da9492aa73c2285d4dac02537c8903359c08f0a47623692d1b39e64` |
+| [Level Bars](https://www.ff.bio/r/eva-level-bars.json) | `8ed7e642d42c2fdf58964df691d85b34e350d48148d08464b988d0a2cc213280` |
+| [Toast](https://www.ff.bio/r/eva-toast.json) | `94bb98001ab003aa973189d2c0bf2c1c3a44d5c122f9a723cd2eaa437f0bf680` |
 
 The tile and plate use the original React source. Progress omits an unset optional
 formatter for strict TypeScript checking. The bundled CSS scopes the Original
@@ -103,6 +108,10 @@ resources and relationships using the existing graph layout.
 Offset Strips plots recorded timestamps and known overdue periods using the
 registry’s strip, time axis, value column and status tag.
 Its value column uses the Countdown digit polygons and separators with variable-length clocks.
+Settings adapts Hex Field and Waveform to compact SVG previews using the Original
+colors. Level Bars uses the selected palette colors and localized luminance values.
+The [Toast markup](https://www.ff.bio/ui/evangelion/components/toast) is adapted
+for the existing HeroUI queue, stacking and React Aria announcement slots.
 Progress and the [button](https://www.ff.bio/ui/evangelion/components/button),
 [switch](https://www.ff.bio/ui/evangelion/components/switch), and
 [segmented control](https://www.ff.bio/ui/evangelion/components/segmented-control)

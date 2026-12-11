@@ -114,6 +114,12 @@ the Evangelion amber interface or **Classic** for the default interface. The cho
 applies to open windows and persists across restarts. Eva uses Monaco’s dark theme
 and the dark Ghostty palette. Classic follows the saved application color theme.
 
+In Eva UI, **Appearance** previews the current app icon. Hover over
+**Accessibility** or focus its switch to preview one waveform cycle. The wave
+stays still when either the app or the system requests reduced motion.
+**Settings → Terminal** shows the relative luminance of each ANSI color below
+the theme preview. Hover over a column for its hex color and percentage.
+
 **Settings → General → Appearance → Disable window transparency** turns off
 native window glass immediately across the app. The switch is off by default,
 so transparency remains enabled where supported. It is saved with the other

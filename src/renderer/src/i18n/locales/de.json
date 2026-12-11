@@ -70,6 +70,7 @@
     "themeDescription": "Wird sofort auf offene Terminals angewendet. Farbüberschreibungen in der Konfiguration haben Vorrang.",
     "preview": "Vorschau des Terminaldesigns",
     "previewSample": "Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.",
+    "paletteLuminance": "ANSI-Palette · Relative Leuchtdichte",
     "themeDirectory": "Ghostty-Designordner",
     "themeDirectoryDescription": "Designdateien hier hinzufügen oder Designs der installierten Ghostty-Version verwenden. Die Konfiguration bearbeiten, um einen Designpfad oder getrennte helle und dunkle Designs zu verwenden.",
     "configPath": "Konfigurationsdatei",

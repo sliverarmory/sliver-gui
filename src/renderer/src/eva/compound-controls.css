@@ -77,12 +77,24 @@
     color: var(--eu-bg);
   }
 
-  :is(.alert, .toast) { border-inline-start-width: 4px; }
+  .alert { border-inline-start-width: 4px; }
   :is(.alert__indicator, .toast__indicator) { color: var(--eu-accent); }
   :is(.alert--success, .toast--success) :is(.alert__indicator, .toast__indicator) { color: var(--eu-mint); }
   :is(.alert--danger, .toast--danger) :is(.alert__indicator, .toast__indicator) { color: var(--eu-alert); }
   /* Retain legible danger text against the Original theme's near-black panel. */
   :is(.alert--danger .alert__title, .toast--danger .toast__title) { color: var(--danger); }
+
+  /* The registry's kanji occupies the indicator column. Custom progress
+     notifications retain the shared full-width description subgrid. */
+  .eu-toast-jp { grid-area: 1 / 1; white-space: nowrap; }
+  .eu-toast:has(> .eu-toast-jp) .eu-toast-msg { grid-column: 2; }
+  .eu-toast:not(:has(> :is(.eu-toast-jp, .toast__indicator))) { grid-template-columns: minmax(0, 1fr) auto; }
+  .eu-toast-msg { gap: .25rem; overflow-wrap: anywhere; }
+  .eu-toast-msg > .toast__title:only-child { font: inherit; color: inherit; letter-spacing: normal; }
+  .eu-toast-msg > :is(.toast__title, .toast__description) { width: 100%; min-width: 0; }
+  .eu-toast-x { grid-area: 1 / -2; font: 400 1.2rem/1 var(--eva-mono); }
+  .eu-toast-x:is(:hover, [data-focus-visible]) { border-color: var(--eu-accent); color: var(--eu-ink); }
+  .eu-toast > [data-toast-action] { grid-column: 1 / -1; justify-self: end; }
   .progress-bar__output { font-family: var(--eva-mono); }
 
   .stepper__indicator { --stepper-active-color: var(--eu-accent); font-family: var(--eva-mono); }
