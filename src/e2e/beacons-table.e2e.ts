@@ -1825,8 +1825,6 @@ async function assertBeaconOutputFocus(page: Page, taskId: string): Promise<void
 }
 
 async function assertBeaconTaskColumns(page: Page): Promise<void> {
-  const composer = page.locator('[aria-labelledby="beacon-command-heading"]');
-  const controls = page.locator(".beacon-interaction-workspace__controls");
   const card = page.locator(".beacon-task-views");
   assert.equal(await page.getByRole("heading", { name: "Advanced execution", exact: true }).count(), 0,
     "dedicated beacon workspaces must omit advanced execution");
@@ -1834,22 +1832,30 @@ async function assertBeaconTaskColumns(page: Page): Promise<void> {
   assert.equal(await page.getByRole("heading", { name: "Execution workbench", exact: true }).count(), 0);
   assert.equal(await card.count(), 1, "beacon queue and output must share one card");
   assert.equal(await card.getByRole("tablist", { name: "Beacon task views", exact: true }).count(), 1);
-  const [composerBounds, controlsBounds, cardBounds] = await Promise.all([
-    composer.boundingBox(), controls.boundingBox(), card.boundingBox(),
-  ]);
-  assert.ok(composerBounds && controlsBounds && cardBounds, "beacon controls and task views must have measurable layouts");
+  // Read one layout snapshot. A popout resize or scroll adjustment between
+  // separate protocol calls can otherwise put the rectangles in different frames.
   const layout = await card.evaluate((element) => {
     const workspace = element.closest(".beacon-workspace")!;
     const viewport = element.closest(".app-content, .interaction-window__content")!;
     const body = workspace.querySelector(".beacon-workspace__body-frame")!;
     const gutter = Number.parseFloat(body.ownerDocument.defaultView!.getComputedStyle(body).paddingBottom);
+    const bounds = (node: typeof workspace) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return { x, y, width, height };
+    };
     return {
+      composerBounds: bounds(body.querySelector('[aria-labelledby="beacon-command-heading"]')!),
+      controlsBounds: bounds(body.querySelector(".beacon-interaction-workspace__controls")!),
+      cardBounds: bounds(element),
       viewportWidth: element.ownerDocument.defaultView!.innerWidth,
       cardOverflow: element.scrollWidth - element.clientWidth,
       workspaceOverflow: workspace.scrollWidth - workspace.clientWidth,
       remainingBottom: viewport.getBoundingClientRect().top + viewport.clientHeight - gutter - viewport.scrollTop,
     };
   });
+  const { composerBounds, controlsBounds, cardBounds } = layout;
+  assert.ok([composerBounds, controlsBounds, cardBounds].every((box) => box.width > 0 && box.height > 0),
+    `beacon controls and task views must have measurable layouts: ${JSON.stringify(layout)}`);
   if (layout.viewportWidth >= 1280) {
     const commandWidthRatio = composerBounds.width / (composerBounds.width + cardBounds.width);
     assert.ok(Math.abs(commandWidthRatio - 0.4) <= 0.002,
@@ -1861,7 +1867,7 @@ async function assertBeaconTaskColumns(page: Page): Promise<void> {
   } else {
     assert.ok(cardBounds.y >= controlsBounds.y + controlsBounds.height && Math.abs(cardBounds.x - controlsBounds.x) <= 1 &&
       Math.abs(cardBounds.width - controlsBounds.width) <= 1,
-    "narrow beacon layouts must stack the task views beneath the controls column");
+    `narrow beacon layouts must stack the task views beneath the controls column: ${JSON.stringify(layout)}`);
   }
   assert.ok(layout.cardOverflow <= 1 && layout.workspaceOverflow <= 1,
     `the unified task views must remain inside the available width: ${JSON.stringify(layout)}`);
