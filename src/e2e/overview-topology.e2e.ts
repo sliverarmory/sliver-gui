@@ -473,6 +473,7 @@ async function useDarkTheme(page: Page): Promise<void> {
       settings: {
         theme: "dark", appIcon: settings.appIcon, reduceMotion: settings.reduceMotion,
         language: settings.language,
+        interfaceStyle: settings.interfaceStyle,
         disableWindowTransparency: settings.disableWindowTransparency,
         reportScreenshotDirectory: settings.reportScreenshotDirectory,
         commandPaletteShortcut: settings.commandPaletteShortcut, keyboardShortcuts: settings.keyboardShortcuts,

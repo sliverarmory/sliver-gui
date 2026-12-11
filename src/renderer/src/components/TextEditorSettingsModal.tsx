@@ -9,7 +9,7 @@ import {
   NumberField,
   ScrollShadow,
   Select,
-} from "@heroui/react";
+} from "../eva/controls";
 
 import {
   DEFAULT_TEXT_EDITOR_SETTINGS,

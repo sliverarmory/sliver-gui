@@ -158,6 +158,23 @@ describe("SettingsPage", () => {
     expect(onKeyboardShortcutChange).toHaveBeenCalledExactlyOnceWith("commandPalette", "mod+shift+p");
   });
 
+  it("switches interface style independently of the color theme", async () => {
+    const user = userEvent.setup();
+    const onInterfaceStyleChange = vi.fn();
+    const onThemeChange = vi.fn();
+    const props = settingsProps({ onInterfaceStyleChange, onThemeChange });
+    const { rerender } = render(<SettingsPage {...props} />);
+    const options = within(screen.getByRole("radiogroup", { name: "Interface style" }));
+    expect(options.getByRole("radio", { name: "Classic" })).toBeChecked();
+    await user.click(options.getByRole("radio", { name: "Eva UI" }));
+    expect(onInterfaceStyleChange).toHaveBeenLastCalledWith("eva");
+    rerender(<SettingsPage {...props} settings={{ ...props.settings, interfaceStyle: "eva" }} />);
+    expect(options.getByRole("radio", { name: "Eva UI" })).toBeChecked();
+    await user.click(options.getByRole("radio", { name: "Classic" }));
+    expect(onInterfaceStyleChange).toHaveBeenLastCalledWith("classic");
+    expect(onThemeChange).not.toHaveBeenCalled();
+  });
+
   it("applies app-wide theme and motion choices directly", async () => {
     const user = userEvent.setup();
     const onThemeChange = vi.fn();
@@ -316,6 +333,7 @@ function settingsProps(overrides: Partial<SettingsPageProps> = {}): SettingsPage
     settings: DEFAULT_APPLICATION_SETTINGS_STATE,
     onLanguageChange: vi.fn(),
     onAppIconChange: vi.fn(),
+    onInterfaceStyleChange: vi.fn(),
     onThemeChange: vi.fn(),
     onReduceMotionChange: vi.fn(),
     onDisableWindowTransparencyChange: vi.fn(),

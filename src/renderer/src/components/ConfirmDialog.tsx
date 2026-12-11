@@ -1,4 +1,4 @@
-import { AlertDialog, Button, ScrollShadow } from "@heroui/react";
+import { AlertDialog, Button, ScrollShadow } from "../eva/controls";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
 import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";

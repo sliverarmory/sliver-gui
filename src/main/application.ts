@@ -52,7 +52,7 @@ import type {
   ApplicationSettingsState,
   ApplicationSettingsUpdateInput,
 } from "../shared/application-settings-contracts.js";
-import { resolveApplicationLanguage } from "../shared/application-settings-contracts.js";
+import { resolveApplicationLanguage, usesDarkEditorAndTerminalTheme } from "../shared/application-settings-contracts.js";
 import {
   SSH_MAX_TABS_PER_WINDOW,
   type ManagedSshTarget,
@@ -1220,7 +1220,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         sshPreloadPath,
         process.platform,
         applicationIcons.getIconPath(),
-        nativeTheme.shouldUseDarkColors,
+        usesDarkWindowTheme("ssh"),
         transparentTerminalWindowsEnabled(),
       ));
       sshWindow = window;
@@ -1793,7 +1793,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         preloadPath,
         process.platform,
         applicationIcons.getIconPath(),
-        nativeTheme.shouldUseDarkColors,
+        usesDarkWindowTheme("managed-shells"),
       ));
       const record: SessionShellWindowRecord = {
         key,
@@ -1956,7 +1956,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         preloadPath,
         process.platform,
         applicationIcons.getIconPath(),
-        nativeTheme.shouldUseDarkColors,
+        usesDarkWindowTheme("console"),
         transparentTerminalWindowsEnabled(),
       ));
       candidateWindow = window;
@@ -2608,13 +2608,21 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     return !settings?.disableWindowTransparency && (settings?.terminal.transparentWindows ?? true);
   }
 
+  function usesDarkWindowTheme(surface: NativeWindowSurface): boolean {
+    const applicationDark = nativeTheme.shouldUseDarkColors;
+    if (surface === "console" || surface === "ssh" || surface === "managed-shells" || surface === "text-editor") {
+      return usesDarkEditorAndTerminalTheme(applicationSettingsStore?.getState().interfaceStyle, applicationDark);
+    }
+    return applicationDark;
+  }
+
   function applyNativeThemeToWindow(
     window: BrowserWindow,
     surface: NativeWindowSurface,
   ): void {
     if (window.isDestroyed()) return;
     applicationIcons.applyToWindow(window);
-    const dark = nativeTheme.shouldUseDarkColors;
+    const dark = usesDarkWindowTheme(surface);
     try {
       if (surface === "workspace") {
         const transparent = !(applicationSettingsStore?.getState().disableWindowTransparency ?? false);

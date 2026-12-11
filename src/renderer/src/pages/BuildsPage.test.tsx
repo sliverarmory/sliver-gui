@@ -254,9 +254,15 @@ describe("BuildsPage", () => {
 
     render(<BuildsPage snapshot={inventorySnapshot(11, 0)} />);
 
+<<<<<<< HEAD
     await user.click(screen.getByRole("checkbox", { name: /\bselect build-01\b/i }));
     await user.click(screen.getByRole("button", { name: "Next build page" }));
     await user.click(screen.getByRole("checkbox", { name: /\bselect build-11\b/i }));
+=======
+    await user.click(within(screen.getByRole("row", { name: /build-01/ })).getByRole("checkbox", { name: /^select\b/i }));
+    await user.click(screen.getByRole("button", { name: "Next build page" }));
+    await user.click(within(screen.getByRole("row", { name: /build-11/ })).getByRole("checkbox", { name: /^select\b/i }));
+>>>>>>> feat/eva-ui
     await user.click(screen.getByRole("button", { name: "Apply staging set" }));
 
     await waitFor(() => expect(setStagedBuilds).toHaveBeenCalledOnce());
@@ -273,7 +279,11 @@ describe("BuildsPage", () => {
 
     render(<BuildsPage snapshot={inventorySnapshot(11, 0)} />);
 
+<<<<<<< HEAD
     await user.click(screen.getByRole("checkbox", { name: /^select all$/i }));
+=======
+    await user.click(within(screen.getByRole("grid", { name: "Archived Sliver builds" })).getByRole("checkbox", { name: "Select All" }));
+>>>>>>> feat/eva-ui
     await user.click(screen.getByRole("button", { name: "Apply staging set" }));
 
     await waitFor(() => expect(setStagedBuilds).toHaveBeenCalledOnce());
@@ -281,7 +291,11 @@ describe("BuildsPage", () => {
       Array.from({ length: 10 }, (_, index) => `build-${String(index + 1).padStart(2, "0")}`),
     ));
 
+<<<<<<< HEAD
     await user.click(screen.getByRole("checkbox", { name: /^select all$/i }));
+=======
+    await user.click(within(screen.getByRole("grid", { name: "Archived Sliver builds" })).getByRole("checkbox", { name: "Select All" }));
+>>>>>>> feat/eva-ui
     expect(screen.queryByRole("button", { name: "Apply staging set" })).not.toBeInTheDocument();
   });
 
@@ -328,7 +342,11 @@ describe("BuildsPage", () => {
     expect(screen.getByText(/replace-all update could remove unseen server builds/i)).toBeInTheDocument();
     expect(screen.getByText("Staged")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply staging set" })).not.toBeInTheDocument();
+<<<<<<< HEAD
     expect(within(screen.getByRole("grid", { name: "Archived Sliver builds" })).queryAllByRole("checkbox")).toHaveLength(0);
+=======
+    expect(within(screen.getByRole("grid", { name: "Archived Sliver builds" })).queryByRole("checkbox")).not.toBeInTheDocument();
+>>>>>>> feat/eva-ui
     expect(screen.queryByRole("navigation", { name: "builds table pages" })).not.toBeInTheDocument();
   });
 });

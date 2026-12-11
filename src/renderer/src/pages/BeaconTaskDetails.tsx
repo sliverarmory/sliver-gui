@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Modal } from "@heroui/react";
+import { Button, Modal } from "../eva/controls";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
 import type { BeaconTaskResponse, BeaconTaskSummary } from "../../../shared/operation-contracts";

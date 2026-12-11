@@ -16,8 +16,8 @@ import {
   Tabs,
   toast,
   Tooltip,
-} from "@heroui/react";
-import { EmptyState } from "@heroui-pro/react/empty-state";
+} from "./eva/controls";
+import { EmptyState } from "./eva/empty-state";
 import { faAmazon, faMicrosoft } from "@fortawesome/free-brands-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {

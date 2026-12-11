@@ -1,0 +1,111 @@
+/*
+ * The registry stylesheet maps its component styles onto the control slots.
+ * These adjustments cover host layout, accessibility and application states
+ * with no equivalent in the registry (e.g. selected rows in a data grid).
+ */
+@scope (html[data-interface-style="eva"] body.eu-shell) to (.monaco-editor, [data-terminal-state]) {
+  :is(.tabs__list-container, .tabs__tab, .segment, .segment__item, .table-root,
+      .table__column, .table__cell, .modal__dialog, .alert-dialog__dialog,
+      .sheet__dialog, .command__dialog, .popover, .dropdown__popover, .select__popover,
+      .autocomplete__popover, .combo-box__popover, .date-picker__popover, .tooltip,
+      .select__trigger, .native-select__select, .autocomplete__trigger, .combo-box__input-group,
+      .list-box-item, .menu-item, .command__item, .file-tree__item, .list-view__item,
+      .switch__control, .switch__thumb, .checkbox__control, .radio__control, .alert,
+      .toast, .progress-bar__fill, .progress-bar__track, .pagination__link,
+      .calendar__cell-indicator, .stepper__indicator) { border-radius: 0; }
+
+  .tabs__list-container,
+  .segment { padding: 0; box-shadow: none; }
+  .tabs__list { gap: 0; }
+  /* Menu and option captions use the authored casing in every locale. */
+  :is([role^="menuitem"], .list-box-item) .eu-field-label { text-transform: none; }
+
+  .network-window-tabs__nav, .cloud-deployment-tabs__nav { background: var(--background); }
+  .tabs__tab:last-child { border-inline-end: 0; }
+
+  /* Eva fills the selected item itself. The accessibility layer still owns
+     selection and focus, and the tab scroller keeps its measured width. */
+  :is(.tabs__indicator, .segment__indicator, .segment__separator) { opacity: 0; }
+
+  .table-root { background: var(--eu-surface); }
+  .table__body { box-shadow: none; }
+  .table__row[data-selected="true"] > .table__cell {
+    background-color: color-mix(in srgb, var(--eu-accent) 17%, var(--eu-surface));
+  }
+  .table__row[data-selected="true"] > .table__cell:first-child {
+    box-shadow: inset 3px 0 var(--eu-accent);
+  }
+
+  .pagination__link:is([aria-current="page"], [data-active="true"]),
+  .calendar__cell[data-selected="true"] .calendar__cell-indicator {
+    background: var(--eu-accent);
+    color: var(--eu-accent-ink);
+  }
+
+  :is(.modal__footer, .alert-dialog__footer, .sheet__footer, .command__footer) {
+    border-block-start: 1px solid var(--eu-border-soft);
+  }
+
+  :is(.combo-box__input-group, .date-input-group, .number-field__group) {
+    border: 1px solid var(--eu-border);
+    border-radius: 0;
+    background: var(--eu-surface);
+    color: var(--eu-ink);
+  }
+
+  :is(.select__trigger, .native-select__select, .autocomplete__trigger,
+      .combo-box__input-group, .date-input-group, .number-field__group) { box-shadow: none; }
+
+  :is(.combo-box, .number-field):focus-within :is(.combo-box__input-group, .number-field__group),
+  .date-input-group:focus-within { border-color: var(--eu-accent); }
+
+  :is(.select__indicator, .native-select__indicator, .autocomplete__indicator,
+      .breadcrumbs__separator, .disclosure__indicator, .data-grid__sort-icon,
+      .file-tree__chevron, .file-tree__icon, .list-box-item__indicator) { color: var(--eu-accent); }
+
+  :is(.list-box-item, .menu-item, .file-tree__item, .list-view__item)[data-selected="true"] {
+    box-shadow: inset 2px 0 var(--eu-accent);
+  }
+
+  :is(.list-box-item, .menu-item, .command__item):is([data-focused="true"], [data-hovered="true"]):not([data-disabled="true"])
+      :is(svg, [data-slot="label"], [data-slot="description"]) { color: inherit; }
+
+  .switch__thumb { box-shadow: none; }
+  :is(.checkbox, .radio):is([data-selected="true"], [data-indeterminate="true"]) :is(.checkbox__control, .radio__control) {
+    border-color: var(--eu-mint);
+    background-color: var(--eu-mint);
+    color: var(--eu-bg);
+  }
+
+  :is(.alert, .toast) { border-inline-start-width: 4px; }
+  :is(.alert__indicator, .toast__indicator) { color: var(--eu-accent); }
+  :is(.alert--success, .toast--success) :is(.alert__indicator, .toast__indicator) { color: var(--eu-mint); }
+  :is(.alert--danger, .toast--danger) :is(.alert__indicator, .toast__indicator) { color: var(--eu-alert); }
+  /* Retain legible danger text against the Original theme's near-black panel. */
+  :is(.alert--danger .alert__title, .toast--danger .toast__title) { color: var(--danger); }
+  .progress-bar__output { font-family: var(--eva-mono); }
+
+  .stepper__indicator { --stepper-active-color: var(--eu-accent); font-family: var(--eva-mono); }
+  .stepper__indicator[data-status="complete"] { background-color: var(--eu-mint); color: var(--eu-bg); }
+  .breadcrumbs__link { font-family: var(--eva-telop); letter-spacing: .04em; }
+  .breadcrumbs__link:is([aria-current="page"], [data-current="true"]) { color: var(--eu-accent); }
+
+  :is(.command__group-heading, .stepper__title) {
+    font-family: var(--eva-telop);
+    font-weight: 700;
+    letter-spacing: .05em;
+  }
+
+  .drop-zone__area {
+    border: 1px dashed var(--eu-border);
+    border-radius: 0;
+    background: var(--eu-surface);
+  }
+  .drop-zone[data-drop-target] .drop-zone__area { border-color: var(--eu-mint); }
+
+  :is(.tabs__tab, .segment__item, .menu-item, .list-box-item, .command__item,
+      .file-tree__item, .pagination__link):is(:focus-visible, [data-focus-visible="true"]) {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+}

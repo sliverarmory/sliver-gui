@@ -700,7 +700,8 @@ test("RDP configuration, clipboard controls and transient toasts preserve the co
     await installOfflineDesktop(application);
     rdp = await openRdpWindow(application, errors);
     await setRdpTheme(rdp, "dark");
-    await rdp.locator('.rdp-screen[data-frame-count="1"]').waitFor();
+    const desktopScreen = rdp.locator('.rdp-screen[data-frame-count="1"]');
+    await desktopScreen.waitFor();
     const viewer = rdp.locator(".rdp-tab-panels");
     const originalBounds = await viewer.boundingBox();
     assert.ok(originalBounds);
@@ -719,13 +720,19 @@ test("RDP configuration, clipboard controls and transient toasts preserve the co
     await automatic.press("Space");
     assert.equal(await density.isDisabled(), false);
     const standard = await waitForDesktopResize(application, 1);
+    const bounds = await desktopScreen.boundingBox();
+    assert.ok(bounds);
     assert.equal(standard.scaleFactor, 100);
+    assert.equal(standard.width, 2 * Math.floor(Math.round(bounds.width) / 2));
+    assert.equal(standard.height, Math.round(bounds.height));
     await density.press("Space");
     assert.equal(await density.isChecked(), true);
     const scaled = await waitForDesktopResize(application, 2);
     assert.equal(scaled.scaleFactor, 200);
-    assert.ok(scaled.width >= standard.width * 2 && scaled.width <= standard.width * 2 + 2);
-    assert.ok(scaled.height >= standard.height * 2 && scaled.height <= standard.height * 2 + 1);
+    // Measure each density from the fractional CSS box. The display channel
+    // takes whole pixels, with widths aligned to an even number of pixels.
+    assert.equal(scaled.width, 2 * Math.floor(Math.round(bounds.width * 2) / 2));
+    assert.equal(scaled.height, Math.round(bounds.height * 2));
     await rdp.screenshot({ path: join(artifacts, "rdp-display-high-dpi.png"), animations: "disabled" });
     await settings.getByRole("button", { name: "Done", exact: true }).click();
     await settings.waitFor({ state: "hidden" });
@@ -1109,6 +1116,7 @@ async function setRdpTheme(page: Page, theme: "light" | "dark"): Promise<void> {
       settings: {
         theme: nextTheme, appIcon: current.appIcon, reduceMotion: current.reduceMotion,
         language: current.language,
+        interfaceStyle: current.interfaceStyle,
         disableWindowTransparency: current.disableWindowTransparency,
         reportScreenshotDirectory: current.reportScreenshotDirectory,
         commandPaletteShortcut: current.commandPaletteShortcut, keyboardShortcuts: current.keyboardShortcuts,

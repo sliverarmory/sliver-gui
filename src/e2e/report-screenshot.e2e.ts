@@ -52,6 +52,7 @@ test("Report Screenshot captures every open app window into the configured direc
         settings: {
           theme: current.theme,
           language: current.language,
+          interfaceStyle: current.interfaceStyle,
           appIcon: current.appIcon,
           reduceMotion: current.reduceMotion,
           disableWindowTransparency: current.disableWindowTransparency,

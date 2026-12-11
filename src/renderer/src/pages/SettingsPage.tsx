@@ -1,12 +1,14 @@
 import { GhosttyThemeSettings } from "../components/GhosttyThemeSettings";
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, Label, ListBox, Select, Tabs, toast } from "@heroui/react";
+import { Button, Card, Label, ListBox, Select, Tabs, toast } from "../eva/controls";
 import { Segment } from "@heroui-pro/react/segment";
 
 import {
   APPLICATION_LANGUAGES,
+  isApplicationInterfaceStyle,
   isApplicationLanguagePreference,
   type ApplicationIcon,
+  type ApplicationInterfaceStyle,
   type ApplicationLanguagePreference,
   type ApplicationSettingsState,
   type ApplicationTheme,
@@ -29,6 +31,7 @@ export interface SettingsPageProps {
   readonly isSaving?: boolean;
   readonly onLanguageChange: (language: ApplicationLanguagePreference) => void;
   readonly onAppIconChange: (appIcon: ApplicationIcon) => void;
+  readonly onInterfaceStyleChange: (style: ApplicationInterfaceStyle) => void;
   readonly onThemeChange: (theme: ApplicationTheme) => void;
   readonly onReduceMotionChange: (value: boolean) => void;
   readonly onDisableWindowTransparencyChange: (value: boolean) => void;
@@ -43,6 +46,7 @@ export function SettingsPage({
   isSaving = false,
   onLanguageChange,
   onAppIconChange,
+  onInterfaceStyleChange,
   onThemeChange,
   onReduceMotionChange,
   onDisableWindowTransparencyChange,
@@ -178,10 +182,25 @@ export function SettingsPage({
             </Card.Header>
             <Card.Content className="space-y-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <p id="interface-style-label" className="text-sm font-medium text-foreground">{copy.interfaceStyle}</p>
+                <Segment
+                  aria-labelledby="interface-style-label"
+                  className="w-fit shrink-0"
+                  isDisabled={isSaving}
+                  selectedKey={settings.interfaceStyle}
+                  onSelectionChange={(key) => {
+                    if (isApplicationInterfaceStyle(key)) onInterfaceStyleChange(key);
+                  }}
+                >
+                  <Segment.Item id="classic">{copy.classic}</Segment.Item>
+                  <Segment.Item id="eva">Eva UI</Segment.Item>
+                </Segment>
+              </div>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">{copy.theme}</p>
                   <p className="mt-1 text-xs leading-5 text-muted">
-                    {copy.themeDescription}
+                    {settings.interfaceStyle === "eva" ? copy.evaThemeDescription : copy.themeDescription}
                   </p>
                 </div>
                 <Segment

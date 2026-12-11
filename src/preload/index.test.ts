@@ -48,6 +48,7 @@ const invokeArguments = {
     expectedRevision: 0,
     settings: {
       language: DEFAULT_APPLICATION_SETTINGS_STATE.language,
+      interfaceStyle: DEFAULT_APPLICATION_SETTINGS_STATE.interfaceStyle,
       theme: DEFAULT_APPLICATION_SETTINGS_STATE.theme,
       appIcon: DEFAULT_APPLICATION_SETTINGS_STATE.appIcon,
       reduceMotion: DEFAULT_APPLICATION_SETTINGS_STATE.reduceMotion,

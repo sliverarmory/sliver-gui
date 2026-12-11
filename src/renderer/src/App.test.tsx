@@ -1708,12 +1708,13 @@ describe("Current server menu", () => {
 });
 
 describe("Sidebar navigation", () => {
-  function renderNavigation(open: boolean, icon?: ResolvedApplicationIcon) {
+  function renderNavigation(open: boolean, icon?: ResolvedApplicationIcon, eva = false) {
     const onViewChange = vi.fn();
     const navigation = (
       <Sidebar.Provider collapsible="icon" open={open}>
         <Sidebar className="app-sidebar">
           <NavigationContent
+            eva={eva}
             snapshot={disconnectedSnapshot()}
             view="operations"
             onDisconnect={vi.fn()}
@@ -2039,11 +2040,12 @@ describe("Sidebar navigation", () => {
   });
 
   it.each([
-    ["dark", "icon1a-dark.png"],
-    ["light", "icon1a-light.png"],
-    ["passion", "passion.png"],
-  ] as const)("uses the native %s application icon for the sidebar brand mark", async (icon, fileName) => {
-    renderNavigation(true, icon);
+    ["dark", "icon1a-dark.png", false],
+    ["light", "icon1a-light.png", false],
+    ["passion", "passion.png", false],
+    ["light", "icon1a-light.png", true],
+  ] as const)("shows the native %s icon (%s) in the sidebar (Eva=%s)", async (icon, fileName, eva) => {
+    renderNavigation(true, icon, eva);
 
     const image = document.querySelector<HTMLImageElement>(".brand-mark__image");
     expect(image).not.toBeNull();
@@ -2058,6 +2060,7 @@ describe("Sidebar navigation", () => {
     const generateItem = screen.getByRole("row", { name: "Generate" });
 
     expect(generateItem).toHaveAttribute("aria-disabled", "true");
+<<<<<<< HEAD
     await user.hover(generateItem);
     expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent("Generate");
 
@@ -2070,6 +2073,14 @@ describe("Sidebar navigation", () => {
     const beaconsItem = screen.getByRole("row", { name: "Beacons" });
     await user.hover(beaconsItem);
     expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent("Beacons");
+=======
+    for (const label of ["Generate", "Sessions", "Beacons"]) {
+      const row = screen.getByRole("row", { name: label });
+      await user.hover(row);
+      expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent(label);
+      await user.unhover(row);
+    }
+>>>>>>> feat/eva-ui
 
     await user.click(generateItem);
     expect(onViewChange).not.toHaveBeenCalled();

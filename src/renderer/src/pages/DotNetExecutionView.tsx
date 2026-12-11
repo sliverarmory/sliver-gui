@@ -15,7 +15,7 @@ import {
   Tooltip,
   toast,
   useFilter,
-} from "@heroui/react";
+} from "../eva/controls";
 import { Segment } from "@heroui-pro/react";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";

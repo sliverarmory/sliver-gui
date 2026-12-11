@@ -4,7 +4,7 @@ import {
   Position, getSmoothStepPath, useNodesInitialized, useNodesStore, useReactFlow, useUpdateNodeInternals, useViewportStore,
   type Edge, type EdgeProps, type Node, type NodeProps, type OnEdgesChange, type OnNodesChange, type Viewport,
 } from "@xyflow/react";
-import { Button } from "@heroui/react";
+import { Button } from "../eva/controls";
 import ELK, { type ELK as ElkEngine } from "elkjs/lib/elk-api.js";
 import type { TopologyDocument, TopologyEdge, TopologyNode } from "../../../shared/topology-contracts";
 import { createElkGraph, extractTopologyLayout, topologyLayoutInput, type LayoutNode, type TopologyLayoutInput } from "./topology-layout-input";

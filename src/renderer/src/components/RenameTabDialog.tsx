@@ -7,7 +7,7 @@ import {
   Label,
   Modal,
   TextField,
-} from "@heroui/react";
+} from "../eva/controls";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPen } from "@fortawesome/free-solid-svg-icons";
 import {

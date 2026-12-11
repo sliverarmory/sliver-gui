@@ -135,6 +135,7 @@ describe("SSH IPC boundary", () => {
       expectedRevision: 0,
       settings: {
         language: DEFAULT_APPLICATION_SETTINGS_STATE.language,
+        interfaceStyle: DEFAULT_APPLICATION_SETTINGS_STATE.interfaceStyle,
         theme: "dark",
         appIcon: DEFAULT_APPLICATION_SETTINGS_STATE.appIcon,
         reduceMotion: true,

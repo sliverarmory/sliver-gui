@@ -1,4 +1,4 @@
-import { Button, Modal, ScrollShadow, toast } from "@heroui/react";
+import { Button, Modal, ScrollShadow, toast } from "../eva/controls";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useMessages } from "../i18n/ApplicationLocaleProvider";
 import { faGear } from "@fortawesome/free-solid-svg-icons";

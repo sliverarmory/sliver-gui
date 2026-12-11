@@ -4,7 +4,7 @@ import { lstat, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { BrowserWindow, dialog, ipcMain, nativeTheme, type IpcMainInvokeEvent, type WebContents } from "electron";
 
-import { resolveApplicationLanguage, type ApplicationSettingsState } from "../shared/application-settings-contracts.js";
+import { resolveApplicationLanguage, usesDarkEditorAndTerminalTheme, type ApplicationSettingsState } from "../shared/application-settings-contracts.js";
 import type { OperationResult } from "../shared/contracts.js";
 import {
   parseTextEditorSettingsUpdateInput,
@@ -164,7 +164,8 @@ export class TextEditorWindows {
     const language = initial.language ?? languageForTitle(title);
     if (!/^[a-z0-9_-]{1,64}$/iu.test(language)) throw new EditorError("Invalid editor language");
     const settings = this.#options.getApplicationSettings();
-    const dark = settings.theme === "system" ? nativeTheme.shouldUseDarkColors : settings.theme === "dark";
+    const applicationDark = settings.theme === "system" ? nativeTheme.shouldUseDarkColors : settings.theme === "dark";
+    const dark = usesDarkEditorAndTerminalTheme(settings.interfaceStyle, applicationDark);
     const window = new BrowserWindow(textEditorWindowOptions(this.#options.preloadPath, process.platform, this.#options.icon, dark));
     const state: EditorState = {
       window, document: { id: randomUUID(), title, text, language, readOnly: initial.readOnly ?? false,
