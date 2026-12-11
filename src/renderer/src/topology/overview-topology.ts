@@ -284,6 +284,8 @@ export const targetTopologyContributor: TopologyContributor = (context) => {
         subtitle: [titleCase(target.mode), target.os, target.arch].filter(Boolean).join(" · "),
         icon: osIcon(target.os),
         ...(egressIp ? { egressIp } : {}),
+        ...(target.lastCheckinAt ? { lastCheckinAt: target.lastCheckinAt } : {}),
+        ...(target.mode === "beacon" && target.nextCheckinAt ? { nextCheckinAt: target.nextCheckinAt } : {}),
         ...targetStatus(target, freshness),
         freshness,
         properties: [

@@ -897,7 +897,7 @@ export type IpcInvokeContract = CompleteIpcInvokeContract<{
     result: SliverSnapshot;
   };
   [IPC.refresh]: {
-    args: [];
+    args: [inventory?: "beacons"];
     result: OperationResult<SliverSnapshot>;
   };
   [IPC.listLocalNetworkInterfaces]: {

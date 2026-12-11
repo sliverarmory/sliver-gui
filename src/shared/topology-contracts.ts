@@ -64,6 +64,9 @@ export interface TopologyNode {
   readonly provider?: string;
   /** Canonical IP from the reported remote endpoint, for display grouping only. */
   readonly egressIp?: string;
+  /** Server-reported check-in times for session and beacon inventory. */
+  readonly lastCheckinAt?: string;
+  readonly nextCheckinAt?: string;
   readonly status: TopologyStatus;
   readonly statusLabel: string;
   readonly freshness: TopologyFreshness;

@@ -3574,6 +3574,61 @@ describe("connection registry with an injected Sliver client", () => {
     ).resolves.toEqual({ ok: false, error: "3 INVALID_ARGUMENT: invalid listener port" });
   });
 
+  it("shares a scoped beacon inventory read and publishes the renewed deadline without reconciling operations", async () => {
+    vi.useFakeTimers();
+    const send = vi.fn();
+    electronMocks.fromId.mockReturnValue({ isDestroyed: () => false, send });
+    const client = new FakeSliverClient();
+    const now = Math.floor(Date.now() / 1_000);
+    const previous = { ...beacon("clock", "Clock"), NextCheckin: String(now + 5) };
+    client.beaconState.Beacons = [previous];
+    const factory = vi.fn(() => client.adapter);
+    const registry = createRegistry(factory);
+    for (const id of [1, 2]) {
+      registry.registerWindow(id);
+      await connectSaved(registry, id);
+      expect(registry.snapshot(id).beacons[0]?.checkinStatus).toBe("on-time");
+    }
+
+    const reconcile = vi.spyOn(
+      registry as unknown as { reconcileWindowOperations(): Promise<void> },
+      "reconcileWindowOperations",
+    );
+    for (const method of Object.values(client.adapter)) {
+      if (vi.isMockFunction(method)) method.mockClear();
+    }
+    send.mockClear();
+    await expect(registry.refresh(1, "beacons")).resolves.toMatchObject({ ok: true });
+    expect(client.getBeacons).not.toHaveBeenCalled();
+    vi.setSystemTime((now + 5) * 1_000 + 1);
+    const inventory = deferred<clientpb.Beacons>();
+    client.nextBeaconsPromise = inventory.promise;
+    const reads = [registry.refresh(1, "beacons"), registry.refresh(2, "beacons")];
+    await vi.waitFor(() => expect(client.getBeacons).toHaveBeenCalledTimes(1));
+    expect(registry.snapshot(1).domains.beacons.status).toBe("ready");
+    client.beaconState.Beacons = [{ ...previous, NextCheckin: String(now + 60) }];
+    inventory.resolve(clientpb.Beacons.create(client.beaconState));
+    for (const result of await Promise.all(reads)) expect(result.ok).toBe(true);
+
+    const renewed = {
+      id: "clock", checkinStatus: "on-time", nextCheckinAt: new Date((now + 60) * 1_000).toISOString(),
+    };
+    for (const id of [1, 2]) expect(registry.snapshot(id).beacons).toMatchObject([renewed]);
+    expect(send).toHaveBeenCalledWith(IPC.snapshotChanged, expect.objectContaining({
+      beacons: [expect.objectContaining(renewed)],
+    }));
+    vi.setSystemTime((now + 60) * 1_000);
+    await expect(registry.refresh(1, "beacons")).resolves.toMatchObject({ ok: true });
+    expect(client.getBeacons).toHaveBeenCalledTimes(2);
+    vi.setSystemTime((now + 60) * 1_000 + 1);
+    await expect(registry.refresh(2, "beacons")).resolves.toMatchObject({ ok: true });
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(reconcile).not.toHaveBeenCalled();
+    for (const [name, method] of Object.entries(client.adapter)) {
+      if (vi.isMockFunction(method)) expect(method, name).toHaveBeenCalledTimes(name === "getBeacons" ? 2 : 0);
+    }
+  });
+
   it("coalesces job events into a targeted refresh and never forwards raw event bytes", async () => {
     vi.useFakeTimers();
     const client = new FakeSliverClient();

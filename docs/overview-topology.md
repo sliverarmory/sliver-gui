@@ -154,6 +154,25 @@ or identities.
 In Eva UI, the Graph view opens in **Logic Flow**. Press **Logic Flow** in the
 Overview toolbar to switch between Eva’s register stacks and the original graph.
 Both renderers share the layout, viewport, and selected resource or connection.
+Eva’s **Check-in history** shows visible sessions and beacons in Graph and List.
+The segmented clock counts down to the next check-in timestamp supplied by the
+server. The two smaller digits show hundredths of a second. When that deadline
+passes, the clock holds at zero and the current beacon is shown as overdue in
+both the graph and the strips. At expiry, the visible Eva Overview requests a
+fresh copy of the server’s stored beacon inventory. Simultaneous expiries share
+one read across windows. A newer reported deadline restarts the countdown. If
+the server still has the old deadline, the clock stays at zero until an inventory
+event or the normal periodic refresh supplies a new one. Sessions and beacons
+without a current schedule show a dash.
+Hover over a row for exact timestamps.
+Each peak and its vertical mark show an observed check-in in the last 60 seconds.
+The small ripples between peaks are decorative and stop when reduced motion is
+enabled. A beacon shows **LOCK** when its Overview node is **On time** and
+**OUT OF PHASE** when its node is **Overdue**. The strips list overdue beacons
+first, before dividing the rows into
+pages of three. The red **OUT OF PHASE** tag blinks once a second and stays
+solid when reduced motion is enabled.
+Sessions show reported liveness. Stale inventory is labeled **LAST KNOWN**.
 The selected types and states, Graph/List view, Logic Flow preference, Lightning
 switch, and Disable sidebar switch are saved in `gui/application-settings.json` beneath the Sliver
 client root (normally `~/.sliver-client`) and restored on the next application

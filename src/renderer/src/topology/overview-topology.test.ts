@@ -96,7 +96,9 @@ describe("overview topology adapter", () => {
     expect(next.scope.id).toBe(first.scope.id);
     expect(next.nodes.map(({ id }) => id)).toEqual(first.nodes.map(({ id }) => id));
     expect(next.edges.map(({ id }) => id)).toEqual(first.edges.map(({ id }) => id));
-    expect(byKind(next.nodes, "session").label).toBe("renamed-host");
+    expect(byKind(next.nodes, "session")).toMatchObject({ label: "renamed-host", lastCheckinAt: source.lastUpdated });
+    expect(byKind(next.nodes, "session")).not.toHaveProperty("nextCheckinAt");
+    expect(byKind(next.nodes, "beacon")).toMatchObject({ lastCheckinAt: beacon.lastCheckinAt, nextCheckinAt: beacon.nextCheckinAt });
     expect(byKind(next.nodes, "session").id).not.toBe(byKind(next.nodes, "beacon").id);
   });
 

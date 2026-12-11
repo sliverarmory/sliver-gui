@@ -407,7 +407,7 @@ export function registerIpcHandlers(
   );
   handleTrusted(IPC.disconnect, rendererUrl, parseNoArguments, ({ contentsId }) => registry.disconnect(contentsId));
   handleTrusted(IPC.getSnapshot, rendererUrl, parseNoArguments, ({ contentsId }) => registry.snapshot(contentsId));
-  handleTrusted(IPC.refresh, rendererUrl, parseNoArguments, ({ contentsId }) => registry.refresh(contentsId));
+  handleTrusted(IPC.refresh, rendererUrl, parseRefreshArguments, ({ contentsId }, ...args) => registry.refresh(contentsId, ...args));
   handleTrusted(IPC.listLocalNetworkInterfaces, rendererUrl, parseNoArguments, ({ contentsId }) => {
     try {
       const inventory = localNetworkInterfaceInventory();
@@ -1211,6 +1211,12 @@ function handleTrusted<Channel extends keyof TrustedInvokeContract>(
 function parseNoArguments(args: readonly unknown[]): [] {
   requireArgumentCount(args, 0, "arguments");
   return [];
+}
+
+function parseRefreshArguments(args: readonly unknown[]): [] | ["beacons"] {
+  if (args.length === 0) return [];
+  if (args.length === 1 && args[0] === "beacons") return ["beacons"];
+  throw invalidArguments("arguments for inventory refresh");
 }
 
 function parseCrackArguments<T>(args: readonly unknown[], parser: (value: unknown) => T, label: string): [input: T] {

@@ -272,6 +272,34 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
   /* Resource names and relationships are shown exactly as supplied. */
   .overview-list .eu-btn { text-transform: none; }
   .overview-page__summary, .overview-footer { font-family: var(--eva-mono); }
+  .overview-checkins {
+    flex: 0 1 auto;
+    max-height: 30%;
+    min-height: 0;
+    overflow: auto;
+    padding: .28rem 1rem .2rem;
+    border-top: 1px solid var(--eu-border-soft);
+    background: var(--eu-bg);
+  }
+  .overview-checkins__empty, .overview-checkins__pages {
+    zoom: .8;
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    color: var(--muted);
+    font: 400 .75rem/1.3 var(--eva-mono);
+  }
+  .overview-checkins__empty strong {
+    color: var(--eu-accent);
+    font: 700 .85rem/1 var(--eva-telop);
+    text-transform: uppercase;
+  }
+  .overview-checkins__pages { justify-content: flex-end; }
+  /* At 80% zoom the pager arrows still have a 24px hit target. */
+  .overview-checkins__pages .eu-btn[data-icon-only] {
+    min-inline-size: 30px;
+    min-block-size: 30px;
+  }
   .overview-footer { background: var(--surface); border-color: var(--eu-border-soft); }
   .topology-graph {
     --xy-background-pattern-dots-color: var(--eu-border-soft);

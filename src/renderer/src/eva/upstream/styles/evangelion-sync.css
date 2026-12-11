@@ -1,4 +1,4 @@
-/* Evangelion UI (MIT). Original theme rules for EvaStatTile and EvaStatusPlate. */
+/* Evangelion UI (MIT). Original theme rules for the readout, status plate and strips. */
 @scope (body.eu-shell) {
   .eu-sync-part {
     --sy-frame: var(--eu-accent, #f08724);
@@ -14,6 +14,65 @@
     --sy-jp: var(--eva-mincho), serif;
   }
   .eu-sync-part { font-family: var(--sy-label); }
+
+  .eu-sync-strips {
+    --sy-frame-soft: rgb(240 135 36 / 34%);
+    --sy-grid: rgb(240 135 36 / 20%);
+    --sy-lock: #f3d76a;
+    --sy-band: rgb(94 227 155 / 10%);
+    --sy-band-edge: rgb(94 227 155 / 55%);
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .eu-sync-strips text { fill: var(--sy-muted); }
+  .eu-sync-strips .eu-sync-cap { fill: var(--sy-frame); font: 700 12px var(--sy-label); letter-spacing: 0.1em; }
+  .eu-sync-strips .eu-sync-cap-jp { fill: var(--sy-muted); font: 800 10px var(--sy-jp); letter-spacing: 0.04em; }
+  .eu-sync-strips .eu-sync-unit { font: 700 10px var(--sy-label); letter-spacing: 0.1em; }
+  .eu-sync-strips .eu-sync-lbl {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--sy-ink);
+    font: 700 12px/18px var(--sy-label);
+    letter-spacing: 0.06em;
+  }
+  .eu-sync-strips .eu-sync-num { font: 400 11px var(--sy-mono); }
+  .eu-sync-strips .eu-sync-num[data-zero] { fill: var(--sy-ink); }
+  .eu-sync-strips .eu-sync-tick { stroke: var(--sy-frame); stroke-width: 1.2; }
+  .eu-sync-strips .eu-sync-band { fill: var(--sy-band); }
+  .eu-sync-strips .eu-sync-strip { fill: none; stroke: var(--sy-frame-soft); stroke-width: 1; }
+  .eu-sync-strips .eu-sync-zero { stroke: var(--sy-grid); stroke-width: 1; }
+  .eu-sync-strips .eu-sync-edge { stroke: var(--sy-band-edge); stroke-width: 1; opacity: 0.5; }
+  .eu-sync-strips .eu-sync-now { stroke: var(--sy-frame); stroke-width: 2; }
+  .eu-sync-strips .eu-sync-waveform {
+    fill: none;
+    stroke: var(--sy-lock);
+    stroke-width: 1.2;
+    stroke-linejoin: round;
+    opacity: 0.76;
+  }
+  .eu-sync-strips [data-state="neutral"] .eu-sync-waveform { stroke: var(--sy-muted); opacity: 0.65; }
+  .eu-sync-strips .eu-sync-grain-stroke {
+    fill: none;
+    stroke: var(--sy-lock);
+    stroke-width: 0.9;
+    stroke-linejoin: round;
+    opacity: 0.44;
+  }
+  .eu-sync-strips .eu-sync-hist { fill: none; stroke: var(--sy-lock); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .eu-sync-strips .eu-sync-hist[data-out] { stroke: var(--sy-out); stroke-width: 2; }
+  .eu-sync-strips .eu-sync-val[data-value="—"] { --cd-col: var(--sy-muted); }
+  .eu-sync-strips .eu-sync-val[data-value="—"] .eu-7seg-off { fill: none; }
+  .eu-sync-strips .eu-sync-tag rect { fill: none; stroke: var(--sy-frame-soft); stroke-width: 1.5; }
+  .eu-sync-strips .eu-sync-tag text { font: 700 12px var(--sy-label); letter-spacing: 0.08em; }
+  .eu-sync-strips .eu-sync-tag-jp { font: 800 11px var(--sy-jp); letter-spacing: 0.02em; opacity: 0.82; }
+  .eu-sync-row[data-state="lock"] .eu-sync-tag text { fill: var(--sy-mint); }
+  .eu-sync-row[data-state="out"] .eu-sync-lbl { color: var(--sy-out); }
+  .eu-sync-row[data-state="out"] .eu-sync-strip { stroke: var(--sy-out); }
+  .eu-sync-row[data-state="out"] .eu-sync-tag rect { fill: var(--sy-out); stroke: var(--sy-out); }
+  .eu-sync-row[data-state="out"] .eu-sync-tag text { fill: var(--sy-out-ink); }
 
   .eu-sync-plate {
     display: inline-block;
@@ -63,4 +122,25 @@
   .eu-sync-ro[data-tone="ok"] .eu-sync-ro-v { color: var(--sy-mint); }
   .eu-sync-ro[data-tone="warn"] .eu-sync-ro-v { color: var(--sy-drift); }
   .eu-sync-ro[data-tone="alert"] .eu-sync-ro-v { color: var(--sy-out); }
+}
+
+@scope (html[data-interface-style="eva"]:not([data-reduce-motion="true"]) > body.eu-shell) {
+  @media (prefers-reduced-motion: no-preference) {
+    .eu-sync-row[data-state="out"] .eu-sync-tag {
+      animation: eu-sync-blink calc(var(--eu-beat, 500ms) * 2) steps(1, end) infinite;
+    }
+    @keyframes eu-sync-blink {
+      0%, 62% { opacity: 1; }
+      63%, 100% { opacity: .22; }
+    }
+    .eu-sync-strips [data-sync-wave-noise] {
+      animation-name: eu-strip-grain;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+    @keyframes eu-strip-grain {
+      from { transform: translateX(0); }
+      to { transform: translateX(-32px); }
+    }
+  }
 }

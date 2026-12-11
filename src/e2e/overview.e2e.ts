@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 
 import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 
-import type { SliverDesktopAPI } from "../shared/contracts.js";
+import { IPC, type SliverDesktopAPI, type SliverSnapshot } from "../shared/contracts.js";
 import type { CloudDeploymentAPI } from "../shared/cloud-deployment-ipc.js";
 import {
   E2E_AWS_DEPLOYMENT,
@@ -465,10 +465,12 @@ async function verifyToolbarPreferences(context: TestContext, style: "classic" |
     if (style === "eva") {
       const screenshots = join(repositoryRoot, "artifacts", "eva-ui");
       await mkdir(screenshots, { recursive: true });
+      await verifyOffsetStrips(application, page, screenshots);
       await verifyBeaconCheckinPalette(application, page, screenshots);
       await verifyLogicFlowToggle(page, screenshots);
     } else {
       await page.locator('[data-testid="topology-graph"][data-renderer="topology"]').waitFor();
+      assert.equal(await page.getByRole("region", { name: "Check-in history", exact: true }).count(), 0);
       assert.equal(await page.getByRole("button", { name: "Logic Flow", exact: true }).count(), 0);
     }
     await verifyBeaconCheckinPalette(application, page);
@@ -477,6 +479,9 @@ async function verifyToolbarPreferences(context: TestContext, style: "classic" |
     await page.getByText("Lightning", { exact: true }).click();
     await page.getByText("Disable sidebar", { exact: true }).click();
     await page.getByRole("button", { name: "List", exact: true }).click();
+    const listHistory = page.getByRole("region", { name: "Check-in history", exact: true });
+    if (style === "eva") await listHistory.waitFor();
+    else assert.equal(await listHistory.count(), 0);
     assert.equal(await page.getByRole("button", { name: "Logic Flow", exact: true }).count(), 0);
     await page.evaluate(waitForOverviewSettings, { overview: expected });
     const settingsPath = join(clientRoot, "gui", "application-settings.json");
@@ -501,6 +506,8 @@ async function verifyToolbarPreferences(context: TestContext, style: "classic" |
     if (style === "eva") {
       await page.getByRole("button", { name: "Logic Flow", pressed: false }).click();
       await page.locator('[data-testid="topology-graph"][data-renderer="logic-flow"]').waitFor();
+      await chooseFilter(page, "Status", "All states");
+      await verifyOverviewInventoryRevalidation(application, page);
     }
   } catch (error) {
     testFailure = error;
@@ -516,6 +523,360 @@ async function verifyToolbarPreferences(context: TestContext, style: "classic" |
       else throw cleanupError;
     }
   }
+}
+
+async function verifyOverviewInventoryRevalidation(application: ElectronApplication, page: Page): Promise<void> {
+  const row = page.getByRole("region", { name: "Check-in history" }).locator('g[data-channel-id$="/beacon/m1_beacon"]');
+  const zero = row.locator('.eu-sync-val[data-value="0:00.00"]');
+  const initial = await application.evaluate(() => {
+    const now = Math.floor(Date.now() / 1000);
+    globalThis.__SLIVER_GUI_E2E_CONTROL__.setOverviewBeaconSchedule(now - 15, now + 6);
+    return now + 6;
+  });
+  const setup = await page.evaluate(() => (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver.refresh());
+  assert.ok(setup.ok, "the fixture must begin with the short deadline in the normal inventory cache");
+  await row.locator('.eu-sync-val[data-value^="0:0"]').waitFor();
+  assert.notEqual(await verifyScheduledCountdown(row, new Date(initial * 1000).toISOString(), false), "0:00.00");
+  const mark = await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_STATE__.methods.length);
+  // Window snapshots also enumerate the client's local proxy list independently of server inventory reads.
+  const calls = () => application.evaluate((_electron, start) => globalThis.__SLIVER_GUI_E2E_STATE__.methods
+    .slice(start).filter((method) => method !== "listSocks5Proxies"), mark);
+  const renewed = initial + 8;
+  try {
+    // Change only the fake server ledger. Hold its response so the expired display is observable.
+    await application.evaluate((_electron, next) => globalThis.__SLIVER_GUI_E2E_CONTROL__.setOverviewBeaconSchedule(
+      Math.floor(Date.now() / 1000), next, true), renewed);
+    await zero.waitFor({ timeout: 10_000 });
+    await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_CONTROL__.releaseOverviewBeaconRead());
+    await row.locator('.eu-sync-val[data-value^="0:"]:not([data-value="0:00.00"])').waitFor({ timeout: 5_000 });
+    await verifyScheduledCountdown(row, new Date(renewed * 1000).toISOString(), false);
+    assert.deepEqual(await calls(), ["getBeacons"], "renewal must read only the beacon inventory");
+
+    // Leave this deadline unchanged through the next read and two more display-clock seconds.
+    await zero.waitFor({ timeout: 12_000 });
+    await page.waitForTimeout(2_100);
+    assert.equal(await zero.isVisible(), true);
+    assert.deepEqual(await calls(), ["getBeacons", "getBeacons"], "an expired schedule must be reread only once");
+  } finally {
+    await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_CONTROL__.releaseOverviewBeaconRead());
+  }
+}
+
+async function verifyOffsetStrips(application: ElectronApplication, page: Page, screenshots: string): Promise<void> {
+  const panel = page.getByRole("region", { name: "Check-in history", exact: true });
+  await panel.waitFor();
+  await page.getByTestId("topology-graph").locator('[data-kind="beacon"]').waitFor();
+  const original = await page.evaluate(() => (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver.getSnapshot());
+  const firstSession = original.domains.sessions.items[0];
+  const firstBeacon = original.domains.beacons.items[0];
+  assert.ok(firstSession && firstBeacon, "the Overview fixture must supply both display records");
+
+  // Publish display-only observations through the same channel the window subscribes to.
+  const window = await application.browserWindow(page);
+  const publish = (snapshot: SliverSnapshot) => window.evaluate((browserWindow, event) =>
+    browserWindow.webContents.send(event.channel, event.snapshot), { channel: IPC.snapshotChanged, snapshot });
+  const inventory = (sessions: SliverSnapshot["sessions"], beacons: SliverSnapshot["beacons"]): SliverSnapshot => ({
+    ...original, sessions, beacons,
+    domains: {
+      ...original.domains,
+      sessions: { ...original.domains.sessions, status: sessions.length ? "ready" : "empty", items: sessions,
+        page: { ...original.domains.sessions.page, total: sessions.length } },
+      beacons: { ...original.domains.beacons, status: beacons.length ? "ready" : "empty", items: beacons,
+        page: { ...original.domains.beacons.page, total: beacons.length } },
+    },
+  });
+  const stamps = await page.evaluate(() => {
+    const now = Date.now();
+    const stamp = (offset: number) => {
+      const date = new Date(now + offset);
+      const local = [date.getHours(), date.getMinutes(), date.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":");
+      return { iso: date.toISOString(), local };
+    };
+    return { session: stamp(-25_000), beacon: stamp(-40_000), updated: stamp(-8_000), deadline: stamp(-3_000),
+      short: stamp(90_000), long: stamp(3_750_000) };
+  });
+  const session = { ...firstSession, id: "history-studio", name: "Studio", hostname: "studio-west", lastCheckinAt: stamps.session.iso };
+  const beacon = { ...firstBeacon, id: "history-archive", name: "Archive", hostname: "archive-east",
+    checkinStatus: "on-time" as const, lastCheckinAt: stamps.beacon.iso, nextCheckinAt: stamps.short.iso };
+  const rows = panel.locator("g.eu-sync-row[data-channel-id]");
+  const sessionRow = rows.filter({ has: page.locator("title").filter({ hasText: "studio-west" }) });
+  const beaconRow = rows.filter({ has: page.locator("title").filter({ hasText: "archive-east" }) });
+  const graphBeacon = page.getByTestId("topology-graph").getByTestId("topology-node")
+    .filter({ has: page.getByText(beacon.hostname, { exact: true }) });
+  const expectStrip = async (row: Locator, tag: string, value?: string) => {
+    await row.locator(".eu-sync-tag text").filter({ hasText: new RegExp(`^${tag}(?:\\s|$)`, "u") }).waitFor();
+    if (value !== undefined) await row.locator(`.eu-sync-val[data-value="${value}"]`).waitFor();
+  };
+  const expectBeacon = async (status: "healthy" | "warning" | "unknown", value?: string) => {
+    const [freshness, state, tag] = ({
+      healthy: ["current", "lock", "LOCK"],
+      warning: ["current", "out", "OUT OF PHASE"],
+      unknown: ["stale", "neutral", "LAST KNOWN"],
+    } as const)[status];
+    await graphBeacon.and(page.locator(`[data-status="${status}"][data-freshness="${freshness}"]`)).waitFor();
+    if (status === "warning") await graphBeacon.getByText("Overdue", { exact: true }).waitFor();
+    await expectStrip(beaconRow.and(page.locator(`[data-state="${state}"]`)), tag, value);
+  };
+  const hasMovingNoise = (row: Locator) => row.locator("[data-sync-wave-noise]").evaluateAll((elements) =>
+    elements.some((element) => element.getAnimations().some((animation: { playState: string }) => animation.playState === "running")));
+  const phaseTag = beaconRow.locator("g.eu-sync-tag");
+  const expectSteadyTag = async () => {
+    const state = await phaseTag.evaluate((tag) => ({
+      animations: tag.getAnimations().length, opacity: Number(tag.ownerDocument.defaultView!.getComputedStyle(tag).opacity),
+    }));
+    assert.deepEqual(state, { animations: 0, opacity: 1 }, "the phase tag must stay fully visible");
+  };
+  try {
+    await publish(inventory([session], [beacon]));
+    await expectStrip(sessionRow, "LIVE", "—");
+    await expectBeacon("healthy");
+    assert.notEqual(await verifyScheduledCountdown(beaconRow, stamps.short.iso, false), "0:00.00");
+    assert.equal(await beaconRow.locator("[data-sync-hist-out]").count(), 0);
+    for (const row of [sessionRow, beaconRow]) {
+      const waveform = row.locator("path[data-sync-waveform]");
+      const data = await waveform.getAttribute("d");
+      assert.equal(data?.match(/m/giu)?.length, 1, "the live trace must be a continuous path");
+      const bounds = await waveform.boundingBox();
+      assert.ok(bounds && bounds.width > 0 && bounds.height > 0, "the trace must show a visible signal");
+      assert.equal(await hasMovingNoise(row), false, "the decorative trace must respect reduced motion");
+    }
+    assert.equal(await rows.count(), 2);
+    const title = await beaconRow.locator(":scope > title").textContent();
+    assert.ok(title?.includes(stamps.beacon.local) && title.includes(stamps.short.local), "the beacon title must report its last and next check-in");
+    assert.equal(await beaconRow.locator(".eu-sync-val > title").textContent(), title,
+      "hovering over the countdown must show the reported deadline");
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    assert.equal(await hasMovingNoise(sessionRow), true, "a LIVE strip must animate");
+    assert.equal(await hasMovingNoise(beaconRow), true, "a LOCK strip must animate");
+    await expectSteadyTag();
+    // An expired schedule must override the cached on-time status in both views.
+    const expired = { ...beacon, nextCheckinAt: stamps.deadline.iso };
+    await publish(inventory([session], [expired]));
+    await expectBeacon("warning", "0:00.00");
+    await beaconRow.locator("path[data-sync-hist-out]").waitFor({ state: "attached" });
+    assert.equal(await hasMovingNoise(beaconRow), true, "a current OUT OF PHASE strip must animate");
+    const blink = await phaseTag.evaluate(async (tag) => {
+      const animation = tag.getAnimations()[0];
+      if (animation?.playState !== "running") return [];
+      await animation.ready;
+      const previous = animation.currentTime;
+      const duration = Number(animation.effect.getComputedTiming().duration);
+      try {
+        return [0.25, 0.8].map((fraction) => {
+          animation.currentTime = duration * fraction;
+          return Number(tag.ownerDocument.defaultView!.getComputedStyle(tag).opacity);
+        });
+      } finally {
+        animation.currentTime = previous;
+      }
+    });
+    assert.deepEqual(blink, [1, 0.22], "the whole OUT OF PHASE tag must blink between bright and dim");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await hasMovingNoise(beaconRow), false, "reduced motion must also silence overdue strips");
+    await expectSteadyTag();
+    const overdue = inventory([session], [{ ...expired, lastCheckinAt: stamps.updated.iso }]);
+    await publish(overdue);
+    await expectBeacon("warning", "0:00.00");
+    await beaconRow.locator(":scope > title").filter({ hasText: stamps.updated.local }).waitFor({ state: "attached" });
+    const marks = await beaconRow.locator("path[data-sync-hist-in]").getAttribute("d");
+    assert.equal(marks?.match(/M/gu)?.length, 2, "the strip must show the two distinct reported check-ins");
+    const near = { ...beacon, id: "atlas-north", hostname: "atlas-north", nextCheckinAt: stamps.short.iso };
+    const far = { ...beacon, id: "atlas-south", hostname: "atlas-south", nextCheckinAt: stamps.long.iso };
+    await publish(inventory([session], [...overdue.beacons, near]));
+    const nearRow = rows.filter({ hasText: near.hostname });
+    await expectStrip(nearRow, "LOCK");
+    await verifyScheduledCountdown(nearRow, stamps.short.iso, false);
+    const fractionsTick = await nearRow.locator(".eu-sync-val").evaluate((readout) => {
+      const view = readout.ownerDocument.defaultView!;
+      return new Promise<boolean>((resolve) => {
+        let previous = readout.getAttribute("data-value")!;
+        let previousAt = view.performance.now();
+        const observer = new view.MutationObserver(() => {
+          const current = readout.getAttribute("data-value")!;
+          const now = view.performance.now();
+          if (current === previous) return;
+          if (current.split(".")[0] === previous.split(".")[0] && current < previous && now - previousAt < 1000) {
+            observer.disconnect();
+            view.clearTimeout(timer);
+            resolve(true);
+          }
+          previous = current;
+          previousAt = now;
+        });
+        const timer = view.setTimeout(() => { observer.disconnect(); resolve(false); }, 3000);
+        observer.observe(readout, { attributes: true, attributeFilter: ["data-value"] });
+      });
+    });
+    assert.ok(fractionsTick, "hundredths must decrease within the same displayed second without a new snapshot");
+    await page.locator('[data-slot="toast"]').filter({ hasText: "Connected" }).waitFor({ state: "hidden" });
+    await panel.screenshot({ path: join(screenshots, "overview-offset-strips.png"), animations: "disabled" });
+    await publish(inventory([session], [...overdue.beacons, near, far]));
+    const farRow = rows.filter({ hasText: far.hostname });
+    await expectStrip(farRow, "LOCK");
+    await verifyScheduledCountdown(farRow, stamps.long.iso, true);
+    await verifyWideCheckinFooter(page, panel, screenshots);
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const imminent = await page.evaluate(() => new Date(Date.now() + 5_000).toISOString());
+    const restored = { ...beacon, lastCheckinAt: stamps.updated.iso, nextCheckinAt: imminent };
+    await publish(inventory([session], [restored]));
+    await expectBeacon("healthy");
+    await expectSteadyTag();
+    assert.notEqual(await verifyScheduledCountdown(beaconRow, imminent, false), "0:00.00");
+    // The display clock crosses the deadline without a new snapshot.
+    await expectBeacon("warning", "0:00.00");
+    await beaconRow.locator("path[data-sync-hist-out]").waitFor({ state: "attached" });
+    assert.equal(await phaseTag.evaluate((tag) => tag.getAnimations()[0]?.playState), "running");
+    const checkedIn = await page.evaluate(() => new Date().toISOString());
+    const renewed = { ...restored, lastCheckinAt: checkedIn, nextCheckinAt: stamps.long.iso };
+    await publish(inventory([session], [renewed]));
+    await expectBeacon("healthy");
+    await expectSteadyTag();
+    assert.equal(await beaconRow.locator("[data-sync-hist-out]").count(), 0);
+    await beaconRow.locator(":scope > title").filter({ hasText: stamps.long.local }).waitFor({ state: "attached" });
+    await verifyScheduledCountdown(beaconRow, stamps.long.iso, true);
+    const { nextCheckinAt: _deadline, ...unscheduled } = renewed;
+    await publish(inventory([session], [unscheduled]));
+    await expectBeacon("healthy", "—");
+    await publish({ ...overdue, eventStream: { status: "stopped", attempt: 1 } });
+    await expectBeacon("unknown", "—");
+    assert.equal(await beaconRow.locator("[data-sync-hist-out]").count(), 0);
+    assert.equal(await hasMovingNoise(beaconRow), false, "last-known data must remain still");
+    await publish(inventory([], []));
+    await panel.getByText("No check-ins to display.", { exact: true }).waitFor();
+    assert.equal(await rows.count(), 0);
+    await withWideOverviewViewport(page, () => verifyBeaconPriority(page, panel, beacon, screenshots,
+      (beacons) => publish(inventory([], beacons))));
+  } finally {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await publish(original);
+  }
+}
+
+async function verifyBeaconPriority(page: Page, panel: Locator, sample: SliverSnapshot["beacons"][number], screenshots: string,
+  publish: (beacons: SliverSnapshot["beacons"]) => Promise<void>): Promise<void> {
+  const schedules = await page.evaluate(() => {
+    const now = Date.now();
+    return { future: new Date(now + 180_000).toISOString(), expired: new Date(now - 3_000).toISOString() };
+  });
+  const beacons = ["Braavos", "Castelblack", "Kingslanding", "Meereen", "Winterfell"].map((hostname, index) => ({
+    ...sample, id: `history-station-${index + 1}`, hostname, name: hostname, nextCheckinAt: schedules.future,
+  }));
+  const winterfell = beacons.at(-1)!;
+  const graph = page.getByTestId("topology-graph");
+  const previous = panel.getByRole("button", { name: "Previous channels" });
+  const next = panel.getByRole("button", { name: "Next channels" });
+  const expectPage = async (records: typeof beacons, overdueId?: string) => {
+    const ids = [];
+    for (const record of records) {
+      const overdue = record.id === overdueId;
+      const node = graph.locator(`.react-flow__node[data-id$="${encodeURIComponent(`/beacon/${record.id}`)}"]`);
+      await node.locator(`[data-kind="beacon"][data-status="${overdue ? "warning" : "healthy"}"]`).waitFor();
+      const id = decodeURIComponent((await node.getAttribute("data-id"))!);
+      ids.push(id);
+      const row = panel.locator(`g[data-channel-id="${id}"][data-state="${overdue ? "out" : "lock"}"]`);
+      const tag = row.locator("g.eu-sync-tag");
+      await tag.filter({ hasText: overdue ? /^OUT OF PHASE\b/u : /^LOCK\b/u }).waitFor();
+      const countdown = await row.locator(".eu-sync-val").getAttribute("data-value");
+      assert.match(countdown ?? "", /^\d+:[0-5]\d\.\d{2}$/u);
+      assert.equal(countdown === "0:00.00", overdue, `${record.hostname} countdown must match its deadline`);
+      assert.equal(await tag.evaluate((element) => element.getAnimations().some((animation: { playState: string }) =>
+        animation.playState === "running")), overdue, `${record.hostname} tag animation must match its displayed status`);
+    }
+    assert.deepEqual(await panel.locator("g[data-channel-id]").evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-channel-id"))), ids);
+  };
+
+  await publish(beacons);
+  await expectPage(beacons.slice(0, 3));
+  await next.click();
+  await expectPage(beacons.slice(3));
+  await publish(beacons.map((beacon) => beacon.id === winterfell.id
+    ? { ...beacon, checkinStatus: "overdue", nextCheckinAt: schedules.expired } : beacon));
+  await expectPage(beacons.slice(2, 4)); // Keep the selected second page while Winterfell moves to the first.
+  await previous.click();
+  await expectPage([winterfell, ...beacons.slice(0, 2)], winterfell.id);
+  await graph.and(page.locator('[aria-busy="false"]')).waitFor();
+  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  await page.screenshot({ path: join(screenshots, "overview-winterfell-overdue.png"), animations: "disabled" });
+  await publish(beacons);
+  await expectPage(beacons.slice(0, 3));
+  await next.click();
+  await expectPage(beacons.slice(3));
+}
+
+async function verifyScheduledCountdown(row: Locator, deadline: string, hours: boolean): Promise<string> {
+  const readout = row.locator("svg.eu-sync-val[data-value]");
+  const { value, now } = await readout.evaluate((element) => ({ value: element.getAttribute("data-value")!, now: Date.now() }));
+  assert.match(value, hours ? /^[1-9]\d*:[0-5]\d:[0-5]\d\.\d{2}$/u : /^(?:\d|[1-5]\d):[0-5]\d\.\d{2}$/u);
+  const seconds = value.split(":").reduce((total: number, part: string) => total * 60 + Number(part), 0);
+  const remaining = Math.max(0, (Date.parse(deadline) - now) / 1000);
+  assert.ok(Math.abs(seconds - remaining) <= 0.25, `countdown ${value} must track its deadline (${remaining}s left)`);
+  const segment = readout.locator("polygon.eu-7seg-on").first();
+  assert.ok(await segment.isVisible(), "a numeric countdown must have lit digit segments");
+  assert.equal(await readout.locator("circle.eu-7seg-on").count(), hours ? 6 : 4, "all separators must have two lit dots");
+  const fraction = await readout.locator("g[data-fractional]").evaluateAll((groups) => groups.map((group) => {
+    const local = group.parentElement!.getScreenCTM().inverse().multiply(group.getScreenCTM());
+    return {
+      scaleX: Number(local.a.toFixed(2)), scaleY: Number(local.d.toFixed(2)), offsetY: Number(local.f.toFixed(2)),
+      dots: group.querySelectorAll("circle.eu-7seg-on").length, segments: group.querySelectorAll("polygon").length,
+    };
+  }));
+  const digit = { scaleX: 0.78, scaleY: 0.78, offsetY: 22, dots: 0, segments: 7 };
+  assert.deepEqual(fraction, [{ ...digit, dots: 2, segments: 0 }, digit, digit],
+    "the fractional separator and both hundredths digits must use the reference scale and baseline");
+  return value;
+}
+
+async function withWideOverviewViewport(page: Page, verify: () => Promise<void>): Promise<void> {
+  const devices = await page.context().newCDPSession(page);
+  try {
+    // Reproduce the 3060-device-pixel panel even on smaller physical displays.
+    await devices.send("Emulation.setDeviceMetricsOverride", { width: 1778, height: 920, deviceScaleFactor: 2, mobile: false });
+    await verify();
+  } finally {
+    await devices.send("Emulation.clearDeviceMetricsOverride");
+    await devices.detach();
+  }
+}
+
+async function verifyWideCheckinFooter(page: Page, panel: Locator, screenshots: string): Promise<void> {
+  await withWideOverviewViewport(page, async () => {
+    const firstPage = panel.getByText("1 / 2", { exact: true });
+    const previous = panel.getByRole("button", { name: "Previous channels", exact: true });
+    const next = panel.getByRole("button", { name: "Next channels", exact: true });
+    const labels = panel.locator(".eu-sync-row .eu-sync-lbl");
+    const firstPageLabels = ["Beacon · archive-east", "Beacon · atlas-north", "Beacon · atlas-south"];
+    await firstPage.waitFor();
+    assert.deepEqual(await labels.allTextContents(), firstPageLabels);
+    assert.equal(await previous.isDisabled(), true);
+    const geometry = await panel.evaluate(async (root) => {
+      const view = root.ownerDocument.defaultView!;
+      await new Promise<void>((resolve) => view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve())));
+      const box = root.getBoundingClientRect();
+      const contents = root.querySelectorAll(".eu-sync-lbl, .eu-sync-val, .eu-sync-tag text, .eu-sync-num, .overview-checkins__pages > *");
+      const clipped = [...contents].filter((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width <= 0 || rect.height <= 0 || rect.top < box.top - 1 || rect.bottom > box.bottom + 1 ||
+          rect.left < box.left - 1 || rect.right > box.right + 1;
+      }).map((element) => element.getAttribute("aria-label") || element.textContent);
+      return { width: box.width, height: box.height, clipped, overflow: root.scrollHeight - root.clientHeight };
+    });
+    assert.ok(Math.abs(geometry.width - 1530) <= 1, `expected a 1530 CSS px panel, found ${geometry.width}`);
+    assert.ok(geometry.height <= 200, `three-row check-in footer is ${geometry.height} CSS px high, expected at most 200`);
+    assert.deepEqual(geometry.clipped, [], "labels, times, statuses, axis and pager must fit inside the panel");
+    assert.ok(geometry.overflow <= 1, "the populated panel must fit without scrolling");
+    await panel.screenshot({ path: join(screenshots, "overview-offset-strips-wide.png"), animations: "disabled" });
+
+    await next.click();
+    await panel.getByText("2 / 2", { exact: true }).waitFor();
+    assert.deepEqual(await labels.allTextContents(), ["Session · studio-west"]);
+    assert.equal(await next.isDisabled(), true);
+    await previous.click();
+    await firstPage.waitFor();
+    assert.deepEqual(await labels.allTextContents(), firstPageLabels);
+  });
 }
 
 async function verifyBeaconCheckinPalette(application: ElectronApplication, page: Page, screenshots?: string): Promise<void> {

@@ -21,6 +21,8 @@ import { createOverviewTopology, overviewTopologyScopeId } from "../topology/ove
 import { OFFLINE_OPERATOR_FILTER_KIND, projectTopology, type TopologyFilters } from "../topology/topology-projection";
 import { TopologyGraph, type TopologySelection } from "../topology/TopologyGraph";
 import { TopologyIcon } from "../topology/TopologyIcon";
+import { OverviewCheckinStrips } from "../topology/OverviewCheckinStrips";
+import { useOverviewDeadlines } from "../topology/use-overview-deadlines";
 import {
   localizeTopologyDocument,
   topologyEdgeStateLabel,
@@ -133,7 +135,8 @@ export function OverviewPage({ snapshot, onSnapshot, onNavigate, onOpenSession, 
     return <ApplicationContextMenuScope actions={actions}>{content}</ApplicationContextMenuScope>;
   }, [actionsForTarget, copy, language, onNavigate, rdpPending, snapshot, source, topology.scope.id]);
   return <>
-    <OverviewDocument key={topology.scope.id} document={topology} onNavigate={onNavigate} decorateNode={decorateNode} />
+    <OverviewDocument key={topology.scope.id} document={topology} onNavigate={onNavigate} decorateNode={decorateNode}
+      onDeadlineExpired={refreshDueBeaconInventory} />
     {dialogs}
   </>;
 }
@@ -236,9 +239,15 @@ function serverContextMenuActions({ managed, canViewJobs, onViewJobs, copy }: {
   ];
 }
 
+function refreshDueBeaconInventory(): void {
+  // Inventory arrives on the normal snapshot stream. Periodic refresh also covers a failed read.
+  void window.sliver.refresh("beacons").catch(() => {});
+}
+
 /** The view consumes the JSON document only; it knows nothing about RPCs or providers. */
-export function OverviewDocument({ document: sourceDocument, onNavigate, decorateNode }: {
+export function OverviewDocument({ document: sourceDocument, onNavigate, decorateNode, onDeadlineExpired }: {
   document: TopologyDocument;
+  onDeadlineExpired?: () => void;
   onNavigate?: OverviewPageProps["onNavigate"];
   decorateNode?: (node: TopologyNode, content: ReactNode) => ReactNode;
 }) {
@@ -246,7 +255,7 @@ export function OverviewDocument({ document: sourceDocument, onNavigate, decorat
   const language = useApplicationLanguage();
   const eva = useEvaInterface();
   const resourceLabelId = useId();
-  const document = sourceDocument;
+  const document = useOverviewDeadlines(sourceDocument, eva, onDeadlineExpired);
   const searchDocument = useMemo(() => localizeTopologyDocument(document, language), [document, language]);
   const number = new Intl.NumberFormat(language);
   const [query, setQuery] = useState("");
@@ -373,6 +382,8 @@ export function OverviewDocument({ document: sourceDocument, onNavigate, decorat
         {selectedEdge ? <ConnectionDetails edge={selectedEdge} document={projection.document} /> : null}
       </aside> : null}
     </div>
+    {eva && <OverviewCheckinStrips key={document.scope.id} nodes={document.nodes}
+      visibleNodes={projection.document.nodes} groups={projection.groups} />}
     <div className="overview-footer">
       <div className="overview-legend"><span><i className="overview-legend__line" />{copy.liveConnection}</span><span><i className="overview-legend__line overview-legend__line--periodic" />{copy.periodicCheckin}</span>
         {projection.document.edges.some((edge) => edge.role === "relationship") ? <span><i className="overview-legend__line overview-legend__line--association" />{copy.association}</span> : null}

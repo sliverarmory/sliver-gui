@@ -89,7 +89,9 @@ The digests identify the registry responses used for this version.
 | --- | --- |
 | [Stat tile](https://www.ff.bio/r/eva-stat-tile.json) | `2bb75b1670fc22332d1561206c146fd23715dd966f538919bddcc7de5afe1e9a` |
 | [Status plate](https://www.ff.bio/r/eva-status-plate.json) | `dc51b7d8ffb2686ac29a37fa91df3d38d3817c42a8f217ef8e977cb18c5434d9` |
-| [Shared tile and plate styles](https://www.ff.bio/r/eva-sync-styles.json) | `a15bc020d869a8ffd5892775aab22f1499d19ef5b3016a63f89715c6f76571a7` |
+| [Offset Strips](https://www.ff.bio/r/eva-offset-strips.json) | `ceb17ae4ce87b871ac383ab8a109efd5b21e62ea76c0bb9e1022624ac7529216` |
+| [Countdown digits](https://www.ff.bio/r/eva-countdown.json) | `473fb8f11886c0fc63ca63b86d2559c6ec4d9e7d5437f26cd36f084696a3f8c9` |
+| [Shared tile, plate and strip styles](https://www.ff.bio/r/eva-sync-styles.json) | `a15bc020d869a8ffd5892775aab22f1499d19ef5b3016a63f89715c6f76571a7` |
 | [Progress](https://www.ff.bio/r/eva-progress.json) | `5a8cc803e986fc1b7791bd7d2fc97d7731bb84747cc98a2e06155b048fc594fd` |
 | [Logic Flow](https://www.ff.bio/r/eva-flow.json) | `d45f4fb7f778faf3a83c258632c2f7f2a619196bac1a4ac18affe78d2c34db1d` |
 
@@ -98,6 +100,9 @@ formatter for strict TypeScript checking. The bundled CSS scopes the Original
 theme rules to Eva mode and honors the application's reduced-motion setting.
 Overview adapts Logic Flow’s register stacks and link paths to display its own
 resources and relationships using the existing graph layout.
+Offset Strips plots recorded timestamps and known overdue periods using the
+registry’s strip, time axis, value column and status tag.
+Its value column uses the Countdown digit polygons and separators with variable-length clocks.
 Progress and the [button](https://www.ff.bio/ui/evangelion/components/button),
 [switch](https://www.ff.bio/ui/evangelion/components/switch), and
 [segmented control](https://www.ff.bio/ui/evangelion/components/segmented-control)

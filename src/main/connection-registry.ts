@@ -1335,7 +1335,13 @@ export class ConnectionRegistry {
     }
   }
 
-  async refresh(contentsId: number): Promise<OperationResult<SliverSnapshot>> {
+  async refresh(contentsId: number, inventory?: "beacons"): Promise<OperationResult<SliverSnapshot>> {
+    if (inventory === "beacons") {
+      return this.withPool(contentsId, async (pool) => {
+        await pool.refreshDueBeaconInventory();
+        return this.snapshot(contentsId);
+      });
+    }
     let context: WindowContext;
     try {
       context = this.requireWindow(contentsId);
@@ -9231,6 +9237,7 @@ class BackendPool {
   private readonly taskClaimReservations = new Set<string>();
   private connectPromise: Promise<void> | undefined;
   private readonly refreshPromises = new Map<DomainName, Promise<void>>();
+  private lastBeaconDeadlineRead = 0;
   private readonly refreshReruns = new Set<DomainName>();
   private readonly refreshRerunLoading = new Set<DomainName>();
   private reconcileTimer?: NodeJS.Timeout;
@@ -9552,6 +9559,22 @@ class BackendPool {
 
   async refreshAll(): Promise<void> {
     return this.refreshDomains(["jobs", "builds", "profiles", "compiler", "sessions", "beacons", "operators", "pivots", "builders", "crackstations"]);
+  }
+
+  async refreshDueBeaconInventory(): Promise<void> {
+    const domain = this.snapshot.domains.beacons;
+    if (domain.status !== "ready") return;
+    const now = this.now();
+    let latestDue = 0;
+    for (const beacon of domain.items) {
+      if (beacon.checkinStatus !== "on-time" || !beacon.nextCheckinAt) continue;
+      const at = Date.parse(beacon.nextCheckinAt);
+      if (at <= now && at > latestDue) latestDue = at;
+    }
+    // One inventory read covers all deadlines that have elapsed across windows.
+    if (latestDue <= this.lastBeaconDeadlineRead) return this.refreshPromises.get("beacons");
+    this.lastBeaconDeadlineRead = latestDue;
+    await this.refreshDomain("beacons", false);
   }
 
   async refreshDomains(domains: readonly DomainName[], showLoading = true): Promise<void> {

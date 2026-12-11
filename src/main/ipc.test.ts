@@ -820,6 +820,16 @@ describe("trusted Electron IPC boundary", () => {
     expect(() => electronMocks.handlers.get(channel)?.(event, "unexpected")).toThrow(/invalid arguments/);
   });
 
+  it("accepts the beacon inventory refresh scope on the existing refresh channel", async () => {
+    const refresh = vi.fn(async () => ({ ok: false, error: "offline" } as const));
+    registerIpcHandlers(registryMock({ refresh }), vi.fn(), RENDERER_URL);
+    const { event } = invokeEvent("sliver://app/index.html", 77);
+    const handler = electronMocks.handlers.get(IPC.refresh)!;
+    await handler(event, "beacons");
+    expect(refresh).toHaveBeenCalledWith(77, "beacons");
+    expect(() => handler(event, "beacons", "extra")).toThrow(/invalid arguments/);
+  });
+
   it.each(
     [
       [IPC.openWindow, [{}]],
