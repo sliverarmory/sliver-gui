@@ -1,9 +1,10 @@
 import { afterAll, beforeAll } from "vitest";
 
 /** Opt in only when a suite does not drive observer callbacks itself. */
-export function useRendererTestEnvironment({ animations = true, pointerCapture = false }: {
+export function useRendererTestEnvironment({ animations = true, pointerCapture = false, sheets = false }: {
   readonly animations?: boolean;
   readonly pointerCapture?: boolean;
+  readonly sheets?: boolean;
 } = {}): void {
   const restore: (() => void)[] = [];
   const replace = (target: object, property: string, value: unknown): void => {
@@ -26,6 +27,29 @@ export function useRendererTestEnvironment({ animations = true, pointerCapture =
     if (pointerCapture) {
       replace(elementPrototype, "setPointerCapture", () => undefined);
       replace(elementPrototype, "releasePointerCapture", () => undefined);
+      replace(elementPrototype, "hasPointerCapture", () => false);
+    }
+    if (sheets) {
+      if (!("IntersectionObserver" in globalThis)) {
+        replace(globalThis, "IntersectionObserver", class IntersectionObserver {
+          observe(): void {}
+          unobserve(): void {}
+          disconnect(): void {}
+        });
+      }
+      if (!("scrollTo" in elementPrototype)) {
+        // React Aria waits for scrollend after moving a sheet to its resting position.
+        replace(elementPrototype, "scrollTo", function (
+          this: EventTarget & { scrollLeft: number; scrollTop: number },
+          position: { left?: number; top?: number } | number = {},
+          y?: number,
+        ) {
+          const { left, top } = typeof position === "number" ? { left: position, top: y } : position;
+          if (left !== undefined) this.scrollLeft = left;
+          if (top !== undefined) this.scrollTop = top;
+          queueMicrotask(() => this.dispatchEvent(new Event("scrollend")));
+        });
+      }
     }
   });
   afterAll(() => {

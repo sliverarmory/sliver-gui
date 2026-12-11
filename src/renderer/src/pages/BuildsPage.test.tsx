@@ -254,9 +254,9 @@ describe("BuildsPage", () => {
 
     render(<BuildsPage snapshot={inventorySnapshot(11, 0)} />);
 
-    await user.click(within(screen.getByRole("row", { name: /build-01/ })).getByLabelText("Select row"));
+    await user.click(screen.getByRole("checkbox", { name: /\bselect build-01\b/i }));
     await user.click(screen.getByRole("button", { name: "Next build page" }));
-    await user.click(within(screen.getByRole("row", { name: /build-11/ })).getByLabelText("Select row"));
+    await user.click(screen.getByRole("checkbox", { name: /\bselect build-11\b/i }));
     await user.click(screen.getByRole("button", { name: "Apply staging set" }));
 
     await waitFor(() => expect(setStagedBuilds).toHaveBeenCalledOnce());
@@ -273,7 +273,7 @@ describe("BuildsPage", () => {
 
     render(<BuildsPage snapshot={inventorySnapshot(11, 0)} />);
 
-    await user.click(screen.getByLabelText("Select all"));
+    await user.click(screen.getByRole("checkbox", { name: /^select all$/i }));
     await user.click(screen.getByRole("button", { name: "Apply staging set" }));
 
     await waitFor(() => expect(setStagedBuilds).toHaveBeenCalledOnce());
@@ -281,7 +281,7 @@ describe("BuildsPage", () => {
       Array.from({ length: 10 }, (_, index) => `build-${String(index + 1).padStart(2, "0")}`),
     ));
 
-    await user.click(screen.getByLabelText("Select all"));
+    await user.click(screen.getByRole("checkbox", { name: /^select all$/i }));
     expect(screen.queryByRole("button", { name: "Apply staging set" })).not.toBeInTheDocument();
   });
 
@@ -328,8 +328,7 @@ describe("BuildsPage", () => {
     expect(screen.getByText(/replace-all update could remove unseen server builds/i)).toBeInTheDocument();
     expect(screen.getByText("Staged")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply staging set" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Select row")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Select all")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("grid", { name: "Archived Sliver builds" })).queryAllByRole("checkbox")).toHaveLength(0);
     expect(screen.queryByRole("navigation", { name: "builds table pages" })).not.toBeInTheDocument();
   });
 });

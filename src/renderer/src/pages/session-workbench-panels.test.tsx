@@ -31,7 +31,7 @@ import {
   pathBreadcrumbs,
 } from "./session-workbench-panels";
 
-useRendererTestEnvironment({ pointerCapture: true });
+useRendererTestEnvironment({ pointerCapture: true, sheets: true });
 
 afterEach(() => {
   cleanup();

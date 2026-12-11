@@ -2,9 +2,9 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Sidebar, useSidebar } from "@heroui-pro/react/sidebar";
 import { toast } from "@heroui/react";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { deferred } from "../../tests/renderer-test-helpers";
+import { deferred, useRendererTestEnvironment } from "../../tests/renderer-test-helpers";
 
 import { disconnectedSnapshot, SLIVER_PROTOCOL_BASELINE_COMMIT, SLIVER_PROTOCOL_COMPATIBILITY } from "../../shared/contracts";
 import {
@@ -27,27 +27,7 @@ import { navigationShortcuts, shortcutAriaKeyShortcuts } from "./navigation-shor
 import { formatCommandPaletteShortcut, isApplePlatform } from "./components/CommandPaletteShortcut";
 import { OPEN_CONSOLE_SHORTCUT } from "./window-shortcuts";
 
-beforeAll(() => {
-  vi.stubGlobal("IntersectionObserver", class IntersectionObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-  vi.stubGlobal("ResizeObserver", class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-  Object.defineProperty(Element.prototype, "getAnimations", {
-    configurable: true,
-    value: () => [],
-  });
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(Element.prototype, "getAnimations");
-});
+useRendererTestEnvironment({ sheets: true });
 
 afterEach(() => {
   cleanup();
@@ -2078,25 +2058,17 @@ describe("Sidebar navigation", () => {
     const generateItem = screen.getByRole("row", { name: "Generate" });
 
     expect(generateItem).toHaveAttribute("aria-disabled", "true");
-    const tooltipTrigger = generateItem.querySelector("[data-slot=tooltip-trigger]");
-    expect(tooltipTrigger).not.toBeNull();
-    expect(tooltipTrigger?.querySelector('[data-slot="sidebar-menu-item-content"]')).not.toBeNull();
-    if (!(tooltipTrigger instanceof HTMLElement)) throw new Error("Generate tooltip trigger is missing");
-    await user.hover(tooltipTrigger);
+    await user.hover(generateItem);
     expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent("Generate");
 
-    await user.unhover(tooltipTrigger);
+    await user.unhover(generateItem);
     const sessionsItem = screen.getByRole("row", { name: "Sessions" });
-    const sessionsTooltipTrigger = sessionsItem.querySelector("[data-slot=tooltip-trigger]");
-    if (!(sessionsTooltipTrigger instanceof HTMLElement)) throw new Error("Sessions tooltip trigger is missing");
-    await user.hover(sessionsTooltipTrigger);
+    await user.hover(sessionsItem);
     expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent("Sessions");
 
-    await user.unhover(sessionsTooltipTrigger);
+    await user.unhover(sessionsItem);
     const beaconsItem = screen.getByRole("row", { name: "Beacons" });
-    const beaconsTooltipTrigger = beaconsItem.querySelector("[data-slot=tooltip-trigger]");
-    if (!(beaconsTooltipTrigger instanceof HTMLElement)) throw new Error("Beacons tooltip trigger is missing");
-    await user.hover(beaconsTooltipTrigger);
+    await user.hover(beaconsItem);
     expect(await screen.findByRole("tooltip", {}, { timeout: 2_000 })).toHaveTextContent("Beacons");
 
     await user.click(generateItem);

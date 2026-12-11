@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { deferred } from "../../../tests/renderer-test-helpers";
+import { deferred, useRendererTestEnvironment } from "../../../tests/renderer-test-helpers";
 
 import type { OperationResult, SliverDesktopAPI } from "../../../shared/contracts";
 import type {
@@ -32,32 +32,7 @@ vi.mock("../components/ExecutionOutputTerminal", () => ({
   ),
 }));
 
-beforeAll(() => {
-  vi.stubGlobal("ResizeObserver", class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-  Object.defineProperty(Element.prototype, "getAnimations", {
-    configurable: true,
-    value: () => [],
-  });
-  Object.defineProperty(Element.prototype, "setPointerCapture", {
-    configurable: true,
-    value: () => undefined,
-  });
-  Object.defineProperty(Element.prototype, "releasePointerCapture", {
-    configurable: true,
-    value: () => undefined,
-  });
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(Element.prototype, "getAnimations");
-  Reflect.deleteProperty(Element.prototype, "setPointerCapture");
-  Reflect.deleteProperty(Element.prototype, "releasePointerCapture");
-});
+useRendererTestEnvironment({ pointerCapture: true, sheets: true });
 
 afterEach(() => {
   cleanup();

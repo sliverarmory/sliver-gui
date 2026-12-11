@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Toast, toast } from "@heroui/react";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { deferred } from "../../tests/renderer-test-helpers";
+import { deferred, useRendererTestEnvironment } from "../../tests/renderer-test-helpers";
 
 import type {
   AwsCloudDeploymentRecord,
@@ -587,37 +587,7 @@ const api: CloudDeploymentAPI = {
   onThemeChanged: vi.fn(() => unsubscribeTheme),
 };
 
-beforeAll(() => {
-  vi.stubGlobal("ResizeObserver", class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-  Object.defineProperty(Element.prototype, "getAnimations", {
-    configurable: true,
-    value: () => [],
-  });
-  Object.defineProperty(Element.prototype, "setPointerCapture", {
-    configurable: true,
-    value: () => undefined,
-  });
-  Object.defineProperty(Element.prototype, "releasePointerCapture", {
-    configurable: true,
-    value: () => undefined,
-  });
-  Object.defineProperty(Element.prototype, "hasPointerCapture", {
-    configurable: true,
-    value: () => false,
-  });
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(Element.prototype, "getAnimations");
-  Reflect.deleteProperty(Element.prototype, "setPointerCapture");
-  Reflect.deleteProperty(Element.prototype, "releasePointerCapture");
-  Reflect.deleteProperty(Element.prototype, "hasPointerCapture");
-});
+useRendererTestEnvironment({ pointerCapture: true, sheets: true });
 
 beforeEach(() => {
   toast.clear();

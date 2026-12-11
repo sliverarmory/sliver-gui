@@ -1,9 +1,9 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { deferred } from "../../../tests/renderer-test-helpers";
+import { deferred, useRendererTestEnvironment } from "../../../tests/renderer-test-helpers";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 const shellMocks = vi.hoisted(() => ({
@@ -99,25 +99,7 @@ import type {
   SessionShellTransportSnapshot,
 } from "../components/session-shell-transport";
 
-beforeAll(() => {
-  vi.stubGlobal("ResizeObserver", class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-  Object.defineProperty(Element.prototype, "getAnimations", {
-    configurable: true,
-    value: () => [],
-  });
-  Object.defineProperty(Element.prototype, "setPointerCapture", {
-    configurable: true,
-    value: () => undefined,
-  });
-  Object.defineProperty(Element.prototype, "releasePointerCapture", {
-    configurable: true,
-    value: () => undefined,
-  });
-});
+useRendererTestEnvironment({ pointerCapture: true, sheets: true });
 
 beforeEach(() => {
   clearSessionTerminalRuntimeCacheForTests();
@@ -133,13 +115,6 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "clipboard");
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(Element.prototype, "getAnimations");
-  Reflect.deleteProperty(Element.prototype, "setPointerCapture");
-  Reflect.deleteProperty(Element.prototype, "releasePointerCapture");
 });
 
 const session: SessionSummary = {
