@@ -1,11 +1,11 @@
+import { ActionButton } from "../eva/ActionButton";
 import { GhosttyThemeSettings } from "../components/GhosttyThemeSettings";
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, Label, ListBox, Select, Tabs, toast } from "../eva/controls";
-import { Segment } from "@heroui-pro/react/segment";
+import { Card, Label, ListBox, Select, Tabs, toast } from "../eva/controls";
+import { SettingsSegment } from "../eva/SettingsSegment";
 
 import {
   APPLICATION_LANGUAGES,
-  isApplicationInterfaceStyle,
   isApplicationLanguagePreference,
   type ApplicationIcon,
   type ApplicationInterfaceStyle,
@@ -16,7 +16,7 @@ import {
 import { useMessages } from "../i18n/ApplicationLocaleProvider";
 import { KeyboardShortcutsSettings } from "../components/KeyboardShortcutsSettings";
 import type { KeyboardShortcutAction } from "../../../shared/keyboard-shortcuts";
-import { SwitchRow } from "../components/FormControls";
+import { SettingsSwitchRow } from "../components/FormControls";
 import {
   DEFAULT_CONSOLE_TERMINAL_SETTINGS,
   type ConsoleTerminalSettings,
@@ -183,18 +183,14 @@ export function SettingsPage({
             <Card.Content className="space-y-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <p id="interface-style-label" className="text-sm font-medium text-foreground">{copy.interfaceStyle}</p>
-                <Segment
+                <SettingsSegment
                   aria-labelledby="interface-style-label"
-                  className="w-fit shrink-0"
-                  isDisabled={isSaving}
-                  selectedKey={settings.interfaceStyle}
-                  onSelectionChange={(key) => {
-                    if (isApplicationInterfaceStyle(key)) onInterfaceStyleChange(key);
-                  }}
-                >
-                  <Segment.Item id="classic">{copy.classic}</Segment.Item>
-                  <Segment.Item id="eva">Eva UI</Segment.Item>
-                </Segment>
+                  eva={settings.interfaceStyle === "eva"}
+                  disabled={isSaving}
+                  value={settings.interfaceStyle}
+                  options={[["classic", copy.classic], ["eva", "Eva UI"]]}
+                  onChange={onInterfaceStyleChange}
+                />
               </div>
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
@@ -203,20 +199,14 @@ export function SettingsPage({
                     {settings.interfaceStyle === "eva" ? copy.evaThemeDescription : copy.themeDescription}
                   </p>
                 </div>
-                <Segment
+                <SettingsSegment
                   aria-label={copy.theme}
-                  className="w-fit shrink-0"
-                  isDisabled={isSaving}
-                  selectedKey={settings.theme}
-                  onSelectionChange={(key) => {
-                    const theme = applicationThemeFromKey(key);
-                    if (theme) onThemeChange(theme);
-                  }}
-                >
-                  <Segment.Item id="system">{copy.system}</Segment.Item>
-                  <Segment.Item id="light">{copy.light}</Segment.Item>
-                  <Segment.Item id="dark">{copy.dark}</Segment.Item>
-                </Segment>
+                  eva={settings.interfaceStyle === "eva"}
+                  disabled={isSaving}
+                  value={settings.theme}
+                  options={[["system", copy.system], ["light", copy.light], ["dark", copy.dark]]}
+                  onChange={onThemeChange}
+                />
               </div>
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
@@ -225,23 +215,16 @@ export function SettingsPage({
                     {copy.iconDescription}
                   </p>
                 </div>
-                <Segment
+                <SettingsSegment
                   aria-label={copy.icon}
-                  className="w-fit shrink-0"
-                  isDisabled={isSaving}
-                  selectedKey={settings.appIcon}
-                  onSelectionChange={(key) => {
-                    const appIcon = applicationIconFromKey(key);
-                    if (appIcon) onAppIconChange(appIcon);
-                  }}
-                >
-                  <Segment.Item id="auto">{copy.auto}</Segment.Item>
-                  <Segment.Item id="light">{copy.light}</Segment.Item>
-                  <Segment.Item id="dark">{copy.dark}</Segment.Item>
-                  <Segment.Item id="passion">{copy.passion}</Segment.Item>
-                </Segment>
+                  eva={settings.interfaceStyle === "eva"}
+                  disabled={isSaving}
+                  value={settings.appIcon}
+                  options={[["auto", copy.auto], ["light", copy.light], ["dark", copy.dark], ["passion", copy.passion]]}
+                  onChange={onAppIconChange}
+                />
               </div>
-              <SwitchRow
+              <SettingsSwitchRow
                 disabled={isSaving}
                 label={copy.disableTransparency}
                 description={copy.disableTransparencyDescription}
@@ -259,7 +242,7 @@ export function SettingsPage({
               </div>
             </Card.Header>
             <Card.Content className="p-1">
-              <SwitchRow
+              <SettingsSwitchRow
                 disabled={isSaving}
                 label={copy.reduceMotion}
                 description={copy.reduceMotionDescription}
@@ -287,7 +270,7 @@ export function SettingsPage({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
+                <ActionButton
                   isDisabled={isSaving}
                   isPending={isChoosingScreenshotDirectory}
                   size="sm"
@@ -295,15 +278,15 @@ export function SettingsPage({
                   onPress={() => void chooseScreenshotDirectory()}
                 >
                   {copy.browse}
-                </Button>
-                <Button
+                </ActionButton>
+                <ActionButton
                   isDisabled={isSaving || isChoosingScreenshotDirectory || settings.reportScreenshotDirectory === null}
                   size="sm"
                   variant="tertiary"
                   onPress={() => onReportScreenshotDirectoryChange(null)}
                 >
                   {copy.useDesktop}
-                </Button>
+                </ActionButton>
               </div>
             </Card.Content>
           </Card>
@@ -329,31 +312,31 @@ export function SettingsPage({
               </div>
             </Card.Content>
             <Card.Footer className="flex flex-col items-stretch justify-between gap-3 border-t border-separator sm:flex-row sm:items-center">
-              <Button
+              <ActionButton
                 isDisabled={isSaving || terminalSettingsEqual(terminalDraft, DEFAULT_CONSOLE_TERMINAL_SETTINGS)}
                 size="sm"
                 variant="tertiary"
                 onPress={() => setTerminalDraft(copyTerminalSettings(DEFAULT_CONSOLE_TERMINAL_SETTINGS))}
               >
                 {copy.resetDefaults}
-              </Button>
+              </ActionButton>
               <div className="flex items-center justify-end gap-2">
-                <Button
+                <ActionButton
                   isDisabled={isSaving || !terminalIsDirty}
                   size="sm"
                   variant="secondary"
                   onPress={() => setTerminalDraft(copyTerminalSettings(settings.terminal))}
                 >
                   {copy.discard}
-                </Button>
-                <Button
+                </ActionButton>
+                <ActionButton
                   isDisabled={!terminalIsDirty || !terminalIsValid}
                   isPending={isSaving}
                   size="sm"
                   onPress={() => onTerminalChange(copyTerminalSettings(terminalDraft))}
                 >
                   {copy.save}
-                </Button>
+                </ActionButton>
               </div>
             </Card.Footer>
           </Card>
@@ -361,18 +344,6 @@ export function SettingsPage({
       </Tabs>
     </section>
   );
-}
-
-function applicationThemeFromKey(key: React.Key): ApplicationTheme | undefined {
-  const value = String(key);
-  return value === "system" || value === "light" || value === "dark" ? value : undefined;
-}
-
-function applicationIconFromKey(key: React.Key): ApplicationIcon | undefined {
-  const value = String(key);
-  return value === "auto" || value === "light" || value === "dark" || value === "passion"
-    ? value
-    : undefined;
 }
 
 function copyTerminalSettings(settings: ConsoleTerminalSettings): ConsoleTerminalSettings {

@@ -14,19 +14,10 @@ import {
 } from "@heroui/react";
 import { createElement, useContext, type ComponentProps, type JSX } from "react";
 import { useEvaInterface } from "./use-eva-interface";
+import { evaButtonVariants } from "./button-variants";
 import "./controls.css";
 
 export * from "@heroui/react";
-
-const buttonVariants = {
-  primary: "primary",
-  secondary: "secondary",
-  outline: "secondary",
-  tertiary: "monolith",
-  ghost: "monolith",
-  danger: "emergency",
-  "danger-soft": "emergency",
-} as const;
 
 const badgeVariants = {
   accent: "blue",
@@ -54,7 +45,7 @@ export function Button(props: ButtonProps) {
     const button = {
       ...dom,
       className: evaClasses(dom.className, "button", "eu-btn"),
-      "data-variant": buttonVariants[variant],
+      "data-variant": evaButtonVariants[variant],
       "data-appearance": variant,
       "data-size": props.size ?? defaults?.size ?? "md",
       "data-icon-only": props.isIconOnly || undefined,

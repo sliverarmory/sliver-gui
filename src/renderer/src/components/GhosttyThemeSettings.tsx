@@ -1,5 +1,6 @@
+import { ActionButton } from "../eva/ActionButton";
 import { useMemo, useState } from "react";
-import { Button, Card, Description, Label, ListBox, Select } from "../eva/controls";
+import { Card, Description, Label, ListBox, Select } from "../eva/controls";
 
 import type { GhosttySettingsSnapshot } from "../../../shared/ghostty-settings-contracts";
 import { useCollator } from "@react-aria/i18n";
@@ -147,7 +148,7 @@ export function GhosttyThemeSettings(): React.JSX.Element {
         ) : null}
       </Card.Content>
       <Card.Footer className="flex flex-wrap gap-2">
-        <Button
+        <ActionButton
           isDisabled={!bridge || pendingAction !== undefined}
           isPending={pendingAction === "edit"}
           size="sm"
@@ -155,8 +156,8 @@ export function GhosttyThemeSettings(): React.JSX.Element {
           onPress={() => void performAction("edit")}
         >
           {copy.editConfig}
-        </Button>
-        <Button
+        </ActionButton>
+        <ActionButton
           isDisabled={!bridge || pendingAction !== undefined}
           isPending={pendingAction === "reload"}
           size="sm"
@@ -164,7 +165,7 @@ export function GhosttyThemeSettings(): React.JSX.Element {
           onPress={() => void performAction("reload")}
         >
           {copy.reloadThemes}
-        </Button>
+        </ActionButton>
       </Card.Footer>
     </Card>
   );

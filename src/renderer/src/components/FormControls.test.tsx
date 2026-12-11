@@ -11,12 +11,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import { useState } from "react";
 import { Button } from "@heroui/react";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 
 import {
   AreaField,
   DateTimePickerField,
   Field,
   SelectField,
+  SettingsSwitchRow,
   SwitchRow,
   parseAbsoluteDateTimeValue,
   selectFieldValueFromKey,
@@ -220,6 +222,44 @@ describe("SelectField iconography", () => {
 });
 
 describe("SwitchRow settings layout", () => {
+  it("keeps the Eva preference switch controlled, labeled and keyboard accessible", async () => {
+    const user = userEvent.setup();
+    const changed = vi.fn();
+    const label = "Reduce motion";
+    const description = "Limit animation in the interface.";
+    const preference = (style: "eva" | "classic", selected: boolean, disabled = false) =>
+      <InterfaceStyleContext value={style}>
+        <SettingsSwitchRow label={label} description={description} selected={selected} disabled={disabled} onChange={changed} />
+      </InterfaceStyleContext>;
+    const { rerender } = render(preference("eva", false));
+    const toggle = screen.getByRole("switch", { name: label });
+    expect(toggle).toHaveClass("eu-switch");
+    expect(toggle.querySelector(".eu-switch-thumb")).toBeInTheDocument();
+    expect(toggle).toHaveAccessibleDescription(description);
+
+    await user.tab();
+    expect(toggle).toHaveFocus();
+    await user.keyboard("[Space]");
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenLastCalledWith(true);
+    expect(toggle).not.toBeChecked();
+    rerender(preference("eva", true));
+    expect(toggle).toBeChecked();
+    await user.click(screen.getByText(description));
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(changed).toHaveBeenLastCalledWith(false);
+    expect(toggle).toBeChecked();
+
+    rerender(preference("eva", true, true));
+    expect(toggle).toBeDisabled();
+    await user.click(screen.getByText(label));
+    expect(changed).toHaveBeenCalledTimes(2);
+    rerender(preference("classic", true));
+    const classic = screen.getByRole("switch", { name: label });
+    expect(classic).toBeChecked();
+    expect(classic.closest(".cell-switch")).toBeInTheDocument();
+  });
+
   it("keeps the copy first, the control last, and toggles from the full row", async () => {
     const user = userEvent.setup();
 

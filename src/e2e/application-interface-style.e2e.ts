@@ -47,6 +47,9 @@ test("the interface changes across open windows and portals, preserves an editor
     await openSettings(workspace);
     await waitForStyle(workspace, "classic");
     const colorTheme = workspace.getByRole("radiogroup", { name: "Color theme", exact: true });
+    assert.equal(await colorTheme.getAttribute("data-slot"), "segment");
+    const reduceMotion = workspace.getByRole("switch", { name: "Reduce motion", exact: true });
+    const initialMotion = await reduceMotion.isChecked();
     await colorTheme.getByRole("radio", { name: "Light", exact: true }).click();
     await colorTheme.getByRole("radio", { name: "Light", exact: true, checked: true, disabled: false }).waitFor();
     await workspace.locator('html[data-theme="light"]').waitFor();
@@ -70,6 +73,10 @@ test("the interface changes across open windows and portals, preserves an editor
 
     await workspace.bringToFront();
     await chooseStyle(workspace, "eva");
+    await colorTheme.locator('.eu-seg-item[aria-checked="true"]').waitFor();
+    await workspace.locator('.eu-switch[role="switch"]').first().waitFor();
+    await reduceMotion.press("Space");
+    await workspace.getByRole("switch", { name: "Reduce motion", checked: !initialMotion }).waitFor();
     await waitForStyle(editor, "eva");
     assert.equal(await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource), "light");
     assert.equal(await workspace.locator("html").getAttribute("data-theme"), "light");
@@ -149,6 +156,10 @@ test("the interface changes across open windows and portals, preserves an editor
     await chooseStyle(restarted, "classic");
     await download.locator(".progress-bar__fill").waitFor();
     assert.equal(await download.getAttribute("aria-valuenow"), "40");
+    assert.equal(await restarted.getByRole("radiogroup", { name: "Color theme" }).getAttribute("data-slot"), "segment");
+    const classicMotion = restarted.getByRole("switch", { name: "Reduce motion", checked: !initialMotion });
+    await classicMotion.press("Space");
+    await restarted.getByRole("switch", { name: "Reduce motion", checked: initialMotion }).waitFor();
     await waitForStyle(restoredEditor, "classic");
     await assertMonacoTheme(restoredEditor, "vs");
     await restoredEditor.getByRole("status").filter({ hasText: "Saved" }).waitFor();
@@ -177,9 +188,12 @@ async function chooseStyle(page: Page, style: ApplicationInterfaceStyle): Promis
   assert.ok(existingHeading);
   const label = style === "eva" ? "Eva UI" : "Classic";
   const group = page.getByRole("radiogroup", { name: "Interface style", exact: true });
-  await group.getByRole("radio", { name: label }).click();
-  await group.getByRole("radio", { name: label, checked: true, disabled: false }).waitFor();
+  await group.getByRole("radio", { name: label, exact: true }).press("Space");
+  const selected = group.getByRole("radio", { name: label, checked: true, disabled: false });
+  await selected.waitFor();
   await waitForStyle(page, style);
+  assert.equal(await selected.evaluate((radio) => radio === radio.ownerDocument.activeElement), true,
+    "Switching the interface by keyboard must keep focus on the selected style");
   assert.equal(await heading.evaluate((visible, original) => visible === original, existingHeading), true,
     "Switching the interface must preserve the current Settings page");
 }

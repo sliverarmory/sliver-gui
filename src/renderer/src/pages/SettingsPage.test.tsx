@@ -13,6 +13,8 @@ import {
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { messagesForLanguage } from "../i18n/messages";
 import { SettingsPage, type SettingsPageProps } from "./SettingsPage";
+import { deferred } from "../../../tests/renderer-test-helpers";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class ResizeObserver {
@@ -132,6 +134,37 @@ describe("SettingsPage", () => {
     expect(onReportScreenshotDirectoryChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("keeps the Eva screenshot chooser focused and refuses repeated keyboard presses while pending", async () => {
+    const user = userEvent.setup();
+    const result = deferred<{ ok: true; value: { directory: string } }>();
+    const chooser = vi.fn(() => result.promise);
+    Object.defineProperty(window, "sliver", { configurable: true, value: { chooseReportScreenshotDirectory: chooser } });
+    const onReportScreenshotDirectoryChange = vi.fn();
+    const props = settingsProps({ onReportScreenshotDirectoryChange });
+    const tree = (style: "classic" | "eva") =>
+      <InterfaceStyleContext value={style}><SettingsPage {...props} /></InterfaceStyleContext>;
+    const { rerender } = render(tree("eva"));
+    const browse = screen.getByRole("button", { name: "Browse…" });
+    expect(browse).toHaveClass("eu-btn");
+    expect(browse).toHaveAttribute("data-variant", "secondary");
+    expect(browse).not.toHaveAttribute("data-rac");
+    expect(screen.getByRole("button", { name: "Use Desktop" })).toBeDisabled();
+
+    browse.focus();
+    await user.keyboard("{Enter}");
+    expect(browse).toHaveFocus();
+    expect(browse).toHaveAttribute("aria-busy", "true");
+    expect(browse).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard(" {Enter}");
+    expect(chooser).toHaveBeenCalledTimes(1);
+    result.resolve({ ok: true, value: { directory: "/photos" } });
+    await waitFor(() => expect(browse).not.toHaveAttribute("aria-busy"));
+    expect(onReportScreenshotDirectoryChange).toHaveBeenCalledExactlyOnceWith("/photos");
+
+    rerender(tree("classic"));
+    expect(screen.getByRole("button", { name: "Browse…" })).toHaveClass("button");
+  });
+
   it("leaves the setting alone when folder selection is canceled", async () => {
     const user = userEvent.setup();
     Object.defineProperty(window, "sliver", {
@@ -164,13 +197,13 @@ describe("SettingsPage", () => {
     const onThemeChange = vi.fn();
     const props = settingsProps({ onInterfaceStyleChange, onThemeChange });
     const { rerender } = render(<SettingsPage {...props} />);
-    const options = within(screen.getByRole("radiogroup", { name: "Interface style" }));
-    expect(options.getByRole("radio", { name: "Classic" })).toBeChecked();
-    await user.click(options.getByRole("radio", { name: "Eva UI" }));
+    const options = () => within(screen.getByRole("radiogroup", { name: "Interface style" }));
+    expect(options().getByRole("radio", { name: "Classic" })).toBeChecked();
+    await user.click(options().getByRole("radio", { name: "Eva UI" }));
     expect(onInterfaceStyleChange).toHaveBeenLastCalledWith("eva");
     rerender(<SettingsPage {...props} settings={{ ...props.settings, interfaceStyle: "eva" }} />);
-    expect(options.getByRole("radio", { name: "Eva UI" })).toBeChecked();
-    await user.click(options.getByRole("radio", { name: "Classic" }));
+    expect(options().getByRole("radio", { name: "Eva UI" })).toBeChecked();
+    await user.click(options().getByRole("radio", { name: "Classic" }));
     expect(onInterfaceStyleChange).toHaveBeenLastCalledWith("classic");
     expect(onThemeChange).not.toHaveBeenCalled();
   });
@@ -247,10 +280,10 @@ describe("SettingsPage", () => {
     for (const radio of icons.getAllByRole("radio")) expect(radio).toBeDisabled();
   });
 
-  it("keeps terminal edits local until Save", async () => {
+  it.each(["classic", "eva"] as const)("keeps %s terminal edits local until Save", async (style) => {
     const user = userEvent.setup();
     const onTerminalChange = vi.fn();
-    renderSettings({ onTerminalChange });
+    render(<InterfaceStyleContext value={style}><SettingsPage {...settingsProps({ onTerminalChange })} /></InterfaceStyleContext>);
     await user.click(screen.getByRole("tab", { name: "Terminal" }));
 
     await user.click(screen.getByRole("switch", { name: "Smooth scrolling" }));
@@ -259,7 +292,10 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toHaveClass(style === "eva" ? "eu-btn" : "button");
+    save.focus();
+    await user.keyboard(" ");
     expect(onTerminalChange).toHaveBeenCalledExactlyOnceWith({
       ...DEFAULT_CONSOLE_TERMINAL_SETTINGS,
       smoothScrolling: true,

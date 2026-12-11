@@ -1,0 +1,25 @@
+@scope (body.eu-shell) {
+  .eva-settings-switch {
+    display: grid;
+    align-items: center;
+  }
+
+  /* The full-row label targets only the button. The SDK also renders a hidden form input. */
+  .eva-settings-switch > .eu-switch-row,
+  .eva-settings-switch > .eu-switch { grid-area: 1 / 1; }
+
+  .eva-settings-switch > .eu-switch-row {
+    min-height: 3.5rem;
+    height: 100%;
+    justify-content: flex-start;
+    padding-inline-end: 68px;
+  }
+
+  .eva-settings-switch > .eu-switch {
+    margin-inline-end: 12px;
+    justify-self: end;
+  }
+
+  .eva-settings-switch:has(:disabled) { opacity: .55; }
+  .eva-settings-switch:has(:disabled) :is(.eu-switch-row, .eu-switch) { cursor: default; }
+}

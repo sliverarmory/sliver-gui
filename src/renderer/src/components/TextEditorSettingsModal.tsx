@@ -24,7 +24,7 @@ import {
   parseTextEditorSettingsValues,
   type TextEditorSettingsValues,
 } from "../../../shared/text-editor-settings-contracts";
-import { SwitchRow } from "./FormControls";
+import { SettingsSwitchRow } from "./FormControls";
 import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { editorSettingsCopy } from "../i18n/editor-settings-copy";
 import { formatMessage } from "../i18n/messages";
@@ -221,22 +221,22 @@ export function TextEditorSettingsModal({
                 </p>
               </div>
               <div className="grid gap-px overflow-hidden rounded-xl bg-surface-secondary p-1 sm:grid-cols-2">
-                <SwitchRow disabled={isSaving} label={copy.minimap}
+                <SettingsSwitchRow disabled={isSaving} label={copy.minimap}
                   description={copy.minimapDescription} selected={draft.minimap}
                   onChange={(minimap) => onDraftChange({ ...draft, minimap })} />
-                <SwitchRow disabled={isSaving} label={copy.wordWrap}
+                <SettingsSwitchRow disabled={isSaving} label={copy.wordWrap}
                   description={copy.wordWrapDescription} selected={draft.wordWrap}
                   onChange={(wordWrap) => onDraftChange({ ...draft, wordWrap })} />
-                <SwitchRow disabled={isSaving} label={copy.insertSpaces}
+                <SettingsSwitchRow disabled={isSaving} label={copy.insertSpaces}
                   description={copy.insertSpacesDescription} selected={draft.insertSpaces}
                   onChange={(insertSpaces) => onDraftChange({ ...draft, insertSpaces })} />
-                <SwitchRow disabled={isSaving} label={copy.stickyScroll}
+                <SettingsSwitchRow disabled={isSaving} label={copy.stickyScroll}
                   description={copy.stickyScrollDescription} selected={draft.stickyScroll}
                   onChange={(stickyScroll) => onDraftChange({ ...draft, stickyScroll })} />
-                <SwitchRow disabled={isSaving} label={copy.bracketColors}
+                <SettingsSwitchRow disabled={isSaving} label={copy.bracketColors}
                   description={copy.bracketColorsDescription} selected={draft.bracketPairColorization}
                   onChange={(bracketPairColorization) => onDraftChange({ ...draft, bracketPairColorization })} />
-                <SwitchRow disabled={isSaving} label={copy.fontLigatures}
+                <SettingsSwitchRow disabled={isSaving} label={copy.fontLigatures}
                   description={copy.fontLigaturesDescription} selected={draft.fontLigatures}
                   onChange={(fontLigatures) => onDraftChange({ ...draft, fontLigatures })} />
               </div>

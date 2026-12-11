@@ -6,6 +6,7 @@ import type { SliverReleaseDownloadEvent } from "../../../shared/release-contrac
 import type { SliverDesktopAPI } from "../../../shared/contracts";
 import { ReleaseDownloadToasts, formatBytes } from "./ReleaseDownloadToasts";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 
 const downloadId = "8e577480-5dc2-4dde-aa58-23c8f1770627";
 let releaseListener: ((event: SliverReleaseDownloadEvent) => void) | undefined;
@@ -59,12 +60,12 @@ describe("release download toasts", () => {
     expect(screen.getByText("server.zip wurde in Downloads gespeichert.")).toBeInTheDocument();
   });
 
-  it("shows indeterminate startup, determinate progress, and a completion toast", async () => {
+  it.each(["classic", "eva"] as const)("shows indeterminate startup, determinate progress, and completion in %s", async (style) => {
     render(
-      <>
+      <InterfaceStyleContext value={style}>
         <ReleaseDownloadToasts />
         <Toast.Provider maxVisibleToasts={4} placement="bottom" />
-      </>,
+      </InterfaceStyleContext>,
     );
     emit({
       status: "started",
@@ -77,7 +78,9 @@ describe("release download toasts", () => {
     expect(await screen.findByText("Sliver server")).toBeInTheDocument();
     expect(screen.getByText("Linux / amd64")).toBeInTheDocument();
     expect(screen.getByText("Starting")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: /Downloading Sliver server/ })).not.toHaveAttribute("aria-valuenow");
+    const starting = screen.getByRole("progressbar", { name: /Downloading Sliver server/ });
+    expect(starting).toHaveClass(style === "eva" ? "eu-progress" : "progress-bar");
+    expect(starting).not.toHaveAttribute("aria-valuenow");
     const progressToastId = toast.getQueue().visibleToasts[0]?.key;
 
     emit({

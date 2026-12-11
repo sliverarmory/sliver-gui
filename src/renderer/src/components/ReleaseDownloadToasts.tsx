@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { ProgressBar, toast } from "@heroui/react";
+import { toast } from "@heroui/react";
+import { DownloadProgressBar } from "../eva/DownloadProgressBar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faDownload } from "@fortawesome/free-solid-svg-icons";
 
@@ -95,18 +96,10 @@ function ReleaseDownloadProgress({ downloadId }: { readonly downloadId: string }
   const isStarting = state.status === "started";
   return (
     <div className="release-download-toast min-w-0 w-full space-y-2">
-      <ProgressBar
-        aria-label={formatMessage(copy.downloadProgress, { title: downloadTitle(state, copy) })}
-        className="w-full gap-0"
-        isIndeterminate={isStarting}
-        maxValue={100}
-        size="sm"
-        value={isStarting ? 0 : downloadPercentage(state)}
-      >
-        <ProgressBar.Track className="h-1.5 rounded-full">
-          <ProgressBar.Fill className="rounded-full" />
-        </ProgressBar.Track>
-      </ProgressBar>
+      <DownloadProgressBar
+        label={formatMessage(copy.downloadProgress, { title: downloadTitle(state, copy) })}
+        value={isStarting ? null : downloadPercentage(state)}
+      />
       {!isStarting ? (
         <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 text-xs leading-5 text-muted sm:grid-cols-[minmax(0,1fr)_auto]">
           <span className="min-w-0 [overflow-wrap:anywhere]">{state.fileName}</span>

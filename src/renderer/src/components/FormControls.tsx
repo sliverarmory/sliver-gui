@@ -23,9 +23,12 @@ import {
   TimeField,
 } from "../eva/controls";
 import { CellSwitch } from "@heroui-pro/react";
+import { Switch as EvaSwitch, SwitchThumb } from "@ui-sdk/react/switch";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { useEvaInterface } from "../eva/use-eva-interface";
+import "../eva/settings-switch.css";
 import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { formatMessage } from "../i18n/messages";
 import { terminalCommonCopy } from "../i18n/terminal-common-copy";
@@ -364,6 +367,36 @@ interface SwitchRowProps {
   selected: boolean;
   onChange: (selected: boolean) => void;
   disabled?: boolean;
+}
+
+export function SettingsSwitchRow(props: SwitchRowProps) {
+  const eva = useEvaInterface();
+  const id = useId();
+  if (!eva) return <SwitchRow {...props} />;
+
+  const { label, description, icon, selected, onChange, disabled = false } = props;
+  return (
+    <div className="eva-settings-switch">
+      <label className="eu-switch-row" htmlFor={id}>
+        {icon ? <FontAwesomeIcon aria-hidden className="size-5 shrink-0 text-muted" icon={icon} /> : null}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="eu-check-label" id={`${id}-label`}>{label}</span>
+          <span className="text-xs leading-5 text-muted" id={`${id}-description`}>{description}</span>
+        </span>
+      </label>
+      <EvaSwitch
+        id={id}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-description`}
+        checked={selected}
+        className="eu-switch"
+        disabled={disabled}
+        onCheckedChange={(checked) => onChange(checked)}
+      >
+        <SwitchThumb className="eu-switch-thumb" />
+      </EvaSwitch>
+    </div>
+  );
 }
 
 export function SwitchRow({

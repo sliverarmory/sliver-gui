@@ -15,6 +15,7 @@ import {
   TextField,
   Tooltip,
 } from "../eva/controls";
+import { ActionButton } from "../eva/ActionButton";
 import { EmptyState } from "../eva/empty-state";
 import {
   faCheck,
@@ -265,7 +266,7 @@ export function SavedConfigSelector({
                     </TextField>
                     {importError ? <p className="mt-1 text-xs text-danger" role="alert">{importError}</p> : null}
                     <div className="mt-3 flex justify-end gap-2">
-                      <Button
+                      <ActionButton
                         isDisabled={isImporting}
                         size="sm"
                         variant="tertiary"
@@ -275,10 +276,10 @@ export function SavedConfigSelector({
                         }}
                       >
                         {t("cancelImport")}
-                      </Button>
-                      <Button isPending={isImporting} size="sm" onPress={() => void importConfig()}>
+                      </ActionButton>
+                      <ActionButton isPending={isImporting} size="sm" onPress={() => void importConfig()}>
                         {t("chooseAndImport")}
-                      </Button>
+                      </ActionButton>
                     </div>
                   </div>
                 </div>
@@ -390,7 +391,7 @@ export function SavedConfigSelector({
           <Modal.Footer className="flex-col items-stretch gap-2">
             <div aria-label={t("configurationActions")} className="flex w-full items-center gap-2" role="group">
               {selectedConfig ? (
-                <Button
+                <ActionButton
                   isDisabled={isBusy || isCatalogRefreshing}
                   size="sm"
                   variant="danger-soft"
@@ -405,10 +406,10 @@ export function SavedConfigSelector({
                     className="size-3.5"
                   />
                   {t("forget")}
-                </Button>
+                </ActionButton>
               ) : null}
               <div className="ml-auto flex items-center gap-2">
-                <Button
+                <ActionButton
                   isDisabled={isBusy || isImportFormOpen}
                   size="sm"
                   variant="outline"
@@ -416,8 +417,8 @@ export function SavedConfigSelector({
                 >
                   <FontAwesomeIcon aria-hidden icon={faFileImport} className="size-3.5" />
                   {t("importFile")}
-                </Button>
-                <Button
+                </ActionButton>
+                <ActionButton
                   isDisabled={isBusy}
                   isPending={isChoosingFile}
                   size="sm"
@@ -426,7 +427,7 @@ export function SavedConfigSelector({
                 >
                   <FontAwesomeIcon aria-hidden icon={faFolderOpen} className="size-3.5" />
                   {t("openFile")}
-                </Button>
+                </ActionButton>
               </div>
             </div>
             <div aria-label={t("dialogActions")} className="flex w-full items-center gap-2" role="group">
@@ -459,10 +460,10 @@ export function SavedConfigSelector({
                 </Dropdown>
               </ButtonGroup>
               <div className="ml-auto flex items-center gap-2">
-                <Button isDisabled={isBusy} size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>
+                <ActionButton isDisabled={isBusy} size="sm" variant="tertiary" onPress={() => onOpenChange(false)}>
                   {t("cancel")}
-                </Button>
-                <Button
+                </ActionButton>
+                <ActionButton
                   isDisabled={
                     !selectedConfig ||
                     selectedConfig.availability !== "available" ||
@@ -475,7 +476,7 @@ export function SavedConfigSelector({
                   onPress={() => void connect()}
                 >
                   {t("connect")}
-                </Button>
+                </ActionButton>
               </div>
             </div>
           </Modal.Footer>
@@ -515,15 +516,15 @@ export function SavedConfigSelector({
               {removeError ? <p className="mt-3 text-sm text-danger" role="alert">{removeError}</p> : null}
             </AlertDialog.Body>
             <AlertDialog.Footer>
-              <Button
+              <ActionButton
                 isDisabled={isRemoving}
                 size="sm"
                 variant="tertiary"
                 onPress={() => setRemovalCandidate(null)}
               >
                 {t("cancel")}
-              </Button>
-              <Button
+              </ActionButton>
+              <ActionButton
                 isDisabled={isRemoving}
                 isPending={isRemoving}
                 size="sm"
@@ -531,7 +532,7 @@ export function SavedConfigSelector({
                 onPress={() => void removeConfig()}
               >
                 {t("forgetOnly")}
-              </Button>
+              </ActionButton>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
         </AlertDialog.Container>

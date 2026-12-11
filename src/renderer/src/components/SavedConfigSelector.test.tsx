@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import { SavedConfigSelector } from "./SavedConfigSelector";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class ResizeObserver {
@@ -82,6 +83,28 @@ function renderSelector(overrides: Partial<React.ComponentProps<typeof SavedConf
 }
 
 describe("SavedConfigSelector", () => {
+  it("keeps the open import form when switching its actions back to Classic", async () => {
+    const user = userEvent.setup();
+    const { props, rerender } = renderSelector();
+    const dialog = (style: "eva" | "classic") => (
+      <InterfaceStyleContext value={style}><SavedConfigSelector {...props} /></InterfaceStyleContext>
+    );
+    rerender(dialog("eva"));
+    const openForm = screen.getByRole("button", { name: "Import file" });
+    expect(openForm).toHaveClass("eu-btn");
+    openForm.focus();
+    await user.keyboard("{Enter}");
+    const name = screen.getByRole("textbox", { name: "Local configuration name" });
+    await user.type(name, "Local draft");
+    rerender(dialog("classic"));
+    expect(name).toHaveFocus();
+    expect(name).toHaveValue("Local draft");
+    expect(screen.getByRole("button", { name: "Import file" })).toHaveClass("button");
+    await user.click(screen.getByRole("button", { name: "Cancel import" }));
+    expect(name).not.toBeInTheDocument();
+    expect(props.onImport).not.toHaveBeenCalled();
+  });
+
   it("renders German and Brazilian Portuguese labels without changing configuration values", () => {
     const { rerender, props } = renderSelector();
     rerender(<ApplicationLocaleProvider language="de"><SavedConfigSelector {...props} /></ApplicationLocaleProvider>);

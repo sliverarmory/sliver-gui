@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../../shared/application-settings-contracts";
+import { DEFAULT_APPLICATION_SETTINGS_STATE, type ApplicationInterfaceStyle } from "../../../shared/application-settings-contracts";
 import type { GhosttySettingsAPI, GhosttySettingsSnapshot } from "../../../shared/ghostty-settings-contracts";
 import { ApplicationSettingsProvider } from "./ApplicationSettingsProvider";
 import { GhosttyThemeSettings } from "./GhosttyThemeSettings";
@@ -55,7 +55,7 @@ describe("GhosttyThemeSettings", () => {
     await waitFor(() => expect(bridge.setTheme).toHaveBeenLastCalledWith(""));
   });
 
-  it("opens the managed config editor and reloads the preview and visible diagnostics", async () => {
+  it.each(["classic", "eva"] as const)("opens the managed config editor and reloads the preview in %s", async (style) => {
     const user = userEvent.setup();
     const bridge = installBridge(snapshot);
     const reloaded: GhosttySettingsSnapshot = {
@@ -65,10 +65,13 @@ describe("GhosttyThemeSettings", () => {
       diagnostics: [{ source: snapshot.configPath, line: 4, severity: "warning", message: "This color option is unavailable in the web renderer." }],
     };
     bridge.reloadConfig.mockResolvedValue(reloaded);
-    renderSettings();
+    renderSettings(style);
     await screen.findByText(snapshot.configPath);
 
-    await user.click(screen.getByRole("button", { name: "Edit Ghostty config" }));
+    const edit = screen.getByRole("button", { name: "Edit Ghostty config" });
+    await waitFor(() => expect(edit).toHaveClass(style === "eva" ? "eu-btn" : "button"));
+    edit.focus();
+    await user.keyboard("{Enter}");
     expect(bridge.editConfig).toHaveBeenCalledExactlyOnceWith();
     await user.click(screen.getByRole("button", { name: "Reload themes" }));
     expect(bridge.reloadConfig).toHaveBeenCalledExactlyOnceWith();
@@ -101,9 +104,9 @@ describe("GhosttyThemeSettings", () => {
   });
 });
 
-function renderSettings(): void {
+function renderSettings(interfaceStyle: ApplicationInterfaceStyle = "classic"): void {
   const api = {
-    getApplicationSettings: async () => ({ ...DEFAULT_APPLICATION_SETTINGS_STATE, theme: "dark" as const }),
+    getApplicationSettings: async () => ({ ...DEFAULT_APPLICATION_SETTINGS_STATE, interfaceStyle, theme: "dark" as const }),
     onApplicationSettingsChanged: () => () => undefined,
   };
   render(<ApplicationSettingsProvider api={api}><GhosttyThemeSettings /></ApplicationSettingsProvider>);

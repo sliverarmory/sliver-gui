@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AlertDialog, Button, ProgressBar, toast } from "../eva/controls";
-import { EvaProgress } from "../eva/upstream/progress";
-import { useEvaInterface } from "../eva/use-eva-interface";
+import { AlertDialog, Button, toast } from "../eva/controls";
+import { DownloadProgressBar } from "../eva/DownloadProgressBar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowsRotate,
@@ -321,7 +320,7 @@ function UpdateToastContent({ store }: { readonly store: UpdateToastStore }): Re
       data-layout={hasProgress ? "progress" : detail ? "expanded" : "compact"}
     >
       {hasProgress ? (
-        <UpdateDownloadProgress
+        <DownloadProgressBar
           label={formatMessage(updateText(language,
             state.status === "available" ? "preparingUpdate" : "downloadingUpdate"), {
             version: state.availableVersion,
@@ -332,21 +331,6 @@ function UpdateToastContent({ store }: { readonly store: UpdateToastStore }): Re
         <p className="text-xs leading-5 text-muted [overflow-wrap:anywhere]">{detail}</p>
       ) : null}
     </div>
-  );
-}
-
-function UpdateDownloadProgress({ label, value }: {
-  label: string;
-  value: number | null;
-}): React.JSX.Element {
-  if (useEvaInterface()) return <EvaProgress aria-label={label} size="sm" tone="amber" value={value} />;
-  return (
-    <ProgressBar aria-label={label} className="w-full gap-0" isIndeterminate={value === null}
-      maxValue={100} size="sm" value={value ?? 0}>
-      <ProgressBar.Track className="h-1.5 rounded-full">
-        <ProgressBar.Fill className="rounded-full" />
-      </ProgressBar.Track>
-    </ProgressBar>
   );
 }
 

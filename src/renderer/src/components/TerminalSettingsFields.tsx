@@ -9,7 +9,7 @@ import {
 import { useNumberFormatter } from "@react-aria/i18n";
 import { useMessages } from "../i18n/ApplicationLocaleProvider";
 import { formatMessage } from "../i18n/messages";
-import { SwitchRow } from "./FormControls";
+import { SettingsSwitchRow } from "./FormControls";
 import {
   CONSOLE_TERMINAL_FONTS,
   CONSOLE_TERMINAL_FONT_SIZE_MAX,
@@ -120,7 +120,7 @@ export function TerminalSettingsFields({
         </Select.Popover>
       </Select>
 
-      <SwitchRow
+      <SettingsSwitchRow
         description={copy.transparentDescription}
         label={copy.transparent}
         selected={settings.transparentWindows}
@@ -128,13 +128,13 @@ export function TerminalSettingsFields({
       />
 
       <div className="grid gap-px overflow-hidden rounded-xl bg-surface-secondary p-1">
-        <SwitchRow
+        <SettingsSwitchRow
           description={copy.cursorBlinkDescription}
           label={copy.cursorBlink}
           selected={settings.cursorBlink}
           onChange={(cursorBlink) => onChange({ ...settings, cursorBlink })}
         />
-        <SwitchRow
+        <SettingsSwitchRow
           description={copy.smoothScrollingDescription}
           label={copy.smoothScrolling}
           selected={settings.smoothScrolling}

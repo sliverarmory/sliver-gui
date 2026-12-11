@@ -95,8 +95,11 @@ The digests identify the registry responses used for this version.
 The tile and plate use the original React source. Progress omits an unset optional
 formatter for strict TypeScript checking. The bundled CSS scopes the Original
 theme rules to Eva mode and honors the application's reduced-motion setting.
-Progress uses the Apache-2.0 packages `@ui-sdk/core` and `@ui-sdk/react` at
-the registry-specified version `0.1.0-beta.24`.
+Progress and the [button](https://www.ff.bio/ui/evangelion/components/button),
+[switch](https://www.ff.bio/ui/evangelion/components/switch), and
+[segmented control](https://www.ff.bio/ui/evangelion/components/segmented-control)
+use the Apache-2.0 packages `@ui-sdk/core` and `@ui-sdk/react` at the
+registry-specified version `0.1.0-beta.24`.
 
 The Eva interface embeds unmodified Latin WOFF2 files from Fontsource
 5.3.1 under the SIL Open Font License, version 1.1. The license text is
