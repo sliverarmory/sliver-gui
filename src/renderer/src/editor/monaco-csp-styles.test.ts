@@ -113,14 +113,17 @@ describe("Monaco strict CSP styles", () => {
     const transform = monacoCspPlugin().transform;
     if (typeof transform !== "function") throw new Error("Missing transform hook");
     const context = { error: (message: string): never => { throw new Error(message); } };
-    const result = transform.call(context as never, source, path);
+    const runTransform = (code: string, id: string) => transform.call(context as never, code, id, {
+      moduleType: "js", rawId: id, attributes: {},
+    });
+    const result = runTransform(source, path);
     expect(result).toEqual(expect.objectContaining({ code: expect.stringContaining("createMonacoStyleElement") }));
     if (suffix.includes("domStylesheets") || suffix.includes("contextview")) {
-      expect((result as { code: string }).code).not.toContain("document.createElement('style')");
+      expect((result as { code: string }).code).not.toMatch(/\.createElement\((["'])style\1\)/);
     } else {
       expect((result as { code: string }).code).not.toMatch(/(?<!data-monaco-)style="/);
     }
-    expect(() => transform.call(context as never, "changed upstream source", path)).toThrow("Monaco's stylesheet source changed");
-    expect(transform.call(context as never, source, "/some-other-package/domStylesheets.js")).toBeNull();
+    expect(() => runTransform("changed upstream source", path)).toThrow("Monaco's stylesheet source changed");
+    expect(runTransform(source, "/some-other-package/domStylesheets.js")).toBeNull();
   });
 });

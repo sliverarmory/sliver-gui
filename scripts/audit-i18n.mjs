@@ -3,7 +3,7 @@
 // identifiers need human review before deciding whether to translate them.
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import babelParser from "@babel/parser";
+import { parse } from "@babel/parser";
 
 const root = path.resolve("src/renderer/src");
 const exposedAttributes = new Set([
@@ -20,7 +20,7 @@ async function walk(directory) {
     if (entry.isDirectory()) {
       if (entry.name !== "i18n" && entry.name !== "__snapshots__") await walk(filename);
     } else if (entry.name.endsWith(".tsx") && !entry.name.includes(".test.") && !entry.name.includes(".spec.")) {
-      const source = babelParser.parse(await readFile(filename, "utf8"), {
+      const source = parse(await readFile(filename, "utf8"), {
         sourceType: "module",
         plugins: ["typescript", "jsx"],
       });

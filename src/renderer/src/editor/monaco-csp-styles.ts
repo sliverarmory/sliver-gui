@@ -3,7 +3,7 @@
  * that CSS in constructed stylesheets rather than authorizing arbitrary inline
  * <style> text in the application's Content Security Policy.
  *
- * This adapter is installed only at Monaco's two stylesheet creation sites by
+ * This adapter is installed only at Monaco's stylesheet creation sites by
  * the pinned-source Vite transform. It does not modify DOM prototypes or accept
  * user source. Ordinary app styles and user-supplied strings remain subject to
  * the original CSP.

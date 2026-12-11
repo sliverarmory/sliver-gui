@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ReactFlow, ReactFlowProvider, Background, BackgroundVariant, BaseEdge, Handle, MiniMap,
-  Position, applyNodeChanges, getSmoothStepPath, useNodesInitialized, useReactFlow, useStore, useUpdateNodeInternals,
+  Position, getSmoothStepPath, useNodesInitialized, useNodesStore, useReactFlow, useUpdateNodeInternals, useViewportStore,
   type Edge, type EdgeProps, type Node, type NodeProps, type OnEdgesChange, type OnNodesChange, type Viewport,
 } from "@xyflow/react";
 import { Button } from "@heroui/react";
@@ -75,7 +75,7 @@ function cacheGeometry(scopeId: string, key: string, nodes: LayoutNode[]): Geome
 const ResourceNode = memo(function ResourceNode({ id, data, selected }: NodeProps<GraphNode>) {
   const node = data.resource;
   const copy = useLocalizedCopy(TOPOLOGY_COPY);
-  const compact = useStore((state) => state.transform[2] < 0.55);
+  const compact = useViewportStore((state) => state.transform[2] < 0.55);
   const updateNodeInternals = useUpdateNodeInternals();
   const handlesKey = JSON.stringify(data.connectionHandles);
   useEffect(() => { updateNodeInternals(id); }, [id, handlesKey, updateNodeInternals]);
@@ -364,25 +364,27 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
     cacheGeometry(scopeId, structureKey, next);
   }, [scopeId, structureKey]);
   const onNodesChange: OnNodesChange<GraphNode> = useCallback((changes) => {
-    const next = applyNodeChanges(changes, nodesRef.current);
+    const next = changes.applyTo(nodesRef.current);
     nodesRef.current = next;
     setNodes(next);
-    if (changes.some((change) => change.type === "position" && change.dragging !== true)) rememberNodes(next);
-    const selected = changes.find((change) => change.type === "select" && change.selected);
-    const selectedResource = selected?.type === "select" ? next.find((node) => node.id === selected.id)?.data.resource : undefined;
+    if (changes.getByType("position").some((change) => change.dragging !== true)) rememberNodes(next);
+    const selectionChanges = changes.getByType("select");
+    const selected = selectionChanges.find((change) => change.selected);
+    const selectedResource = selected && next.find((node) => node.id === selected.id)?.data.resource;
     if (selectedResource) select({ type: "node", id: selectedResource.id });
     else {
       const current = selectionRef.current;
-      if (current?.type === "node" && changes.some((change) => change.type === "select" && !change.selected && change.id === flowElementId(current.id))) select(null);
+      if (current?.type === "node" && selectionChanges.some((change) => !change.selected && change.id === flowElementId(current.id))) select(null);
     }
   }, [select, rememberNodes]);
   const onEdgesChange: OnEdgesChange<GraphEdge> = useCallback((changes) => {
-    const selected = changes.find((change) => change.type === "select" && change.selected);
-    const selectedRelationship = selected?.type === "select" ? document.edges.find((edge) => flowElementId(edge.id) === selected.id) : undefined;
+    const selectionChanges = changes.getByType("select");
+    const selected = selectionChanges.find((change) => change.selected);
+    const selectedRelationship = selected && document.edges.find((edge) => flowElementId(edge.id) === selected.id);
     if (selectedRelationship) select({ type: "edge", id: selectedRelationship.id });
     else {
       const current = selectionRef.current;
-      if (current?.type === "edge" && changes.some((change) => change.type === "select" && !change.selected && change.id === flowElementId(current.id))) select(null);
+      if (current?.type === "edge" && selectionChanges.some((change) => !change.selected && change.id === flowElementId(current.id))) select(null);
     }
   }, [document.edges, select]);
 
@@ -453,12 +455,13 @@ function FitAfterLayout({ revision, expectedLayout, enabled, fit, onFitted }: {
 }) {
   const initialized = useNodesInitialized();
   const { viewportInitialized } = useReactFlow();
-  const geometryReady = useStore((state) => state.width > 0 && state.height > 0
-    && expectedLayout.length > 0 && state.nodeLookup.size === expectedLayout.length
+  const viewportMeasured = useViewportStore((state) => state.width > 0 && state.height > 0);
+  const nodesPositioned = useNodesStore((state) => expectedLayout.length > 0 && state.nodeLookup.size === expectedLayout.length
     && expectedLayout.every((expected) => {
       const actual = state.nodeLookup.get(flowElementId(expected.id));
       return actual?.position.x === expected.x && actual.position.y === expected.y;
     }));
+  const geometryReady = viewportMeasured && nodesPositioned;
   const fittedRevision = useRef(0);
   const pendingRevision = useRef(0);
   const latestRevision = useRef(revision);

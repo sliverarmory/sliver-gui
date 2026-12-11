@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import type { ReactFlowProps, Viewport } from "@xyflow/react";
+import { EdgeChangeset, NodeChangeset, type ReactFlowProps, type Viewport } from "@xyflow/react";
 import type { ElkNode } from "elkjs/lib/elk-api.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,7 +36,8 @@ vi.mock("@xyflow/react", async (importOriginal) => {
     MiniMap: () => null,
     useReactFlow: () => mock.flow,
     useNodesInitialized: () => mock.initialized,
-    useStore: () => mock.geometryReady,
+    useViewportStore: () => mock.geometryReady,
+    useNodesStore: () => mock.geometryReady,
   };
 });
 
@@ -165,7 +166,7 @@ describe("TopologyGraph display lifecycle", () => {
     const view = render(<TopologyGraph document={doc} selection={null} onSelect={onSelect} />);
     await complete(FakeWorker.instances[0]!);
     expect(FakeWorker.instances[0]!.terminate).toHaveBeenCalled();
-    act(() => mock.props!.onNodesChange!([{ type: "position", id: "target", position: { x: 460, y: 90 }, dragging: false }]));
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "position", id: "target", position: { x: 460, y: 90 }, dragging: false }])));
     expect(screen.getByTestId("node-target")).toHaveTextContent("460,90");
     const updated = { ...doc, nodes: [...doc.nodes].reverse().map((node) => ({ ...node, label: `${node.label} updated` })) };
     view.rerender(<TopologyGraph document={updated} selection={{ type: "node", id: "target" }} onSelect={onSelect} />);
@@ -178,10 +179,10 @@ describe("TopologyGraph display lifecycle", () => {
     const doc = fixture();
     const view = render(<TopologyGraph document={doc} selection={null} onSelect={vi.fn()} />);
     await complete(FakeWorker.instances[0]!);
-    act(() => mock.props!.onNodesChange!([{ type: "position", id: "target", position: { x: 510, y: 95 }, dragging: true }]));
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "position", id: "target", position: { x: 510, y: 95 }, dragging: true }])));
     view.rerender(<TopologyGraph document={{ ...doc, nodes: doc.nodes.map((node) => ({ ...node, statusLabel: "Updated" })) }} selection={null} onSelect={vi.fn()} />);
     expect(screen.getByTestId("node-target")).toHaveTextContent("510,95");
-    act(() => mock.props!.onNodesChange!([{ type: "position", id: "target", position: { x: 515, y: 100 }, dragging: false }]));
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "position", id: "target", position: { x: 515, y: 100 }, dragging: false }])));
     view.rerender(<TopologyGraph document={doc} selection={null} onSelect={vi.fn()} />);
     expect(screen.getByTestId("node-target")).toHaveTextContent("515,100");
   });
@@ -191,15 +192,15 @@ describe("TopologyGraph display lifecycle", () => {
     const onSelect = vi.fn();
     const view = render(<TopologyGraph document={doc} selection={null} onSelect={onSelect} />);
     await complete(FakeWorker.instances[0]!);
-    act(() => mock.props!.onNodesChange!([{ type: "select", id: "target", selected: true }]));
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "select", id: "target", selected: true }])));
     expect(onSelect).toHaveBeenLastCalledWith({ type: "node", id: "target" });
     view.rerender(<TopologyGraph document={doc} selection={{ type: "node", id: "target" }} onSelect={onSelect} />);
-    act(() => mock.props!.onNodesChange!([{ type: "select", id: "target", selected: false }]));
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "select", id: "target", selected: false }])));
     expect(onSelect).toHaveBeenLastCalledWith(null);
-    act(() => mock.props!.onEdgesChange!([{ type: "select", id: "relationship", selected: true }]));
+    act(() => mock.props!.onEdgesChange!(new EdgeChangeset([{ type: "select", id: "relationship", selected: true }])));
     expect(onSelect).toHaveBeenLastCalledWith({ type: "edge", id: "relationship" });
     view.rerender(<TopologyGraph document={doc} selection={{ type: "edge", id: "relationship" }} onSelect={onSelect} />);
-    act(() => mock.props!.onEdgesChange!([{ type: "select", id: "relationship", selected: false }]));
+    act(() => mock.props!.onEdgesChange!(new EdgeChangeset([{ type: "select", id: "relationship", selected: false }])));
     expect(onSelect).toHaveBeenLastCalledWith(null);
     expect(mock.props?.onlyRenderVisibleElements).not.toBe(true);
   });
@@ -210,8 +211,8 @@ describe("TopologyGraph display lifecycle", () => {
     await complete(FakeWorker.instances[0]!);
     const { onEdgesChange, onNodesChange } = mock.props!;
     act(() => {
-      onEdgesChange!([{ type: "select", id: "relationship", selected: true }]);
-      onNodesChange!([{ type: "select", id: "target", selected: false }]);
+      onEdgesChange!(new EdgeChangeset([{ type: "select", id: "relationship", selected: true }]));
+      onNodesChange!(new NodeChangeset([{ type: "select", id: "target", selected: false }]));
     });
     expect(onSelect).toHaveBeenCalledExactlyOnceWith({ type: "edge", id: "relationship" });
   });
@@ -222,8 +223,8 @@ describe("TopologyGraph display lifecycle", () => {
     await complete(FakeWorker.instances[0]!);
     const { onEdgesChange, onNodesChange } = mock.props!;
     act(() => {
-      onNodesChange!([{ type: "select", id: "target", selected: true }]);
-      onEdgesChange!([{ type: "select", id: "relationship", selected: false }]);
+      onNodesChange!(new NodeChangeset([{ type: "select", id: "target", selected: true }]));
+      onEdgesChange!(new EdgeChangeset([{ type: "select", id: "relationship", selected: false }]));
     });
     expect(onSelect).toHaveBeenCalledExactlyOnceWith({ type: "node", id: "target" });
   });
@@ -249,15 +250,15 @@ describe("TopologyGraph display lifecycle", () => {
     const encodedTarget = encodeURIComponent(targetId);
     expect(mock.props!.nodes?.find(({ id }) => id === encodeURIComponent(serverId))?.parentId).toBe(encodeURIComponent(groupId));
     expect(mock.props!.edges?.[0]).toMatchObject({ id: encodeURIComponent(edgeId), source: encodeURIComponent(serverId), target: encodedTarget });
-    act(() => mock.props!.onNodesChange!([{ type: "select", id: encodedTarget, selected: true }]));
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "select", id: encodedTarget, selected: true }])));
     expect(onSelect).toHaveBeenLastCalledWith({ type: "node", id: targetId });
-    act(() => mock.props!.onEdgesChange!([{ type: "select", id: encodeURIComponent(edgeId), selected: true }]));
+    act(() => mock.props!.onEdgesChange!(new EdgeChangeset([{ type: "select", id: encodeURIComponent(edgeId), selected: true }])));
     expect(onSelect).toHaveBeenLastCalledWith({ type: "edge", id: edgeId });
     fireEvent.click(screen.getByTestId(`node-${encodedTarget}`));
     expect(onSelect).toHaveBeenLastCalledWith({ type: "node", id: targetId });
     fireEvent.click(screen.getByTestId(`edge-${encodeURIComponent(edgeId)}`));
     expect(onSelect).toHaveBeenLastCalledWith({ type: "edge", id: edgeId });
-    act(() => mock.props!.onNodesChange!([{ type: "position", id: encodedTarget, position: { x: 625, y: 150 }, dragging: false }]));
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "position", id: encodedTarget, position: { x: 625, y: 150 }, dragging: false }])));
     view.rerender(<TopologyGraph document={{ ...doc, nodes: doc.nodes.map((node) => ({ ...node, statusLabel: "Updated" })) }} selection={{ type: "node", id: targetId }} onSelect={onSelect} />);
     expect(screen.getByTestId(`node-${encodedTarget}`)).toHaveTextContent("625,150");
     view.unmount();
@@ -271,7 +272,7 @@ describe("TopologyGraph display lifecycle", () => {
     const onSelect = vi.fn();
     let view = render(<TopologyGraph document={doc} selection={null} onSelect={onSelect} />);
     await complete(FakeWorker.instances[0]!);
-    act(() => mock.props!.onNodesChange!([{ type: "position", id: "target", position: { x: 500, y: 180 }, dragging: false }]));
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "position", id: "target", position: { x: 500, y: 180 }, dragging: false }])));
     const viewport = { x: 80, y: 50, zoom: 0.7 };
     mock.viewport = viewport;
     act(() => mock.props!.onMoveEnd!(new MouseEvent("mouseup"), viewport));

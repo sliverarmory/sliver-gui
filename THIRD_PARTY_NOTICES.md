@@ -29,7 +29,7 @@ available in `LICENSES/MIT.txt`, the retained package license, and the generated
 `dist/THIRD_PARTY_LICENSES.txt` shipped with native packages. Source:
 https://github.com/coder/ghostty-web
 
-The Text Editor bundles Monaco Editor 0.56.0, copyright Microsoft Corporation,
+The Text Editor bundles Monaco Editor 0.58.0, copyright Microsoft Corporation,
 distributed under the MIT License. Its exact package integrity is retained in
 `package-lock.json`, with license texts in the generated dependency inventory.
 Monaco's bundled stylesheet/markup insertion seams are
@@ -44,8 +44,8 @@ License. Its retained package license and the complete MIT text are included in
 the native package and generated dependency inventory. Source:
 https://github.com/microsoft/node-pty
 
-The Overview renderer bundles React Flow (`@xyflow/react` 12.11.6), copyright
-webkid GmbH, under the MIT License. Its automatic layout uses `elkjs` 0.12.0,
+The Overview renderer bundles React Flow (`@xyflow/react` 13.1.0), copyright
+webkid GmbH, under the MIT License. Its automatic layout uses `elkjs` 0.12.2,
 whose Eclipse Public License 2.0 and secondary-license notice are preserved in
 the generated `dist/THIRD_PARTY_LICENSES.txt`. Exact versions and package
 integrities are recorded in `package-lock.json`. Upstream source:
@@ -75,11 +75,9 @@ https://github.com/microsoft/cascadia-code, and
 https://github.com/adobe-fonts/source-code-pro.
 
 The application uses the open-source `@heroui/react` and `@heroui/styles`
-packages. Version 3.2.4 has conflicting upstream metadata: the package
-manifests declare MIT, while the bundled licenses and upstream release history
-identify Apache-2.0. Sliver GUI preserves the bundled Apache-2.0 text in
-`LICENSES/Apache-2.0.txt` and the generated dependency inventory without
-interpreting the metadata discrepancy as an additional license grant.
+packages. Both 3.2.9 package manifests and bundled licenses specify Apache-2.0.
+Sliver GUI includes the license text in `LICENSES/Apache-2.0.txt` and the
+generated dependency inventory.
 
 The complete corresponding source for a released binary is the Sliver GUI
 repository at the matching version tag together with the retained source for
