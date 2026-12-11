@@ -14,11 +14,12 @@ import {
   Chip,
   Modal,
   ScrollShadow,
+  Sheet,
   Toolbar,
   Tooltip,
   toast,
 } from "@heroui/react";
-import { EmptyState, ListView, Sheet } from "@heroui-pro/react";
+import { EmptyState, ListView } from "@heroui-pro/react";
 import { Resizable } from "@heroui-pro/react/resizable";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {

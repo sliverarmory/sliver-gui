@@ -22,6 +22,7 @@ import {
   NumberField,
   SearchField,
   Select,
+  Sheet,
   Spinner,
   Switch,
   Tabs,
@@ -30,7 +31,7 @@ import {
   Tooltip,
   toast,
 } from "@heroui/react";
-import { DropZone, Segment, Sheet } from "@heroui-pro/react";
+import { DropZone, Segment } from "@heroui-pro/react";
 import { DataGrid } from "@heroui-pro/react/data-grid";
 import { Resizable } from "@heroui-pro/react/resizable";
 import type { DataGridColumn } from "@heroui-pro/react/data-grid";

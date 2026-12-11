@@ -42,6 +42,7 @@ import {
   ScrollShadow,
   Select,
   Separator,
+  Sheet,
   Skeleton,
   Spinner,
   Switch,
@@ -54,7 +55,6 @@ import {
 import { DataGrid, type DataGridColumn } from "@heroui-pro/react/data-grid";
 import { EmptyState } from "@heroui-pro/react/empty-state";
 import { NativeSelect } from "@heroui-pro/react/native-select";
-import { Sheet } from "@heroui-pro/react/sheet";
 import { Stepper } from "@heroui-pro/react/stepper";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isApplicationLanguage } from "../../shared/application-settings-contracts";
@@ -4936,13 +4936,12 @@ function AzureFirewallRuleSheet({
       isDismissable={!isPending}
       isOpen={editor !== null}
       placement="right"
-      shouldAutoFocus
       onOpenChange={(open) => { if (!open) onClose(); }}
     >
       <Sheet.Backdrop variant="blur">
         <Sheet.Content className="h-full w-full max-w-[540px]">
           <Sheet.Dialog className="h-full">
-            <Sheet.CloseTrigger aria-label={t("Close firewall rule editor")} isDisabled={isPending} />
+            <Sheet.CloseTrigger aria-label={t("Close firewall rule editor")} autoFocus isDisabled={isPending} />
             <Sheet.Header>
               <Sheet.Heading>{t(isEdit ? "Edit firewall rule" : "Add firewall rule")}</Sheet.Heading>
               <p className="text-sm leading-6 text-muted">
@@ -5527,13 +5526,12 @@ function AwsFirewallRuleSheet({
       isDismissable={!isPending}
       isOpen={editor !== null}
       placement="right"
-      shouldAutoFocus
       onOpenChange={(open) => { if (!open) onClose(); }}
     >
       <Sheet.Backdrop variant="blur">
         <Sheet.Content className="h-full w-full max-w-[500px]">
           <Sheet.Dialog className="h-full">
-            <Sheet.CloseTrigger aria-label={t("Close firewall rule editor")} isDisabled={isPending} />
+            <Sheet.CloseTrigger aria-label={t("Close firewall rule editor")} autoFocus isDisabled={isPending} />
             <Sheet.Header>
               <Sheet.Heading>{t(isEdit ? "Edit firewall rule" : "Add firewall rule")}</Sheet.Heading>
               <p className="text-sm leading-6 text-muted">
