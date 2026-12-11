@@ -109,6 +109,11 @@ unavailable when Linux selects an unencrypted key store. Clipboard transfer is
 explicit and limited to text; closing an RDP tab disconnects without logging
 off the remote Windows account.
 
+In **Settings → General → Appearance → Interface style**, choose **Eva UI** for
+the Evangelion amber interface or **Classic** for the default interface. The choice
+applies to open windows and persists across restarts. Monaco follows the separate
+color theme setting.
+
 **Settings → General → Appearance → Disable window transparency** turns off
 native window glass immediately across the app. The switch is off by default,
 so transparency remains enabled where supported. It is saved with the other

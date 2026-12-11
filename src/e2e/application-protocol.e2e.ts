@@ -147,6 +147,7 @@ test("sliver protocol serves built assets and isolated windows with strict CSP a
         settings: {
           theme: "light",
           language: settings.language,
+          interfaceStyle: settings.interfaceStyle,
           appIcon: settings.appIcon,
           reduceMotion: true,
           disableWindowTransparency: settings.disableWindowTransparency,

@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
+
+import type { ApplicationInterfaceStyle } from "../shared/application-settings-contracts.js";
+import { cleanupOwnedApplication } from "./packaged-application-update-support.js";
+
+const repositoryRoot = resolve(import.meta.dirname, "../../..");
+const screenshots = join(repositoryRoot, "artifacts", "eva-ui");
+
+test("the interface changes across open windows and portals, preserves an editor draft, and survives restart", {
+  timeout: 90_000,
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), "sliver-gui-interface-style-"));
+  let application: ElectronApplication | undefined;
+  const launch = () => electron.launch({
+    args: [
+      "--enable-sandbox",
+      ...(process.platform === "darwin" ? ["--password-store=basic", "--use-mock-keychain"] : []),
+      join(repositoryRoot, ".e2e-dist/src/e2e/fake-main.js"),
+      `--repository-root=${repositoryRoot}`,
+      `--saved-config-directory=${join(root, "saved")}`,
+      `--managed-config-directory=${join(root, "managed")}`,
+      `--user-data-directory=${join(root, "user-data")}`,
+      `--console-client-root-directory=${join(root, "client")}`,
+      "--preferred-system-languages=en",
+    ],
+    cwd: repositoryRoot,
+    bypassCSP: false,
+  });
+
+  try {
+    await Promise.all(["saved", "managed", "client", "user-data"].map((name) => mkdir(join(root, name))));
+    await mkdir(screenshots, { recursive: true });
+    application = await launch();
+    const workspace = await application.firstWindow();
+    workspace.setDefaultTimeout(10_000);
+    await workspace.emulateMedia({ reducedMotion: "reduce" });
+    await workspace.getByRole("dialog", { name: "Saved configurations" }).getByRole("button", { name: "Cancel" }).click();
+    await openSettings(workspace);
+    await waitForStyle(workspace, "classic");
+    const classicHeading = workspace.getByRole("heading", { name: "Appearance", exact: true });
+    await classicHeading.scrollIntoViewIfNeeded();
+    await workspace.screenshot({ path: join(screenshots, "settings-classic.png"), animations: "disabled" });
+
+    const editor = await openEditor(application, workspace);
+    const buffer = editor.getByRole("textbox", { name: "Document text", exact: true });
+    await buffer.focus();
+    // One word forms a single Monaco typing undo group.
+    await editor.keyboard.insertText("Draft");
+    const draft = editor.locator(".view-line").filter({ hasText: "Draft" });
+    await draft.waitFor();
+    const originalBuffer = await buffer.elementHandle();
+    assert.ok(originalBuffer);
+    const dirty = editor.getByText("Unsaved changes", { exact: true });
+    await dirty.waitFor();
+
+    await workspace.bringToFront();
+    const nativeTheme = await workspace.locator("html").getAttribute("data-theme");
+    await chooseStyle(workspace, "eva");
+    await waitForStyle(editor, "eva");
+    assert.equal(await workspace.locator("html").getAttribute("data-theme"), nativeTheme);
+    assert.equal(await editor.locator("html").getAttribute("data-theme"), nativeTheme);
+    await draft.waitFor();
+    await dirty.waitFor();
+    assert.equal(await buffer.evaluate((field, original) => field === original, originalBuffer), true);
+    await workspace.screenshot({ path: join(screenshots, "settings-eva.png"), animations: "disabled" });
+    await editor.screenshot({ path: join(screenshots, "editor-eva.png"), animations: "disabled" });
+
+    await verifyEvaNavigation(application, workspace);
+
+    // Undo the draft through the same mounted editor before restarting the fixture.
+    await editor.bringToFront();
+    await editor.getByRole("button", { name: "Undo", exact: true }).click();
+    await editor.getByText("Saved", { exact: true }).waitFor();
+
+    const persisted = JSON.parse(await readFile(join(root, "client", "gui", "application-settings.json"), "utf8"));
+    assert.equal(persisted.interfaceStyle, "eva");
+    await assertOffline(application);
+    await cleanupOwnedApplication(application, "Eva interface restart", 5_000);
+    application = undefined;
+    application = await launch();
+    const restarted = await application.firstWindow();
+    restarted.setDefaultTimeout(10_000);
+    await waitForStyle(restarted, "eva");
+    const picker = restarted.getByRole("dialog", { name: "Saved configurations" });
+    const cancel = picker.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.waitFor();
+    const visual = await cancel.evaluate((button) => {
+      const style = (globalThis as unknown as { getComputedStyle(element: unknown): {
+        getPropertyValue(name: string): string;
+        textTransform: string;
+      } }).getComputedStyle(button);
+      return {
+        evaButton: button.classList.contains("eu-btn"),
+        portaled: !button.closest("#root"),
+        accent: style.getPropertyValue("--eu-accent").trim(),
+        textTransform: style.textTransform,
+      };
+    });
+    assert.deepEqual(visual, { evaButton: true, portaled: true, accent: "#f08724", textTransform: "uppercase" });
+    await restarted.screenshot({ path: join(screenshots, "saved-configurations-eva.png"), animations: "disabled" });
+    await cancel.click();
+    await openSettings(restarted);
+    await restarted.getByRole("radio", { name: "Eva UI", checked: true }).waitFor();
+    const restoredEditor = await openEditor(application, restarted);
+    await waitForStyle(restoredEditor, "eva");
+    await restarted.bringToFront();
+    await chooseStyle(restarted, "classic");
+    await waitForStyle(restoredEditor, "classic");
+    assert.equal(await restarted.locator(".eu-btn").count(), 0);
+    assert.equal(await restoredEditor.locator(".eu-btn").count(), 0);
+    await assertOffline(application);
+  } finally {
+    try {
+      if (application) await cleanupOwnedApplication(application, "interface style", 5_000);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+});
+
+async function openSettings(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Application menu, offline" }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+}
+
+async function chooseStyle(page: Page, style: ApplicationInterfaceStyle): Promise<void> {
+  const heading = page.getByRole("heading", { name: "Settings", level: 1 });
+  const existingHeading = await heading.elementHandle();
+  assert.ok(existingHeading);
+  const label = style === "eva" ? "Eva UI" : "Classic";
+  const group = page.getByRole("radiogroup", { name: "Interface style", exact: true });
+  await group.getByRole("radio", { name: label }).click();
+  await group.getByRole("radio", { name: label, checked: true, disabled: false }).waitFor();
+  await waitForStyle(page, style);
+  assert.equal(await heading.evaluate((visible, original) => visible === original, existingHeading), true,
+    "Switching the interface must preserve the current Settings page");
+}
+
+async function waitForStyle(page: Page, style: ApplicationInterfaceStyle): Promise<void> {
+  const selector = style === "eva"
+    ? 'html[data-interface-style="eva"] > body.eu-shell[data-theme="amber"]'
+    : "html:not([data-interface-style]) > body:not(.eu-shell):not([data-theme])";
+  await page.locator(selector).waitFor({ state: "attached" });
+}
+
+async function verifyEvaNavigation(application: ElectronApplication, page: Page): Promise<void> {
+  const collapse = page.getByRole("button", { name: "Collapse sidebar", exact: true });
+  const expand = page.getByRole("button", { name: "Expand sidebar", exact: true });
+  await collapse.click();
+  const compact = page.locator('nav.eva-navigation[data-compact="true"]');
+  await compact.waitFor();
+  const overview = compact.locator('[aria-label="Overview"]');
+  await overview.focus();
+  await page.keyboard.press("Enter");
+  const overviewHeading = page.getByRole("heading", { name: "Overview", level: 1, exact: true });
+  await overviewHeading.waitFor();
+  await overview.locator('[aria-current="page"]').waitFor();
+  await expand.click();
+  await page.locator('nav.eva-navigation[data-compact="false"]').waitFor();
+  await page.locator('[data-testid="topology-graph"][aria-busy="false"]').waitFor();
+  await page.screenshot({ path: join(screenshots, "overview-eva.png"), animations: "disabled" });
+
+  const native = await application.browserWindow(page);
+  const dimensions = await native.evaluate((window) => {
+    const [width, height] = window.getSize();
+    const [minWidth, minHeight] = window.getMinimumSize();
+    window.setMinimumSize(600, 600);
+    window.setSize(700, 700);
+    return { width, height, minWidth, minHeight };
+  });
+  try {
+    await expand.click();
+    const sheet = page.getByRole("dialog").filter({ has: page.locator("nav.eva-navigation") });
+    await sheet.getByRole("button", { name: "Settings", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
+    await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  } finally {
+    await native.evaluate((window, size) => {
+      window.setMinimumSize(size.minWidth!, size.minHeight!);
+      window.setSize(size.width!, size.height!);
+    }, dimensions);
+  }
+  await page.locator('.eva-navigation__footer button[aria-current="page"][aria-label="Settings"]').waitFor();
+}
+
+async function openEditor(application: ElectronApplication, workspace: Page): Promise<Page> {
+  const owner = await application.browserWindow(workspace);
+  const ownerId = await owner.evaluate((window) => window.id);
+  const [editor] = await Promise.all([
+    application.waitForEvent("window"),
+    application.evaluate(({ BrowserWindow, Menu }, id) => {
+      const item = Menu.getApplicationMenu()?.getMenuItemById("text-editor.new");
+      const window = BrowserWindow.fromId(id);
+      if (!item || !window) throw new Error("Text editor menu action is unavailable");
+      Reflect.apply(item.click, item, [item, window, {}]);
+    }, ownerId),
+  ]);
+  editor.setDefaultTimeout(10_000);
+  await editor.getByRole("heading", { name: "Untitled", exact: true }).waitFor();
+  return editor;
+}
+
+async function assertOffline(application: ElectronApplication): Promise<void> {
+  assert.equal(await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_STATE__.configFactoryCalls), 0);
+}

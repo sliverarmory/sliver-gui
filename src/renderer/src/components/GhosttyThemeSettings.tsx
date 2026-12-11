@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button, Card, Description, Label, ListBox, Select } from "@heroui/react";
+import { Button, Card, Description, Label, ListBox, Select } from "../eva/controls";
 
 import type { GhosttySettingsSnapshot } from "../../../shared/ghostty-settings-contracts";
 import { useCollator } from "@react-aria/i18n";

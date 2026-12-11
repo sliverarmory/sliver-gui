@@ -2,7 +2,7 @@ import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { faApple, faLinux, faWindows } from "@fortawesome/free-brands-svg-icons";
 import { faDesktop } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { Chip } from "@heroui/react";
+import { Chip } from "../eva/controls";
 
 import type { ArmoryPackageTarget } from "../../../shared/armory-contracts";
 import { armoryArchitectureLabel, armoryOperatingSystemLabel, compareArmoryArchitectures, compareArmoryOperatingSystems } from "../armory-platforms";

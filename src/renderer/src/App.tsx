@@ -1,5 +1,7 @@
+import { InterfaceStyleContext } from "./eva/use-eva-interface";
+import { EvaNavigation, type NavigationDestination } from "./eva/EvaNavigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Chip, Dropdown, Label, Modal, Tooltip, toast } from "@heroui/react";
+import { Button, Chip, Dropdown, Label, Modal, Tooltip, toast } from "./eva/controls";
 import { Sidebar, useSidebar } from "@heroui-pro/react/sidebar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useNumberFormatter } from "@react-aria/i18n";
@@ -60,7 +62,7 @@ import { CommandPaletteShortcutKbd, isApplePlatform } from "./components/Command
 import { useSessionContextActions } from "./components/useSessionContextActions";
 import { SavedConfigSelector } from "./components/SavedConfigSelector";
 import { SidebarZoomControls } from "./components/SidebarZoomControls";
-import { useApplicationSettings } from "./components/ApplicationSettingsProvider";
+import { useApplicationSettings, useDocumentInterfaceStyle } from "./components/ApplicationSettingsProvider";
 import { ConnectionProvider } from "./components/ConnectionProvider";
 import { BuildsPage } from "./pages/BuildsPage";
 import { GeneratePage } from "./pages/GeneratePage";
@@ -117,34 +119,13 @@ const dataNavItems = [
   { id: "credentials" as const, icon: faKey },
 ];
 
-type NavigationItem =
-  | typeof overviewNavItem
-  | (typeof infrastructureNavItems)[number]
-  | (typeof interactNavItems)[number]
-  | (typeof dataNavItems)[number];
-
-function SidebarNavigationItem({
-  count,
-  isDisabled,
-  item,
-  isCurrent,
-  onAction,
-}: {
-  count?: number | undefined;
-  isDisabled: boolean;
-  item: NavigationItem;
-  isCurrent: boolean;
-  onAction: () => void;
-}) {
-  const { navigation } = useMessages();
-  const label = navigation[item.id].label;
-  const countFormatter = useNumberFormatter();
+function SidebarNavigationItem({ count, isDisabled, icon, id, isCurrent, label, onAction }: NavigationDestination) {
   const { collapsible, isMobile, isOpen } = useSidebar();
   const isIconCollapsed = collapsible === "icon" && !isMobile && !isOpen;
 
   return (
     <Sidebar.MenuItem
-      id={item.id}
+      id={id}
       aria-label={label}
       textValue={label}
       isCurrent={isCurrent}
@@ -161,9 +142,9 @@ function SidebarNavigationItem({
           }
         : {})}
     >
-      <Sidebar.MenuIcon><FontAwesomeIcon icon={item.icon} /></Sidebar.MenuIcon>
+      <Sidebar.MenuIcon><FontAwesomeIcon icon={icon} /></Sidebar.MenuIcon>
       <Sidebar.MenuLabel>{label}</Sidebar.MenuLabel>
-      {count && count > 0 ? <Sidebar.MenuChip>{countFormatter.format(count)}</Sidebar.MenuChip> : null}
+      {count ? <Sidebar.MenuChip>{count}</Sidebar.MenuChip> : null}
     </Sidebar.MenuItem>
   );
 }
@@ -174,6 +155,7 @@ export function App() {
     DEFAULT_APPLICATION_SETTINGS_STATE,
   );
   const settings = applicationSettings?.settings ?? standaloneSettings;
+  useDocumentInterfaceStyle(applicationSettings ? undefined : standaloneSettings.interfaceStyle);
   const language = resolveApplicationLanguage(settings);
   const t = (key: ShellCopyKey): string => shellText(language, key);
   const { settings: settingsCopy, shortcutActions, shell, navigation, palette } =
@@ -623,6 +605,7 @@ export function App() {
       systemLanguage: current.systemLanguage,
       ...updater({
         language: current.language,
+        interfaceStyle: current.interfaceStyle,
         theme: current.theme,
         appIcon: current.appIcon,
         reduceMotion: current.reduceMotion,
@@ -907,6 +890,7 @@ export function App() {
     >
       <Sidebar className="app-sidebar">
         <NavigationContent
+          eva={settings.interfaceStyle === "eva"}
           snapshot={snapshot}
           lootCount={lootCount}
           credentialCount={credentialCount}
@@ -924,6 +908,7 @@ export function App() {
       </Sidebar>
       <Sidebar.Mobile backdrop="blur" className="app-sidebar">
         <NavigationContent
+          eva={settings.interfaceStyle === "eva"}
           snapshot={snapshot}
           lootCount={lootCount}
           credentialCount={credentialCount}
@@ -1022,6 +1007,7 @@ export function App() {
                 ...current,
                 appIcon,
               }))}
+              onInterfaceStyleChange={(interfaceStyle) => updateSettings((current) => ({ ...current, interfaceStyle }))}
               onLanguageChange={(language) => updateSettings((current) => ({ ...current, language }))}
               onReportScreenshotDirectoryChange={(reportScreenshotDirectory) => updateSettings((current) => ({
                 ...current,
@@ -1149,7 +1135,9 @@ export function App() {
 
   const workspace = <ConnectionProvider connection={snapshot.connection}>{content}</ConnectionProvider>;
   return applicationSettings ? workspace : (
-    <ApplicationLocaleProvider language={language}>{workspace}</ApplicationLocaleProvider>
+    <InterfaceStyleContext value={settings.interfaceStyle}>
+      <ApplicationLocaleProvider language={language}>{workspace}</ApplicationLocaleProvider>
+    </InterfaceStyleContext>
   );
 }
 
@@ -1202,6 +1190,7 @@ function WindowNavigation({ canGoBack, canGoForward, onBack, onForward, settings
 }
 
 export function NavigationContent({
+  eva = false,
   snapshot,
   lootCount,
   credentialCount,
@@ -1212,6 +1201,7 @@ export function NavigationContent({
   onSwitchConfig,
   onViewChange,
 }: {
+  eva?: boolean;
   snapshot: SliverSnapshot;
   lootCount?: number | undefined;
   credentialCount?: number | undefined;
@@ -1223,10 +1213,11 @@ export function NavigationContent({
   onViewChange: (view: ViewId) => void;
 }) {
   const applicationSettings = useApplicationSettings();
-  const { shell } = useMessages();
+  const { shell, navigation, settings: settingsCopy } = useMessages();
+  const countFormatter = useNumberFormatter();
   const sidebarIcon = applicationSettings?.resolvedAppIcon ?? "dark";
   const connected = isUsableConnection(snapshot.connection.status);
-  const { setMobileOpen } = useSidebar();
+  const { collapsible, isMobile, isOpen, setMobileOpen } = useSidebar();
   const switchConfig = () => {
     setMobileOpen(false);
     onSwitchConfig();
@@ -1247,6 +1238,61 @@ export function NavigationContent({
     setMobileOpen(false);
     onViewChange(nextView);
   };
+  const groups = [
+    { name: shell.overviewNavigation, heading: undefined, items: [overviewNavItem] },
+    { name: shell.operationalNavigation, heading: shell.operational, items: infrastructureNavItems },
+    { name: shell.interactNavigation, heading: shell.interact, items: interactNavItems },
+    { name: shell.dataNavigation, heading: shell.data, items: dataNavItems },
+  ];
+  const counts: Partial<Record<ViewId, number | undefined>> = {
+    operations: snapshot.jobs.length,
+    sessions: snapshot.domains.sessions.page.total,
+    beacons: snapshot.domains.beacons.page.total,
+    loot: lootCount,
+    credentials: credentialCount,
+  };
+  const destinations = groups.map(({ name, heading, items }) => ({
+    name,
+    heading,
+    items: items.map((item) => {
+      const count = counts[item.id];
+      return {
+        ...item,
+        label: navigation[item.id].label,
+        count: count && count > 0 ? countFormatter.format(count) : undefined,
+        isCurrent: view === item.id || (item.id === "operations" && view === "websites"),
+        isDisabled: item.id !== "overview" && !connected,
+        onAction: () => navigate(item.id),
+      };
+    }),
+  }));
+  const footer = (
+    <>
+      <SidebarZoomControls />
+      <ConnectionMenu
+        snapshot={snapshot}
+        onDisconnect={disconnectCurrentServer}
+        onExitApp={exitApp}
+        onSettings={openSettings}
+        onSwitchConfig={switchConfig}
+      />
+    </>
+  );
+
+  if (eva) {
+    return <EvaNavigation
+      title={shell.navigation}
+      subtitle={shell.operatorConsole}
+      icon={sidebarIcons[sidebarIcon]}
+      compact={collapsible === "icon" && !isMobile && !isOpen}
+      footer={footer}
+      groups={destinations}
+      settingsLabel={settingsCopy.heading}
+      settingsCurrent={view === "settings"}
+      onSettings={openSettings}
+    />;
+  }
+
   return (
     <>
       <Heading className="sr-only" slot="title">{shell.navigation}</Heading>
@@ -1260,70 +1306,16 @@ export function NavigationContent({
         </div>
       </Sidebar.Header>
       <Sidebar.Content>
-        <Sidebar.Group className="mt-3">
-          <Sidebar.Menu aria-label={shell.overviewNavigation} showGuideLines={false}>
-            <SidebarNavigationItem item={overviewNavItem} isCurrent={view === "overview"}
-              isDisabled={false} onAction={() => navigate("overview")} />
-          </Sidebar.Menu>
-        </Sidebar.Group>
-        <Sidebar.Group>
-          <Sidebar.GroupLabel>{shell.operational}</Sidebar.GroupLabel>
-          <Sidebar.Menu aria-label={shell.operationalNavigation} showGuideLines={false}>
-            {infrastructureNavItems.map((item) => (
-              <SidebarNavigationItem
-                key={item.id}
-                count={item.id === "operations" ? snapshot.jobs.length : undefined}
-                item={item}
-                isCurrent={view === item.id || (item.id === "operations" && view === "websites")}
-                isDisabled={!connected}
-                onAction={() => navigate(item.id)}
-              />
-            ))}
-          </Sidebar.Menu>
-        </Sidebar.Group>
-        <Sidebar.Group>
-          <Sidebar.GroupLabel>{shell.interact}</Sidebar.GroupLabel>
-          <Sidebar.Menu aria-label={shell.interactNavigation} showGuideLines={false}>
-            {interactNavItems.map((item) => (
-              <SidebarNavigationItem
-                key={item.id}
-                count={item.id === "sessions"
-                  ? snapshot.domains.sessions.page.total
-                  : snapshot.domains.beacons.page.total}
-                item={item}
-                isCurrent={view === item.id}
-                isDisabled={!connected}
-                onAction={() => navigate(item.id)}
-              />
-            ))}
-          </Sidebar.Menu>
-        </Sidebar.Group>
-        <Sidebar.Group>
-          <Sidebar.GroupLabel>{shell.data}</Sidebar.GroupLabel>
-          <Sidebar.Menu aria-label={shell.dataNavigation} showGuideLines={false}>
-            {dataNavItems.map((item) => (
-              <SidebarNavigationItem
-                key={item.id}
-                count={item.id === "loot" ? lootCount : credentialCount}
-                item={item}
-                isCurrent={view === item.id}
-                isDisabled={!connected}
-                onAction={() => navigate(item.id)}
-              />
-            ))}
-          </Sidebar.Menu>
-        </Sidebar.Group>
+        {destinations.map(({ name, heading, items }) => (
+          <Sidebar.Group key={name} {...(!heading ? { className: "mt-3" } : {})}>
+            {heading && <Sidebar.GroupLabel>{heading}</Sidebar.GroupLabel>}
+            <Sidebar.Menu aria-label={name} showGuideLines={false}>
+              {items.map((destination) => <SidebarNavigationItem key={destination.id} {...destination} />)}
+            </Sidebar.Menu>
+          </Sidebar.Group>
+        ))}
       </Sidebar.Content>
-      <Sidebar.Footer>
-        <SidebarZoomControls />
-        <ConnectionMenu
-          snapshot={snapshot}
-          onDisconnect={disconnectCurrentServer}
-          onExitApp={exitApp}
-          onSettings={openSettings}
-          onSwitchConfig={switchConfig}
-        />
-      </Sidebar.Footer>
+      <Sidebar.Footer>{footer}</Sidebar.Footer>
     </>
   );
 }

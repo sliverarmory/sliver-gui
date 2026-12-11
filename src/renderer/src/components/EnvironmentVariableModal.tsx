@@ -9,7 +9,7 @@ import {
   TextArea,
   TextField,
   toast,
-} from "@heroui/react";
+} from "../eva/controls";
 
 import type { SliverSnapshot } from "../../../shared/contracts";
 import type { SessionEnvironmentEntry } from "../../../shared/session-contracts";

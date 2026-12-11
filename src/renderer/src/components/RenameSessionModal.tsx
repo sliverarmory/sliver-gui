@@ -8,7 +8,7 @@ import {
   Modal,
   TextField,
   toast,
-} from "@heroui/react";
+} from "../eva/controls";
 import type { SliverSnapshot } from "../../../shared/contracts";
 import {
   OPERATION_INPUT_LIMITS,

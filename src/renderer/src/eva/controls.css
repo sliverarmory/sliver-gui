@@ -1,0 +1,97 @@
+/* Fit the registry components to the compact Electron workspace. */
+.eu-shell .eu-btn[data-size="sm"] {
+  min-block-size: 1.75rem;
+  padding: 0.28rem 0.5rem;
+  font-size: 0.73rem;
+}
+
+.eu-shell .eu-btn[data-size="lg"] {
+  min-block-size: 2.75rem;
+}
+
+.eu-shell .eu-btn[data-icon-only] {
+  aspect-ratio: 1;
+  padding: 0.35rem;
+  justify-content: center;
+}
+
+.eu-shell .eu-btn[data-full-width] {
+  inline-size: 100%;
+}
+
+.eu-shell .eu-btn:is([data-appearance="ghost"], [data-appearance="tertiary"]) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--eu-ink);
+}
+
+.eu-shell .eu-btn:is([data-appearance="ghost"], [data-appearance="tertiary"]):hover {
+  background: var(--eu-surface);
+  border-color: var(--eu-border);
+}
+
+.eu-shell :is(.eu-btn, .eu-input, .eu-textarea):focus-visible {
+  outline: 2px solid var(--eu-accent);
+  outline-offset: 2px;
+}
+
+.eu-shell .eu-btn:is(:disabled, [data-pending]) {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.eu-shell :is(.eu-input, .eu-textarea)[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.eu-shell .eu-badge {
+  gap: 0.3em;
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
+
+.eu-shell .eu-badge[data-size="sm"] {
+  padding: 0.12rem 0.32rem;
+}
+
+.eu-shell .eva-card {
+  min-height: 0;
+  justify-content: flex-start;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--eu-border);
+  border-inline-start: 3px solid var(--eu-accent);
+  background: var(--eu-surface);
+  color: var(--eu-ink);
+}
+
+.eu-shell .eva-card [data-slot="card-title"],
+.eu-shell .eva-empty-state [data-slot="empty-state-title"] {
+  color: var(--eu-ink);
+  font-family: var(--eva-telop), sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+}
+
+.eu-shell .eva-card [data-slot="card-description"],
+.eu-shell .eva-empty-state [data-slot="empty-state-description"] {
+  color: var(--eu-muted);
+}
+
+.eu-shell .eva-empty-state {
+  align-items: center;
+  justify-content: center;
+  row-gap: 1rem;
+  max-inline-size: 100%;
+  padding: 1.5rem;
+  border: 1px dashed var(--eu-border);
+  background: var(--eu-surface);
+  color: var(--eu-ink);
+  text-align: center;
+}
+
+.eu-shell .eva-empty-state [data-slot="empty-state-media"] {
+  border: 1px solid var(--eu-border);
+  border-radius: 0;
+  color: var(--eu-accent);
+}

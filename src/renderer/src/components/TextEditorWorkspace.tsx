@@ -9,7 +9,7 @@ import {
   faTrashCan,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { Button, Tooltip, toast } from "@heroui/react";
+import { Button, Tooltip, toast } from "../eva/controls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../../shared/application-settings-contracts";

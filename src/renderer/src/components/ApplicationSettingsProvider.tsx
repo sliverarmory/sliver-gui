@@ -18,6 +18,7 @@ import {
   parseApplicationSettingsState,
   parseApplicationSettingsValues,
   resolveApplicationLanguage,
+  type ApplicationInterfaceStyle,
   type ApplicationSettingsState,
   type ApplicationSettingsUpdateInput,
   type ApplicationSettingsValues,
@@ -26,6 +27,7 @@ import {
 } from "../../../shared/application-settings-contracts";
 import type { OperationResult } from "../../../shared/contracts";
 import { keyboardShortcutsEqual } from "../../../shared/keyboard-shortcuts";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { messagesForLanguage } from "../i18n/messages";
 import {
@@ -207,6 +209,8 @@ export function ApplicationSettingsProvider({
     applyDocumentSettings(resolvedTheme, settings.reduceMotion);
   }, [resolvedTheme, settings.reduceMotion]);
 
+  useDocumentInterfaceStyle(settings.interfaceStyle);
+
   const updateSettings = useCallback((updater: ApplicationSettingsUpdater): Promise<boolean> => {
     const updateApplicationSettings = settingsApi.updateApplicationSettings;
     if (!updateApplicationSettings) return Promise.resolve(false);
@@ -268,9 +272,11 @@ export function ApplicationSettingsProvider({
 
   return (
     <ApplicationSettingsContext.Provider value={value}>
-      <ApplicationLocaleProvider language={resolveApplicationLanguage(settings)}>
-        {children}
-      </ApplicationLocaleProvider>
+      <InterfaceStyleContext value={settings.interfaceStyle}>
+        <ApplicationLocaleProvider language={resolveApplicationLanguage(settings)}>
+          {children}
+        </ApplicationLocaleProvider>
+      </InterfaceStyleContext>
     </ApplicationSettingsContext.Provider>
   );
 }
@@ -279,9 +285,25 @@ export function useApplicationSettings(): ApplicationSettingsContextValue | unde
   return useContext(ApplicationSettingsContext);
 }
 
+export function useDocumentInterfaceStyle(style: ApplicationInterfaceStyle | undefined): void {
+  useLayoutEffect(() => {
+    if (style !== "eva") return;
+    const { body, documentElement } = document;
+    documentElement.dataset["interfaceStyle"] = "eva";
+    body.classList.add("eu-shell");
+    body.dataset["theme"] = "amber";
+    return () => {
+      delete documentElement.dataset["interfaceStyle"];
+      body.classList.remove("eu-shell");
+      delete body.dataset["theme"];
+    };
+  }, [style]);
+}
+
 function settingsValues(state: ApplicationSettingsState): ApplicationSettingsValues {
   return Object.freeze({
     language: state.language,
+    interfaceStyle: state.interfaceStyle,
     theme: state.theme,
     appIcon: state.appIcon,
     reduceMotion: state.reduceMotion,
@@ -297,6 +319,7 @@ function settingsValues(state: ApplicationSettingsState): ApplicationSettingsVal
 
 function sameSettings(left: ApplicationSettingsValues, right: ApplicationSettingsValues): boolean {
   return left.language === right.language &&
+    left.interfaceStyle === right.interfaceStyle &&
     left.theme === right.theme &&
     left.appIcon === right.appIcon &&
     left.reduceMotion === right.reduceMotion &&

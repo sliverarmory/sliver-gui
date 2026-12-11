@@ -74,6 +74,26 @@ https://github.com/JetBrains/JetBrainsMono,
 https://github.com/microsoft/cascadia-code, and
 https://github.com/adobe-fonts/source-code-pro.
 
+Evangelion UI is published by Soham Waychal under the MIT License. The
+renderer vendors the Original theme's tokens and primitive styles from the
+[Evangelion UI registry](https://www.ff.bio/r/eva-ui.json), SHA-256
+`76d8a9fc2e0e20085c2851681ee824acdc3b64ad0ff37df6dc4c0ee41173eb8c`.
+The local adaptation scopes those styles to the selected interface, uses
+the document body as the shell, and bundles fonts for offline rendering.
+The license is reproduced in `LICENSES/Evangelion-UI-MIT.txt`.
+
+The Eva interface embeds unmodified Latin WOFF2 files from Fontsource
+5.3.1 under the SIL Open Font License, version 1.1. The license text is
+included in `LICENSES/OFL-1.1.txt`.
+
+- Barlow Condensed Medium and Bold. Copyright 2017 The Barlow Project Authors.
+  [Fontsource package](https://www.npmjs.com/package/@fontsource/barlow-condensed/v/5.3.1)
+- League Gothic Regular. Copyright 2010 The League Gothic Project Authors.
+  [Fontsource package](https://www.npmjs.com/package/@fontsource/league-gothic/v/5.3.1)
+- Share Tech Mono Regular. Copyright (c) 2012, Carrois Type Design, Ralph du
+  Carrois (www.carrois.com post@carrois.com), with Reserved Font Name 'Share'.
+  [Fontsource package](https://www.npmjs.com/package/@fontsource/share-tech-mono/v/5.3.1)
+
 The application uses the open-source `@heroui/react` and `@heroui/styles`
 packages. Both 3.2.9 package manifests and bundled licenses specify Apache-2.0.
 Sliver GUI includes the license text in `LICENSES/Apache-2.0.txt` and the

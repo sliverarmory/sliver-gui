@@ -1,6 +1,6 @@
 import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { AlertDialog, Button } from "@heroui/react";
+import { AlertDialog, Button } from "../eva/controls";
 
 import type { TextEditorRemoteOverwriteRequest } from "../../../shared/text-editor-contracts";
 import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";

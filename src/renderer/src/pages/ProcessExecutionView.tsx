@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Chip, ScrollShadow, Switch, Tooltip, toast } from "@heroui/react";
+import { Button, Chip, ScrollShadow, Switch, Tooltip, toast } from "../eva/controls";
 import { Segment } from "@heroui-pro/react";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";

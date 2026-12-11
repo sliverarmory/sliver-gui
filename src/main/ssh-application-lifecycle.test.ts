@@ -35,10 +35,11 @@ const harness = vi.hoisted(() => ({
   },
   settingsStore: {
     getState: vi.fn((): ApplicationSettingsState => ({
-      v: 12,
+      v: 13,
       revision: 0,
       language: "system",
       systemLanguage: "en",
+      interfaceStyle: "classic",
       theme: "dark",
       appIcon: "auto",
       reduceMotion: false,

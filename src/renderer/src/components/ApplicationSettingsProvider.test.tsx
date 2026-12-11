@@ -79,6 +79,32 @@ describe("ApplicationSettingsProvider", () => {
     expect(document.documentElement).toHaveClass("light");
   });
 
+  it("applies the persisted interface across the document and follows changes from another window", async () => {
+    let publish!: (state: ApplicationSettingsState) => void;
+    const initial = applicationSettings({ revision: 2, theme: "light", interfaceStyle: "eva" });
+    const api: ApplicationSettingsAPI = {
+      getApplicationSettings: vi.fn().mockResolvedValue(initial),
+      onApplicationSettingsChanged: vi.fn((listener) => {
+        publish = listener;
+        return vi.fn();
+      }),
+    };
+    renderProvider(api);
+    await screen.findByText("ready");
+    const revision = screen.getByTestId("revision");
+    expect(document.body).toHaveClass("eu-shell");
+    expect(document.body).toHaveAttribute("data-theme", "amber");
+    expect(document.documentElement).toHaveAttribute("data-interface-style", "eva");
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+
+    act(() => publish({ ...initial, revision: 3, interfaceStyle: "classic" }));
+    expect(document.body).not.toHaveClass("eu-shell");
+    expect(document.body).not.toHaveAttribute("data-theme");
+    expect(document.documentElement).not.toHaveAttribute("data-interface-style");
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+    expect(screen.getByTestId("revision")).toBe(revision);
+  });
+
   it("applies an explicit theme and application reduced-motion override", async () => {
     installSettingsAPI({
       getApplicationSettings: vi.fn().mockResolvedValue(applicationSettings({
@@ -222,6 +248,7 @@ describe("ApplicationSettingsProvider", () => {
     expect(updateApplicationSettings).toHaveBeenCalledExactlyOnceWith({
       expectedRevision: 0,
       settings: {
+        interfaceStyle: "classic",
         language: "system",
         theme: "light",
         appIcon: "passion",
@@ -344,6 +371,7 @@ describe("ApplicationSettingsProvider", () => {
     expect(updateApplicationSettings).toHaveBeenCalledExactlyOnceWith({
       expectedRevision: 0,
       settings: {
+        interfaceStyle: "classic",
         language: "system",
         theme: "system",
         appIcon: "passion",
@@ -383,6 +411,7 @@ describe("ApplicationSettingsProvider", () => {
     expect(updateApplicationSettings).toHaveBeenCalledExactlyOnceWith({
       expectedRevision: 0,
       settings: {
+        interfaceStyle: "classic",
         language: "fr",
         theme: "system",
         appIcon: "auto",

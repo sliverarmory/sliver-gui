@@ -967,6 +967,7 @@ async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
         appIcon: current.appIcon,
         reduceMotion: current.reduceMotion,
         language: current.language,
+        interfaceStyle: current.interfaceStyle,
         disableWindowTransparency: current.disableWindowTransparency,
         reportScreenshotDirectory: current.reportScreenshotDirectory,
         commandPaletteShortcut: current.commandPaletteShortcut,

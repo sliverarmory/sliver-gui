@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Button, Tooltip } from "@heroui/react";
+import { Button, Tooltip } from "../eva/controls";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faGear } from "@fortawesome/free-solid-svg-icons";
 

@@ -14,7 +14,7 @@ import {
   Switch,
   TextArea,
   TextField,
-} from "@heroui/react";
+} from "../eva/controls";
 import { CellSwitch } from "@heroui-pro/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
