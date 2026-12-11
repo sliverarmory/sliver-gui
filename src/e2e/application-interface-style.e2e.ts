@@ -101,19 +101,29 @@ test("the interface changes across open windows and portals, preserves an editor
     const picker = restarted.getByRole("dialog", { name: "Saved configurations" });
     const cancel = picker.getByRole("button", { name: "Cancel", exact: true });
     await cancel.waitFor();
-    const visual = await cancel.evaluate((button) => {
-      const style = (globalThis as unknown as { getComputedStyle(element: unknown): {
-        getPropertyValue(name: string): string;
-        textTransform: string;
-      } }).getComputedStyle(button);
-      return {
-        evaButton: button.classList.contains("eu-btn"),
-        portaled: !button.closest("#root"),
-        accent: style.getPropertyValue("--eu-accent").trim(),
-        textTransform: style.textTransform,
-      };
-    });
-    assert.deepEqual(visual, { evaButton: true, portaled: true, accent: "#f08724", textTransform: "uppercase" });
+    for (const name of ["Cancel", "Open file"]) {
+      const visual = await picker.getByRole("button", { name, exact: true }).evaluate(async (button) => {
+        const document = button.ownerDocument;
+        const style = document.defaultView!.getComputedStyle(button);
+        const family = style.fontFamily.split(",")[0]!.trim().replace(/^["']|["']$/gu, "");
+        const faces: { status: string; weight: string }[] = await document.fonts.load(
+          `${style.fontWeight} ${style.fontSize} "${family}"`, button.textContent ?? "",
+        );
+        return {
+          monolith: button.matches('.eu-btn[data-variant="monolith"]'),
+          portaled: !button.closest("#root"),
+          accent: style.getPropertyValue("--eu-accent").trim(),
+          textTransform: style.textTransform,
+          family,
+          weight: style.fontWeight,
+          loadedFace: faces.some((face) => face.status === "loaded" && face.weight === "700"),
+        };
+      });
+      assert.deepEqual(visual, {
+        monolith: true, portaled: true, accent: "#f08724", textTransform: "uppercase",
+        family: "Eva Newsreader", weight: "700", loadedFace: true,
+      }, name);
+    }
     await restarted.screenshot({ path: join(screenshots, "saved-configurations-eva.png"), animations: "disabled" });
     await cancel.click();
     await openSettings(restarted);

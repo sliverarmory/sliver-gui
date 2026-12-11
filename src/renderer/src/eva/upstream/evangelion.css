@@ -32,6 +32,14 @@
 }
 
 @font-face {
+  font-family: "Eva Newsreader";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/newsreader-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
   font-family: "Eva Share Tech Mono";
   font-style: normal;
   font-weight: 400;
@@ -239,7 +247,7 @@
   .eu-btn[data-variant="primary"] { background: var(--eu-accent); color: var(--eu-accent-ink); box-shadow: var(--eu-glow); }
   .eu-btn[data-variant="nominal"] { border-color: var(--eu-mint); color: var(--eu-mint); }
   .eu-btn[data-variant="emergency"] { border-color: var(--eu-alert); background: var(--eu-alert); color: var(--eu-alert-lift); box-shadow: var(--eu-alert-glow); }
-  .eu-btn[data-variant="monolith"] { border-color: #f4f1ea; background: #050505; color: #f4f1ea; font-family: var(--eva-serif), Georgia, serif; }
+  .eu-btn[data-variant="monolith"] { border-color: #f4f1ea; background: #050505; color: #f4f1ea; font-family: "Eva Newsreader", Georgia, serif; }
   .eu-btn:disabled { opacity: 0.36; cursor: not-allowed; }
   .eu-btn:not(:disabled):active { transform: scale(0.97); }
 

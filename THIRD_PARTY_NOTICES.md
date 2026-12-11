@@ -106,6 +106,8 @@ included in `LICENSES/OFL-1.1.txt`.
   [Fontsource package](https://www.npmjs.com/package/@fontsource/barlow-condensed/v/5.3.1)
 - League Gothic Regular. Copyright 2010 The League Gothic Project Authors.
   [Fontsource package](https://www.npmjs.com/package/@fontsource/league-gothic/v/5.3.1)
+- Newsreader Bold. Copyright 2020 The Newsreader Project Authors.
+  [Fontsource package](https://www.npmjs.com/package/@fontsource/newsreader/v/5.3.1)
 - Share Tech Mono Regular. Copyright (c) 2012, Carrois Type Design, Ralph du
   Carrois (www.carrois.com post@carrois.com), with Reserved Font Name 'Share'.
   [Fontsource package](https://www.npmjs.com/package/@fontsource/share-tech-mono/v/5.3.1)

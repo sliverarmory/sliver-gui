@@ -57,6 +57,10 @@ export default defineConfig({
   renderer: {
     root: resolve("src/renderer"),
     plugins: [monacoCspPlugin(), ghosttyAppearancePlugin(), react(), tailwindcss()],
+    resolve: {
+      // React Flow imports the compatibility runtime's memo cache. React 19 provides it directly.
+      alias: [{ find: /^react-compiler-runtime$/, replacement: "react/compiler-runtime" }],
+    },
     // Preserve Monaco's source seams for the strict-CSP transform in dev too.
     optimizeDeps: { exclude: ["monaco-editor", "ghostty-web"] },
     worker: { format: "es" },
