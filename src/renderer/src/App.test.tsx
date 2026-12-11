@@ -2060,18 +2060,24 @@ describe("Sidebar navigation", () => {
   });
 
   it.each([
-    ["dark", "icon1a-dark.png", false],
-    ["light", "icon1a-light.png", false],
-    ["passion", "passion.png", false],
-    ["light", "icon1a-light.png", true],
-  ] as const)("shows the native %s icon (%s) in the sidebar (Eva=%s)", async (icon, fileName, eva) => {
-    renderNavigation(true, icon, eva);
+    ["dark", "icon1a-dark.png"],
+    ["light", "icon1a-light.png"],
+    ["passion", "passion.png"],
+  ] as const)("shows the native %s icon (%s) in the Classic sidebar", async (icon, fileName) => {
+    renderNavigation(true, icon);
 
     const image = document.querySelector<HTMLImageElement>(".brand-mark__image");
     expect(image).not.toBeNull();
     await waitFor(() => expect(image).toHaveAttribute("src", expect.stringContaining(fileName)));
     expect(image).toHaveAttribute("alt", "");
     expect(image).toHaveAttribute("draggable", "false");
+  });
+
+  it("shows the Eva sidebar wordmark without a brand icon", () => {
+    renderNavigation(true, "light", true);
+    const masthead = document.querySelector(".eva-masthead");
+    expect(masthead).toHaveTextContent("Sliver Desktop");
+    expect(masthead?.querySelector("img")).toBeNull();
   });
 
   it("shows labels as tooltips only while collapsed and keeps disabled items inactive", async () => {

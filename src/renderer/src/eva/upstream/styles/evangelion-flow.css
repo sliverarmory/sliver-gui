@@ -1,0 +1,102 @@
+/* Evangelion UI (MIT). Original register stack, name slab and link paint. */
+@font-face {
+  font-family: "Eva Courier Prime";
+  src: url("../fonts/courier-prime-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@scope (html[data-interface-style="eva"] > body.eu-shell) {
+  .eu-flow {
+    --eu-flow-mint: #93eeb1;
+    --eu-flow-mint-ink: #8eeab0;
+    --eu-flow-mint-line: #86e3a8;
+    --eu-flow-mint-glow: rgb(110 255 170 / 60%);
+    --eu-flow-red: #e23a2b;
+    --eu-flow-red-ink: #e0473a;
+    --eu-flow-red-glow: rgb(255 60 40 / 50%);
+    --eu-flow-face: "Eva Courier Prime", "Courier New", Courier, monospace;
+  }
+
+  .eu-flow-stack {
+    --eu-flow-pitch: 19px;
+    --eu-flow-gap: 4px;
+    --eu-flow-gutter: 12px;
+    --eu-flow-cellw: 24px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    background: #010302;
+  }
+
+  .eu-flow-body { position: relative; width: 100%; min-width: 0; }
+  .eu-flow-gutter, .eu-flow-column {
+    position: absolute;
+    top: -2px;
+    bottom: calc(var(--eu-flow-gap) - 2px);
+    border: 1.5px solid var(--eu-flow-mint-line);
+    box-shadow: 0 0 4px var(--eu-flow-mint-glow), inset 0 0 3px rgb(110 255 170 / 18%);
+    pointer-events: none;
+  }
+  .eu-flow-gutter { inset-inline-start: 0; width: var(--eu-flow-gutter); }
+  .eu-flow-column {
+    inset-inline-start: calc(var(--eu-flow-gutter) - 1.5px);
+    width: calc(var(--eu-flow-cellw) + 4.5px);
+  }
+  .eu-flow-rows { position: relative; display: flex; flex-direction: column; }
+  .eu-flow-row { position: relative; display: flex; align-items: flex-start; height: var(--eu-flow-pitch); }
+  .eu-flow-row-gutter { flex: none; width: calc(var(--eu-flow-gutter) + 1.5px); }
+  .eu-flow-cell {
+    flex: none;
+    width: var(--eu-flow-cellw);
+    height: calc(var(--eu-flow-pitch) - var(--eu-flow-gap));
+    background: var(--eu-flow-mint);
+    box-shadow: 0 0 5px var(--eu-flow-mint-glow);
+  }
+  .eu-flow-label {
+    min-width: 0;
+    margin-inline-start: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 700 12px/var(--eu-flow-pitch) var(--eu-flow-face);
+    letter-spacing: -0.03em;
+    color: var(--eu-flow-mint-ink);
+  }
+  .eu-flow-name {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    gap: 6px;
+    min-width: 0;
+    margin: 0 0 7px;
+    font: 700 17px/1.15 var(--eu-flow-face);
+    letter-spacing: -0.04em;
+    color: var(--eu-flow-mint-ink);
+    text-shadow: 0 0 3px rgb(110 255 170 / 35%);
+  }
+  .eu-flow-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
+  .eu-flow-name-icon { display: inline-flex; align-items: center; flex: none; font-size: 14px; }
+  .eu-flow-stack[data-compact="true"] .eu-flow-name { font-size: 20px; }
+  .eu-flow-stack[data-compact="true"] [data-hide-compact] { display: none; }
+  .eu-flow-stack[data-selected="true"] .eu-flow-column {
+    outline: 1px dashed var(--eu-flow-mint-line);
+    outline-offset: 3px;
+  }
+  .eu-flow .eu-flow-edge {
+    stroke: var(--eu-flow-mint-line);
+    stroke-width: 1.4;
+    stroke-linecap: square;
+    filter: drop-shadow(0 0 1.5px var(--eu-flow-mint-glow));
+  }
+  .eu-flow .eu-flow-edge[data-weight="2"] { stroke-width: 2.4; }
+  .eu-flow .eu-flow-edge[data-weight="3"] { stroke-width: 3.6; }
+}

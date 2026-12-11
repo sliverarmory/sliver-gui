@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ReactFlow, ReactFlowProvider, Background, BackgroundVariant, BaseEdge, Handle, MiniMap,
   Position, getSmoothStepPath, useNodesInitialized, useNodesStore, useReactFlow, useUpdateNodeInternals, useViewportStore,
   type Edge, type EdgeProps, type Node, type NodeProps, type OnEdgesChange, type OnNodesChange, type Viewport,
 } from "@xyflow/react";
 import { Button } from "../eva/controls";
+import { EvaFlowLink, EvaFlowStack } from "../eva/upstream/flow";
 import ELK, { type ELK as ElkEngine } from "elkjs/lib/elk-api.js";
 import type { TopologyDocument, TopologyEdge, TopologyNode } from "../../../shared/topology-contracts";
 import { createElkGraph, extractTopologyLayout, topologyLayoutInput, type LayoutNode, type TopologyLayoutInput } from "./topology-layout-input";
@@ -12,6 +13,7 @@ import { spreadLocalRedirectors } from "./spread-local-redirectors";
 import { TopologyIcon } from "./TopologyIcon";
 import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { TOPOLOGY_COPY, type TopologyCopy } from "../i18n/topology-copy";
+import "./logic-flow.css";
 
 type NodeDecorator = (node: TopologyNode, content: ReactNode) => ReactNode;
 type GraphNode = Node<{ resource: TopologyNode; decorateNode?: NodeDecorator; connectionHandles?: string[] }, "resource" | "enclosure">;
@@ -25,6 +27,7 @@ interface CachedViewport {
 interface GeometryCache { layouts: Map<string, LayoutNode[]>; viewport?: CachedViewport }
 // Window-local display state only. No infrastructure data is written to disk.
 const geometryCache = new Map<string, GeometryCache>();
+const LogicFlowContext = createContext(false);
 
 function topologyKindLabel(kind: string, copy: TopologyCopy): string {
   if (copy === TOPOLOGY_COPY.en) return kind.replace(/[-_]/gu, " ");
@@ -74,13 +77,16 @@ function cacheGeometry(scopeId: string, key: string, nodes: LayoutNode[]): Geome
 
 const ResourceNode = memo(function ResourceNode({ id, data, selected }: NodeProps<GraphNode>) {
   const node = data.resource;
+  const logicFlow = useContext(LogicFlowContext);
   const copy = useLocalizedCopy(TOPOLOGY_COPY);
   const compact = useViewportStore((state) => state.transform[2] < 0.55);
   const updateNodeInternals = useUpdateNodeInternals();
   const handlesKey = JSON.stringify(data.connectionHandles);
-  useEffect(() => { updateNodeInternals(id); }, [id, handlesKey, updateNodeInternals]);
+  useEffect(() => { updateNodeInternals(id); }, [id, handlesKey, logicFlow, updateNodeInternals]);
+  const kind = topologyKindLabel(node.kind, copy);
+  const status = node.freshness === "current" ? node.statusLabel : `${node.statusLabel} · ${topologyFreshnessLabel(node.freshness, copy)}`;
   const content = (
-    <div className="topology-node" data-testid="topology-node" data-kind={node.kind} data-selected={selected} data-status={node.status}
+    <div className={logicFlow ? "topology-logic-node" : "topology-node"} data-testid="topology-node" data-kind={node.kind} data-selected={selected} data-status={node.status}
       data-freshness={node.freshness} data-compact={compact}>
       {node.kind === "session" ? <svg className="topology-node__lightning" aria-hidden="true" focusable="false"
         viewBox="-14 -14 264 140" preserveAspectRatio="none">
@@ -90,21 +96,31 @@ const ResourceNode = memo(function ResourceNode({ id, data, selected }: NodeProp
         <path pathLength="100" d="M 108 118 L 95 121 L 85 115 L 70 120 L 59 116 L 46 122 L 37 116 L 19 118 L 6 111 L 0 110 L -6 96 L -3 86 L -10 80 L -7 70" />
       </svg> : null}
       <Handle type="target" position={Position.Left} isConnectable={false} />
-      <div className="topology-node__identity">
-        <span className="topology-node__icon"><TopologyIcon name={node.icon} /></span>
-        <div className="topology-node__text">
-          <span className="topology-node__kind">
-            {node.kind === "session" || node.kind === "beacon"
-              ? <TopologyIcon name={node.kind} className="topology-node__kind-icon" /> : null}
-            {topologyKindLabel(node.kind, copy)}
-          </span>
-          <strong title={node.label}>{node.label}</strong>
+      {logicFlow ? <EvaFlowStack
+        name={node.label}
+        icon={<TopologyIcon name={node.icon} />}
+        compact={compact}
+        selected={selected}
+        cells={[
+          { id: "kind", label: kind, hideWhenCompact: true },
+          ...(node.subtitle ? [{ id: "subtitle", label: node.subtitle, hideWhenCompact: node.kind !== "http-redirector" }] : []),
+          { id: "status", label: status },
+        ]}
+      /> : <>
+        <div className="topology-node__identity">
+          <span className="topology-node__icon"><TopologyIcon name={node.icon} /></span>
+          <div className="topology-node__text">
+            <span className="topology-node__kind">
+              {node.kind === "session" || node.kind === "beacon"
+                ? <TopologyIcon name={node.kind} className="topology-node__kind-icon" /> : null}
+              {kind}
+            </span>
+            <strong title={node.label}>{node.label}</strong>
+          </div>
         </div>
-      </div>
-      <p className="topology-node__subtitle" title={node.subtitle}>{node.subtitle || node.statusLabel}</p>
-      <div className="topology-node__status"><span className="topology-status-dot" />
-        {node.freshness === "current" ? node.statusLabel : `${node.statusLabel} · ${topologyFreshnessLabel(node.freshness, copy)}`}
-      </div>
+        <p className="topology-node__subtitle" title={node.subtitle}>{node.subtitle || node.statusLabel}</p>
+        <div className="topology-node__status"><span className="topology-status-dot" />{status}</div>
+      </>}
       <Handle type="source" position={Position.Right} isConnectable={false} />
       {data.connectionHandles?.map((id, index, handles) => <Handle key={id} id={id} type="source"
         position={Position.Right} isConnectable={false} style={{ top: `${20 + (index + 1) * 60 / (handles.length + 1)}%` }} />)}
@@ -127,6 +143,7 @@ const EnclosureNode = memo(function EnclosureNode({ data, selected }: NodeProps<
 
 const RelationshipEdge = memo(function RelationshipEdge(props: EdgeProps<GraphEdge>) {
   const edge = props.data?.relationship;
+  const logicFlow = useContext(LogicFlowContext);
   const previousActivity = useRef(edge?.activityAt);
   const [pulsing, setPulsing] = useState(false);
   useEffect(() => {
@@ -141,10 +158,14 @@ const RelationshipEdge = memo(function RelationshipEdge(props: EdgeProps<GraphEd
   }, [edge?.activityAt, edge?.freshness]);
   const [path, labelX, labelY] = getSmoothStepPath({
     sourceX: props.sourceX, sourceY: props.sourceY, targetX: props.targetX, targetY: props.targetY,
-    sourcePosition: props.sourcePosition, targetPosition: props.targetPosition, borderRadius: 18,
+    sourcePosition: props.sourcePosition, targetPosition: props.targetPosition, borderRadius: logicFlow ? 2 : 18,
   });
-  return <BaseEdge id={props.id} path={path} label={edge?.label} labelX={labelX} labelY={labelY}
-    interactionWidth={24} className={`topology-edge topology-edge--${edge?.role === "communication" ? edge.state : "association"}${pulsing ? " topology-edge--pulse" : ""}`}
+  const edgeProps = {
+    id: props.id, path, label: edge?.label, labelX, labelY, interactionWidth: 24,
+    className: `topology-edge topology-edge--${edge?.role === "communication" ? edge.state : "association"}${pulsing ? " topology-edge--pulse" : ""}`,
+  };
+  if (logicFlow) return <EvaFlowLink {...edgeProps} />;
+  return <BaseEdge {...edgeProps}
     labelShowBg labelBgPadding={[7, 4]} labelBgBorderRadius={5} />;
 });
 
@@ -153,6 +174,7 @@ const edgeTypes = { relationship: RelationshipEdge };
 
 interface TopologyGraphProps {
   document: TopologyDocument;
+  logicFlow?: boolean;
   selection: TopologySelection;
   onSelect: (selection: TopologySelection) => void;
   /** Opening details requests a fit after the available canvas has resized. */
@@ -162,10 +184,13 @@ interface TopologyGraphProps {
 }
 
 export function TopologyGraph(props: TopologyGraphProps) {
-  return <ReactFlowProvider key={props.document.scope.id}><GraphCanvas {...props} /></ReactFlowProvider>;
+  return <ReactFlowProvider key={props.document.scope.id}>
+    <LogicFlowContext value={props.logicFlow ?? false}><GraphCanvas {...props} /></LogicFlowContext>
+  </ReactFlowProvider>;
 }
 
 function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpen = false }: TopologyGraphProps) {
+  const logicFlow = useContext(LogicFlowContext);
   const copy = useLocalizedCopy(TOPOLOGY_COPY);
   const flow = useReactFlow<GraphNode, GraphEdge>();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -388,7 +413,8 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
     }
   }, [document.edges, select]);
 
-  return <div ref={canvasRef} className="topology-graph" data-testid="topology-graph" aria-label={copy.infrastructureTopology} aria-busy={busy}>
+  return <div ref={canvasRef} className={logicFlow ? "topology-graph eu-flow" : "topology-graph"}
+    data-renderer={logicFlow ? "logic-flow" : "topology"} data-testid="topology-graph" aria-label={copy.infrastructureTopology} aria-busy={busy}>
     <ReactFlow<GraphNode, GraphEdge>
       nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
       onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
@@ -415,7 +441,7 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
         "edge.a11yDescription.default": copy.edgeInstructions,
       }}
     >
-      <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
+      <Background variant={logicFlow ? BackgroundVariant.Lines : BackgroundVariant.Dots} gap={24} size={1} />
       {nodes.length > 16 ? <MiniMap pannable zoomable nodeColor="var(--color-surface-secondary)" maskColor="color-mix(in srgb, var(--color-background) 70%, transparent)" /> : null}
       <FitAfterLayout revision={fitRevision} expectedLayout={geometry} enabled={fitRevision !== cancelledFitRevision && (!userViewport || fitInspector)}
         fit={fitAvailableSpace} onFitted={rememberAutomaticViewport} />

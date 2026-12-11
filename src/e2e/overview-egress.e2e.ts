@@ -84,7 +84,7 @@ test("Overview groups passive session and beacon inventory by incoming IP with d
     const other = nodeByLabel(page, OTHER_IP);
     assert.match(await shared.innerText(), /Egress IP · 3 nodes/u);
     assert.match(await other.innerText(), /Egress IP · 1 node/u);
-    assert.equal(await page.locator(".topology-enclosure").count(), 2,
+    assert.equal(await page.locator(".react-flow__node-enclosure").getByTestId("topology-node").count(), 2,
       "each unique IP must have its own enclosure, regardless of source port or session/beacon kind");
     for (const label of [SESSIONS[0], SESSIONS[1], BEACON]) await assertContained(page, shared, label);
     await assertContained(page, other, SESSIONS[2]);
@@ -98,7 +98,10 @@ test("Overview groups passive session and beacon inventory by incoming IP with d
     assert.ok(sourcePoints.every(Boolean));
     assert.equal(new Set(sourcePoints).size, 2,
       "connections for distinct incoming IPs must leave the server at separate points");
-    const resourceBounds = await Promise.all((await page.locator(".topology-node").all()).map((node) => node.boundingBox()));
+    const resources = page.locator(".react-flow__node-resource").getByTestId("topology-node");
+    const resourceBounds = await Promise.all((await resources.all()).map((node) => node.boundingBox()));
+    assert.ok(resourceBounds.length >= SESSIONS.length + 2 && resourceBounds.every(Boolean),
+      "the layout must expose bounding boxes for the server, sessions and beacon");
     for (const edgeId of groupedEdges) {
       const label = await page.getByTestId(edgeId).locator(".react-flow__edge-text").boundingBox();
       assert.ok(label);
@@ -315,14 +318,12 @@ async function waitForGraphPaint(page: Page): Promise<void> {
 }
 
 async function changeViewport(page: Page): Promise<void> {
+  const before = await viewportTransform(page);
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-  const bounds = await page.locator(".react-flow__pane").boundingBox();
-  assert.ok(bounds);
-  await page.mouse.move(bounds.x + 24, bounds.y + 24);
-  await page.mouse.down();
-  await page.mouse.move(bounds.x + 84, bounds.y + 54, { steps: 5 });
-  await page.mouse.up();
   await waitForGraphPaint(page);
+  assert.notEqual(await viewportTransform(page), before, "Zoom in must change the viewport before testing auto-fit");
+  assert.equal(await page.getByRole("complementary", { name: "Infrastructure details", exact: true }).count(), 0,
+    "the viewport change must leave the inspector closed");
 }
 
 async function assertOutsideInspector(page: Page): Promise<void> {

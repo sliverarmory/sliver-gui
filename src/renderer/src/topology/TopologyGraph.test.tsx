@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { EdgeChangeset, NodeChangeset, type ReactFlowProps, type Viewport } from "@xyflow/react";
+import { EdgeChangeset, NodeChangeset, Position, type BaseEdgeProps, type HandleProps, type ReactFlowProps, type Viewport } from "@xyflow/react";
 import type { ElkNode } from "elkjs/lib/elk-api.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +12,7 @@ const mock = vi.hoisted(() => ({
   props: null as ReactFlowProps | null,
   initialized: true,
   geometryReady: true,
+  renderItems: false,
   viewport: { x: 0, y: 0, zoom: 1 },
   flow: {
     viewportInitialized: true,
@@ -23,6 +24,23 @@ const mock = vi.hoisted(() => ({
   },
 }));
 
+function GraphItems({ nodes, edges, nodeTypes, edgeTypes }: ReactFlowProps) {
+  return <>
+    {nodes?.map((node) => {
+      const View = nodeTypes?.[node.type!];
+      return View && <View key={node.id} {...node} type={node.type!} data={node.data} selected={node.selected ?? false}
+        zIndex={0} selectable draggable dragging={false} deletable={false} isConnectable={false}
+        positionAbsoluteX={node.position.x} positionAbsoluteY={node.position.y} />;
+    })}
+    <svg>{edges?.map((edge) => {
+      const View = edgeTypes?.[edge.type!];
+      return View && <View key={edge.id} id={edge.id} source={edge.source} target={edge.target}
+        type={edge.type!} data={edge.data ?? {}} selected={edge.selected ?? false}
+        sourceX={236} sourceY={56} targetX={340} targetY={75} sourcePosition={Position.Right} targetPosition={Position.Left} />;
+    })}</svg>
+  </>;
+}
+
 vi.mock("@xyflow/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@xyflow/react")>();
   return {
@@ -30,8 +48,20 @@ vi.mock("@xyflow/react", async (importOriginal) => {
     ReactFlowProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
     ReactFlow: (props: ReactFlowProps) => {
       mock.props = props;
-      return <div data-testid="flow">{props.nodes?.map((node) => <div key={node.id} data-testid={`node-${node.id}`} aria-label={node.ariaLabel} onClick={(event) => props.onNodeClick?.(event, node)}>{`${node.position.x},${node.position.y}`}</div>)}{props.edges?.map((edge) => <button key={edge.id} data-testid={`edge-${edge.id}`} onClick={(event) => props.onEdgeClick?.(event, edge)}>{edge.id}</button>)}{props.children}</div>;
+      return <div data-testid="flow">
+        {props.nodes?.map((node) => <div key={node.id} data-testid={`node-${node.id}`} aria-label={node.ariaLabel}
+          onClick={(event) => props.onNodeClick?.(event, node)}>{`${node.position.x},${node.position.y}`}</div>)}
+        {props.edges?.map((edge) => <button key={edge.id} data-testid={`edge-${edge.id}`}
+          onClick={(event) => props.onEdgeClick?.(event, edge)}>{edge.id}</button>)}
+        {mock.renderItems && <GraphItems {...props} />}
+        {props.children}
+      </div>;
     },
+    Handle: ({ type, id, position }: HandleProps) => <span data-handle={type} data-handle-id={id} data-position={position} />,
+    BaseEdge: ({ className, id, path, label, interactionWidth }: BaseEdgeProps) => <g>
+      <path id={id} className={className} d={path} data-interaction-width={interactionWidth} /><text>{label}</text>
+    </g>,
+    useUpdateNodeInternals: () => vi.fn(),
     Background: () => null,
     MiniMap: () => null,
     useReactFlow: () => mock.flow,
@@ -121,6 +151,7 @@ beforeEach(() => {
   mock.props = null;
   mock.initialized = true;
   mock.geometryReady = true;
+  mock.renderItems = false;
   mock.flow.viewportInitialized = true;
   mock.viewport = { x: 0, y: 0, zoom: 1 };
   vi.clearAllMocks();
@@ -138,6 +169,51 @@ afterEach(() => {
 });
 
 describe("TopologyGraph display lifecycle", () => {
+  it("switches the loaded graph to Logic Flow and back without losing ports, selection or positions", async () => {
+    mock.renderItems = true;
+    const base = fixture();
+    const groupId = "group / west";
+    const doc: TopologyDocument = {
+      ...base,
+      nodes: [
+        { ...base.nodes[0]!, label: "Regional queue", subtitle: "West", kind: "queue", statusLabel: "Available" },
+        { ...base.nodes[1]!, id: groupId, label: "Reporting group", role: "group", kind: "egress" },
+      ],
+      edges: [{ ...base.edges[0]!, kind: "egress-connection", target: groupId, label: "Reporting link" }],
+    };
+    const onSelect = vi.fn();
+    const view = (logicFlow: boolean) => <TopologyGraph logicFlow={logicFlow} document={doc}
+      selection={{ type: "edge", id: "relationship" }} onSelect={onSelect}
+      decorateNode={(node, content) => <div data-decorated={node.id}>{content}</div>} />;
+    const { rerender, container } = render(view(false));
+    await complete(FakeWorker.instances[0]!);
+    const graph = screen.getByTestId("topology-graph");
+    expect(graph).toHaveAttribute("data-renderer", "topology");
+    expect(container.querySelector(".topology-node")).toHaveTextContent("Regional queue");
+    act(() => mock.props!.onNodesChange!(new NodeChangeset([{ type: "position", id: "server", position: { x: 450, y: 90 }, dragging: false }])));
+
+    rerender(view(true));
+    expect(graph).toHaveAttribute("data-renderer", "logic-flow");
+    const resource = container.querySelector('[data-decorated="server"]')!;
+    expect(resource.querySelector(".eu-flow-name")).toHaveTextContent("Regional queue");
+    expect(resource.querySelector('[data-cell="kind"]')).toHaveTextContent("queue");
+    expect(resource.querySelector('[data-cell="subtitle"]')).toHaveTextContent("West");
+    expect(resource.querySelector('[data-cell="status"]')).toHaveTextContent("Available");
+    expect(resource.querySelector('[data-handle="source"][data-handle-id]')).toHaveAttribute("data-handle-id", encodeURIComponent(groupId));
+    expect(container.querySelector('.topology-enclosure [data-handle="target"]')).toHaveAttribute("data-position", "left");
+    expect(container.querySelector(".eu-flow-edge")).toHaveAttribute("data-interaction-width", "24");
+    expect(screen.getByText("Reporting link")).toBeInTheDocument();
+    expect(mock.props!.edges?.[0]).toMatchObject({ sourceHandle: encodeURIComponent(groupId), selected: true });
+    fireEvent.click(screen.getByTestId("edge-relationship"));
+    expect(onSelect).toHaveBeenCalledWith({ type: "edge", id: "relationship" });
+    expect(screen.getByTestId("node-server")).toHaveTextContent("450,90");
+
+    rerender(view(false));
+    expect(container.querySelector(".eu-flow-stack, .eu-flow-edge")).toBeNull();
+    expect(screen.getByTestId("node-server")).toHaveTextContent("450,90");
+    expect(FakeWorker.instances).toHaveLength(1);
+  });
+
   it("localizes graph controls for German and Brazilian Portuguese", () => {
     const doc = { ...fixture(), nodes: [], edges: [] };
     const view = render(<ApplicationLocaleProvider language="de"><TopologyGraph document={doc} selection={null} onSelect={vi.fn()} /></ApplicationLocaleProvider>);

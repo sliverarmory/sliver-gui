@@ -349,6 +349,7 @@ function sameOverviewSettings(left: ApplicationSettingsValues["overview"], right
   return sameSelection(left.kinds, right.kinds) &&
     sameSelection(left.statuses, right.statuses) &&
     left.lightning === right.lightning &&
+    left.logicFlow === right.logicFlow &&
     left.sidebarDisabled === right.sidebarDisabled &&
     left.presentation === right.presentation;
 }

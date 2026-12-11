@@ -4,7 +4,8 @@ import {
   type KeyboardShortcutOverrides,
 } from "./keyboard-shortcuts.js";
 
-export const APPLICATION_SETTINGS_VERSION = 13 as const;
+export const APPLICATION_SETTINGS_VERSION = 14 as const;
+const PRE_LOGIC_FLOW_APPLICATION_SETTINGS_VERSION = 13 as const;
 const PRE_INTERFACE_STYLE_APPLICATION_SETTINGS_VERSION = 12 as const;
 const EXPLICIT_LANGUAGE_APPLICATION_SETTINGS_VERSION = 11 as const;
 const PRE_LANGUAGE_APPLICATION_SETTINGS_VERSION = 10 as const;
@@ -66,6 +67,7 @@ export interface ApplicationOverviewSettings {
   readonly kinds: OverviewKindSelection;
   readonly statuses: OverviewStatusSelection;
   readonly lightning: boolean;
+  readonly logicFlow: boolean;
   readonly sidebarDisabled: boolean;
   readonly presentation: "graph" | "list";
 }
@@ -116,6 +118,7 @@ export const DEFAULT_APPLICATION_OVERVIEW_SETTINGS: ApplicationOverviewSettings 
   kinds: "default",
   statuses: "all",
   lightning: false,
+  logicFlow: true,
   sidebarDisabled: false,
   presentation: "graph",
 });
@@ -159,7 +162,8 @@ const TERMINAL_KEYS = [
   "smoothScrolling",
   "transparentWindows",
 ] as const;
-const OVERVIEW_KEYS = ["kinds", "statuses", "lightning", "sidebarDisabled", "presentation"] as const;
+const PRE_LOGIC_FLOW_OVERVIEW_KEYS = ["kinds", "statuses", "lightning", "sidebarDisabled", "presentation"] as const;
+const OVERVIEW_KEYS = [...PRE_LOGIC_FLOW_OVERVIEW_KEYS, "logicFlow"] as const;
 const OVERVIEW_STATUSES = new Set(["healthy", "warning", "inactive", "unknown"]);
 const RDP_KEYS = ["clipboard", "transparentClipboard"] as const;
 const PRE_LANGUAGE_SETTINGS_VALUE_KEYS = ["theme", "appIcon", "reduceMotion", "disableWindowTransparency", "reportScreenshotDirectory", "commandPaletteShortcut", "keyboardShortcuts", "terminal", "overview", "rdp"] as const;
@@ -288,6 +292,7 @@ export function parseApplicationOverviewSettings(value: unknown): ApplicationOve
     !isOverviewKindSelection(kinds) ||
     !isOverviewStatusSelection(statuses) ||
     typeof value["lightning"] !== "boolean" ||
+    typeof value["logicFlow"] !== "boolean" ||
     typeof value["sidebarDisabled"] !== "boolean" ||
     (value["presentation"] !== "graph" && value["presentation"] !== "list")
   ) {
@@ -297,6 +302,7 @@ export function parseApplicationOverviewSettings(value: unknown): ApplicationOve
     kinds: Array.isArray(kinds) ? Object.freeze([...kinds].sort()) : kinds,
     statuses: Array.isArray(statuses) ? Object.freeze([...statuses].sort()) : statuses,
     lightning: value["lightning"],
+    logicFlow: value["logicFlow"],
     sidebarDisabled: value["sidebarDisabled"],
     presentation: value["presentation"],
   }) as ApplicationOverviewSettings;
@@ -418,14 +424,21 @@ export function parsePersistedApplicationSettingsState(
       hasExactKeys(value["terminal"], TERMINAL_KEYS.filter((key) => key !== "transparentWindows"))) {
     value = { ...value, terminal: { ...value["terminal"], transparentWindows: true } };
   }
+  // Versions 6–13 already persisted overview preferences. Add just the new
+  // renderer choice while retaining the strict schema for those older files.
+  if (isRecord(value) && typeof value["v"] === "number" && value["v"] >= 6 && value["v"] <= PRE_LOGIC_FLOW_APPLICATION_SETTINGS_VERSION) {
+    if (!hasExactKeys(value["overview"], PRE_LOGIC_FLOW_OVERVIEW_KEYS)) throw new TypeError("Invalid persisted application settings state");
+    value = { ...value, overview: { ...value["overview"], logicFlow: DEFAULT_APPLICATION_OVERVIEW_SETTINGS.logicFlow } };
+  }
   if (hasExactKeys(value, PRE_WINDOW_TRANSPARENCY_SETTINGS_STATE_KEYS) && (value["v"] === 6 || value["v"] === 7)) {
     return migrate({
       ...value, disableWindowTransparency: false, rdp: DEFAULT_APPLICATION_RDP_SETTINGS,
     });
   }
   try {
-    if (hasExactKeys(value, PERSISTED_SETTINGS_KEYS) && value["v"] === APPLICATION_SETTINGS_VERSION) {
-      return parseApplicationSettingsState({ ...value, systemLanguage });
+    if (hasExactKeys(value, PERSISTED_SETTINGS_KEYS) &&
+        (value["v"] === APPLICATION_SETTINGS_VERSION || value["v"] === PRE_LOGIC_FLOW_APPLICATION_SETTINGS_VERSION)) {
+      return parseApplicationSettingsState({ ...value, v: APPLICATION_SETTINGS_VERSION, systemLanguage });
     }
     if (hasExactKeys(value, PRE_INTERFACE_STYLE_PERSISTED_KEYS) &&
         (value["v"] === PRE_INTERFACE_STYLE_APPLICATION_SETTINGS_VERSION ||

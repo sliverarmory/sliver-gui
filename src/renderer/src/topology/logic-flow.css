@@ -1,0 +1,42 @@
+@scope (body.eu-shell .topology-graph[data-renderer="logic-flow"]) {
+  :scope {
+    --xy-background-pattern-color: color-mix(in srgb, var(--eu-flow-mint-line) 9%, transparent);
+    background-color: #010302;
+  }
+  .topology-logic-node {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    cursor: var(--cursor-interactive, pointer);
+  }
+  .topology-logic-node[data-freshness="stale"] .eu-flow-name { outline: 1px dashed var(--eu-flow-mint-line); }
+  .topology-logic-node[data-status="warning"][data-freshness="current"] [data-cell="status"] .eu-flow-label { color: var(--eu-accent); }
+  .topology-logic-node[data-kind="beacon"][data-status="warning"][data-freshness="current"] {
+    .eu-flow-cell {
+      background: var(--eu-flow-red);
+      box-shadow: 0 0 6px var(--eu-flow-red-glow);
+    }
+    [data-cell="status"] .eu-flow-label { color: var(--eu-flow-red-ink); }
+  }
+
+  :scope .topology-enclosure {
+    border: 1px dashed color-mix(in srgb, var(--eu-flow-mint-line) 58%, transparent);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--eu-flow-mint-line) 4%, transparent);
+  }
+  :scope .topology-enclosure__heading {
+    display: inline-flex;
+    max-width: calc(100% - 32px);
+    margin: 14px 16px;
+    padding: 6px 10px;
+    gap: 8px;
+    border-inline-start: 3px solid var(--eu-flow-mint-line);
+    background: #010302;
+  }
+  :scope .topology-enclosure__icon { color: var(--eu-flow-mint); background: transparent; }
+  :scope .topology-enclosure__heading strong { font: 700 14px/1.2 var(--eu-flow-face); color: var(--eu-flow-mint); }
+  :scope .topology-enclosure__heading p { color: var(--eu-ink); }
+  :scope .react-flow__handle { background: var(--eu-flow-mint-line); }
+  :scope .react-flow__edge-textbg { fill: #010302; }
+  :scope .react-flow__edge-text { fill: var(--eu-flow-mint-ink); font-family: var(--eu-flow-face); }
+}

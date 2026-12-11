@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 
@@ -96,19 +96,16 @@ for (const hosting of ["unmanaged", "aws", "azure"] as const) {
       await sessionNode.waitFor();
       await beaconNode.waitFor();
       if (hosting !== "unmanaged") {
-        const cloud = page.locator(`.topology-enclosure[data-provider="${hosting}"]`);
+        const cloud = page.locator(`[data-testid="topology-node"][data-kind="cloud"][data-provider="${hosting}"]`);
         await cloud.waitFor();
         assert.match(await cloud.innerText(), hosting === "aws" ? /AWS.*us-west-2/u : /Azure.*Resource group/u);
       }
       if (hosting === "aws") {
-        const redirector = page.getByTestId("topology-node").filter({
-          has: page.locator(".topology-node__kind", { hasText: "http redirector" }),
-        });
+        const redirector = page.locator('[data-testid="topology-node"][data-kind="http-redirector"]');
         await redirector.waitFor();
-        assert.equal(await page.locator(".topology-node__kind")
-          .filter({ hasText: /^(?:public endpoint|local listener)$/u }).count(), 0);
+        assert.equal(await page.locator('[data-testid="topology-node"]:is([data-kind="public-endpoint"], [data-kind="local-listener"])').count(), 0);
         assert.match(await redirector.innerText(), /Caddy/u);
-        const dnsLabel = redirector.locator(".topology-node__subtitle");
+        const dnsLabel = redirector.locator('.topology-node__subtitle, [data-cell="subtitle"] .eu-flow-label');
         assert.equal(await dnsLabel.isVisible(), true);
         assert.match(await dnsLabel.innerText(), /c2\.example\.test/u);
         await redirector.click();
@@ -205,11 +202,21 @@ for (const hosting of ["unmanaged", "aws", "azure"] as const) {
         await page.screenshot({ path: join(artifactDirectory, "overview-unmanaged-reconnecting-menu.png"), animations: "disabled" });
         await page.keyboard.press("Escape");
         await contextMenu.waitFor({ state: "hidden" });
+        // Both renderers hide session subtitles in their compact representation.
+        // Zoom at this card so each hit target stays on screen at full detail.
+        const subtitle = staleSession.locator('.topology-node__subtitle, [data-cell="subtitle"] .eu-flow-label');
+        const wasCompact = await staleSession.getAttribute("data-compact") === "true";
+        if (wasCompact) {
+          assert.equal(await subtitle.isVisible(), false);
+          await staleSession.hover();
+          await page.mouse.wheel(0, -1200);
+          await staleSession.and(page.locator('[data-compact="false"]')).waitFor();
+        }
         const hitTargets = [
           { label: "title", locator: staleSession.locator("strong") },
-          { label: "icon", locator: staleSession.locator(".topology-node__icon") },
-          { label: "status", locator: staleSession.locator(".topology-node__status") },
-          { label: "subtitle", locator: staleSession.locator(".topology-node__subtitle") },
+          { label: "icon", locator: staleSession.locator(".topology-node__icon, .eu-flow-name-icon") },
+          { label: "status", locator: staleSession.locator('.topology-node__status, [data-cell="status"] .eu-flow-label') },
+          { label: "subtitle", locator: subtitle },
           { label: "background", locator: staleSession, position: { x: 10, y: 10 } },
         ];
         for (const hit of hitTargets) {
@@ -225,6 +232,7 @@ for (const hosting of ["unmanaged", "aws", "azure"] as const) {
           await page.keyboard.press("Escape");
           await contextMenu.waitFor({ state: "hidden" });
         }
+        if (wasCompact) await page.getByRole("button", { name: "Fit view", exact: true }).click();
         await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_CONTROL__.setEventStreamStatus("connected"));
         await page.locator('[data-testid="topology-node"][data-freshness="current"]')
           .filter({ hasText: /m1-session(?:-host)?/u }).waitFor();
@@ -286,10 +294,8 @@ for (const hosting of ["unmanaged", "aws", "azure"] as const) {
       await beaconNode.waitFor();
 
       if (hosting !== "unmanaged") {
-        const cloud = page.locator(`.topology-enclosure[data-provider="${hosting}"]`);
-        const server = page.getByTestId("topology-node").filter({
-          has: page.locator(".topology-node__kind").filter({ hasText: /^server$/u }),
-        });
+        const cloud = page.locator(`[data-testid="topology-node"][data-kind="cloud"][data-provider="${hosting}"]`);
+        const server = page.locator('[data-testid="topology-node"][data-kind="server"]');
         const allNodes = await page.getByTestId("topology-node").count();
         await page.getByRole("button", { name: /Infrastructure type/u }).click();
         const types = page.getByRole("listbox", { name: "Infrastructure type", exact: true });
@@ -409,12 +415,17 @@ for (const hosting of ["unmanaged", "aws", "azure"] as const) {
   });
 }
 
-test("Overview toolbar choices survive an application restart", { timeout: 90_000 }, async (context) => {
+for (const style of ["classic", "eva"] as const) {
+  test(`Overview toolbar choices survive an application restart in ${style} mode`, { timeout: 90_000 },
+    (context) => verifyToolbarPreferences(context, style));
+}
+
+async function verifyToolbarPreferences(context: TestContext, style: "classic" | "eva"): Promise<void> {
   const repositoryRoot = resolve(import.meta.dirname, "../../..");
   const temporaryRoot = await mkdtemp(join(tmpdir(), "sliver-gui-overview-preferences-e2e-"));
   const clientRoot = join(temporaryRoot, "client");
   const expected = {
-    kinds: ["beacon"], statuses: ["inactive"], lightning: true,
+    kinds: ["beacon"], statuses: ["inactive"], lightning: true, logicFlow: style === "classic",
     sidebarDisabled: true, presentation: "list",
   } as const;
   let application: ElectronApplication | undefined;
@@ -430,6 +441,7 @@ test("Overview toolbar choices survive an application restart", { timeout: 90_00
         `--console-client-root-directory=${clientRoot}`,
       ],
       cwd: repositoryRoot, timeout: 20_000, bypassCSP: false, chromiumSandbox: true,
+      env: { ...process.env, SLIVER_GUI_E2E_INTERFACE_STYLE: style },
     } as Parameters<typeof electron.launch>[0] & { chromiumSandbox: true });
     const electronProcess = launched.process();
     context.signal.addEventListener("abort", () => electronProcess.kill("SIGKILL"), { once: true });
@@ -447,13 +459,25 @@ test("Overview toolbar choices survive an application restart", { timeout: 90_00
     application = await launch();
     let page = await application.firstWindow();
     page.setDefaultTimeout(15_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.getByRole("dialog", { name: "Saved configurations" }).getByRole("button", { name: "Connect", exact: true }).click();
     await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+    if (style === "eva") {
+      const screenshots = join(repositoryRoot, "artifacts", "eva-ui");
+      await mkdir(screenshots, { recursive: true });
+      await verifyBeaconCheckinPalette(application, page, screenshots);
+      await verifyLogicFlowToggle(page, screenshots);
+    } else {
+      await page.locator('[data-testid="topology-graph"][data-renderer="topology"]').waitFor();
+      assert.equal(await page.getByRole("button", { name: "Logic Flow", exact: true }).count(), 0);
+    }
+    await verifyBeaconCheckinPalette(application, page);
     await chooseFilter(page, "Infrastructure type", "Beacon");
     await chooseFilter(page, "Status", "Inactive");
     await page.getByText("Lightning", { exact: true }).click();
     await page.getByText("Disable sidebar", { exact: true }).click();
     await page.getByRole("button", { name: "List", exact: true }).click();
+    assert.equal(await page.getByRole("button", { name: "Logic Flow", exact: true }).count(), 0);
     await page.evaluate(waitForOverviewSettings, { overview: expected });
     const settingsPath = join(clientRoot, "gui", "application-settings.json");
     assert.deepEqual(JSON.parse(await readFile(settingsPath, "utf8")).overview, expected);
@@ -472,6 +496,12 @@ test("Overview toolbar choices survive an application restart", { timeout: 90_00
     assert.equal(await page.getByRole("switch", { name: "Disable sidebar", exact: true }).isChecked(), true);
     assert.deepEqual((await page.evaluate(async () =>
       (await (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver.getApplicationSettings()).overview)), expected);
+    await page.getByRole("button", { name: "Graph", exact: true }).click();
+    await page.locator('[data-testid="topology-graph"][data-renderer="topology"]').waitFor();
+    if (style === "eva") {
+      await page.getByRole("button", { name: "Logic Flow", pressed: false }).click();
+      await page.locator('[data-testid="topology-graph"][data-renderer="logic-flow"]').waitFor();
+    }
   } catch (error) {
     testFailure = error;
     throw error;
@@ -486,7 +516,81 @@ test("Overview toolbar choices survive an application restart", { timeout: 90_00
       else throw cleanupError;
     }
   }
-});
+}
+
+async function verifyBeaconCheckinPalette(application: ElectronApplication, page: Page, screenshots?: string): Promise<void> {
+  const graph = page.getByTestId("topology-graph");
+  const beacon = graph.locator('[data-testid="topology-node"][data-kind="beacon"][data-freshness="current"]');
+  const session = graph.locator('[data-testid="topology-node"][data-kind="session"]');
+  const dot = beacon.locator(".topology-status-dot");
+  const mintFill = "rgb(147, 238, 177)";
+  const mintGlow = "rgba(110, 255, 170, 0.6) 0px 0px 5px 0px";
+  async function expectRegisters(node: Locator, fill: string, glow: string): Promise<void> {
+    const cells = await node.locator(".eu-flow-cell").evaluateAll((elements) => elements.map((element) => {
+      const css = element.ownerDocument.defaultView!.getComputedStyle(element);
+      return [css.backgroundColor, css.boxShadow];
+    }));
+    assert.ok(cells.length >= 2, "each register stack must contain kind and status cells");
+    for (const cell of cells) assert.deepEqual(cell, [fill, glow]);
+  }
+  await beacon.and(page.locator('[data-status="healthy"]')).waitFor();
+  const healthyDot = screenshots ? undefined : await dot.evaluate((element) =>
+    element.ownerDocument.defaultView!.getComputedStyle(element).backgroundColor);
+  if (screenshots) await expectRegisters(beacon, mintFill, mintGlow);
+
+  await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_CONTROL__.setOverviewBeaconOverdue(true));
+  await beacon.and(page.locator('[data-status="warning"]')).waitFor();
+  await beacon.getByText("Overdue", { exact: true }).waitFor();
+  if (screenshots) {
+    await expectRegisters(beacon, "rgb(226, 58, 43)", "rgba(255, 60, 40, 0.5) 0px 0px 6px 0px");
+    await expectRegisters(session, mintFill, mintGlow);
+    assert.equal(await beacon.locator('[data-cell="status"] .eu-flow-label').evaluate((element) =>
+      element.ownerDocument.defaultView!.getComputedStyle(element).color), "rgb(224, 71, 58)");
+    await beacon.screenshot({ path: join(screenshots, "overview-overdue-beacon.png"), animations: "disabled" });
+  } else {
+    assert.equal(await graph.locator(".eu-flow-cell").count(), 0);
+    const warningDot = await dot.evaluate((element) => {
+      const css = element.ownerDocument.defaultView!.getComputedStyle(element);
+      return { fill: css.backgroundColor, glow: css.boxShadow };
+    });
+    assert.notEqual(warningDot.fill, healthyDot);
+    assert.equal(warningDot.glow, "none");
+  }
+
+  await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_CONTROL__.setOverviewBeaconOverdue(false));
+  await beacon.and(page.locator('[data-status="healthy"]')).waitFor();
+  if (screenshots) await expectRegisters(beacon, mintFill, mintGlow);
+  else assert.equal(await dot.evaluate((element) =>
+    element.ownerDocument.defaultView!.getComputedStyle(element).backgroundColor), healthyDot);
+}
+
+async function verifyLogicFlowToggle(page: Page, screenshots: string): Promise<void> {
+  const graph = page.getByTestId("topology-graph");
+  const toggle = page.getByRole("button", { name: "Logic Flow", exact: true });
+  const session = graph.getByTestId("topology-node").filter({ hasText: /m1-session(?:-host)?/u });
+  const inspector = page.getByRole("complementary", { name: "Infrastructure details" });
+  const nodeAndEdgeIds = () => graph.locator(".react-flow__node, .react-flow__edge")
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")).sort());
+
+  await graph.and(page.locator('[data-renderer="logic-flow"][aria-busy="false"]')).waitFor();
+  await session.locator(".eu-flow-stack").waitFor();
+  await graph.locator(".react-flow__edge-path.eu-flow-edge").first().waitFor();
+  assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+  const ids = await nodeAndEdgeIds();
+  await page.locator('[data-slot="toast"]').filter({ hasText: "Connected" }).waitFor({ state: "hidden" });
+  await page.screenshot({ path: join(screenshots, "overview-logic-flow.png"), animations: "disabled" });
+
+  await session.click();
+  await inspector.getByRole("heading", { name: /m1-session/u }).waitFor();
+  await toggle.press("Space");
+  await graph.and(page.locator('[data-renderer="topology"]')).waitFor();
+  assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+  assert.equal(await graph.locator(".eu-flow-stack, .eu-flow-edge").count(), 0);
+  assert.deepEqual(await nodeAndEdgeIds(), ids);
+  assert.equal(await session.getAttribute("data-selected"), "true");
+  await inspector.getByRole("heading", { name: /m1-session/u }).waitFor();
+  await inspector.getByRole("button", { name: "Close", exact: true }).click();
+}
 
 async function verifyServerContextMenuNavigation(
   application: ElectronApplication,
@@ -495,9 +599,7 @@ async function verifyServerContextMenuNavigation(
   artifactDirectory: string,
   rendererErrors: string[],
 ): Promise<void> {
-  const server = page.getByTestId("topology-node").filter({
-    has: page.locator(".topology-node__kind").filter({ hasText: /^server$/u }),
-  });
+  const server = page.locator('[data-testid="topology-node"][data-kind="server"]');
   const menu = page.getByRole("menu", { name: "Application context menu" });
   const powerLabel = hosting === "unmanaged" ? "Start" : "Stop";
   const labels = ["View Jobs/Listeners", "SSH", "Copy SSH Command", "Firewall", "Deploy Redirector (Local)", "Add Operator", "Rename", "Copy Public IP", powerLabel, "Reboot", "Terminate"];
@@ -734,10 +836,8 @@ async function verifyCloudAndInstanceMetadata(
   provider: "aws" | "azure",
   artifactDirectory: string,
 ): Promise<void> {
-  const cloud = page.locator(`.topology-enclosure[data-provider="${provider}"]`);
-  const server = page.locator(".topology-node").filter({
-    has: page.locator(".topology-node__kind").filter({ hasText: /^server$/u }),
-  });
+  const cloud = page.locator(`[data-testid="topology-node"][data-kind="cloud"][data-provider="${provider}"]`);
+  const server = page.locator('[data-testid="topology-node"][data-kind="server"]');
   const inspector = page.getByRole("complementary", { name: "Infrastructure details", exact: true });
   const record = provider === "aws" ? E2E_AWS_DEPLOYMENT : E2E_AZURE_DEPLOYMENT;
   const expectedCloud: Record<string, string> = provider === "aws" ? {
@@ -810,7 +910,7 @@ async function verifyCloudAndInstanceMetadata(
     serverBounds.x + serverBounds.width <= cloudBounds.x + cloudBounds.width + 1 &&
     serverBounds.y + serverBounds.height <= cloudBounds.y + cloudBounds.height + 1,
   `${provider} server must remain enclosed by its cloud scope`);
-  assert.equal(await server.locator(".topology-node__text strong").textContent(), expectedInstance["Instance name"],
+  assert.equal(await server.locator("strong").textContent(), expectedInstance["Instance name"],
     `${provider} server must display its instance name instead of its endpoint`);
   await server.click();
   await inspector.getByRole("heading", { name: expectedInstance["Instance name"]!, exact: true }).waitFor();

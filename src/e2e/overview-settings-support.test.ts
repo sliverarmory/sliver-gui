@@ -7,7 +7,7 @@ import { deferred } from "../tests/renderer-test-helpers.js";
 import { waitForOverviewSettings } from "./overview-settings-support.js";
 
 const expected = {
-  kinds: ["beacon"], statuses: ["inactive"], lightning: true,
+  kinds: ["beacon"], statuses: ["inactive"], lightning: true, logicFlow: true,
   sidebarDisabled: true, presentation: "list",
 } as const;
 const saved = { ...DEFAULT_APPLICATION_SETTINGS_STATE, overview: expected };

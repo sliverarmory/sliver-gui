@@ -1283,7 +1283,6 @@ export function NavigationContent({
     return <EvaNavigation
       title={shell.navigation}
       subtitle={shell.operatorConsole}
-      icon={sidebarIcons[sidebarIcon]}
       compact={collapsible === "icon" && !isMobile && !isOpen}
       footer={footer}
       groups={destinations}

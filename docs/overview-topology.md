@@ -151,8 +151,11 @@ every type, including offline operators, and an empty selection shows no nodes.
 Clear filters restores the default selections and clears the search. Optional
 `filterKind` metadata separates type-filter categories without changing node kinds
 or identities.
-The selected types and states, Graph/List view, Lightning switch, and Disable
-sidebar switch are saved in `gui/application-settings.json` beneath the Sliver
+In Eva UI, the Graph view opens in **Logic Flow**. Press **Logic Flow** in the
+Overview toolbar to switch between Eva’s register stacks and the original graph.
+Both renderers share the layout, viewport, and selected resource or connection.
+The selected types and states, Graph/List view, Logic Flow preference, Lightning
+switch, and Disable sidebar switch are saved in `gui/application-settings.json` beneath the Sliver
 client root (normally `~/.sliver-client`) and restored on the next application
 run. Search text, selected resources, and expanded collections remain specific
 to the current view.

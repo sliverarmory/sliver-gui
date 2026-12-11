@@ -21,10 +21,9 @@ interface EvaNavigationGroup {
 }
 
 /** Present the workspace's navigation model inside the responsive desktop rail or mobile sheet. */
-export function EvaNavigation({ title, subtitle, icon, groups, compact, footer, settingsLabel, settingsCurrent, onSettings }: {
+export function EvaNavigation({ title, subtitle, groups, compact, footer, settingsLabel, settingsCurrent, onSettings }: {
   title: string;
   subtitle: string;
-  icon: string;
   groups: readonly EvaNavigationGroup[];
   compact: boolean;
   footer: ReactNode;
@@ -34,13 +33,10 @@ export function EvaNavigation({ title, subtitle, icon, groups, compact, footer, 
 }): React.JSX.Element {
   return <>
     <Heading slot="title" className="sr-only">{title}</Heading>
-    <header className="eva-masthead" data-compact={compact}>
-      <img className="brand-mark__image" src={icon} alt="" draggable={false} />
-      <div className="eva-masthead__identity">
-        <div className="eva-masthead__name">Sliver <span>Desktop</span></div>
-        <p>{subtitle}</p>
-      </div>
-    </header>
+    {!compact && <header className="eva-masthead">
+      <div className="eva-masthead__name">Sliver <span>Desktop</span></div>
+      <p>{subtitle}</p>
+    </header>}
     <nav aria-label={title} className="eva-navigation" data-compact={compact}>
       {groups.map((group) => (
         <div key={group.name} className="eva-navigation__group">

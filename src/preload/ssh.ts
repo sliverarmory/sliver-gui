@@ -592,7 +592,7 @@ function parseApplicationSettingsState(value: unknown): ApplicationSettingsState
     ["v", "revision", "language", "systemLanguage", "interfaceStyle", "theme", "appIcon", "reduceMotion", "disableWindowTransparency", "reportScreenshotDirectory", "commandPaletteShortcut", "keyboardShortcuts", "terminal", "overview", "rdp"],
     "application settings",
   );
-  if (state["v"] !== 13 || !Number.isSafeInteger(state["revision"]) || (state["revision"] as number) < 0) {
+  if (state["v"] !== 14 || !Number.isSafeInteger(state["revision"]) || (state["revision"] as number) < 0) {
     throw new TypeError("Invalid application settings state");
   }
   if (state["language"] !== "system" && !APPLICATION_LANGUAGES.has(stringValue(state["language"]))) {
@@ -625,7 +625,7 @@ function parseApplicationSettingsState(value: unknown): ApplicationSettingsState
   }
   const overview = exactRecord(
     state["overview"],
-    ["kinds", "statuses", "lightning", "sidebarDisabled", "presentation"],
+    ["kinds", "statuses", "lightning", "sidebarDisabled", "presentation", "logicFlow"],
     "overview settings",
   );
   const kinds = overview["kinds"];
@@ -639,14 +639,14 @@ function parseApplicationSettingsState(value: unknown): ApplicationSettingsState
       statuses.every((status) => typeof status === "string" && OVERVIEW_STATUSES.has(status)) &&
       new Set(statuses).size === statuses.length);
   if (!validKinds || !validStatuses || typeof overview["lightning"] !== "boolean" ||
-    typeof overview["sidebarDisabled"] !== "boolean" ||
+    typeof overview["sidebarDisabled"] !== "boolean" || typeof overview["logicFlow"] !== "boolean" ||
     (overview["presentation"] !== "graph" && overview["presentation"] !== "list")) {
     throw new TypeError("Invalid overview settings");
   }
   const rdp = exactRecord(state["rdp"], ["clipboard", "transparentClipboard"], "RDP settings");
   if (typeof rdp["clipboard"] !== "boolean" || typeof rdp["transparentClipboard"] !== "boolean") throw new TypeError("Invalid RDP clipboard setting");
   return Object.freeze({
-    v: 13,
+    v: 14,
     revision: state["revision"] as number,
     language: state["language"] as ApplicationSettingsState["language"],
     systemLanguage: state["systemLanguage"] as ApplicationSettingsState["systemLanguage"],
@@ -670,6 +670,7 @@ function parseApplicationSettingsState(value: unknown): ApplicationSettingsState
       kinds: Array.isArray(kinds) ? Object.freeze([...kinds].sort()) : kinds,
       statuses: Array.isArray(statuses) ? Object.freeze([...statuses].sort()) : statuses,
       lightning: overview["lightning"],
+      logicFlow: overview["logicFlow"],
       sidebarDisabled: overview["sidebarDisabled"],
       presentation: overview["presentation"],
     }),

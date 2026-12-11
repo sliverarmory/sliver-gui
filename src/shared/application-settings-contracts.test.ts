@@ -45,7 +45,8 @@ const settings = {
   overview: DEFAULT_APPLICATION_OVERVIEW_SETTINGS,
   rdp: DEFAULT_APPLICATION_RDP_SETTINGS,
 };
-const { interfaceStyle: _style, ...preInterfaceStyleSettings } = settings;
+const { logicFlow: _logicFlow, ...legacyOverview } = DEFAULT_APPLICATION_OVERVIEW_SETTINGS;
+const { interfaceStyle: _style, ...preInterfaceStyleSettings } = { ...settings, overview: legacyOverview };
 const { language: _language, ...preLanguageSettings } = preInterfaceStyleSettings;
 
 describe("application settings contracts", () => {
@@ -87,9 +88,9 @@ describe("application settings contracts", () => {
     const { disableWindowTransparency: _disableTransparency, rdp: _rdp, ...previousSettings } = preLanguageSettings;
     const legacy = { ...previousSettings, v: 6, revision: 25, terminal: legacyTerminal };
     expect(parsePersistedApplicationSettingsState(legacy)).toEqual({
-      ...legacy, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, terminal: { ...legacyTerminal, transparentWindows: true }, rdp: DEFAULT_APPLICATION_RDP_SETTINGS,
+      ...legacy, overview: { ...legacy.overview, logicFlow: true }, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, disableWindowTransparency: false, terminal: { ...legacyTerminal, transparentWindows: true }, rdp: DEFAULT_APPLICATION_RDP_SETTINGS,
     });
-    expect(() => parseApplicationSettingsState({ ...legacy, v: APPLICATION_SETTINGS_VERSION })).toThrow();
+    expect(() => parseApplicationSettingsState({ ...legacy, overview: { ...legacy.overview, logicFlow: true }, v: APPLICATION_SETTINGS_VERSION })).toThrow();
     expect(() => parseApplicationTerminalSettings({ ...terminal, transparentWindows: "yes" })).toThrow();
   });
 
@@ -106,7 +107,7 @@ describe("application settings contracts", () => {
     };
 
     expect(parsePersistedApplicationSettingsState(previous)).toEqual({
-      ...previous,
+      ...previous, overview: { ...previous.overview, logicFlow: true },
       v: APPLICATION_SETTINGS_VERSION,
       interfaceStyle: "classic",
       language: "system",
@@ -128,7 +129,7 @@ describe("application settings contracts", () => {
     const previous = { ...previousSettings, v: 8, revision: 37 };
 
     expect(parsePersistedApplicationSettingsState(previous)).toEqual({
-      ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard: true, transparentClipboard: false },
+      ...previous, overview: { ...previous.overview, logicFlow: true }, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard: true, transparentClipboard: false },
     });
     expect(() => parseApplicationSettingsState(previous)).toThrow("Invalid application settings state");
     expect(() => parseApplicationSettingsValues(previousSettings)).toThrow("Invalid application settings");
@@ -139,7 +140,7 @@ describe("application settings contracts", () => {
   it.each([false, true])("migrates version-nine settings preserving clipboard=%s with transparent clipboard disabled", (clipboard) => {
     const previous = { ...preLanguageSettings, v: 9, revision: 41, rdp: { clipboard } };
     expect(parsePersistedApplicationSettingsState(previous)).toEqual({
-      ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard, transparentClipboard: false },
+      ...previous, overview: { ...previous.overview, logicFlow: true }, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", language: "system", systemLanguage: DEFAULT_APPLICATION_LANGUAGE, rdp: { clipboard, transparentClipboard: false },
     });
     expect(() => parseApplicationSettingsState(previous)).toThrow();
     expect(() => parsePersistedApplicationSettingsState({ ...previous, rdp: { clipboard, transparentClipboard: true } })).toThrow();
@@ -153,7 +154,7 @@ describe("application settings contracts", () => {
       rdp: { clipboard: false, transparentClipboard: true },
     };
     expect(parsePersistedApplicationSettingsState(previous, "ja")).toEqual({
-      ...previous,
+      ...previous, overview: { ...previous.overview, logicFlow: true },
       v: APPLICATION_SETTINGS_VERSION,
       interfaceStyle: "classic",
       language: "system",
@@ -173,7 +174,7 @@ describe("application settings contracts", () => {
   it.each(APPLICATION_LANGUAGES)("preserves the explicit $id language from version eleven", ({ id: language }) => {
     const previous = { ...preInterfaceStyleSettings, v: 11, revision: 43, language };
     const state = parsePersistedApplicationSettingsState(previous, "uk");
-    expect(state).toEqual({ ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", systemLanguage: "uk" });
+    expect(state).toEqual({ ...previous, overview: { ...previous.overview, logicFlow: true }, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", systemLanguage: "uk" });
     expect(resolveApplicationLanguage(state)).toBe(language);
     expect(() => parsePersistedApplicationSettingsState({ ...previous, language: "system" })).toThrow();
   });
@@ -181,9 +182,19 @@ describe("application settings contracts", () => {
   it.each(["fr", "system"])("migrates version twelve with its %s language and the classic interface", (language) => {
     const previous = { ...preInterfaceStyleSettings, language, v: 12, revision: 44 };
     expect(parsePersistedApplicationSettingsState(previous, "de")).toEqual({
-      ...previous, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", systemLanguage: "de",
+      ...previous, overview: { ...previous.overview, logicFlow: true }, v: APPLICATION_SETTINGS_VERSION, interfaceStyle: "classic", systemLanguage: "de",
     });
     expect(() => parsePersistedApplicationSettingsState({ ...previous, interfaceStyle: "eva" })).toThrow();
+  });
+
+  it("defaults version-thirteen profiles to Logic Flow while preserving their chosen interface and filters", () => {
+    const previous = { ...settings, interfaceStyle: "eva", overview: { ...legacyOverview, kinds: ["server"] }, v: 13, revision: 8 };
+    expect(parsePersistedApplicationSettingsState(previous, "uk")).toEqual({
+      ...previous, v: APPLICATION_SETTINGS_VERSION, systemLanguage: "uk", overview: { ...previous.overview, logicFlow: true },
+    });
+    expect(() => parsePersistedApplicationSettingsState({
+      ...previous, overview: { ...previous.overview, extra: true },
+    })).toThrow("Invalid persisted");
   });
 
   it("accepts Eva and rejects unknown interface styles", () => {
@@ -322,10 +333,10 @@ describe("application settings contracts", () => {
   it("preserves selected future types and empty selections in overview settings", () => {
     const parsed = parseApplicationOverviewSettings({
       kinds: ["future-kind", "operator"], statuses: [], lightning: true,
-      sidebarDisabled: true, presentation: "list",
+      sidebarDisabled: true, logicFlow: false, presentation: "list",
     });
     expect(parsed).toEqual({ kinds: ["future-kind", "operator"], statuses: [], lightning: true,
-      sidebarDisabled: true, presentation: "list" });
+      sidebarDisabled: true, logicFlow: false, presentation: "list" });
     expect(Object.isFrozen(parsed.kinds)).toBe(true);
     expect(Object.isFrozen(parsed.statuses)).toBe(true);
     expect(Object.isFrozen(parsed)).toBe(true);
@@ -336,6 +347,7 @@ describe("application settings contracts", () => {
       { ...parsed, statuses: ["broken"] },
       { ...parsed, statuses: ["healthy", "healthy"] },
       { ...parsed, lightning: "yes" },
+      { ...parsed, logicFlow: "no" },
       { ...parsed, presentation: "table" },
       { ...parsed, extra: true },
     ]) expect(() => parseApplicationOverviewSettings(invalid)).toThrow("Invalid overview settings");

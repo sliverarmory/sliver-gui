@@ -18,11 +18,11 @@ import { OverviewDocument, OverviewPage } from "./OverviewPage";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 
 vi.mock("../topology/TopologyGraph", () => ({
-  TopologyGraph: ({ document, selection, inspectorOpen, onSelect, decorateNode }: {
-    document: TopologyDocument; onSelect: (selection: { type: "node" | "edge"; id: string }) => void;
+  TopologyGraph: ({ document, selection, inspectorOpen, logicFlow, onSelect, decorateNode }: {
+    logicFlow: boolean; document: TopologyDocument; onSelect: (selection: { type: "node" | "edge"; id: string }) => void;
     selection: { type: "node" | "edge"; id: string } | null; inspectorOpen: boolean;
     decorateNode?: (node: TopologyNode, content: ReactNode) => ReactNode;
-  }) => <div aria-label="Test graph" data-scope={document.scope.id} data-inspector-open={inspectorOpen}
+  }) => <div aria-label="Test graph" data-scope={document.scope.id} data-inspector-open={inspectorOpen} data-logic-flow={logicFlow}
     data-selection={selection ? `${selection.type}:${selection.id}` : ""}>
     {document.nodes.map((node) => {
       const content = <button onClick={() => onSelect({ type: "node", id: node.id })}>{node.label}</button>;
@@ -35,12 +35,15 @@ vi.mock("../topology/TopologyGraph", () => ({
 afterEach(cleanup);
 
 it.each([
-  ["de", "Übersicht", "Infrastruktur suchen"],
-  ["pt-BR", "Visão geral", "Pesquisar infraestrutura"],
-] as const)("localizes the overview controls in %s", (language, heading, search) => {
-  render(<ApplicationLocaleProvider language={language}><OverviewDocument document={topology()} /></ApplicationLocaleProvider>);
+  ["de", "Übersicht", "Infrastruktur suchen", "Logikfluss"],
+  ["pt-BR", "Visão geral", "Pesquisar infraestrutura", "Fluxo lógico"],
+] as const)("localizes the overview controls in %s", (language, heading, search, logicFlow) => {
+  const scene = <ApplicationLocaleProvider language={language}><OverviewDocument document={topology()} /></ApplicationLocaleProvider>;
+  const view = render(scene);
   expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: search })).toBeInTheDocument();
+  view.rerender(<InterfaceStyleContext value="eva">{scene}</InterfaceStyleContext>);
+  expect(screen.getByRole("button", { name: logicFlow, pressed: true })).toBeInTheDocument();
 });
 
 it("shows the localized count and connection state in both interface styles", () => {
@@ -493,9 +496,44 @@ function topology(): TopologyDocument {
 }
 
 describe("Overview document rendering", () => {
+  it("keeps the current filter, inspector and presentation when changing the Eva graph renderer", async () => {
+    const user = userEvent.setup();
+    const source = topology();
+    const scene = (style: "classic" | "eva") => (
+      <InterfaceStyleContext value={style}><OverviewDocument document={source} /></InterfaceStyleContext>
+    );
+    const view = render(scene("classic"));
+    expect(screen.queryByRole("button", { name: "Logic Flow" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Test graph")).toHaveAttribute("data-logic-flow", "false");
+    view.rerender(scene("eva"));
+    const toggle = screen.getByRole("button", { name: "Logic Flow", pressed: true });
+    const graph = screen.getByLabelText("Test graph");
+    expect(graph).toHaveAttribute("data-logic-flow", "true");
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "Regional");
+    await user.click(within(graph).getByRole("button", { name: "Regional queue" }));
+    toggle.focus();
+    await user.keyboard("[Space]");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).toHaveFocus();
+    expect(screen.getByLabelText("Test graph")).toBe(graph);
+    expect(graph).toHaveAttribute("data-logic-flow", "false");
+    expect(graph).toHaveAttribute("data-inspector-open", "true");
+    expect(graph).toHaveAttribute("data-selection", "node:future");
+    expect(search).toHaveValue("Regional");
+    expect(screen.getByRole("button", { name: "Graph", pressed: true })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "List" }));
+    expect(screen.queryByRole("button", { name: "Logic Flow" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Graph" }));
+    expect(screen.getByRole("button", { name: "Logic Flow", pressed: false })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Logic Flow" }));
+    view.rerender(scene("classic"));
+    expect(screen.getByLabelText("Test graph")).toHaveAttribute("data-logic-flow", "false");
+  });
+
   it("restores saved types, states, lightning, sidebar, and presentation after remount", async () => {
     const user = userEvent.setup();
-    let persisted: ApplicationSettingsState = DEFAULT_APPLICATION_SETTINGS_STATE;
+    let persisted: ApplicationSettingsState = { ...DEFAULT_APPLICATION_SETTINGS_STATE, interfaceStyle: "eva" };
     const api: ApplicationSettingsAPI = {
       getApplicationSettings: vi.fn(async () => persisted),
       updateApplicationSettings: vi.fn(async ({ expectedRevision, settings }) => {
@@ -521,10 +559,11 @@ describe("Overview document rendering", () => {
     await user.click(screen.getByRole("option", { name: "Needs attention" }));
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("switch", { name: "Lightning" }));
+    await user.click(screen.getByRole("button", { name: "Logic Flow", pressed: true }));
     await user.click(screen.getByRole("switch", { name: "Disable sidebar" }));
     await user.click(screen.getByRole("button", { name: "List" }));
     await waitFor(() => expect(persisted.overview).toEqual({
-      kinds: ["server"], statuses: ["warning"], lightning: true, sidebarDisabled: true, presentation: "list",
+      kinds: ["server"], statuses: ["warning"], lightning: true, logicFlow: false, sidebarDisabled: true, presentation: "list",
     }));
     first.unmount();
 
@@ -538,6 +577,7 @@ describe("Overview document rendering", () => {
     expect(screen.queryByRole("button", { name: "Regional queue" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Graph" }));
     expect(screen.getByLabelText("Test graph")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Logic Flow", pressed: false })).toBeInTheDocument();
   });
 
   it("merges a pre-load click into loaded settings and keeps the newer rapid toggle", async () => {
@@ -561,7 +601,7 @@ describe("Overview document rendering", () => {
     await act(async () => { resolveLoad(loaded); });
     await waitFor(() => expect(persisted.overview).toEqual({
       kinds: ["future-kind"], statuses: ["inactive"], lightning: true,
-      sidebarDisabled: false, presentation: "graph",
+      logicFlow: true, sidebarDisabled: false, presentation: "graph",
     }));
     await user.click(screen.getByRole("switch", { name: "Lightning" }));
     await user.click(screen.getByRole("switch", { name: "Lightning" }));

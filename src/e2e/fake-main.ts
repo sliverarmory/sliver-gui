@@ -203,6 +203,7 @@ interface FakeMainState {
 
 interface FakeMainControl {
   setEventStreamStatus(status: "connecting" | "connected" | "retrying" | "stopped"): void;
+  setOverviewBeaconOverdue(overdue: boolean): void;
   completeTask(taskId: string, emitEvent?: boolean): void;
   holdNextConsoleExit(): void;
   releaseConsoleExitHold(): void;
@@ -1167,6 +1168,12 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
       eventStreamState.next(status === "connected" || status === "connecting"
         ? { status, attempt: 0 }
         : { status, attempt: 1, error: "Injected event stream interruption" });
+    },
+    setOverviewBeaconOverdue(overdue) {
+      const beacon = beacons.find((entry) => entry.ID === "m1_beacon");
+      if (!beacon) throw new Error("Overview fixture beacon is missing");
+      beacon.NextCheckin = String(Number(epochSeconds()) + (overdue ? -60 : 3600));
+      eventSubject.next(fakeEvent("beacon-registered"));
     },
     completeTask(taskId, emitEvent = true) {
       const task = tasks.get(taskId);

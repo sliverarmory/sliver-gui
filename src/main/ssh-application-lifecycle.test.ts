@@ -35,7 +35,7 @@ const harness = vi.hoisted(() => ({
   },
   settingsStore: {
     getState: vi.fn((): ApplicationSettingsState => ({
-      v: 13,
+      v: 14,
       revision: 0,
       language: "system",
       systemLanguage: "en",
@@ -55,7 +55,7 @@ const harness = vi.hoisted(() => ({
         smoothScrolling: false,
         transparentWindows: true,
       },
-      overview: { kinds: "default", statuses: "all", lightning: false, sidebarDisabled: false, presentation: "graph" },
+      overview: { kinds: "default", statuses: "all", lightning: false, logicFlow: true, sidebarDisabled: false, presentation: "graph" },
       rdp: { clipboard: true, transparentClipboard: false },
     })),
     update: vi.fn<(input: ApplicationSettingsUpdateInput) => Promise<OperationResult<ApplicationSettingsState>>>(

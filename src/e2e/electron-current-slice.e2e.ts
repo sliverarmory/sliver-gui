@@ -1451,17 +1451,15 @@ async function verifyCollapsedSidebar(page: Page, artifactDirectory: string): Pr
   await waitForSidebarWidth(page, "--sidebar-width-collapsed");
 
   const eva = (await page.locator("html").getAttribute("data-interface-style")) === "eva";
-  const brandHeader = sidebar.locator(eva ? ".eva-masthead" : '[data-slot="sidebar-header"]');
-  const brand = brandHeader.locator(eva ? "img" : ".brand-mark");
+  const firstSection = sidebar.locator(eva ? ".eva-navigation" : '[data-slot="sidebar-header"]');
   const sessions = sidebar.getByLabel("Sessions", { exact: true });
   const sessionsContent = sessions.locator(eva ? ".eva-navigation__link" : '[data-slot="sidebar-menu-item-content"]');
   const applicationMenu = sidebar.getByRole("button", { name: /^Current server:/i });
   const applicationMenuIcon = applicationMenu.locator(".connection-summary__menu-icon");
-  const [sidebarBox, brandBox, brandHeaderBox, navigationBox, sessionsBox, sessionsContentBox, menuBox, menuIconBox] =
+  const [sidebarBox, firstSectionBox, navigationBox, sessionsBox, sessionsContentBox, menuBox, menuIconBox] =
     await Promise.all([
       sidebar.boundingBox(),
-      brand.boundingBox(),
-      brandHeader.boundingBox(),
+      firstSection.boundingBox(),
       navigation.boundingBox(),
       sessions.boundingBox(),
       sessionsContent.boundingBox(),
@@ -1470,8 +1468,7 @@ async function verifyCollapsedSidebar(page: Page, artifactDirectory: string): Pr
     ]);
 
   assert.ok(sidebarBox, "collapsed sidebar must have measurable geometry");
-  assert.ok(brandBox, "collapsed brand mark must have measurable geometry");
-  assert.ok(brandHeaderBox, "collapsed brand header must have measurable geometry");
+  assert.ok(firstSectionBox, "the first section of the collapsed sidebar must have measurable geometry");
   assert.ok(navigationBox, "window navigation must have measurable geometry");
   assert.ok(sessionsBox, "collapsed Sessions row must have measurable geometry");
   assert.ok(sessionsContentBox, "collapsed Sessions content must have measurable geometry");
@@ -1479,30 +1476,29 @@ async function verifyCollapsedSidebar(page: Page, artifactDirectory: string): Pr
   assert.ok(menuIconBox, "collapsed application menu icon must have measurable geometry");
 
   const sidebarCenter = sidebarBox.x + sidebarBox.width / 2;
+  const navigationGap = firstSectionBox.y - (navigationBox.y + navigationBox.height);
   assert.ok(
-    Math.abs(brandBox.width - brandBox.height) <= 0.5,
-    `collapsed brand mark must remain square (${brandBox.width}x${brandBox.height})`,
-  );
-  assert.ok(
-    Math.abs(brandBox.x + brandBox.width / 2 - sidebarCenter) <= 0.5,
-    "collapsed brand mark must be horizontally centered",
-  );
-  const topMargin = eva ? await brandHeader.evaluate((element) => {
-    const browser = globalThis as unknown as { getComputedStyle(target: unknown): { marginBlockStart: string } };
-    return Number.parseFloat(browser.getComputedStyle(element).marginBlockStart);
-  }) : 0;
-  const brandNavigationGap = brandHeaderBox.y - topMargin - (navigationBox.y + navigationBox.height);
-  assert.ok(
-    brandNavigationGap >= -0.5 && brandNavigationGap <= 8.5,
-    `sidebar brand block must stay immediately below the window navigation controls (${brandNavigationGap}px gap)`,
+    navigationGap >= -0.5 && navigationGap <= 8.5,
+    `the first sidebar section must sit immediately below the window navigation controls (${navigationGap}px gap)`,
   );
   if (eva) {
+    assert.equal(await sidebar.locator(".eva-masthead").count(), 0, "the compact Eva sidebar omits its masthead");
     assert.ok(sessionsContentBox.width >= 24 && sessionsContentBox.height >= 24,
       "collapsed navigation must provide a usable target");
     const glyph = await sessionsContent.locator("svg").boundingBox();
     assert.ok(glyph && Math.abs(glyph.x + glyph.width / 2 - sidebarCenter) <= 2,
       "the collapsed Eva navigation glyph must be centered");
   } else {
+    const brandBox = await firstSection.locator(".brand-mark").boundingBox();
+    assert.ok(brandBox, "collapsed brand mark must have measurable geometry");
+    assert.ok(
+      Math.abs(brandBox.width - brandBox.height) <= 0.5,
+      `collapsed brand mark must remain square (${brandBox.width}x${brandBox.height})`,
+    );
+    assert.ok(
+      Math.abs(brandBox.x + brandBox.width / 2 - sidebarCenter) <= 0.5,
+      "collapsed brand mark must be horizontally centered",
+    );
     assert.ok(
       Math.abs(sessionsContentBox.width - sessionsContentBox.height) <= 0.5,
       `collapsed nav target must be square (${sessionsContentBox.width}x${sessionsContentBox.height})`,

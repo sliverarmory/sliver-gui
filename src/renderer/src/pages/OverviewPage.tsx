@@ -329,6 +329,8 @@ export function OverviewDocument({ document: sourceDocument, onNavigate, decorat
         </Switch.Content>
       </Switch>
       <div className="overview-view-controls" role="group" aria-label={copy.presentation}>
+        {eva && presentation === "graph" && <Button size="sm" variant={overview.logicFlow ? "secondary" : "ghost"}
+          aria-pressed={overview.logicFlow} onPress={() => setOverview("logicFlow", !overview.logicFlow)}>{copy.logicFlow}</Button>}
         <Button size="sm" variant={presentation === "graph" ? "secondary" : "ghost"} aria-pressed={presentation === "graph"} onPress={() => setOverview("presentation", "graph")}>{copy.graph}</Button>
         <Button size="sm" variant={presentation === "list" ? "secondary" : "ghost"} aria-pressed={presentation === "list"} onPress={() => setOverview("presentation", "list")}>{copy.list}</Button>
       </div>
@@ -343,7 +345,7 @@ export function OverviewDocument({ document: sourceDocument, onNavigate, decorat
     <div className="overview-workspace">
       <div className="overview-workspace__view">
         {presentation === "graph"
-          ? <TopologyGraph document={projection.document} selection={selection} onSelect={setSelection} inspectorOpen={inspectorOpen}
+          ? <TopologyGraph logicFlow={eva && overview.logicFlow} document={projection.document} selection={selection} onSelect={setSelection} inspectorOpen={inspectorOpen}
               {...(decorateNode ? { decorateNode } : {})} />
           : <TopologyList document={projection.document} selection={selection} onSelect={setSelection} />}
       </div>
@@ -402,6 +404,7 @@ function useOverviewSettings(): [
     kinds: pending.kinds?.value ?? saved.kinds,
     statuses: pending.statuses?.value ?? saved.statuses,
     lightning: pending.lightning?.value ?? saved.lightning,
+    logicFlow: pending.logicFlow?.value ?? saved.logicFlow,
     sidebarDisabled: pending.sidebarDisabled?.value ?? saved.sidebarDisabled,
     presentation: pending.presentation?.value ?? saved.presentation,
   };

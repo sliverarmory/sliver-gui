@@ -119,22 +119,12 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
   }
 
   .eva-masthead {
-    display: flex;
     flex: none;
-    align-items: center;
-    gap: .7rem;
     margin: .65rem 1rem 1.4rem;
     padding-block: .65rem 1rem;
     border-bottom: 3px solid var(--eu-accent);
     -webkit-app-region: drag;
     user-select: none;
-  }
-
-  .eva-masthead img {
-    width: 2.1rem;
-    height: 2.1rem;
-    object-fit: contain;
-    flex: none;
   }
 
   .eva-masthead__name {
@@ -145,8 +135,7 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
   }
 
   .eva-masthead__name span { color: var(--eu-accent); }
-  .eva-masthead__identity { min-width: 0; }
-  .eva-masthead__identity p {
+  .eva-masthead p {
     margin-top: .35rem;
     color: var(--muted);
     font: 400 .65rem/1.2 var(--eva-mono);
@@ -242,9 +231,7 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
     text-transform: none;
   }
 
-  .eva-masthead[data-compact="true"] { justify-content: center; margin-inline: .35rem; }
   .eva-navigation[data-compact="true"] { padding-inline: .25rem; }
-  .eva-masthead[data-compact="true"] .eva-masthead__identity,
   .eva-navigation[data-compact="true"] :is(.eva-navigation__heading, .eva-navigation__label, .eva-navigation__count) { display: none; }
   .eva-navigation[data-compact="true"] .eva-navigation__link { justify-content: center; padding-inline: .1rem; }
   .sidebar[data-state="collapsed"] .eva-navigation__footer { padding-inline: .2rem; }

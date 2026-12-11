@@ -154,6 +154,7 @@ test("the interface changes across open windows and portals, preserves an editor
     const fill = await download.locator(".eu-mtr-fill").boundingBox();
     assert.ok(track && fill && Math.abs(fill.width / track.width - 0.4) < 0.02, "Eva gauge draws 40% progress");
     await chooseStyle(restarted, "classic");
+    await restarted.locator(".app-sidebar .brand-mark__image").waitFor();
     await download.locator(".progress-bar__fill").waitFor();
     assert.equal(await download.getAttribute("aria-valuenow"), "40");
     assert.equal(await restarted.getByRole("radiogroup", { name: "Color theme" }).getAttribute("data-slot"), "segment");
@@ -211,6 +212,7 @@ async function verifyEvaNavigation(application: ElectronApplication, page: Page)
   await collapse.click();
   const compact = page.locator('nav.eva-navigation[data-compact="true"]');
   await compact.waitFor();
+  assert.equal(await page.locator(".eva-masthead, .app-sidebar .brand-mark__image").count(), 0);
   const overview = compact.locator('[aria-label="Overview"]');
   await overview.focus();
   await page.keyboard.press("Enter");
@@ -219,6 +221,8 @@ async function verifyEvaNavigation(application: ElectronApplication, page: Page)
   await overview.locator('[aria-current="page"]').waitFor();
   await expand.click();
   await page.locator('nav.eva-navigation[data-compact="false"]').waitFor();
+  await page.locator(".eva-masthead__name", { hasText: "Sliver Desktop" }).waitFor();
+  assert.equal(await page.locator(".eva-masthead img").count(), 0);
   await page.locator('[data-testid="topology-graph"][aria-busy="false"]').waitFor();
   await page.locator(".overview-page__summary .eu-sync-ro-v").waitFor();
   await page.locator('.overview-page__summary .eu-sync-plate[data-tone="neutral"]').waitFor();
@@ -235,6 +239,8 @@ async function verifyEvaNavigation(application: ElectronApplication, page: Page)
   try {
     await expand.click();
     const sheet = page.getByRole("dialog").filter({ has: page.locator("nav.eva-navigation") });
+    await sheet.locator(".eva-masthead__name", { hasText: "Sliver Desktop" }).waitFor();
+    assert.equal(await sheet.locator(".eva-masthead img").count(), 0);
     await sheet.getByRole("button", { name: "Settings", exact: true }).click();
     await sheet.waitFor({ state: "hidden" });
     await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
