@@ -31,7 +31,7 @@
     "build:e2e-app": "npm run prepare:node-pty && npm run build && node ./scripts/cleanE2EOutput.mjs && tsc -p tsconfig.e2e.json",
     "build:licenses": "node ./scripts/generateThirdPartyLicenses.mjs",
     "dev": "npm run build && electron-vite preview --skipBuild",
-    "predev": "npm run prepare:node-pty && npm run build:rdp:host",
+    "predev": "node -e \"if (!process.env.ELECTRON_EXEC_PATH) require('electron/install.js')\" && npm run prepare:node-pty && npm run build:rdp:host",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "i18n:review": "node ./scripts/audit-i18n.mjs",
     "build": "npm run typecheck && electron-vite build && node ./scripts/verifyPreloadBundles.mjs",
