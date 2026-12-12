@@ -46,6 +46,21 @@
     border-block-start: 1px solid var(--eu-border-soft);
   }
 
+  .eu-dialog {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
+  /* Leave room for both actions when a saved name or translation wraps. */
+  .eu-dialog-inner { display: flex; flex-direction: column; max-height: calc(100dvh - 4rem); }
+  .eu-dialog-desc { overflow-y: auto; }
+  .eu-dialog[data-variant="default"] .eu-dialog-jp { color: var(--eu-accent); }
+  .eu-dialog-error { margin-block-end: 1rem; color: var(--danger); font: 400 .8rem/1.5 var(--eva-mono); }
+  .eu-dialog-actions { flex-wrap: wrap; }
+  .eu-dialog-actions .eu-btn { white-space: normal; line-height: 1.25; }
+  .eu-dialog-actions .eu-btn[data-variant="emergency"] { color: var(--eu-bg); }
+
   :is(.combo-box__input-group, .date-input-group, .number-field__group) {
     border: 1px solid var(--eu-border);
     border-radius: 0;

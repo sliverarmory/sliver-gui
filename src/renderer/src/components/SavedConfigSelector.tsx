@@ -17,6 +17,8 @@ import {
 } from "../eva/controls";
 import { ActionButton } from "../eva/ActionButton";
 import { EmptyState } from "../eva/empty-state";
+import { EvaAlertDialog } from "../eva/EvaAlertDialog";
+import { useEvaInterface } from "../eva/use-eva-interface";
 import {
   faCheck,
   faChevronDown,
@@ -72,6 +74,7 @@ export function SavedConfigSelector({
   onRemove,
 }: SavedConfigSelectorProps): React.JSX.Element {
   const language = useApplicationLanguage();
+  const eva = useEvaInterface();
   const t = useShellText();
   const modifiedTime = useMemo(() => new Intl.DateTimeFormat(language, {
     dateStyle: "medium",
@@ -117,6 +120,7 @@ export function SavedConfigSelector({
     () => configs.find((config) => config.id === selectedId),
     [configs, selectedId],
   );
+  const evaConfirmationOpen = eva && removalCandidate !== null;
   const isBusy = isConnecting || isSubmitting || isChoosingFile || isImporting || isRemoving;
   const isCatalogRefreshing = isLoading || isRefreshing;
 
@@ -193,8 +197,8 @@ export function SavedConfigSelector({
   return (
     <>
       <Modal.Backdrop
-      isDismissable={!isBusy}
-      isKeyboardDismissDisabled={isBusy}
+      isDismissable={!isBusy && !evaConfirmationOpen}
+      isKeyboardDismissDisabled={isBusy || evaConfirmationOpen}
       isOpen={isOpen}
       variant="blur"
       onOpenChange={(nextOpen) => {
@@ -484,59 +488,79 @@ export function SavedConfigSelector({
       </Modal.Container>
       </Modal.Backdrop>
 
-      <AlertDialog.Backdrop
-        isOpen={removalCandidate !== null}
-        onOpenChange={(open) => {
-          if (!open && !isRemoving) {
+      {eva ? (
+        <EvaAlertDialog
+          isOpen={evaConfirmationOpen}
+          isPending={isRemoving}
+          variant="emergency"
+          title={t("forgetQuestion")}
+          description={formatMessage(t("forgetDescription"), {
+            name: removalCandidate?.displayName ?? t("thisConfiguration"),
+          })}
+          error={removeError}
+          cancelLabel={t("cancel")}
+          confirmLabel={t("forgetOnly")}
+          onCancel={() => {
             setRemovalCandidate(null);
             setRemoveError(undefined);
-          }
-        }}
-      >
-        <AlertDialog.Container placement="center" size="sm">
-          <AlertDialog.Dialog className="sm:max-w-[440px]">
-            <AlertDialog.Header>
-              <AlertDialog.Icon status="danger">
-                <FontAwesomeIcon
-                  aria-hidden
-                  icon={faUnlink}
-                  className="size-4"
-                />
-              </AlertDialog.Icon>
-              <AlertDialog.Heading>
-                {t("forgetQuestion")}
-              </AlertDialog.Heading>
-            </AlertDialog.Header>
-            <AlertDialog.Body>
-              <p className="text-sm leading-relaxed text-muted">
-                {formatMessage(t("forgetDescription"), {
-                  name: removalCandidate?.displayName ?? t("thisConfiguration"),
-                })}
-              </p>
-              {removeError ? <p className="mt-3 text-sm text-danger" role="alert">{removeError}</p> : null}
-            </AlertDialog.Body>
-            <AlertDialog.Footer>
-              <ActionButton
-                isDisabled={isRemoving}
-                size="sm"
-                variant="tertiary"
-                onPress={() => setRemovalCandidate(null)}
-              >
-                {t("cancel")}
-              </ActionButton>
-              <ActionButton
-                isDisabled={isRemoving}
-                isPending={isRemoving}
-                size="sm"
-                variant="danger"
-                onPress={() => void removeConfig()}
-              >
-                {t("forgetOnly")}
-              </ActionButton>
-            </AlertDialog.Footer>
-          </AlertDialog.Dialog>
-        </AlertDialog.Container>
-      </AlertDialog.Backdrop>
+          }}
+          onConfirm={removeConfig}
+        />
+      ) : (
+        <AlertDialog.Backdrop
+          isOpen={removalCandidate !== null}
+          onOpenChange={(open) => {
+            if (!open && !isRemoving) {
+              setRemovalCandidate(null);
+              setRemoveError(undefined);
+            }
+          }}
+        >
+          <AlertDialog.Container placement="center" size="sm">
+            <AlertDialog.Dialog className="sm:max-w-[440px]">
+              <AlertDialog.Header>
+                <AlertDialog.Icon status="danger">
+                  <FontAwesomeIcon
+                    aria-hidden
+                    icon={faUnlink}
+                    className="size-4"
+                  />
+                </AlertDialog.Icon>
+                <AlertDialog.Heading>
+                  {t("forgetQuestion")}
+                </AlertDialog.Heading>
+              </AlertDialog.Header>
+              <AlertDialog.Body>
+                <p className="text-sm leading-relaxed text-muted">
+                  {formatMessage(t("forgetDescription"), {
+                    name: removalCandidate?.displayName ?? t("thisConfiguration"),
+                  })}
+                </p>
+                {removeError ? <p className="mt-3 text-sm text-danger" role="alert">{removeError}</p> : null}
+              </AlertDialog.Body>
+              <AlertDialog.Footer>
+                <ActionButton
+                  isDisabled={isRemoving}
+                  size="sm"
+                  variant="tertiary"
+                  onPress={() => setRemovalCandidate(null)}
+                >
+                  {t("cancel")}
+                </ActionButton>
+                <ActionButton
+                  isDisabled={isRemoving}
+                  isPending={isRemoving}
+                  size="sm"
+                  variant="danger"
+                  onPress={() => void removeConfig()}
+                >
+                  {t("forgetOnly")}
+                </ActionButton>
+              </AlertDialog.Footer>
+            </AlertDialog.Dialog>
+          </AlertDialog.Container>
+        </AlertDialog.Backdrop>
+      )}
     </>
   );
 }

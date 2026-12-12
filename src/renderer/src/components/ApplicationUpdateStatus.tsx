@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AlertDialog, Button, toast } from "../eva/controls";
 import { DownloadProgressBar } from "../eva/DownloadProgressBar";
+import { EvaAlertDialog } from "../eva/EvaAlertDialog";
+import { useEvaInterface } from "../eva/use-eva-interface";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowsRotate,
@@ -28,6 +30,7 @@ export function ApplicationUpdateStatus({
   showIdleControl = false,
 }: ApplicationUpdateStatusProps): React.JSX.Element | null {
   const language = useApplicationLanguage();
+  const eva = useEvaInterface();
   const t = (key: UpdateCopyKey): string => updateText(language, key);
   const languageRef = useRef(language);
   languageRef.current = language;
@@ -184,6 +187,23 @@ export function ApplicationUpdateStatus({
   }, [language]);
 
   if (state?.status !== "ready") return null;
+
+  if (eva) {
+    return (
+      <EvaAlertDialog
+        isOpen={isRestartDialogOpen}
+        isPending={isRestarting}
+        allowEscape
+        variant="default"
+        title={t("restartQuestion")}
+        description={t("restartWarning")}
+        cancelLabel={t("later")}
+        confirmLabel={t("restartAndUpdate")}
+        onCancel={() => setIsRestartDialogOpen(false)}
+        onConfirm={restartToUpdate}
+      />
+    );
+  }
 
   return (
     <AlertDialog.Backdrop

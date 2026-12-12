@@ -273,7 +273,7 @@ describe("application update status", () => {
     expect(screen.queryByText("Update check failed")).not.toBeInTheDocument();
   });
 
-  it("requires confirmation, offers Later and Escape, and restarts with zero arguments", async () => {
+  it.each(["classic", "eva"] as const)("requires confirmation and supports Later and Escape in %s", async (style) => {
     const restartToApplyApplicationUpdate = vi.fn().mockResolvedValue({ ok: true });
     installUpdateAPI({
       getApplicationUpdateState: vi.fn().mockResolvedValue({
@@ -286,9 +286,11 @@ describe("application update status", () => {
     });
     const user = userEvent.setup();
 
-    renderUpdateStatus();
+    render(<InterfaceStyleContext value={style}>{updateStatusTree(false, "en")}</InterfaceStyleContext>);
     await user.click(await screen.findByRole("button", { name: "Restart" }));
-    expect(screen.getByRole("alertdialog", { name: "Restart to apply the update?" })).toBeInTheDocument();
+    const dialog = await screen.findByRole("alertdialog", { name: "Restart to apply the update?" });
+    expect(dialog).toHaveClass(style === "eva" ? "eu-dialog" : "alert-dialog__dialog");
+    if (style === "eva") expect(dialog).toHaveAttribute("data-variant", "default");
     expect(screen.getByText(/closes every Sliver Desktop window and all managed shells/u)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Later" }));
     await waitFor(() => {

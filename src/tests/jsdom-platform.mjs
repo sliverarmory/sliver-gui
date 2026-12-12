@@ -2,6 +2,14 @@
 // each mounted target. Tests that simulate scrolling in and out of view install
 // their own observer and drive the intersection changes explicitly.
 if (globalThis.navigator?.userAgent.includes("jsdom")) {
+  // jsdom hides [popover] in its UA stylesheet but has no showPopover().
+  // Reflect the UI SDK's open state for the alert dialog in role queries.
+  if (!HTMLElement.prototype.showPopover) {
+    const style = document.createElement("style");
+    style.textContent = '[data-slot="alert-dialog-content"][popover][data-open] { display: block; }';
+    document.head.append(style);
+  }
+
   if (typeof globalThis.IntersectionObserver === "undefined") {
     globalThis.IntersectionObserver = class {
       #callback;

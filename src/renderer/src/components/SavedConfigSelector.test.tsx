@@ -1,22 +1,13 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { deferred, useRendererTestEnvironment } from "../../../tests/renderer-test-helpers";
 import { SavedConfigSelector } from "./SavedConfigSelector";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { InterfaceStyleContext } from "../eva/use-eva-interface";
 
-beforeAll(() => {
-  vi.stubGlobal("ResizeObserver", class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-});
+useRendererTestEnvironment();
 
 afterEach(() => {
   cleanup();
@@ -211,12 +202,45 @@ describe("SavedConfigSelector", () => {
     renderSelector({ onRemove });
 
     await user.click(screen.getByRole("button", { name: "Forget" }));
-    expect(await screen.findByRole("alertdialog", { name: "Forget this configuration?" })).toHaveTextContent(
-      "source file remains on disk",
-    );
+    const dialog = await screen.findByRole("alertdialog", { name: "Forget this configuration?" });
+    expect(dialog).toHaveClass("alert-dialog__dialog");
+    expect(dialog).toHaveTextContent("source file remains on disk");
     await user.click(screen.getByRole("button", { name: "Forget only" }));
 
     expect(onRemove).toHaveBeenCalledWith(CONFIGS[0]);
+  });
+
+  it("keeps the Eva forget confirmation open on error and cancels without dismissing the selector", async () => {
+    const user = userEvent.setup();
+    const result = deferred<void>();
+    const onRemove = vi.fn(() => result.promise);
+    const { props, rerender } = renderSelector({ onRemove });
+    rerender(<InterfaceStyleContext value="eva"><SavedConfigSelector {...props} /></InterfaceStyleContext>);
+
+    const trigger = screen.getByRole("button", { name: "Forget" });
+    await user.click(trigger);
+    const dialog = await screen.findByRole("alertdialog", { name: "Forget this configuration?" });
+    expect(dialog).toHaveClass("eu-dialog");
+    expect(dialog).toHaveAttribute("data-variant", "emergency");
+    expect(dialog).toHaveAccessibleDescription(/source file remains on disk/u);
+    expect(dialog.closest("[inert]")).toBeNull();
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    expect(onRemove).not.toHaveBeenCalled();
+
+    const confirm = within(dialog).getByRole("button", { name: "Forget only" });
+    await user.click(confirm);
+    expect(cancel).toBeDisabled();
+    expect(confirm).toHaveAttribute("aria-busy", "true");
+    await act(async () => result.reject(new Error("Unable to save changes")));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Unable to save changes");
+    await user.click(cancel);
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(props.onOpenChange).not.toHaveBeenCalled();
+    expect(onRemove).toHaveBeenCalledOnce();
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("forgets an imported reference while keeping its source file", async () => {

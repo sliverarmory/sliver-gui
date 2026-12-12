@@ -99,6 +99,7 @@ The digests identify the registry responses used for this version.
 | [Original Hex Field and Waveform colors](https://www.ff.bio/r/eva-ui.json) | `74ac329a9da9492aa73c2285d4dac02537c8903359c08f0a47623692d1b39e64` |
 | [Level Bars](https://www.ff.bio/r/eva-level-bars.json) | `8ed7e642d42c2fdf58964df691d85b34e350d48148d08464b988d0a2cc213280` |
 | [Toast](https://www.ff.bio/r/eva-toast.json) | `94bb98001ab003aa973189d2c0bf2c1c3a44d5c122f9a723cd2eaa437f0bf680` |
+| [Alert Dialog](https://www.ff.bio/r/eva-alert-dialog.json) | `3f36edf584e3464a01b3a841bb060493263984855181dbd89589d4052ef95a71` |
 
 The tile and plate use the original React source. Progress omits an unset optional
 formatter for strict TypeScript checking. The bundled CSS scopes the Original
@@ -112,7 +113,8 @@ Settings adapts Hex Field and Waveform to compact SVG previews using the Origina
 colors. Level Bars uses the selected palette colors and localized luminance values.
 The [Toast markup](https://www.ff.bio/ui/evangelion/components/toast) is adapted
 for the existing HeroUI queue, stacking and React Aria announcement slots.
-Progress and the [button](https://www.ff.bio/ui/evangelion/components/button),
+Progress, [Alert Dialog](https://www.ff.bio/ui/evangelion/components/alert-dialog),
+[button](https://www.ff.bio/ui/evangelion/components/button),
 [switch](https://www.ff.bio/ui/evangelion/components/switch), and
 [segmented control](https://www.ff.bio/ui/evangelion/components/segmented-control)
 use the Apache-2.0 packages `@ui-sdk/core` and `@ui-sdk/react` at the
