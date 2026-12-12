@@ -44,14 +44,13 @@ test("terminal themes, native glass toggle and Monaco config saves work under CS
     const owned = application.process();
     context.signal.addEventListener("abort", () => { owned.kill("SIGKILL"); }, { once: true });
     previousClipboard = await application.evaluate(({ clipboard }) => clipboard.readText());
-    const observe = (page: Page): void => {
-      page.setDefaultTimeout(10_000);
-      page.on("pageerror", (error) => errors.push(error.message));
-      page.on("console", (message) => { if (/Content Security Policy/iu.test(message.text())) errors.push(message.text()); });
-    };
-    application.on("window", observe);
+    const browserContext = application.context();
+    browserContext.setDefaultTimeout(10_000);
+    browserContext.on("weberror", (event) => errors.push(event.error().message));
+    browserContext.on("console", (message) => {
+      if (/Content Security Policy/iu.test(message.text())) errors.push(message.text());
+    });
     workspace = await application.firstWindow();
-    observe(workspace);
     const nativeWorkspace = await application.browserWindow(workspace);
     await nativeWorkspace.evaluate((window) => { window.show(); window.focus(); window.webContents.focus(); });
     await workspace.getByRole("dialog", { name: "Saved configurations" }).getByRole("button", { name: "Connect", exact: true }).click();
@@ -200,6 +199,12 @@ test("terminal themes, native glass toggle and Monaco config saves work under CS
     assert.equal(current.terminal.transparentWindows, false);
     assert.equal(await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_STATE__.console.spawns.length), 1,
       "Appearance updates must preserve the existing console process");
+    // UI SDK can inject its initial rules before Playwright sees the first console event.
+    for (const [name, page] of Object.entries({ workspace, terminal, editor })) {
+      const inlineStyles = await page.locator('head style[id^="ui-sdk-"]').evaluateAll((styles) =>
+        styles.map((style) => style.id));
+      assert.deepEqual(inlineStyles, [], `${name} must use constructed stylesheets for UI SDK rules`);
+    }
     assert.deepEqual(errors, []);
   } catch (error) {
     if (workspace && !workspace.isClosed()) await workspace.screenshot({ path: join(artifacts, "failure.png") }).catch(() => undefined);
