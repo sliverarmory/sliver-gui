@@ -52,11 +52,15 @@
     overscroll-behavior: contain;
     overflow-wrap: anywhere;
   }
-  /* Electron's popover top layer can size a fixed, inset backdrop to 0×0. */
-  .eu-dialog-backdrop { width: 100vw; height: 100vh; }
-  .eu-dialog-backdrop--stop {
+  :is(.eu-dialog-backdrop, .modal__backdrop, .alert-dialog__backdrop,
+      .sheet__backdrop, .command__backdrop) {
     background: rgba(22, 5, 8, .58);
     backdrop-filter: blur(4px) saturate(.65);
+  }
+  /* Electron's popover top layer can size a fixed, inset backdrop to 0×0. */
+  .eu-dialog-backdrop {
+    width: 100vw;
+    height: 100vh;
   }
   /* Leave room for both actions when a saved name or translation wraps. */
   .eu-dialog-inner { display: flex; flex-direction: column; max-height: calc(100dvh - 4rem); }

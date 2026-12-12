@@ -177,7 +177,7 @@ test("the interface changes across open windows and portals, preserves an editor
   }
 });
 
-test("Eva stop confirmations cover the Electron viewport with a backdrop", {
+test("Eva confirmations and modal forms cover the Electron viewport with a backdrop", {
   timeout: 60_000,
 }, async () => {
   const root = await mkdtemp(join(tmpdir(), "sliver-gui-eva-backdrop-"));
@@ -189,7 +189,7 @@ test("Eva stop confirmations cover the Electron viewport with a backdrop", {
   let application: ElectronApplication | undefined;
   try {
     await Promise.all([saved, managed, userData, client].map((directory) => mkdir(directory)));
-    await writeFile(configPath, JSON.stringify({
+    const config = JSON.stringify({
       operator: "m0-e2e-operator",
       lhost: "127.0.0.1",
       lport: 31337,
@@ -197,7 +197,11 @@ test("Eva stop confirmations cover the Electron viewport with a backdrop", {
       certificate: "FAKE_CERT_M0_DO_NOT_RENDER",
       private_key: "FAKE_PRIVATE_KEY_M0_DO_NOT_RENDER",
       token: "FAKE_TOKEN_M0_DO_NOT_RENDER",
-    }), { mode: 0o600 });
+    });
+    await Promise.all([
+      writeFile(configPath, config, { mode: 0o600 }),
+      writeFile(join(saved, "saved-preview.cfg"), config, { mode: 0o600 }),
+    ]);
 
     application = await electron.launch({
       args: [
@@ -217,7 +221,16 @@ test("Eva stop confirmations cover the Electron viewport with a backdrop", {
     });
     const page = await application.firstWindow();
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.getByRole("dialog", { name: "Saved configurations" }).waitFor();
+    const selector = page.getByRole("dialog", { name: "Saved configurations" });
+    await selector.waitFor();
+    await assertEvaViewportBackdrop(page, ".modal__backdrop");
+    await selector.getByRole("button", { name: "Forget", exact: true }).click();
+    const forget = page.getByRole("alertdialog", { name: "Forget this configuration?" });
+    await forget.waitFor();
+    await assertEvaViewportBackdrop(page, ".eu-dialog-backdrop");
+    await forget.getByRole("button", { name: "Cancel" }).click();
+    await page.locator(".eu-dialog-backdrop").waitFor({ state: "detached" });
+    await selector.waitFor();
     await application.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
     }, configPath);
@@ -233,27 +246,45 @@ test("Eva stop confirmations cover the Electron viewport with a backdrop", {
       await page.getByRole("button", { name: trigger, exact: true }).click();
       const confirmation = page.getByRole("alertdialog", { name: title });
       await confirmation.waitFor();
-      const backdrop = page.locator(".eu-dialog-backdrop--stop");
-      await backdrop.waitFor({ state: "visible" });
-      const rect = await backdrop.boundingBox();
-      const viewport = await page.evaluate(() => {
-        const browser = globalThis as unknown as { innerWidth: number; innerHeight: number };
-        return { width: browser.innerWidth, height: browser.innerHeight };
-      });
-      assert.ok(rect);
-      assert.deepEqual(
-        [rect.x, rect.y, rect.width, rect.height],
-        [0, 0, viewport.width, viewport.height],
-        "The backdrop must cover the Electron window",
-      );
+      await assertEvaViewportBackdrop(page, ".eu-dialog-backdrop");
       await confirmation.getByRole("button", { name: "Cancel" }).click();
-      await backdrop.waitFor({ state: "detached" });
+      await page.locator(".eu-dialog-backdrop").waitFor({ state: "detached" });
     }
+    await page.locator('.app-header button[aria-label="Open command palette"]').click();
+    await page.getByRole("dialog", { name: "Command palette", exact: true }).waitFor();
+    await assertEvaViewportBackdrop(page, ".command__backdrop");
+    await page.keyboard.press("Escape");
+    await page.locator(".command__backdrop").waitFor({ state: "detached" });
   } finally {
     if (application) await cleanupOwnedApplication(application, "Eva stop backdrop", 5_000);
     await rm(root, { recursive: true, force: true });
   }
 });
+
+async function assertEvaViewportBackdrop(page: Page, selector: string): Promise<void> {
+  const backdrop = page.locator(selector);
+  await backdrop.waitFor({ state: "visible" });
+  const rect = await backdrop.boundingBox();
+  const viewport = await page.evaluate(() => {
+    const browser = globalThis as unknown as { innerWidth: number; innerHeight: number };
+    return { width: browser.innerWidth, height: browser.innerHeight };
+  });
+  assert.ok(rect);
+  assert.deepEqual(
+    [rect.x, rect.y, rect.width, rect.height],
+    [0, 0, viewport.width, viewport.height],
+    "The backdrop must cover the Electron window",
+  );
+  const paint = await backdrop.evaluate((element) => {
+    const browser = globalThis as unknown as {
+      getComputedStyle(node: unknown): { backgroundColor: string; backdropFilter: string };
+    };
+    const style = browser.getComputedStyle(element);
+    return { background: style.backgroundColor, filter: style.backdropFilter };
+  });
+  assert.notEqual(paint.background, "rgba(0, 0, 0, 0)");
+  assert.match(paint.filter, /blur\(/u);
+}
 
 async function openSettings(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Application menu, offline" }).click();

@@ -17,7 +17,6 @@ interface EvaAlertDialogProps {
   readonly title: string;
   readonly description: string;
   readonly body?: ReactNode;
-  readonly backdropClassName?: string;
   readonly error?: string | undefined;
   readonly cancelLabel: string;
   readonly confirmLabel: string;
@@ -26,7 +25,7 @@ interface EvaAlertDialogProps {
 }
 
 export function EvaAlertDialog({
-  isOpen, isPending, variant, allowEscape = false, title, description, body, backdropClassName, error,
+  isOpen, isPending, variant, allowEscape = false, title, description, body, error,
   cancelLabel, confirmLabel, onCancel, onConfirm,
 }: EvaAlertDialogProps) {
   const emergency = variant === "emergency";
@@ -41,10 +40,7 @@ export function EvaAlertDialog({
       }}
     >
       {/* Keep both portals outside the app root made inert by a parent React Aria modal. */}
-      <AlertDialogBackdrop
-        className={backdropClassName ? `eu-dialog-backdrop ${backdropClassName}` : "eu-dialog-backdrop"}
-        data-react-aria-top-layer=""
-      />
+      <AlertDialogBackdrop className="eu-dialog-backdrop" data-react-aria-top-layer="" />
       <AlertDialogContent className="eu-dialog" data-variant={variant} data-react-aria-top-layer="">
         {emergency && <div className="eu-dialog-hazard" aria-hidden="true" />}
         <div className="eu-dialog-inner">

@@ -290,12 +290,18 @@ describe("application update status", () => {
     await user.click(await screen.findByRole("button", { name: "Restart" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Restart to apply the update?" });
     expect(dialog).toHaveClass(style === "eva" ? "eu-dialog" : "alert-dialog__dialog");
-    if (style === "eva") expect(dialog).toHaveAttribute("data-variant", "default");
+    if (style === "eva") {
+      expect(dialog).toHaveAttribute("data-variant", "default");
+      expect(document.querySelector(".eu-dialog-backdrop")).toHaveAttribute("data-open");
+    } else {
+      expect(document.querySelector(".eu-dialog-backdrop")).toBeNull();
+    }
     expect(screen.getByText(/closes every Sliver Desktop window and all managed shells/u)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Later" }));
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog", { name: "Restart to apply the update?" })).not.toBeInTheDocument();
     });
+    if (style === "eva") await waitFor(() => expect(document.querySelector(".eu-dialog-backdrop")).toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Restart" }));
     await user.keyboard("{Escape}");

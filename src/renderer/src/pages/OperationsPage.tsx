@@ -861,7 +861,6 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
           isOpen={confirmation !== null}
           isPending={isStopping}
           variant="emergency"
-          backdropClassName="eu-dialog-backdrop--stop"
           title={stopTitle}
           description={copy.sharedListenersWarning}
           body={stopReview}

@@ -204,6 +204,7 @@ describe("SavedConfigSelector", () => {
     await user.click(screen.getByRole("button", { name: "Forget" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Forget this configuration?" });
     expect(dialog).toHaveClass("alert-dialog__dialog");
+    expect(document.querySelector(".eu-dialog-backdrop")).toBeNull();
     expect(dialog).toHaveTextContent("source file remains on disk");
     await user.click(screen.getByRole("button", { name: "Forget only" }));
 
@@ -222,6 +223,7 @@ describe("SavedConfigSelector", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Forget this configuration?" });
     expect(dialog).toHaveClass("eu-dialog");
     expect(dialog).toHaveAttribute("data-variant", "emergency");
+    expect(document.querySelector(".eu-dialog-backdrop")).toHaveAttribute("data-open");
     expect(dialog).toHaveAccessibleDescription(/source file remains on disk/u);
     expect(dialog.closest("[inert]")).toBeNull();
     const cancel = within(dialog).getByRole("button", { name: "Cancel" });
@@ -238,6 +240,7 @@ describe("SavedConfigSelector", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Unable to save changes");
     await user.click(cancel);
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(document.querySelector(".eu-dialog-backdrop")).toBeNull());
     expect(props.onOpenChange).not.toHaveBeenCalled();
     expect(onRemove).toHaveBeenCalledOnce();
     await waitFor(() => expect(trigger).toHaveFocus());

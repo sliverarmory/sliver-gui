@@ -445,9 +445,9 @@ describe("OperationsPage listener modal", () => {
       expect(dialog).toHaveAttribute("data-variant", "emergency");
       expect(dialog.querySelector(".eu-dialog-hazard")).toBeInTheDocument();
       expect(dialog).toHaveAccessibleDescription(/server-owned listeners may be shared/u);
-      expect(document.querySelector(".eu-dialog-backdrop--stop")).toHaveAttribute("data-open");
+      expect(document.querySelector(".eu-dialog-backdrop")).toHaveAttribute("data-open");
     } else {
-      expect(document.querySelector(".eu-dialog-backdrop--stop")).toBeNull();
+      expect(document.querySelector(".eu-dialog-backdrop")).toBeNull();
     }
     const firewallSwitch = within(dialog).getByRole("switch", { name: "Remove cloud firewall rule" });
     expect(firewallSwitch).toBeChecked();
@@ -534,9 +534,9 @@ describe("OperationsPage listener modal", () => {
     if (style === "eva") {
       expect(dialog).toHaveAttribute("data-variant", "emergency");
       expect(dialog).toHaveAccessibleDescription(/server-owned listeners may be shared/u);
-      expect(document.querySelector(".eu-dialog-backdrop--stop")).toHaveAttribute("data-open");
+      expect(document.querySelector(".eu-dialog-backdrop")).toHaveAttribute("data-open");
     } else {
-      expect(document.querySelector(".eu-dialog-backdrop--stop")).toBeNull();
+      expect(document.querySelector(".eu-dialog-backdrop")).toBeNull();
     }
     expect(dialog).toHaveTextContent("127.0.0.1:31337");
     expect(dialog).toHaveTextContent("alice · Production · connection epoch 7");
@@ -552,7 +552,7 @@ describe("OperationsPage listener modal", () => {
       expect(dialog).toBeInTheDocument();
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(dialog).not.toBeInTheDocument());
-      await waitFor(() => expect(document.querySelector(".eu-dialog-backdrop--stop")).toBeNull());
+      await waitFor(() => expect(document.querySelector(".eu-dialog-backdrop")).toBeNull());
       expect(executeStopPlan).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: "Stop all" }));
       await screen.findByRole("alertdialog", { name: "Stop all reviewed server jobs?" });
