@@ -46,7 +46,7 @@ export function ExecutionHistorySidebar({
   const showingNew = selectedId === undefined;
 
   return (
-    <aside className="flex min-h-0 min-w-0 flex-col border-b border-separator bg-background p-3 sm:border-b-0 sm:border-r sm:p-4">
+    <aside className="execution-history-sidebar flex min-h-0 min-w-0 flex-col border-b border-separator bg-background p-3 sm:border-b-0 sm:border-r sm:p-4">
       <nav aria-label={label} className="flex min-h-0 flex-col sm:flex-1 sm:overflow-hidden">
         <ChatListView
           aria-label={label}

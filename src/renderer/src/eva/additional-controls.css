@@ -93,6 +93,15 @@
     border-radius: 0;
     background: var(--eu-surface);
   }
+  .execution-history-sidebar .chat-list-view__icon {
+    display: grid;
+    place-items: center;
+  }
+  .execution-history-sidebar .chat-list-view__icon svg {
+    display: block;
+    width: .875rem;
+    height: .875rem;
+  }
   .chat-list-view__title { color: var(--eu-ink); }
   .chat-list-view__meta, .chat-list-view__preview {
     color: var(--muted);
