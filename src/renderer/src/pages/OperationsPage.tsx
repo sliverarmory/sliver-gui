@@ -57,6 +57,8 @@ import type {
 } from "../../../shared/contracts";
 import { WEBSITE_LIMITS } from "../../../shared/website-contracts";
 import { SwitchRow } from "../components/FormControls";
+import { EvaAlertDialog } from "../eva/EvaAlertDialog";
+import { useEvaInterface } from "../eva/use-eva-interface";
 import {
   LISTENER_PROTOCOLS,
   LISTENER_PROTOCOL_BY_KIND,
@@ -116,6 +118,7 @@ export interface OperationsPageProps {
 export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Element {
   const copy = useLocalizedCopy(operationsCopy);
   const language = useApplicationLanguage();
+  const eva = useEvaInterface();
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -513,6 +516,55 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
     }
   }, [confirmation, removeManagedFirewallRule, copy]);
 
+  const stopReview = confirmation ? (
+    <div className="space-y-3 text-sm">
+      <div className="rounded-xl border border-separator bg-default px-3 py-2.5">
+        <p className="font-medium text-foreground">{confirmation.impact.backend.server}</p>
+        <p className="mt-0.5 text-xs text-muted">
+          {confirmation.impact.backend.operator} · {confirmation.impact.backend.configName} · {format(copy.connectionEpoch, { epoch: confirmation.impact.backend.epoch })}
+        </p>
+        <p className="mt-1 text-xs text-muted">
+          {format(copy.sharedByWindows, { count: confirmation.impact.backend.sharedWindowCount, unit: confirmation.impact.backend.sharedWindowCount === 1 ? copy.appWindow : copy.appWindows })}
+        </p>
+      </div>
+      <p className="leading-relaxed text-danger-soft-foreground">{copy.sharedListenersWarning}</p>
+      <ScrollShadow className="max-h-52 rounded-xl border border-separator" hideScrollBar={false}>
+        <ul className="divide-y divide-separator" aria-label={copy.jobsToStop}>
+          {confirmation.impact.jobs.map((job) => (
+            <li className="px-3 py-2.5" key={job.id}>
+              <p className="font-medium text-foreground">
+                {copy.job} #{job.id} · {protocolLabel(normalizedJobProtocol(job), copy)}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-muted">
+                {job.description || listenerName(job, copy)} · {job.domains.filter(Boolean).join(", ") || copy.allInterfaces} · {format(copy.port, { port: job.port })}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </ScrollShadow>
+      {!confirmation.impact.stopsAll && confirmation.impact.managedFirewall ? (
+        <div className="rounded-xl border border-separator bg-default/40 px-1">
+          <SwitchRow
+            description={format(copy.removeFirewallDescription, { protocol: confirmation.impact.managedFirewall.protocol.toUpperCase(), port: confirmation.impact.managedFirewall.port, server: confirmation.impact.managedFirewall.server.name })}
+            disabled={isStopping}
+            label={copy.removeCloudFirewallRule}
+            selected={removeManagedFirewallRule}
+            onChange={setRemoveManagedFirewallRule}
+          />
+        </div>
+      ) : null}
+      <p className="text-xs leading-relaxed text-muted">
+        {format(copy.stopPlanHint, { time: new Date(confirmation.expiresAt).toLocaleTimeString(language) })}
+      </p>
+    </div>
+  ) : null;
+  const stopTitle = confirmation?.impact.stopsAll ? copy.stopAllReviewed : copy.stopReviewed;
+  const stopLabel = isStopping
+    ? copy.stopping
+    : confirmation?.impact.stopsAll
+      ? format(copy.stopJobs, { count: new Intl.NumberFormat(language).format(confirmation.impact.jobs.length), unit: pluralUnit(language, confirmation.impact.jobs.length, copy.jobUnit, copy.jobsFewUnit, copy.jobsUnit) })
+      : format(copy.stopJob, { id: confirmation?.impact.jobs[0]?.id ?? "" });
+
   const selectedProtocol = LISTENER_PROTOCOL_BY_KIND[draft.kind];
   const stream = snapshot.eventStream;
   return (
@@ -804,96 +856,67 @@ export function OperationsPage({ snapshot }: OperationsPageProps): React.JSX.Ele
         </Modal.Container>
       </Modal.Backdrop>
 
-      <AlertDialog.Backdrop
-        isOpen={confirmation !== null}
-        onOpenChange={(isOpen) => {
-          if (!isOpen && !isStopping) setConfirmation(null);
-        }}
-      >
-        <AlertDialog.Container placement="center" size="sm">
-          <AlertDialog.Dialog className="sm:max-w-[420px]">
-            <AlertDialog.Header>
-              <AlertDialog.Icon status="danger">
-                <FontAwesomeIcon aria-hidden icon={faStop} className="size-4" />
-              </AlertDialog.Icon>
-              <AlertDialog.Heading>
-                {confirmation?.impact.stopsAll ? copy.stopAllReviewed : copy.stopReviewed}
-              </AlertDialog.Heading>
-            </AlertDialog.Header>
-            <AlertDialog.Body>
-              {confirmation ? (
-                <div className="space-y-3 text-sm">
-                  <div className="rounded-xl border border-separator bg-default px-3 py-2.5">
-                    <p className="font-medium text-foreground">{confirmation.impact.backend.server}</p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {confirmation.impact.backend.operator} · {confirmation.impact.backend.configName} · {format(copy.connectionEpoch, { epoch: confirmation.impact.backend.epoch })}
-                    </p>
-                    <p className="mt-1 text-xs text-muted">
-                      {format(copy.sharedByWindows, { count: confirmation.impact.backend.sharedWindowCount, unit: confirmation.impact.backend.sharedWindowCount === 1 ? copy.appWindow : copy.appWindows })}
-                    </p>
-                  </div>
-                  <p className="leading-relaxed text-danger-soft-foreground">{copy.sharedListenersWarning}</p>
-                  <ScrollShadow className="max-h-52 rounded-xl border border-separator" hideScrollBar={false}>
-                    <ul className="divide-y divide-separator" aria-label={copy.jobsToStop}>
-                      {confirmation.impact.jobs.map((job) => (
-                        <li className="px-3 py-2.5" key={job.id}>
-                          <p className="font-medium text-foreground">
-                            {copy.job} #{job.id} · {protocolLabel(normalizedJobProtocol(job), copy)}
-                          </p>
-                          <p className="mt-0.5 truncate text-xs text-muted">
-                            {job.description || listenerName(job, copy)} · {job.domains.filter(Boolean).join(", ") || copy.allInterfaces} · {format(copy.port, { port: job.port })}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  </ScrollShadow>
-                  {!confirmation.impact.stopsAll && confirmation.impact.managedFirewall ? (
-                    <div className="rounded-xl border border-separator bg-default/40 px-1">
-                      <SwitchRow
-                        description={format(copy.removeFirewallDescription, { protocol: confirmation.impact.managedFirewall.protocol.toUpperCase(), port: confirmation.impact.managedFirewall.port, server: confirmation.impact.managedFirewall.server.name })}
-                        disabled={isStopping}
-                        label={copy.removeCloudFirewallRule}
-                        selected={removeManagedFirewallRule}
-                        onChange={setRemoveManagedFirewallRule}
-                      />
-                    </div>
-                  ) : null}
-                  <p className="text-xs leading-relaxed text-muted">
-                    {format(copy.stopPlanHint, { time: new Date(confirmation.expiresAt).toLocaleTimeString(language) })}
-                  </p>
-                </div>
-              ) : null}
-            </AlertDialog.Body>
-            <AlertDialog.Footer>
-              <Button
-                isDisabled={isStopping}
-                size="sm"
-                variant="tertiary"
-                onPress={() => setConfirmation(null)}
-              >
-                {copy.cancel}
-              </Button>
-              <Button
-                isDisabled={isStopping}
-                size="sm"
-                variant="danger"
-                onPress={() => void confirmStop()}
-              >
-                <FontAwesomeIcon
-                  aria-hidden
-                  icon={isStopping ? faCircleNotch : faStop}
-                  className={`size-3 ${isStopping ? "animate-spin" : ""}`}
-                />
-                {isStopping
-                  ? copy.stopping
-                  : confirmation?.impact.stopsAll
-                    ? format(copy.stopJobs, { count: new Intl.NumberFormat(language).format(confirmation.impact.jobs.length), unit: pluralUnit(language, confirmation.impact.jobs.length, copy.jobUnit, copy.jobsFewUnit, copy.jobsUnit) })
-                    : format(copy.stopJob, { id: confirmation?.impact.jobs[0]?.id ?? "" })}
-              </Button>
-            </AlertDialog.Footer>
-          </AlertDialog.Dialog>
-        </AlertDialog.Container>
-      </AlertDialog.Backdrop>
+      {eva ? (
+        <EvaAlertDialog
+          isOpen={confirmation !== null}
+          isPending={isStopping}
+          variant="emergency"
+          backdropClassName="eu-dialog-backdrop--stop"
+          title={stopTitle}
+          description={copy.sharedListenersWarning}
+          body={stopReview}
+          cancelLabel={copy.cancel}
+          confirmLabel={stopLabel}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => void confirmStop()}
+        />
+      ) : (
+        <AlertDialog.Backdrop
+          isOpen={confirmation !== null}
+          onOpenChange={(isOpen) => {
+            if (!isOpen && !isStopping) setConfirmation(null);
+          }}
+        >
+          <AlertDialog.Container placement="center" size="sm">
+            <AlertDialog.Dialog className="sm:max-w-[420px]">
+              <AlertDialog.Header>
+                <AlertDialog.Icon status="danger">
+                  <FontAwesomeIcon aria-hidden icon={faStop} className="size-4" />
+                </AlertDialog.Icon>
+                <AlertDialog.Heading>
+                  {stopTitle}
+                </AlertDialog.Heading>
+              </AlertDialog.Header>
+              <AlertDialog.Body>
+                {stopReview}
+              </AlertDialog.Body>
+              <AlertDialog.Footer>
+                <Button
+                  isDisabled={isStopping}
+                  size="sm"
+                  variant="tertiary"
+                  onPress={() => setConfirmation(null)}
+                >
+                  {copy.cancel}
+                </Button>
+                <Button
+                  isDisabled={isStopping}
+                  size="sm"
+                  variant="danger"
+                  onPress={() => void confirmStop()}
+                >
+                  <FontAwesomeIcon
+                    aria-hidden
+                    icon={isStopping ? faCircleNotch : faStop}
+                    className={`size-3 ${isStopping ? "animate-spin" : ""}`}
+                  />
+                  {stopLabel}
+                </Button>
+              </AlertDialog.Footer>
+            </AlertDialog.Dialog>
+          </AlertDialog.Container>
+        </AlertDialog.Backdrop>
+      )}
     </section>
   );
 }

@@ -9,9 +9,10 @@ import { disconnectedSnapshot } from "../../../shared/contracts";
 import type { JobStopPlan, OperationResult, SliverDesktopAPI, SliverSnapshot } from "../../../shared/contracts";
 import type { WebsiteCatalogPage } from "../../../shared/website-contracts";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
+import { InterfaceStyleContext } from "../eva/use-eva-interface";
 import { OperationsPage } from "./OperationsPage";
 
-useRendererTestEnvironment({ animations: false });
+useRendererTestEnvironment();
 
 afterEach(() => {
   cleanup();
@@ -367,7 +368,7 @@ describe("OperationsPage listener modal", () => {
     });
   });
 
-  it("offers removal of the exact app-managed firewall rule for a single stop plan", async () => {
+  it.each(["classic", "eva"] as const)("offers removal of the exact app-managed firewall rule for a single stop plan in %s", async (style) => {
     const user = userEvent.setup();
     const showSuccess = vi.spyOn(toast, "success");
     const snapshot = disconnectedSnapshot();
@@ -435,10 +436,19 @@ describe("OperationsPage listener modal", () => {
       value: { prepareStopJob, executeStopPlan } as Partial<SliverDesktopAPI> as SliverDesktopAPI,
     });
 
-    const view = render(<OperationsPage snapshot={snapshot} />);
+    const view = render(<InterfaceStyleContext value={style}><OperationsPage snapshot={snapshot} /></InterfaceStyleContext>);
     await user.click(screen.getByRole("button", { name: "Stop job 4" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "Stop this reviewed server job?" });
+    expect(dialog).toHaveClass(style === "eva" ? "eu-dialog" : "alert-dialog__dialog");
+    if (style === "eva") {
+      expect(dialog).toHaveAttribute("data-variant", "emergency");
+      expect(dialog.querySelector(".eu-dialog-hazard")).toBeInTheDocument();
+      expect(dialog).toHaveAccessibleDescription(/server-owned listeners may be shared/u);
+      expect(document.querySelector(".eu-dialog-backdrop--stop")).toHaveAttribute("data-open");
+    } else {
+      expect(document.querySelector(".eu-dialog-backdrop--stop")).toBeNull();
+    }
     const firewallSwitch = within(dialog).getByRole("switch", { name: "Remove cloud firewall rule" });
     expect(firewallSwitch).toBeChecked();
     expect(dialog).toHaveTextContent(
@@ -477,7 +487,7 @@ describe("OperationsPage listener modal", () => {
     expect(showSuccess).toHaveBeenCalledWith("Job #4 stopped.", { timeout: 20_000 });
   });
 
-  it("reviews the exact backend and jobs before executing a stop-all plan", async () => {
+  it.each(["classic", "eva"] as const)("reviews the exact backend and jobs before executing a stop-all plan in %s", async (style) => {
     const user = userEvent.setup();
     const snapshot = disconnectedSnapshot();
     snapshot.connection = { managedServer: null, status: "connected", server: "127.0.0.1:31337", epoch: 7 };
@@ -516,10 +526,18 @@ describe("OperationsPage listener modal", () => {
       value: { prepareStopAllJobs, executeStopPlan } as Partial<SliverDesktopAPI> as SliverDesktopAPI,
     });
 
-    render(<OperationsPage snapshot={snapshot} />);
+    render(<InterfaceStyleContext value={style}><OperationsPage snapshot={snapshot} /></InterfaceStyleContext>);
     await user.click(screen.getByRole("button", { name: "Stop all" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "Stop all reviewed server jobs?" });
+    expect(dialog).toHaveClass(style === "eva" ? "eu-dialog" : "alert-dialog__dialog");
+    if (style === "eva") {
+      expect(dialog).toHaveAttribute("data-variant", "emergency");
+      expect(dialog).toHaveAccessibleDescription(/server-owned listeners may be shared/u);
+      expect(document.querySelector(".eu-dialog-backdrop--stop")).toHaveAttribute("data-open");
+    } else {
+      expect(document.querySelector(".eu-dialog-backdrop--stop")).toBeNull();
+    }
     expect(dialog).toHaveTextContent("127.0.0.1:31337");
     expect(dialog).toHaveTextContent("alice · Production · connection epoch 7");
     expect(dialog).toHaveTextContent("Shared by 2 application windows");
@@ -528,6 +546,17 @@ describe("OperationsPage listener modal", () => {
     expect(dialog).toHaveTextContent("all interfaces · port 8888");
     expect(dialog).toHaveTextContent("c2.example.test · port 443");
     expect(prepareStopAllJobs).toHaveBeenCalledOnce();
+
+    if (style === "eva") {
+      await user.keyboard("{Escape}");
+      expect(dialog).toBeInTheDocument();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      await waitFor(() => expect(document.querySelector(".eu-dialog-backdrop--stop")).toBeNull());
+      expect(executeStopPlan).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Stop all" }));
+      await screen.findByRole("alertdialog", { name: "Stop all reviewed server jobs?" });
+    }
 
     await user.click(screen.getByRole("button", { name: "Stop 2 jobs" }));
     expect(executeStopPlan).toHaveBeenCalledWith({

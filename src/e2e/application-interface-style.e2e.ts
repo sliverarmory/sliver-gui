@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -174,6 +174,84 @@ test("the interface changes across open windows and portals, preserves an editor
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  }
+});
+
+test("Eva stop confirmations cover the Electron viewport with a backdrop", {
+  timeout: 60_000,
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), "sliver-gui-eva-backdrop-"));
+  const saved = join(root, "saved");
+  const managed = join(root, "managed");
+  const userData = join(root, "user-data");
+  const client = join(root, "client");
+  const configPath = join(root, "preview-operator.cfg");
+  let application: ElectronApplication | undefined;
+  try {
+    await Promise.all([saved, managed, userData, client].map((directory) => mkdir(directory)));
+    await writeFile(configPath, JSON.stringify({
+      operator: "m0-e2e-operator",
+      lhost: "127.0.0.1",
+      lport: 31337,
+      ca_certificate: "FAKE_CA_M0_DO_NOT_RENDER",
+      certificate: "FAKE_CERT_M0_DO_NOT_RENDER",
+      private_key: "FAKE_PRIVATE_KEY_M0_DO_NOT_RENDER",
+      token: "FAKE_TOKEN_M0_DO_NOT_RENDER",
+    }), { mode: 0o600 });
+
+    application = await electron.launch({
+      args: [
+        "--enable-sandbox",
+        ...(process.platform === "darwin" ? ["--password-store=basic", "--use-mock-keychain"] : []),
+        join(repositoryRoot, ".e2e-dist/src/e2e/fake-main.js"),
+        `--repository-root=${repositoryRoot}`,
+        `--saved-config-directory=${saved}`,
+        `--managed-config-directory=${managed}`,
+        `--user-data-directory=${userData}`,
+        `--console-client-root-directory=${client}`,
+        "--preferred-system-languages=en",
+      ],
+      cwd: repositoryRoot,
+      env: { ...process.env, SLIVER_GUI_E2E_INTERFACE_STYLE: "eva" },
+      bypassCSP: false,
+    });
+    const page = await application.firstWindow();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("dialog", { name: "Saved configurations" }).waitFor();
+    await application.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+    }, configPath);
+    await page.getByRole("button", { name: /choose.*file|open file|connect (?:from |external )file/i }).click();
+    await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+    await page.locator('[aria-label="Jobs & listeners"]:visible').click();
+    await page.getByRole("heading", { name: "Jobs & listeners", exact: true }).waitFor();
+
+    for (const [trigger, title] of [
+      ["Stop all", "Stop all reviewed server jobs?"],
+      ["Stop job 41", "Stop this reviewed server job?"],
+    ] as const) {
+      await page.getByRole("button", { name: trigger, exact: true }).click();
+      const confirmation = page.getByRole("alertdialog", { name: title });
+      await confirmation.waitFor();
+      const backdrop = page.locator(".eu-dialog-backdrop--stop");
+      await backdrop.waitFor({ state: "visible" });
+      const rect = await backdrop.boundingBox();
+      const viewport = await page.evaluate(() => {
+        const browser = globalThis as unknown as { innerWidth: number; innerHeight: number };
+        return { width: browser.innerWidth, height: browser.innerHeight };
+      });
+      assert.ok(rect);
+      assert.deepEqual(
+        [rect.x, rect.y, rect.width, rect.height],
+        [0, 0, viewport.width, viewport.height],
+        "The backdrop must cover the Electron window",
+      );
+      await confirmation.getByRole("button", { name: "Cancel" }).click();
+      await backdrop.waitFor({ state: "detached" });
+    }
+  } finally {
+    if (application) await cleanupOwnedApplication(application, "Eva stop backdrop", 5_000);
+    await rm(root, { recursive: true, force: true });
   }
 });
 
