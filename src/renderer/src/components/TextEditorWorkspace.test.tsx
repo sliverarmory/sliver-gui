@@ -149,8 +149,8 @@ describe("TextEditorWorkspace", () => {
     expect(onSave).not.toHaveBeenCalled();
     expect(onOpen).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith("website draft", false));
-    expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes"));
+    expect(onSave).toHaveBeenCalledWith("website draft", false);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The backend connection changed");
     expect(screen.getByLabelText("Document text")).toHaveValue("website draft");
@@ -167,8 +167,8 @@ describe("TextEditorWorkspace", () => {
     fireEvent.keyDown(window, { key: "S", code: "KeyS", ctrlKey: true, shiftKey: true });
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith("remote draft", false));
-    expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes"));
+    expect(onSave).toHaveBeenCalledWith("remote draft", false);
   });
 
   it("retains the submitted snapshot as baseline when typing continues during save", async () => {
