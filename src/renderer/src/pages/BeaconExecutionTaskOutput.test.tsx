@@ -263,7 +263,7 @@ describe("BeaconExecutionTaskOutput", () => {
   it("updates font and theme from live application settings without replacing the output transport", async () => {
     let publish: ((settings: ApplicationSettingsState) => void) | undefined;
     const initial: ApplicationSettingsState = {
-      ...DEFAULT_APPLICATION_SETTINGS_STATE, revision: 1, theme: "dark", reduceMotion: false,
+      ...DEFAULT_APPLICATION_SETTINGS_STATE, revision: 1, interfaceStyle: "classic", theme: "dark", reduceMotion: false,
       terminal: { ...DEFAULT_APPLICATION_SETTINGS_STATE.terminal, fontId: "jetbrains-mono", fontSize: 18 },
     };
     const api: ApplicationSettingsAPI = {

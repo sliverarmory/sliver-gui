@@ -147,6 +147,7 @@ describe("ConsoleWindowApp", () => {
       applicationSettings: {
         ...DEFAULT_APPLICATION_SETTINGS_STATE,
         revision: 1,
+        interfaceStyle: "classic",
         theme: "light",
         reduceMotion: true,
         terminal: {
@@ -175,6 +176,7 @@ describe("ConsoleWindowApp", () => {
     act(() => api.listeners.applicationSettings?.({
       ...DEFAULT_APPLICATION_SETTINGS_STATE,
       revision: 2,
+      interfaceStyle: "classic",
       theme: "dark",
       terminal: {
         ...DEFAULT_APPLICATION_SETTINGS_STATE.terminal,

@@ -188,7 +188,7 @@ async function assertNativeIcon(application: ElectronApplication, name: string):
   }
   assert.equal(actualName, name);
   const page = await application.firstWindow();
-  if (process.env["SLIVER_GUI_E2E_INTERFACE_STYLE"] === "eva") {
+  if (process.env["SLIVER_GUI_E2E_INTERFACE_STYLE"] !== "classic") {
     await page.locator('html[data-interface-style="eva"] .eva-navigation').waitFor();
     assert.equal(await page.locator(".brand-mark__image").count(), 0, "the Eva sidebar omits the app icon");
     return;

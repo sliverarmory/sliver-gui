@@ -72,6 +72,10 @@ function credentialCountResult(total: number) {
   };
 }
 
+function expectCurrentNavigationRow(row: HTMLElement): void {
+  expect(row.querySelector('[aria-current="page"]')).toBeInTheDocument();
+}
+
 function installSliverAPI(
   listSavedConfigs: SliverDesktopAPI["listSavedConfigs"],
   initialSnapshot = disconnectedSnapshot(),
@@ -553,7 +557,7 @@ describe("App startup", () => {
 
     await screen.findAllByRole("button", { name: "Current server: alice" });
     expect(screen.getByRole("heading", { name: "Overview" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "Overview" })).toHaveAttribute("data-current", "true");
+    expectCurrentNavigationRow(screen.getByRole("row", { name: "Overview" }));
     expect(screen.queryByRole("heading", { name: "Jobs & listeners" })).not.toBeInTheDocument();
     const navigation = within(screen.getByRole("navigation", { name: "Window navigation" }));
     const back = navigation.getByRole("button", { name: "Go back" });
@@ -571,14 +575,14 @@ describe("App startup", () => {
     await user.click(overview);
 
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "Overview" })).toHaveAttribute("data-current", "true");
+    expectCurrentNavigationRow(screen.getByRole("row", { name: "Overview" }));
     expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();
     expect(back).toBeEnabled();
     expect(forward).toBeDisabled();
 
     await user.click(back);
     expect(await screen.findByRole("heading", { name: "Jobs & listeners" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "Jobs & listeners" })).toHaveAttribute("data-current", "true");
+    expectCurrentNavigationRow(screen.getByRole("row", { name: "Jobs & listeners" }));
     expect(forward).toBeEnabled();
     await user.click(forward);
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
@@ -1844,7 +1848,7 @@ describe("Sidebar navigation", () => {
     expect(await screen.findByRole("heading", { name: /^Websites$/u, level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Websites" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Jobs & listeners" })).toHaveAttribute("aria-selected", "false");
-    expect(infrastructure.getByRole("row", { name: "Jobs & listeners" })).toHaveAttribute("data-current", "true");
+    expectCurrentNavigationRow(infrastructure.getByRole("row", { name: "Jobs & listeners" }));
     await waitFor(() => expect(api.listWebsites).toHaveBeenCalled());
 
     const navigation = within(screen.getByRole("navigation", { name: "Window navigation" }));
@@ -1854,7 +1858,7 @@ describe("Sidebar navigation", () => {
     await user.click(navigation.getByRole("button", { name: "Go forward" }));
     expect(await screen.findByRole("heading", { name: /^Websites$/u, level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Websites" })).toHaveAttribute("aria-selected", "true");
-    expect(infrastructure.getByRole("row", { name: "Jobs & listeners" })).toHaveAttribute("data-current", "true");
+    expectCurrentNavigationRow(infrastructure.getByRole("row", { name: "Jobs & listeners" }));
 
     await user.click(screen.getByRole("tab", { name: "Jobs & listeners" }));
     expect(await screen.findByRole("heading", { name: "Jobs & listeners" })).toBeInTheDocument();
@@ -1869,7 +1873,7 @@ describe("Sidebar navigation", () => {
     await user.click(within(palette).getByRole("menuitem", { name: /^Websites/u }));
     expect(await screen.findByRole("heading", { name: /^Websites$/u, level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Websites" })).toHaveAttribute("aria-selected", "true");
-    expect(infrastructure.getByRole("row", { name: "Jobs & listeners" })).toHaveAttribute("data-current", "true");
+    expectCurrentNavigationRow(infrastructure.getByRole("row", { name: "Jobs & listeners" }));
   });
 
   it("shows the unfiltered credential total and refreshes it after stream recovery", async () => {
@@ -2258,7 +2262,7 @@ describe("Sidebar navigation", () => {
 
     expect(await screen.findByRole("heading", { name: "payments" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Live sessions" })).not.toBeInTheDocument();
-    expect(within(interact).getByRole("row", { name: "Sessions" })).toHaveAttribute("data-current", "true");
+    expectCurrentNavigationRow(within(interact).getByRole("row", { name: "Sessions" }));
 
     const replacementRef = { ...ref, fingerprint: "b".repeat(64) };
     await act(async () => {
@@ -2377,7 +2381,7 @@ describe("Sidebar navigation", () => {
     expect(screen.getByRole("tab", { name: "Task queue" })).toHaveAttribute("aria-selected", "false");
     expect(api.selectTarget).toHaveBeenCalledWith(ref);
     expect(screen.queryByRole("grid", { name: "Sliver beacons" })).not.toBeInTheDocument();
-    expect(within(interact).getByRole("row", { name: "Beacons" })).toHaveAttribute("data-current", "true");
+    expectCurrentNavigationRow(within(interact).getByRole("row", { name: "Beacons" }));
 
     await user.click(screen.getByRole("button", { name: "Back to live beacons" }));
     expect(await screen.findByRole("heading", { name: "Live beacons" })).toBeInTheDocument();

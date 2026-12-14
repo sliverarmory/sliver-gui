@@ -130,7 +130,7 @@ export const DEFAULT_APPLICATION_RDP_SETTINGS: ApplicationRdpSettings = Object.f
 
 export const DEFAULT_APPLICATION_SETTINGS_VALUES: ApplicationSettingsValues = Object.freeze({
   language: "system",
-  interfaceStyle: "classic",
+  interfaceStyle: "eva",
   theme: "system",
   appIcon: "auto",
   reduceMotion: false,

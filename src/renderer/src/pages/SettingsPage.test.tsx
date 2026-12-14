@@ -191,20 +191,20 @@ describe("SettingsPage", () => {
     expect(onKeyboardShortcutChange).toHaveBeenCalledExactlyOnceWith("commandPalette", "mod+shift+p");
   });
 
-  it("switches interface style independently of the color theme", async () => {
+  it("defaults to Eva UI and switches interface style independently of the color theme", async () => {
     const user = userEvent.setup();
     const onInterfaceStyleChange = vi.fn();
     const onThemeChange = vi.fn();
     const props = settingsProps({ onInterfaceStyleChange, onThemeChange });
     const { rerender } = render(<SettingsPage {...props} />);
     const options = () => within(screen.getByRole("radiogroup", { name: "Interface style" }));
-    expect(options().getByRole("radio", { name: "Classic" })).toBeChecked();
-    await user.click(options().getByRole("radio", { name: "Eva UI" }));
-    expect(onInterfaceStyleChange).toHaveBeenLastCalledWith("eva");
-    rerender(<SettingsPage {...props} settings={{ ...props.settings, interfaceStyle: "eva" }} />);
     expect(options().getByRole("radio", { name: "Eva UI" })).toBeChecked();
     await user.click(options().getByRole("radio", { name: "Classic" }));
     expect(onInterfaceStyleChange).toHaveBeenLastCalledWith("classic");
+    rerender(<SettingsPage {...props} settings={{ ...props.settings, interfaceStyle: "classic" }} />);
+    expect(options().getByRole("radio", { name: "Classic" })).toBeChecked();
+    await user.click(options().getByRole("radio", { name: "Eva UI" }));
+    expect(onInterfaceStyleChange).toHaveBeenLastCalledWith("eva");
     expect(onThemeChange).not.toHaveBeenCalled();
   });
 
@@ -215,7 +215,8 @@ describe("SettingsPage", () => {
         <SettingsPage {...props} settings={settings} />
       </InterfaceStyleContext>
     );
-    const { container, rerender } = render(tree(props.settings));
+    const classic = { ...props.settings, interfaceStyle: "classic" } as const;
+    const { container, rerender } = render(tree(classic));
     expect(container.querySelector(".eva-settings-preview")).toBeNull();
 
     const eva = { ...props.settings, interfaceStyle: "eva", appIcon: "light" } as const;
@@ -232,7 +233,7 @@ describe("SettingsPage", () => {
       .toHaveAttribute("src", expect.stringContaining("passion.png"));
     expect(wave).toHaveAttribute("data-paused", "true");
 
-    rerender(tree(props.settings));
+    rerender(tree(classic));
     expect(container.querySelector(".eva-settings-preview")).toBeNull();
     expect(screen.getByRole("radio", { name: "Classic" })).toBeChecked();
   });
@@ -291,11 +292,11 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("switch", { name: "Disable window transparency" })).toBeDisabled();
   });
 
-  it("returns to Auto from a manually selected icon and disables changes while saving", async () => {
+  it.each(["classic", "eva"] as const)("returns to Auto and disables icon changes while saving in %s", async (interfaceStyle) => {
     const user = userEvent.setup();
     const onAppIconChange = vi.fn();
     const props = settingsProps({
-      settings: { ...DEFAULT_APPLICATION_SETTINGS_STATE, appIcon: "passion" },
+      settings: { ...DEFAULT_APPLICATION_SETTINGS_STATE, interfaceStyle, appIcon: "passion" },
       onAppIconChange,
     });
     const { rerender } = render(<SettingsPage {...props} />);
@@ -306,7 +307,12 @@ describe("SettingsPage", () => {
     expect(onAppIconChange).toHaveBeenCalledExactlyOnceWith("auto");
 
     rerender(<SettingsPage {...props} isSaving />);
-    for (const radio of icons.getAllByRole("radio")) expect(radio).toBeDisabled();
+    for (const radio of icons.getAllByRole("radio")) {
+      if (interfaceStyle === "eva") expect(radio).toHaveAttribute("aria-disabled", "true");
+      else expect(radio).toBeDisabled();
+    }
+    await user.click(icons.getByRole("radio", { name: "Light" }));
+    expect(onAppIconChange).toHaveBeenCalledOnce();
   });
 
   it.each(["classic", "eva"] as const)("keeps %s terminal edits local until Save", async (style) => {

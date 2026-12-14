@@ -109,10 +109,10 @@ unavailable when Linux selects an unencrypted key store. Clipboard transfer is
 explicit and limited to text; closing an RDP tab disconnects without logging
 off the remote Windows account.
 
-In **Settings → General → Appearance → Interface style**, choose **Eva UI** for
-the Evangelion amber interface or **Classic** for the default interface. The choice
-applies to open windows and persists across restarts. Eva uses Monaco’s dark theme
-and the dark Ghostty palette. Classic follows the saved application color theme.
+**Eva UI** is the default interface. It uses an amber palette, Monaco’s dark theme,
+and the dark Ghostty palette. To follow the saved application color theme, select
+**Classic** in **Settings → General → Appearance → Interface style**. Your choice
+applies to open windows and persists across restarts.
 
 In Eva UI, **Appearance** previews the current app icon. Hover over
 **Accessibility** or focus its switch to preview one waveform cycle. The wave
@@ -138,7 +138,7 @@ sharing, the Monaco editor, platform transparency support, and runtime limits.
 | `npm run typecheck` | Check the main/preload and renderer TypeScript projects. |
 | `npm test` | Run Vitest unit and component tests. |
 | `npm run test:watch` | Run Vitest interactively. |
-| `npm run test:e2e:electron` | Build and exercise Electron through its renderer, preload, and IPC. Set `SLIVER_GUI_E2E_INTERFACE_STYLE=eva` to start the fixture scenarios in Eva. |
+| `npm run test:e2e:electron` | Build and exercise Electron through its renderer, preload, and IPC. Set `SLIVER_GUI_E2E_INTERFACE_STYLE=classic` to start the fixture scenarios in Classic. |
 | `npm run protocol:check` | Verify the pinned client, upstream baseline, and parity artifacts. |
 | `npm run build` | Typecheck and build application output in `dist/`. |
 | `npm run build:console` | Build the pinned native Sliver console. |

@@ -17,7 +17,7 @@ function notifications(style: "classic" | "eva") {
 }
 
 describe("NotificationToasts", () => {
-  it("changes an open banner in place and restores the default Classic presentation", () => {
+  it("changes an open banner in place and restores the Classic presentation", () => {
     const onClose = vi.fn();
     const key = toast.success("Saved", { description: "Appearance updated", timeout: 0, onClose });
     const view = render(notifications("classic"));

@@ -40,7 +40,7 @@ import { BEACON_TEXT_READ_PROBE_BYTES } from "../main/sliver-client-adapter.js";
 import { loadTerminalRuntime } from "../main/terminal-runtime.js";
 import { resolveManagedServerFromDeployments } from "../main/managed-server-resolver.js";
 import { verifySliverReleaseMinisign } from "../main/sliver-release-signature.js";
-import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../shared/application-settings-contracts.js";
+import { DEFAULT_APPLICATION_SETTINGS_STATE, isApplicationInterfaceStyle } from "../shared/application-settings-contracts.js";
 import type { ManagedSshTarget } from "../shared/ssh-contracts.js";
 import type {
   LocalRedirectorOverview,
@@ -296,13 +296,14 @@ let holdNextProcessResponse = false;
 let heldProcessResponse: (() => void) | undefined;
 let advanceSessionCheckinOnNextRead = false;
 const consoleClientRootDirectory = requiredArgument("--console-client-root-directory=");
-if (process.env["SLIVER_GUI_E2E_INTERFACE_STYLE"] === "eva") {
+const interfaceStyle = process.env["SLIVER_GUI_E2E_INTERFACE_STYLE"];
+if (isApplicationInterfaceStyle(interfaceStyle)) {
   const directory = join(consoleClientRootDirectory, "gui");
   const { systemLanguage: _systemLanguage, ...settings } = DEFAULT_APPLICATION_SETTINGS_STATE;
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   try {
     // Each scenario owns its profile. A restart must use the settings saved by the UI.
-    writeFileSync(join(directory, "application-settings.json"), JSON.stringify({ ...settings, interfaceStyle: "eva" }), {
+    writeFileSync(join(directory, "application-settings.json"), JSON.stringify({ ...settings, interfaceStyle }), {
       flag: "wx", mode: 0o600,
     });
   } catch (error) {

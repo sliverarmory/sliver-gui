@@ -79,10 +79,10 @@ describe("ApplicationSettingsProvider", () => {
     expect(document.documentElement).toHaveClass("light");
   });
 
-  it.each(["light", "system"] as const)("uses dark editor and terminal colors in Eva with %s appearance and restores Classic colors", async (theme) => {
+  it.each(["light", "system"] as const)("defaults to Eva with %s appearance and restores Classic colors on demand", async (theme) => {
     media.setMatches(false);
     let publish!: (state: ApplicationSettingsState) => void;
-    const initial = applicationSettings({ revision: 2, theme, interfaceStyle: "eva" });
+    const initial = applicationSettings({ revision: 2, theme });
     const api: ApplicationSettingsAPI = {
       getApplicationSettings: vi.fn().mockResolvedValue(initial),
       onApplicationSettingsChanged: vi.fn((listener) => {
@@ -251,7 +251,7 @@ describe("ApplicationSettingsProvider", () => {
     expect(updateApplicationSettings).toHaveBeenCalledExactlyOnceWith({
       expectedRevision: 0,
       settings: {
-        interfaceStyle: "classic",
+        interfaceStyle: "eva",
         language: "system",
         theme: "light",
         appIcon: "passion",
@@ -374,7 +374,7 @@ describe("ApplicationSettingsProvider", () => {
     expect(updateApplicationSettings).toHaveBeenCalledExactlyOnceWith({
       expectedRevision: 0,
       settings: {
-        interfaceStyle: "classic",
+        interfaceStyle: "eva",
         language: "system",
         theme: "system",
         appIcon: "passion",
@@ -414,7 +414,7 @@ describe("ApplicationSettingsProvider", () => {
     expect(updateApplicationSettings).toHaveBeenCalledExactlyOnceWith({
       expectedRevision: 0,
       settings: {
-        interfaceStyle: "classic",
+        interfaceStyle: "eva",
         language: "fr",
         theme: "system",
         appIcon: "auto",
