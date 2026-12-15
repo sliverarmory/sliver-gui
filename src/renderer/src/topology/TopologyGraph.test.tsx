@@ -441,7 +441,9 @@ describe("TopologyGraph display lifecycle", () => {
       view.rerender(<TopologyGraph document={{ ...doc }} selection={null} onSelect={onSelect} />);
     });
     expect(mock.flow.fitView).toHaveBeenCalledTimes(1);
-    expect(mock.flow.fitView).toHaveBeenCalledWith({ padding: 0.18, maxZoom: 1 });
+    expect(mock.flow.fitView).toHaveBeenCalledWith({
+      padding: { top: "20px", bottom: "20px", left: "20px", right: "20px" }, maxZoom: 1,
+    });
     const chosenViewport = { x: 105, y: 80, zoom: 0.45 };
     mock.viewport = chosenViewport;
     act(() => mock.props!.onMoveEnd!(new MouseEvent("mouseup"), chosenViewport));
@@ -547,9 +549,9 @@ describe("TopologyGraph display lifecycle", () => {
   });
 
   it.each([
-    { inspectorLeft: 600, padding: { top: "20px", bottom: "20px", left: "20px", right: "220px" } },
-    { inspectorLeft: 820, padding: 0.18 },
-  ])("reserves only overlapping inspector space when its left edge is $inspectorLeft", async ({ inspectorLeft, padding }) => {
+    { inspectorLeft: 600, controlsHeight: 80, bottom: "120px", right: "220px" },
+    { inspectorLeft: 820, controlsHeight: 40, bottom: "80px", right: "20px" },
+  ])("fits above the controls with an inspector at $inspectorLeft", async ({ inspectorLeft, controlsHeight, bottom, right }) => {
     const doc = fixture();
     const onSelect = vi.fn();
     const content = (inspectorOpen: boolean) => <div className="overview-workspace">
@@ -560,11 +562,14 @@ describe("TopologyGraph display lifecycle", () => {
     await complete(FakeWorker.instances[0]!);
     const frames = queuedAnimationFrames();
     view.rerender(content(true));
-    vi.spyOn(screen.getByTestId("topology-graph"), "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));
+    const canvas = screen.getByTestId("topology-graph");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 800, 600));
+    vi.spyOn(canvas.querySelector(".topology-graph__controls")!, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(20, 680 - controlsHeight, 270, controlsHeight));
     vi.spyOn(screen.getByTestId("inspector"), "getBoundingClientRect").mockReturnValue(new DOMRect(inspectorLeft, 0, 300, 600));
     await frames.flush();
     await frames.flush();
-    expect(mock.flow.fitView).toHaveBeenLastCalledWith({ padding, maxZoom: 1 });
+    expect(mock.flow.fitView).toHaveBeenLastCalledWith({ padding: { top: "20px", bottom, left: "20px", right }, maxZoom: 1 });
   });
 
   it("refits automatically as initial inventory arrives, then keeps same-structure status updates still", async () => {

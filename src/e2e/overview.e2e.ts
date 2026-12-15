@@ -752,6 +752,8 @@ async function verifyOffsetStrips(application: ElectronApplication, page: Page, 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await publish(original);
   }
+  // Publishing returns before the graph replaces the five history fixtures.
+  await page.getByTestId("topology-graph").getByText(firstBeacon.hostname, { exact: true }).waitFor();
 }
 
 async function verifyBeaconPriority(page: Page, panel: Locator, sample: SliverSnapshot["beacons"][number], screenshots: string,

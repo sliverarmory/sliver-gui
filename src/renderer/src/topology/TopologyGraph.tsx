@@ -194,6 +194,7 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
   const copy = useLocalizedCopy(TOPOLOGY_COPY);
   const flow = useReactFlow<GraphNode, GraphEdge>();
   const canvasRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const select = useCallback((next: TopologySelection) => {
@@ -233,14 +234,15 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
   }, [rememberViewport, scopeId]);
   const fitAvailableSpace = useCallback(() => {
     const bounds = canvasRef.current?.getBoundingClientRect();
+    const controls = controlsRef.current?.getBoundingClientRect();
     const inspector = inspectorOpen
       ? canvasRef.current?.closest(".overview-workspace")?.querySelector<HTMLElement>(".overview-inspector")?.getBoundingClientRect()
       : undefined;
-    // Compact windows overlay the inspector. Reserve that covered area as
-    // padding; docked inspectors already reduce the graph's measured width.
-    const overlap = bounds && inspector ? Math.max(0, Math.min(bounds.width, bounds.right - inspector.left)) : 0;
+    // The floating controls can wrap. A docked inspector already reduces the canvas width.
+    const bottom = bounds && controls?.height ? Math.max(0, bounds.bottom - controls.top) : 0;
+    const right = bounds && inspector ? Math.max(0, Math.min(bounds.width, bounds.right - inspector.left)) : 0;
     return flow.fitView({
-      padding: overlap > 0 ? { top: "20px", bottom: "20px", left: "20px", right: `${overlap + 20}px` } : 0.18,
+      padding: { top: "20px", bottom: `${bottom + 20}px`, left: "20px", right: `${right + 20}px` },
       maxZoom: 1,
     });
   }, [flow, inspectorOpen]);
@@ -446,7 +448,7 @@ function GraphCanvas({ document, selection, onSelect, decorateNode, inspectorOpe
       <FitAfterLayout revision={fitRevision} expectedLayout={geometry} enabled={fitRevision !== cancelledFitRevision && (!userViewport || fitInspector)}
         fit={fitAvailableSpace} onFitted={rememberAutomaticViewport} />
     </ReactFlow>
-    <div className="topology-graph__controls">
+    <div ref={controlsRef} className="topology-graph__controls">
       <Button isIconOnly size="sm" variant="secondary" aria-label={copy.zoomOut} onPress={() => {
         rememberViewport();
         void flow.zoomOut().then(() => rememberViewport());

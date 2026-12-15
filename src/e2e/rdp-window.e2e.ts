@@ -1022,7 +1022,7 @@ async function settleRdpToast(notification: Locator): Promise<void> {
 async function dismissRdpToast(notification: Locator): Promise<void> {
   await settleRdpToast(notification);
   await notification.hover();
-  await notification.locator('[data-slot="toast-close"]').click();
+  await notification.getByRole("button", { name: "Close", exact: true }).click();
   await notification.waitFor({ state: "hidden" });
 }
 
