@@ -234,9 +234,19 @@ TCP forward; the native helper connects to that listener. Arbitrary supplied
 streams and custom native transports are not implemented.
 
 Package targets match the GUI: macOS universal (Intel and Apple Silicon), Windows
-x64 and Linux x64. A complete live-GUI scenario passed on macOS 27.0.1 arm64;
-the final rebuilt helper passed locally, while the other installed/minimum-OS
-targets remain pending. Consult the design's evidence section before making a support claim.
+x64 and Linux x64. As of 2026-12-16, the reviewed commit passed all three platform
+builds and packaged mTLS smoke tests, plus native Intel RDP helper checks; the
+published v0.0.7 release passed macOS/Windows signing, Linux packaging, and all three public updater
+lanes. See the
+[current platform evidence](adr/0001-platform-support.md#current-verification-evidence-2026-12-16)
+for exact commits, runs and tested platforms.
+
+Live RDP sign-in, desktop interaction, file clipboard and SOCKS5 acceptance was
+recorded on the macOS arm64 client in October 2026. Full minimum-runtime matrix
+certification, an installed GUI/live-RDP run on native Intel, Windows/Linux
+live-RDP clients, and updates with an active RDP session remain unverified in
+the reviewed evidence. See the [RDP evidence record](rdp-client-design.md#platforms-packaging-and-evidence)
+for the distinction between current CI and historical live tests.
 
 ## Developer build and checks
 
@@ -462,9 +472,14 @@ the manual Send/Receive buttons. Choose a distinct artifact prefix per host and
 mode. Results and screenshots are written under ignored `artifacts/e2e/` paths.
 The test brings its RDP window to the foreground; keep it focused while it runs.
 
-Recorded final live-GUI result: **PASS, 2026-10-20T02:08:43.278Z**, macOS 27.0.1
+Historical initial live-GUI result: **PASS, 2026-10-20T02:08:43.278Z**, macOS 27.0.1
 arm64, Electron 44.5.1, Windows Server 2019, fork
 `1835457f27045d0098a4861b7b50204539539ec6`. NLA, rendering, keyboard text readback,
 Unicode clipboard round-trip, renderer reattachment and disconnect passed with
 helper SHA-256 `67360927081daaef040a0908d9cd6a190d70313919fc8bf3734a894660f807eb`.
-Other client OS/minimum-runtime installed checks remain pending.
+Later October 21 [sign-in acceptance](rdp-sign-in-acceptance.md),
+[file-transfer acceptance](rdp-file-transfer-acceptance.md), and the SOCKS5
+results above extend this macOS arm64 evidence. These historical runs do not
+establish current live-RDP acceptance on other client platforms or exact minimum
+OS versions; consult the
+[current platform evidence](adr/0001-platform-support.md#current-verification-evidence-2026-12-16).

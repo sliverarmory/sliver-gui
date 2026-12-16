@@ -1,6 +1,6 @@
 # Standalone RDP client: implementation and remaining roadmap
 
-Status: **Implemented on `feat/rdp`; Apple Silicon live-GUI acceptance is recorded below. The current resize fix awaits a fresh live-server check. Installed cross-platform certification remains pending.** Updated: 2026-10-19.
+Status: **Implemented. Current CI and published-update evidence, historical live-RDP acceptance, and remaining verification limits are recorded separately below.** Updated: 2026-12-16.
 
 For operation and developer setup, see [Remote Desktop usage](rdp-client.md).
 The exact maintained IronRDP fork, revision, patch inventory, features and Rust
@@ -262,10 +262,11 @@ workflow.
   the app quits so files remain available for local paste. Completed staging is
   bounded to 1 GiB and 1,024 files across copies; another receive fails before
   publication if it would exceed either total. App shutdown awaits cleanup of
-  staged files and in-flight transfers. File clipboard does
-  not enable drive redirection. Native file-manager interoperability on macOS,
-  Windows and Linux and live Windows file round-trips remain acceptance work;
-  previous Unicode text clipboard evidence does not establish file transfer.
+  staged files and in-flight transfers. File clipboard does not enable drive
+  redirection. [Live file-transfer acceptance](rdp-file-transfer-acceptance.md)
+  on 2026-10-21 passed 14 directional transfers between the macOS arm64 client
+  and Windows Explorer, including byte hashes and progress. Windows and Linux
+  local clients and pasting received files through Finder's UI remain unverified.
 
 ## Platforms, packaging and evidence
 
@@ -286,13 +287,43 @@ Runtime loading checks the expected architecture, protocol and artifact identity
 release signing/content verification includes nested helper code. App/helper
 updates are delivered together. There is no independent helper download channel.
 
-The [platform ADR](adr/0001-platform-support.md) specifies macOS 13.7.8 on both
-native architectures, Windows 11 24H2 x64 and Ubuntu 22.04.5/glibc 2.35/X11 x64.
-It records the current Electron 44.5.1 baseline. Installed-package certification
-still needs refreshing; build success, Rosetta or a newer host does not certify
-those minimum runtimes. Windows/Linux ARM64 are not targets.
+The [platform ADR](adr/0001-platform-support.md) records the minimum-runtime
+matrix: macOS 13.7.8 on both native architectures, Windows 11 24H2 x64 and
+Ubuntu 22.04.5/glibc 2.35/X11 x64. Its
+[current verification evidence](adr/0001-platform-support.md#current-verification-evidence-2026-12-16)
+separates tested build and update platforms from exact minimum-runtime claims.
+Windows/Linux ARM64 are not targets.
 
-Evidence at this checkpoint:
+### Current verification evidence (2026-12-16)
+
+- [CI run 49706231142](https://github.com/sliverarmory/sliver-gui/actions/runs/49706231142)
+  passed for GUI commit `64bda280f1af66ede16b6034aedb25e86982208e`, including all
+  three platform builds and packaged mTLS smoke tests, Electron E2E, and native
+  Intel RDP helper checks.
+- [Release run 48867561831](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831)
+  passed signed macOS/Windows packaging, Linux packaging, and all three public updater lanes for
+  [v0.0.7](https://github.com/sliverarmory/sliver-gui/releases/tag/v0.0.7), at GUI
+  commit `e30209dc0364e02004ec043592697ceed136a8d9`. This is published-release
+  evidence for that commit, not a signed release of the December 16 CI commit.
+- October 21 live-RDP acceptance on the macOS arm64 client includes
+  [NLA and remote-screen sign-in](rdp-sign-in-acceptance.md),
+  [file clipboard transfers](rdp-file-transfer-acceptance.md), and
+  [SOCKS5 routes](rdp-client.md#socks5-interoperability), recorded
+  on 2026-10-21. Those records retain the Electron version, helper identities
+  and server policies actually tested; they are not new live runs of the
+  December 16 commit.
+
+The reviewed evidence does not establish full minimum-runtime matrix certification,
+an installed GUI/live-RDP run on native Intel, live RDP from Windows or Linux
+clients, or updating with an active RDP session. Successful package and updater
+lanes are distinct from those unverified scenarios. Historical checkpoint
+statements below should be read alongside this dated evidence.
+
+### Historical implementation checkpoint (2026-10-19/20)
+
+The following measurements and identities describe the original implementation
+checkpoint. Later acceptance is linked above; these results are not current
+release certification.
 
 - R0 native/WASM codec equality and measurements are recorded in the experiment.
 - Both macOS helper slices build; universal provenance/ABI/offline checks and the
@@ -329,20 +360,23 @@ Evidence at this checkpoint:
 - Protocol/client provenance and parity passed against the exact pinned Sliver
   source: 269 static nodes and 269 reviewed annotations. Platform CI must
   independently verify the committed source; local proof does not replace it.
-- Native Intel minimum-OS, Windows and Linux installed/live acceptance is pending.
+- At this checkpoint, native Intel minimum-OS, Windows and Linux installed/live
+  acceptance had not been established.
 
-## Remaining roadmap and release gates
+## Remaining roadmap and verification limits
 
-Implementation status is separate from acceptance status; the original proposal's
-statement that every milestone was unimplemented no longer applies.
+Implementation status is separate from scenario-specific acceptance. Use the
+[current platform evidence](adr/0001-platform-support.md#current-verification-evidence-2026-12-16)
+for release review; the remaining scenarios below do not negate passing build,
+package or public-update results.
 
 | Milestone | Current implementation | Remaining acceptance/work |
 | --- | --- | --- |
 | R0: architecture proof | Native helper/canvas path, strict TLS/NLA, fork hooks, clipboard split and bounded WASM codec comparison implemented; native selected | Broader codec/reset coverage, complete IPC-to-canvas and memory measurements on each target |
 | R1: standalone vertical slice | Offline File menu/window, direct form, trust review, explicit disconnect and isolated bridge implemented | Bad-credential/cancel/startup-failure smoke on installed packages |
-| R2: integrated client | Profiles, credential choices, tabs/rename, theme, fit/fullscreen/resize, input and manual/automatic text and file clipboard implemented | File clipboard live round-trips and native file-manager interoperability; local/domain account policies; cross-platform modifiers/IME/AltGr/high-DPI; multi-tab isolation; pin-management and persisted scale UX follow-ups |
+| R2: integrated client | Profiles, credential choices, tabs/rename, theme, fit/fullscreen/resize, input and manual/automatic text and file clipboard implemented; macOS arm64 sign-in and file-transfer acceptance recorded | Windows/Linux local-client file clipboard and Finder paste interoperability; broader local/domain account policies; cross-platform modifiers/IME/AltGr/high-DPI; multi-tab isolation; pin-management and persisted scale UX follow-ups |
 | R3: lifecycle/performance | Attempts/ports/credits, framebuffer snapshots, viewer recovery, helper failure isolation and explicit reconnect implemented | Sustained screen-load/idle soak, suspended/stalled viewer tests, sleep/wake and network loss; define measured latency/memory thresholds; optional retry policy remains future work |
-| R4: release matrix | Four target build/signing/provenance/content-check lanes configured; platform ADR updated | Native installed and live acceptance on all supported targets/package forms, update with an active session, exact immutable artifact/log evidence. This is the shipping gate. |
+| R4: release matrix | Three platform build/packaged-smoke lanes and native Intel helper checks passed for the reviewed CI commit; v0.0.7 packaging/signature checks and three public updater lanes passed | Full minimum-runtime matrix certification, installed GUI/live RDP on native Intel, Windows/Linux live-RDP clients, and updates with an active RDP session remain unverified in the reviewed evidence |
 | R5: optional WASM graphics | Codec experiment only; production extraction deferred | Extract after shared session decompression/channel processing; preserve caches/fragments/surfaces/ACKs; golden pixels, resize/reactivation and lost-worker recovery; comparative performance on every target |
 | R6: additional capabilities | Managed SOCKS5 routes and `.rdp` imports implemented | Remaining: Kerberos/SSO, RD Gateway, UDP, multi-monitor, audio/microphone, RemoteApp, drive/printer/device/smart-card redirection and advanced codecs |
 
@@ -352,9 +386,10 @@ renderer. Preserve CSP; do not assume SharedArrayBuffer or cross-origin isolatio
 Worker loss needs proven complete state resynchronization or an explicit reconnect
 to native. H.264/WebCodecs and blanket upstream feature parity are not v1 claims.
 
-Release results must identify GUI/fork revisions, helper/viewer digests, toolchain,
-exact client OS/CPU, Windows server/policy, package, test identifiers and terminal
-results. A failed/unexecuted target prevents claiming full GUI-matrix acceptance.
+Live-RDP certification results must identify GUI/fork revisions, helper/viewer
+digests, toolchain, exact client OS/CPU, Windows server/policy, package, test
+identifiers and terminal results. Claims should cover only the platforms and
+scenarios actually exercised.
 
 ## Source references
 

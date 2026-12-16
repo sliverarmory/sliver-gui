@@ -106,12 +106,25 @@ intervals peaked at 10.4 ms, with no long tasks.
 
 ## Validation
 
+### Current commit CI
+
+[Build and Release run 49706231142](https://github.com/sliverarmory/sliver-gui/actions/runs/49706231142)
+passed for commit `64bda280f1af66ede16b6034aedb25e86982208e`. Its Linux Electron
+E2E suite completed in one full run with **67 passed, one platform skip, and zero
+failures**, in 837,068.132588 ms (about 13 minutes 57 seconds). This adds a clean
+full-suite result without changing the local macOS rerun history below. It does
+not establish the uninterrupted 60 Hz performance goal. Current package and
+platform evidence is recorded in
+[the platform support ADR](adr/0001-platform-support.md#current-verification-evidence-2026-12-16).
+
+### Local measurement checkpoint, 2026-12-16
+
 | Check | Result |
 | --- | --- |
 | `npm test` | 331 test files passed; 6,377 tests passed and 16 skipped. |
 | `npm run test:performance-tools` | 12 tests passed: CSS adapter and trace summarizer. |
 | Typecheck and production build | Passed. The measured renderer assets are identified above. |
-| Electron workflows | All 67 applicable tests passed across the full run and focused reruns; one platform skip. The full run had 65 passes and two failures while macOS console/session locking was observed. After verified unlock and readiness fixes, both failed tests passed their focused reruns. This is an aggregate result, not a single clean full-suite run. |
+| Local macOS Electron workflows | All 67 applicable tests passed across the full run and focused reruns; one platform skip. The full run had 65 passes and two failures while macOS console/session locking was observed. After verified unlock and readiness fixes, both failed tests passed their focused reruns. This is an aggregate result, not a single clean full-suite run. |
 | Complete performance tour | 142 measured samples and two Registry skips; no scenario failures/errors. The strict entire-UI 60 Hz target remains unmet. |
 
 The final long Electron workflow passed in 42.55 seconds. Its readiness checks

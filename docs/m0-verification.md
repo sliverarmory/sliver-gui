@@ -1,5 +1,10 @@
 # M0 verification evidence
 
+This is the historical M0/M1 acceptance snapshot from 2026-08-09. Versions,
+results, and certification status below describe that checkpoint. For current
+package, CI, and certification evidence, see
+[the platform support ADR](adr/0001-platform-support.md#current-verification-evidence-2026-12-16).
+
 - Date: 2026-08-09
 - Milestone state: complete; operator accepted
 - M1 state: complete; operator accepted
@@ -69,11 +74,13 @@ The final screenshot is generated locally at
 
 ## Certification boundary
 
-This evidence validates the current macOS arm64 development host and the
-workflow/build definitions. It does not claim installed-package certification
+At this checkpoint, the evidence validated the macOS arm64 development host and
+the workflow/build definitions. It did not claim installed-package certification
 on the minimum-runtime matrix. Dedicated macOS Ventura 13.7.8 arm64 and Intel,
-Windows 11 24H2 x64, and Ubuntu 22.04.5 x64 install lanes remain visibly pending
-in ADR 0001. Unsigned tag automation remains draft-only.
+Windows 11 24H2 x64, and Ubuntu 22.04.5 x64 install lanes were recorded as pending
+in ADR 0001, and unsigned tag automation was draft-only. These historical statuses
+do not describe the current release pipeline; consult the current evidence linked
+above.
 
 Packaged WireGuard operator transport is explicitly deferred beyond M0. This
 does not defer WireGuard listeners or implant C2 options.

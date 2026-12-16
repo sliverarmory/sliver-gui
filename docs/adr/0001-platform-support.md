@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-08-09
-- Applies to: Electron 44.5.1 packaged Sliver GUI releases
+- Evidence reviewed: 2026-12-16
+- Applies to: packaged Sliver GUI releases; reviewed source pins Electron 45.7.0
 
 ## Context
 
@@ -11,12 +12,11 @@ and Linux x64 packages. A moving CI label such as `macos-latest` proves only
 that a build ran on whichever image the provider selected that day; it does
 not define a product minimum or certify that an installed package works.
 
-Electron 44.5.1 provides macOS, Windows, and Linux binaries; its published
-platform policy identifies macOS Ventura and later, Windows 10 and later, and
-Linux distributions supported by Chromium and their distribution maintainers.
-This project uses Ubuntu 22.04 as its Linux build baseline and deliberately
-chooses a narrower Windows product minimum because ordinary Windows 10
-editions are out of standard support.
+The original M0 decision selected the runtime targets below. They remain
+product certification targets; an Electron dependency update or a successful
+build does not establish that every target has passed. The current dependency
+pin is recorded in `package.json`, and the dated evidence below identifies the
+actual hosts and workflows exercised.
 
 ## Decision
 
@@ -26,21 +26,20 @@ performs one read and one safe current-slice mutation, disconnects cleanly, and
 passes the release-content checks. A successful cross-build alone is not
 support evidence.
 
-The exact M0 release matrix is:
+The minimum-runtime certification targets inherited from M0 are:
 
-| Product target | Package | Minimum supported runtime | Required minimum-runtime certification image | M0 evidence at ADR acceptance |
-| --- | --- | --- | --- | --- |
-| macOS arm64 | universal DMG and ZIP | macOS Ventura 13.7.8, arm64 | macOS 13.7.8 arm64, native Apple Silicon; Rosetta is not a substitute | Pending |
-| macOS x64 | universal DMG and ZIP | macOS Ventura 13.7.8, x86_64 | macOS 13.7.8 x86_64 on Intel hardware; an arm64 host under Rosetta is not a substitute | Pending |
-| Windows x64 | NSIS and portable EXE | Windows 11 24H2, build 26100, x64 | Windows 11 24H2 x64, build 26100 with the latest security update available on the certification date | Pending |
-| Linux x64 | AppImage and Debian package | Ubuntu 22.04.5 LTS, glibc 2.35, x86_64 | Ubuntu 22.04.5 LTS x86_64 with glibc 2.35, X11 session | Pending |
+| Product target | Packages | Minimum-runtime certification target |
+| --- | --- | --- |
+| macOS arm64 | universal DMG and ZIP | macOS Ventura 13.7.8 on native Apple Silicon |
+| macOS x64 | universal DMG and ZIP | macOS Ventura 13.7.8 on native Intel hardware; Rosetta is not a substitute |
+| Windows x64 | NSIS and portable EXE | Windows 11 24H2, build 26100, x64, with the latest security update available on the certification date |
+| Linux x64 | AppImage and Debian package | Ubuntu 22.04.5 LTS, glibc 2.35, x86_64, X11 session |
 
-The current developer-host observation is macOS 27.0.1 build 26A434 on arm64,
-running Electron 44.5.1.
-It is useful local evidence but is not a replacement for any pending packaged
-minimum-runtime lane above. The tested column may change only when evidence
-records the exact OS version/build, architecture, package SHA-256, Electron
-version, test IDs, and result. Evidence must never use only “latest”.
+The former `Pending` column described **M0 evidence at ADR acceptance**. It was
+not maintained as a current release checklist. Use the dated evidence below
+when assessing a release; the historical entries were not failed current CI
+checks. Full minimum-runtime acceptance still requires the exact host, package,
+and workflow evidence defined in this ADR.
 
 Release builds may also run on a current-platform lane to detect forward
 compatibility. That lane is informative until its exact image version is
@@ -48,6 +47,49 @@ captured; it cannot replace a minimum-runtime lane. Linux Wayland is an
 additional compatibility lane because Electron documents material window
 management differences under Wayland. The X11 minimum remains the supported
 baseline until the Wayland package smoke passes.
+
+## Current verification evidence (2026-12-16)
+
+Two distinct revisions were verified:
+
+- Source commit [`64bda280f1af66ede16b6034aedb25e86982208e`](https://github.com/sliverarmory/sliver-gui/commit/64bda280f1af66ede16b6034aedb25e86982208e),
+  with Electron 45.7.0, passed [Build and release run 49706231142](https://github.com/sliverarmory/sliver-gui/actions/runs/49706231142).
+  All three native package jobs passed unit tests, content/provenance checks,
+  the Electron ASAR RDP loader, and the packaged mTLS fixture. Protocol/parity
+  and native Intel RDP checks passed. The full Linux Electron E2E run passed
+  67 tests with one platform skip. This was a push build: signing, publication,
+  and public auto-update jobs were correctly skipped.
+- Published [`v0.0.7`](https://github.com/sliverarmory/sliver-gui/releases/tag/v0.0.7)
+  is immutable, includes the package inventory and `SHA256SUMS`, and points to
+  commit `e30209dc0364e02004ec043592697ceed136a8d9`.
+  Its December 11 [release run 48867561831](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831)
+  passed signed macOS/Windows packaging, Linux packaging, package content and
+  signature checks, packaged mTLS tests, publication, and public automatic
+  update/relaunch on all three package platforms. These release results belong
+  to `v0.0.7`, not to the later source commit above.
+
+The release job logs record these hosts and results:
+
+| Target | Recorded host and passing evidence | Remaining scope without matching evidence in this review |
+| --- | --- | --- |
+| macOS arm64 | macOS 15.8.3, build 24H241, arm64: [universal package and mTLS job](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831/job/150287730061); [DMG installation and public ZIP update/relaunch](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831/job/150309671661) | Ventura 13.7.8 installed-app acceptance; live RDP acceptance for the released package |
+| macOS x64 | [Native Intel helper build and execution](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831/job/150274928049) on the `macos-15-intel` lane; the released application contains both architectures | Native Intel installed GUI, live RDP, and Ventura 13.7.8 acceptance |
+| Windows x64 | Windows Server 2022 Datacenter, build 20348, x64: [signed NSIS/portable packaging and mTLS job](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831/job/150287730165); [NSIS installation and public update/relaunch](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831/job/150309671869) | Windows 11 24H2 acceptance; installed portable-app and live RDP client acceptance |
+| Linux x64 | Ubuntu 22.04.5 LTS, glibc 2.35, x86_64: [AppImage/DEB packaging and mTLS job](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831/job/150287730156); [public AppImage update/relaunch under Xvfb](https://github.com/sliverarmory/sliver-gui/actions/runs/48867561831/job/150309671537) | Installed DEB workflow, live RDP client, and Wayland acceptance |
+
+Linux therefore has package/runtime evidence on the specified baseline; a
+blanket statement that all four runtime lanes are untested is incorrect.
+The mTLS smoke uses the deterministic loopback fixture, not an actual Sliver
+server. Public update tests use baseline installers built from the release
+source with version `0.0.0`, signed on macOS and Windows; they do not establish an upgrade from the
+previous shipped binary or an update during an active RDP session.
+
+Live macOS ARM RDP sign-in and clipboard/file acceptance is recorded separately
+in [sign-in acceptance](../rdp-sign-in-acceptance.md) and
+[file-transfer acceptance](../rdp-file-transfer-acceptance.md). Those October
+runs used Electron 44.5.1 and their recorded helper builds. They do not certify
+the newer runtime or the untested client/platform combinations above. No new
+minimum-OS or live-server runs were performed for this documentation review.
 
 ## Transport scope
 
@@ -80,14 +122,16 @@ executes the universal helper on Intel hardware. Every package lane exercises
 the actual Electron ASAR runtime loader; the default application E2E suite
 also exercises offline RDP profiles and the sandboxed window. Live Windows
 login and desktop interaction require the explicit `test:e2e:rdp-live` opt-in.
-These checks do not mark any minimum-runtime installation lane above complete.
+These checks establish the package/helper coverage listed above; they do not
+establish live RDP acceptance on every client or complete every installed
+package form.
 
-Adding this helper and updating Electron require fresh installed-package
-certification on all four minimum-runtime targets. That certification must
-include helper loading and identity verification, NLA login to a disposable
+Claiming full minimum-runtime support after adding this helper or updating
+Electron requires fresh installed-package certification on all four targets.
+That certification must include helper loading and identity verification, NLA login to a disposable
 Windows host, desktop/input/clipboard behavior, and complete disconnect and
-process cleanup. The current developer-host universal build and self-tests
-are local evidence only; Rosetta execution does not certify native Intel.
+process cleanup. Historical developer-host runs and self-tests retain their
+recorded scope; Rosetta execution does not certify native Intel.
 
 ## Required evidence and CI policy
 
@@ -165,7 +209,7 @@ manual bootstrap installation.
 
 ## References
 
-- [Electron 44.5.1 platform support](https://github.com/electron/electron/blob/v44.5.1/README.md#platform-support)
+- [Current runtime dependency pin](../../package.json)
 - [Electron breaking changes](https://www.electronjs.org/docs/latest/breaking-changes)
 - [Windows 10 lifecycle notice](https://learn.microsoft.com/en-us/lifecycle/announcements/windows-10-22h2-end-of-support-update)
 - [macOS Ventura 13.7.8 security release](https://support.apple.com/en-us/124929)
