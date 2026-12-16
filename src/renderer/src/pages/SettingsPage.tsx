@@ -177,7 +177,7 @@ export function SettingsPage({
 
           <Card variant="secondary">
             <Card.Header>
-              <div>
+              <div className="eva-settings-preview-copy">
                 <Card.Title>{copy.appearance}</Card.Title>
                 <Card.Description>{copy.appearanceDescription}</Card.Description>
               </div>
@@ -239,7 +239,7 @@ export function SettingsPage({
 
           <Card variant="secondary">
             <Card.Header>
-              <div>
+              <div className="eva-settings-preview-copy">
                 <Card.Title>{copy.accessibility}</Card.Title>
                 <Card.Description>{copy.accessibilityDescription}</Card.Description>
               </div>

@@ -70,6 +70,7 @@ export function AppCommandPalette({
               </Command.InputGroup.Prefix>
               <Command.InputGroup.Input
                 aria-label={copy.search}
+                className="app-command-palette-input"
                 placeholder={copy.searchPlaceholder}
               />
               <Command.InputGroup.ClearButton />

@@ -1449,6 +1449,13 @@ async function verifyCollapsedSidebar(page: Page, artifactDirectory: string): Pr
   await page.locator('.sidebar.app-sidebar[data-state="collapsed"]').first().waitFor();
   assert.equal(await sidebar.getAttribute("data-state"), "collapsed");
   await waitForSidebarWidth(page, "--sidebar-width-collapsed");
+  // A near-final width can still be mid-transition; measure all boxes after
+  // the sidebar's finite animations settle so their centers share one layout.
+  await sidebar.evaluate(async (element) => {
+    const animations: Array<{ effect: { getComputedTiming(): { endTime: number } } | null; finished: Promise<unknown> }> = element.getAnimations();
+    await Promise.all(animations.filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+      .map((animation) => animation.finished.catch(() => undefined)));
+  });
 
   const eva = (await page.locator("html").getAttribute("data-interface-style")) === "eva";
   const firstSection = sidebar.locator(eva ? ".eva-navigation" : '[data-slot="sidebar-header"]');
@@ -1504,9 +1511,10 @@ async function verifyCollapsedSidebar(page: Page, artifactDirectory: string): Pr
       `collapsed nav target must be square (${sessionsContentBox.width}x${sessionsContentBox.height})`,
     );
   }
+  const sessionsCenterOffset = sessionsContentBox.x + sessionsContentBox.width / 2 - sidebarCenter;
   assert.ok(
-    Math.abs(sessionsContentBox.x + sessionsContentBox.width / 2 - sidebarCenter) <= 0.5,
-    "collapsed nav target must be horizontally centered",
+    Math.abs(sessionsCenterOffset) <= 0.5,
+    `collapsed nav target must be horizontally centered: ${JSON.stringify({ delta: sessionsCenterOffset, sidebar: sidebarBox, target: sessionsContentBox })}`,
   );
   assert.ok(
     Math.abs(menuBox.width - menuBox.height) <= 0.5,
@@ -3388,7 +3396,20 @@ async function verifyM2SessionWorkspace(
   await inspector.getByText(M2_INITIAL_FILE_TEXT, { exact: true }).waitFor();
   let downloadCount = fakeMethodCount(await readFakeState(electronApplication), "downloadFileSession");
 
-  await fileViews.getByRole("radio", { name: "Head", exact: true }).click();
+  const inspectorBeforeHead = await fileInspectorGeometry(page);
+  try {
+    await waitForSheetEntry(inspector);
+    const head = fileViews.getByRole("radio", { name: "Head", exact: true });
+    await assertInsideViewport(head, "The Head control must be inside the viewport after the inspector enters");
+    await head.click();
+  } catch (error) {
+    console.error("File inspector Head action geometry:", JSON.stringify({
+      before: inspectorBeforeHead,
+      after: await fileInspectorGeometry(page).catch(() => null),
+    }));
+    await page.screenshot({ animations: "disabled", path: join(artifactDirectory, "file-inspector-head-failure.png") }).catch(() => undefined);
+    throw error;
+  }
   downloadCount += 1;
   await waitForFakeMethodCount(electronApplication, "downloadFileSession", downloadCount);
   await fileViews.getByRole("radio", { name: "Tail", exact: true }).click();
@@ -3479,6 +3500,7 @@ async function verifyM2SessionWorkspace(
   await inspector.waitFor({ state: "hidden" });
 
   await activateDataGridRow(notesRow, "notes.txt", inspector);
+  await waitForSheetEntry(inspector);
   await inspector.getByText(M2_EDITED_CONTENT, { exact: true }).waitFor();
   await inspector.press("Escape");
   await inspector.waitFor({ state: "hidden" });
@@ -3682,6 +3704,7 @@ async function verifyM4SessionExecution(
   await page.getByRole("button", { name: "Open: SSH command", exact: true }).click();
   const configuration = page.getByRole("dialog", { name: "SSH command", exact: true });
   await configuration.waitFor();
+  await waitForSheetEntry(configuration);
   await configuration.getByLabel("Remote hostname").fill("m4-hop.internal");
   await configuration.getByLabel("Username").fill("m4-operator");
   await configuration.getByLabel("Remote command").fill("/usr/bin/id\n-u");
@@ -3755,6 +3778,7 @@ async function verifyM4SessionExecution(
   // changes, without dispatching the stale operation.
   await page.getByRole("button", { name: "Open: SSH command", exact: true }).click();
   const staleConfiguration = page.getByRole("dialog", { name: "SSH command", exact: true });
+  await waitForSheetEntry(staleConfiguration);
   await staleConfiguration.getByLabel("Remote hostname").fill("m4-hop.internal");
   await staleConfiguration.getByLabel("Username").fill("m4-operator");
   await staleConfiguration.getByLabel("Remote command").fill("stale-m4-plan");
@@ -3834,6 +3858,64 @@ async function verifyM4BeaconExecution(
   await composer.locator('[data-slot="autocomplete-trigger"]').first().click();
   await page.getByRole("searchbox", { name: "Search beacon commands", exact: true }).fill("Working directory");
   await page.getByRole("option", { name: /^Working directory/iu }).click();
+}
+
+async function waitForSheetEntry(dialog: Locator): Promise<void> {
+  const page = dialog.page();
+  // Sheet enters by native smooth scroll, not a CSS animation. Clicking or
+  // focusing a control during entry can scroll toward the dismiss snap.
+  const overlay = page.locator('[data-slot="sheet-overlay"]').filter({ has: dialog });
+  await overlay.and(page.locator(':not([data-entering="true"]):not([data-exiting="true"]):not([data-closed])'))
+    .waitFor({ state: "visible" });
+  await assertInsideViewport(dialog, "The sheet dialog must be inside the viewport after entering");
+}
+
+async function assertInsideViewport(element: Locator, message: string): Promise<void> {
+  const readGeometry = () => element.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const browser = node.ownerDocument.defaultView!;
+    return {
+      bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom },
+      viewport: { width: browser.innerWidth, height: browser.innerHeight },
+    };
+  });
+  const inside = ({ bounds, viewport }: Awaited<ReturnType<typeof readGeometry>>) =>
+    bounds.width > 0 && bounds.height > 0 && bounds.x >= -0.5 && bounds.y >= -0.5 &&
+    bounds.right <= viewport.width + 0.5 && bounds.bottom <= viewport.height + 0.5;
+  let geometry = await readGeometry();
+  const deadline = Date.now() + 5_000;
+  // The entry promise can resolve before the browser's final scroll-snap
+  // adjustment. Wait for actual reachable geometry without forcing a scroll.
+  while (!inside(geometry) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    geometry = await readGeometry();
+  }
+  assert.ok(inside(geometry), `${message}: ${JSON.stringify(geometry)}`);
+}
+
+async function fileInspectorGeometry(page: Page): Promise<unknown> {
+  return page.locator('[data-slot="sheet-overlay"], [data-sheet-scroll], [data-slot="sheet-dialog"], [data-slot="sheet-dialog"] [role="radio"]')
+    .evaluateAll((elements) => {
+      const browser = globalThis as unknown as { innerWidth: number; innerHeight: number };
+      return {
+        viewport: { width: browser.innerWidth, height: browser.innerHeight },
+        elements: elements.map((element) => {
+          const bounds = element.getBoundingClientRect();
+          const style = element.ownerDocument.defaultView!.getComputedStyle(element);
+          const animations: Array<{ playState: string; currentTime: number | null; effect: { getComputedTiming(): { endTime: number } } | null }> = element.getAnimations();
+          return {
+            slot: element.getAttribute("data-slot"), role: element.getAttribute("role"),
+            closed: element.hasAttribute("data-closed"), entering: element.getAttribute("data-entering"),
+            exiting: element.getAttribute("data-exiting"), checked: element.getAttribute("aria-checked"),
+            bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+            scroll: { left: element.scrollLeft, top: element.scrollTop, width: element.scrollWidth, height: element.scrollHeight },
+            display: style.display, position: style.position, transform: style.transform,
+            finiteAnimations: animations.filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+              .map((animation) => ({ state: animation.playState, currentTime: animation.currentTime, endTime: animation.effect?.getComputedTiming().endTime })),
+          };
+        }),
+      };
+    });
 }
 
 async function activateDataGridRow(

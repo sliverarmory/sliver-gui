@@ -12,8 +12,97 @@ import {
   type Locator,
   type Page,
 } from "playwright-core";
+import { cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const editorModifier = process.platform === "darwin" ? "Meta" : "Control";
+
+for (const style of ["eva", "classic"] as const) {
+  test(`${style} Files inspector reads Head, Tail, Hex, and Cat after reduced-motion entry`, { timeout: 60_000 }, async (context) => {
+    const repositoryRoot = resolve(import.meta.dirname, "../../..");
+    const root = await mkdtemp(join(tmpdir(), "sliver-gui-file-inspector-e2e-"));
+    const artifactDirectory = join(repositoryRoot, "artifacts", "e2e");
+    let application: ElectronApplication | undefined;
+    let page: Page | undefined;
+    const rendererErrors: string[] = [];
+    try {
+      await Promise.all(["saved", "managed", "user-data", "client"].map((name) => mkdir(join(root, name))));
+      await mkdir(artifactDirectory, { recursive: true });
+      await writeFile(join(root, "saved", "inspector.cfg"), fakeOperatorConfig(), { mode: 0o600 });
+      await writeFile(join(root, "client", "armories.json"), "[]", { mode: 0o600 });
+      application = await electron.launch({
+        args: [
+          "--enable-sandbox",
+          ...(process.platform === "darwin" ? ["--password-store=basic", "--use-mock-keychain"] : []),
+          join(repositoryRoot, ".e2e-dist/src/e2e/fake-main.js"),
+          `--repository-root=${repositoryRoot}`,
+          `--saved-config-directory=${join(root, "saved")}`,
+          `--managed-config-directory=${join(root, "managed")}`,
+          `--user-data-directory=${join(root, "user-data")}`,
+          `--console-client-root-directory=${join(root, "client")}`,
+          "--files-layout-fixture", "--preferred-system-languages=en",
+        ],
+        env: { ...process.env, SLIVER_GUI_E2E_INTERFACE_STYLE: style },
+        cwd: repositoryRoot,
+        bypassCSP: false,
+      });
+      const ownedProcess = application.process();
+      context.signal.addEventListener("abort", () => { ownedProcess.kill("SIGKILL"); }, { once: true });
+      page = await application.firstWindow();
+      page.setDefaultTimeout(10_000);
+      page.on("pageerror", (error) => rendererErrors.push(error.message));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const native = await application.browserWindow(page);
+      await native.evaluate((window) => { window.setSize(1440, 950); window.show(); window.focus(); });
+      await page.bringToFront();
+      await page.getByRole("dialog", { name: "Saved configurations" })
+        .getByRole("button", { name: "Connect", exact: true }).click();
+      await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+      await page.locator('[aria-label="Sessions"]:visible').click();
+      await page.getByRole("button", { name: "Interact with m1-session", exact: true }).click();
+      await page.getByRole("heading", { name: "m1-session", exact: true }).waitFor();
+      await page.getByRole("tab", { name: "Files", exact: true }).click();
+      const files = page.getByRole("grid", { name: "Files in /Users/e2e/workspace", exact: true });
+      await page.getByText("Loaded 100 of 105 items · bounded", { exact: true }).waitFor();
+      const fileRow = files.getByRole("row").filter({ hasText: "E2EFile081.txt" });
+      await fileRow.getByText("E2EFile081.txt", { exact: true }).click();
+      const inspector = page.getByRole("dialog", { name: "E2EFile081.txt", exact: true });
+      await inspector.waitFor();
+      // Sheet entry uses native scrolling. Its final lifecycle state, rather
+      // than CSS animation duration, establishes when controls are reachable.
+      await page.locator('[data-slot="sheet-overlay"]:not([data-entering="true"]):not([data-exiting="true"]):not([data-closed])')
+        .filter({ has: inspector }).waitFor({ state: "visible" });
+      const original = "A".repeat(2_048);
+      await inspector.getByText(original, { exact: true }).waitFor();
+      let downloads = await application.evaluate(() =>
+        globalThis.__SLIVER_GUI_E2E_STATE__.methods.filter((method) => method === "downloadFileSession").length);
+      const views = inspector.getByRole("radiogroup", { name: "File view" });
+      for (const mode of ["Head", "Tail", "Hex", "Cat"] as const) {
+        const control = views.getByRole("radio", { name: mode, exact: true });
+        const bounds = await control.boundingBox();
+        const viewport: { width: number; height: number } = await page.evaluate(() => {
+          const browser = globalThis as unknown as { innerWidth: number; innerHeight: number };
+          return { width: browser.innerWidth, height: browser.innerHeight };
+        });
+        assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= viewport.width + 0.5
+          && bounds.y + bounds.height <= viewport.height + 0.5, `${mode} must be reachable after inspector entry`);
+        await control.click();
+        await waitForFakeMethodCount(application, "downloadFileSession", ++downloads);
+        assert.equal(await control.isChecked(), true);
+        await inspector.getByText(mode === "Hex" ? Buffer.from(original).toString("hex") : original, { exact: true }).waitFor();
+      }
+      await page.keyboard.press("Escape");
+      await inspector.waitFor({ state: "hidden" });
+      await files.waitFor();
+      assert.deepEqual(rendererErrors, []);
+    } catch (error) {
+      if (page && !page.isClosed()) await page.screenshot({ path: join(artifactDirectory, `file-inspector-${style}-failure.png`) }).catch(() => undefined);
+      throw error;
+    } finally {
+      if (application) await cleanupOwnedApplication(application, "file inspector", 5_000);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
 
 test("Files keeps folders and entries independently scrollable inside a fixed session viewport", { timeout: 120_000 }, async () => {
   const repositoryRoot = resolve(import.meta.dirname, "../../..");

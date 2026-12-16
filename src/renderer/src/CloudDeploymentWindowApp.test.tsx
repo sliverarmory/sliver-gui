@@ -4373,6 +4373,7 @@ describe("CloudDeploymentWindowApp", () => {
     const currentIpRow = within(inboundGrid).getByText("sgr-11111111111111111").closest('[role="row"]');
     if (!(currentIpRow instanceof HTMLElement)) throw new Error("Expected current IP firewall row");
     expect(currentIpRow.querySelector('[data-firewall-rule-accent="success"]')).toBeInTheDocument();
+    expectFirewallRuleCells(currentIpRow);
     expect(within(currentIpRow).getByText("Current IP")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Allow current IP/u })).not.toBeInTheDocument();
 
@@ -4381,6 +4382,7 @@ describe("CloudDeploymentWindowApp", () => {
     const publicRow = within(outboundGrid).getByText("sgr-22222222222222222").closest('[role="row"]');
     if (!(publicRow instanceof HTMLElement)) throw new Error("Expected public IPv4 firewall row");
     expect(publicRow.querySelector('[data-firewall-rule-accent="danger"]')).toBeInTheDocument();
+    expectFirewallRuleCells(publicRow);
     expect(publicRow.querySelector('[data-firewall-rule-accent="success"]')).not.toBeInTheDocument();
     expect(within(publicRow).getByText("Any IPv4")).toBeInTheDocument();
     expect(within(outboundGrid).getByText("0.0.0.0/0")).toBeInTheDocument();
@@ -4597,8 +4599,10 @@ describe("CloudDeploymentWindowApp", () => {
       throw new Error("Expected Azure firewall rows");
     }
     expect(currentIpRow.querySelector('[data-firewall-rule-accent="success"]')).toBeInTheDocument();
+    expectFirewallRuleCells(currentIpRow);
     expect(within(currentIpRow).getByText("Current IP")).toBeInTheDocument();
     expect(publicRow.querySelector('[data-firewall-rule-accent="danger"]')).toBeInTheDocument();
+    expectFirewallRuleCells(publicRow);
     expect(publicRow.querySelector('[data-firewall-rule-accent="success"]')).not.toBeInTheDocument();
     expect(within(publicRow).getByText("Any IPv4")).toBeInTheDocument();
     expect(within(publicRow).queryByText("Current IP")).not.toBeInTheDocument();
@@ -4861,6 +4865,12 @@ describe("CloudDeploymentWindowApp", () => {
     expect(screen.getByText(/provider snapshot unavailable/u)).toBeInTheDocument();
   });
 });
+
+function expectFirewallRuleCells(row: HTMLElement): void {
+  const cells = row.querySelectorAll("td");
+  expect(cells.length).toBeGreaterThan(0);
+  for (const cell of cells) expect(cell).toHaveClass("firewall-rule-cell");
+}
 
 function runningCloudSnapshot(): CloudDeploymentSnapshot {
   return {

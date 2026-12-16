@@ -56,7 +56,7 @@ import { DataGrid, type DataGridColumn } from "@heroui-pro/react/data-grid";
 import { EmptyState } from "./eva/empty-state";
 import { NativeSelect } from "@heroui-pro/react/native-select";
 import { Stepper } from "@heroui-pro/react/stepper";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isApplicationLanguage } from "../../shared/application-settings-contracts";
 
 import {
@@ -4854,6 +4854,10 @@ function AzureFirewallRulesContent({
   readonly onRetry: () => void;
 }): React.JSX.Element {
   const t = useCloudDeploymentTailText();
+  const accentedColumns = useMemo(() => columns.map((column) => ({
+    ...column,
+    cellClassName: `firewall-rule-cell ${column.cellClassName ?? ""}`.trim(),
+  })), [columns]);
   if (isLoading && !firewall) {
     return (
       <div aria-label={t("Loading {direction} rules", { direction: t(direction === "ingress" ? "Inbound" : "Outbound") })} className="space-y-2 py-2">
@@ -4877,7 +4881,7 @@ function AzureFirewallRulesContent({
       <DataGrid
         aria-label={t("{direction} firewall rules", { direction: t(direction === "ingress" ? "Inbound" : "Outbound") })}
         className="firewall-rules-grid [&_tbody_tr]:cursor-[var(--cursor-interactive)]"
-        columns={columns}
+        columns={accentedColumns}
         contentClassName="min-w-[1050px]"
         data={[...rules]}
         disabledKeys={rules.filter((rule) => isPending || azureFirewallRuleEditUnsupportedReason(rule, deploymentId)).map(({ id }) => id)}
@@ -5444,6 +5448,10 @@ function AwsFirewallRulesContent({
   readonly onRetry: () => void;
 }): React.JSX.Element {
   const t = useCloudDeploymentTailText();
+  const accentedColumns = useMemo(() => columns.map((column) => ({
+    ...column,
+    cellClassName: `firewall-rule-cell ${column.cellClassName ?? ""}`.trim(),
+  })), [columns]);
   if (isLoading && !firewall) {
     return (
       <div aria-label={t("Loading {direction} rules", { direction: t(direction === "ingress" ? "Inbound" : "Outbound") })} className="space-y-2 py-2">
@@ -5467,7 +5475,7 @@ function AwsFirewallRulesContent({
       <DataGrid
         aria-label={t("{direction} firewall rules", { direction: t(direction === "ingress" ? "Inbound" : "Outbound") })}
         className="firewall-rules-grid [&_tbody_tr]:cursor-[var(--cursor-interactive)]"
-        columns={columns}
+        columns={accentedColumns}
         contentClassName="min-w-[900px]"
         data={[...rules]}
         {...(isPending ? { disabledKeys: rules.map(({ id }) => id) } : {})}

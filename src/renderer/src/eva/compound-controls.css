@@ -26,6 +26,8 @@
   /* Eva fills the selected item itself. The accessibility layer still owns
      selection and focus, and the tab scroller keeps its measured width. */
   :is(.tabs__indicator, .segment__indicator, .segment__separator) { opacity: 0; }
+  /* Hidden indicators do not need shared-element transition snapshots. */
+  :is(.tabs__indicator, .segment__indicator) { transition-property: none; }
 
   .table-root { background: var(--eu-surface); }
   .table__body { box-shadow: none; }

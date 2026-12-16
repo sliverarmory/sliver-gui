@@ -6,6 +6,7 @@ import { defineConfig } from "electron-vite";
 
 import { monacoCspPlugin } from "./scripts/monacoCspPlugin.mjs";
 import { ghosttyAppearancePlugin } from "./scripts/ghosttyAppearancePlugin.mjs";
+import { cssInvalidationPlugin } from "./scripts/cssInvalidationPlugin.mjs";
 
 export default defineConfig({
   main: {
@@ -56,7 +57,7 @@ export default defineConfig({
   },
   renderer: {
     root: resolve("src/renderer"),
-    plugins: [monacoCspPlugin(), ghosttyAppearancePlugin(), react(), tailwindcss()],
+    plugins: [monacoCspPlugin(), ghosttyAppearancePlugin(), react(), tailwindcss(), cssInvalidationPlugin()],
     resolve: {
       // React Flow imports the compatibility runtime's memo cache. React 19 provides it directly.
       alias: [{ find: /^react-compiler-runtime$/, replacement: "react/compiler-runtime" }],

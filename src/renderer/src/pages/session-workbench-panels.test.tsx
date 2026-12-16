@@ -923,6 +923,61 @@ describe("session workbench panels", () => {
     expect(screen.getByTitle("f".repeat(64))).toHaveTextContent(`SHA-256 ${"f".repeat(64)}`);
   });
 
+  it("updates file hover and drop feedback without rebuilding the directory cells", async () => {
+    const user = userEvent.setup();
+    const format = vi.spyOn(Date.prototype, "toLocaleString");
+    const file = {
+      name: "report.txt",
+      path: "/opt/report.txt",
+      isDirectory: false,
+      sizeBytes: "2048",
+      modifiedAt: "2026-08-09T20:00:00.000Z",
+      mode: "-rw-r--r--",
+    };
+    const api = installAPI((input) => {
+      if (input.operationId === "session.filesystem.pwd") return workbench(input.operationId, { path: "/opt" });
+      if (input.operationId === "session.filesystem.ls") return workbench(input.operationId, {
+        path: input.path,
+        exists: true,
+        items: [file],
+        page: { limit: 100, total: 1, truncated: false },
+      });
+      throw new Error(`Unexpected operation ${input.operationId}`);
+    });
+    render(<SessionFilesPanel {...panelContext()} />);
+    const dropControl = await screen.findByLabelText("Upload a local file to /opt");
+    const dropArea = dropControl.closest<HTMLElement>('[data-slot="drop-zone-area"]');
+    if (!dropArea) throw new Error("Expected the visible directory drop area");
+    const grid = await screen.findByRole("grid", { name: "Files in /opt" });
+    const row = within(grid).getByRole("row", { name: /report.txt/u });
+    const action = within(row).getByRole("button", { name: "More actions for report.txt" });
+    expect(format).toHaveBeenCalledWith("en");
+    format.mockClear();
+    api.runSessionWorkbench.mockClear();
+
+    await user.hover(dropArea);
+    expect(dropArea).toHaveAttribute("data-hovered", "true");
+    expect(format).not.toHaveBeenCalled();
+    await user.unhover(dropArea);
+    expect(dropArea).not.toHaveAttribute("data-hovered");
+    expect(format).not.toHaveBeenCalled();
+
+    const dataTransfer = droppedFilesDataTransfer([new File(["payload"], "payload.bin")]);
+    fireEvent.dragEnter(dropArea, { dataTransfer });
+    expect(dropArea).toHaveAttribute("data-drop-target", "true");
+    expect(screen.getByText("Drop to upload")).toBeInTheDocument();
+    expect(format).not.toHaveBeenCalled();
+    fireEvent.dragLeave(dropArea, { dataTransfer });
+    await waitFor(() => expect(screen.queryByText("Drop to upload")).not.toBeInTheDocument());
+    expect(dropArea).not.toHaveAttribute("data-drop-target");
+    expect(format).not.toHaveBeenCalled();
+    expect(screen.getByRole("grid", { name: "Files in /opt" })).toBe(grid);
+    expect(within(grid).getByRole("row", { name: /report.txt/u })).toBe(row);
+    expect(within(row).getByRole("button", { name: "More actions for report.txt" })).toBe(action);
+    expect(api.runSessionWorkbench).not.toHaveBeenCalled();
+    expect(api.uploadDroppedSessionFile).not.toHaveBeenCalled();
+  });
+
   it("confirms a dropped file before uploading it with bounded non-overwrite options", async () => {
     const user = userEvent.setup();
     const pendingUpload = deferred<unknown>();

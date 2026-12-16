@@ -1320,9 +1320,17 @@ async function assertBeaconExecutionCommands(
       await waitForExecutionStream(execution, "Stderr", stderr);
       await execution.locator('[data-terminal-state="ready"]').waitFor();
       assert.equal(await execution.getByLabel("Execution output transcript", { exact: true }).textContent(), stderr);
+      await application.evaluate(({ clipboard }) => clipboard.writeText("beacon-copy-output-pending"));
       await execution.getByRole("button", { name: "Copy output", exact: true }).click();
-      assert.equal(await application.evaluate(({ clipboard }) => clipboard.readText()), stderr,
-        "copying a task's stderr must use that exact decoded stream");
+      const copyDeadline = Date.now() + 5_000;
+      let copiedExactStream = false;
+      do {
+        // Compare inside Electron so a timeout cannot disclose unrelated clipboard contents.
+        copiedExactStream = await application.evaluate(async ({ clipboard }, expected) => await clipboard.readText() === expected, stderr);
+        if (!copiedExactStream) await new Promise((resolve) => setTimeout(resolve, 25));
+      } while (!copiedExactStream && Date.now() < copyDeadline);
+      assert.equal(copiedExactStream, true,
+        "copying a task's stderr must place that exact decoded stream on the clipboard within 5 seconds");
       await execution.locator('[data-slot="segment"]').evaluate(async (element) => {
         const animations: Array<{ finished: Promise<unknown> }> = element.getAnimations({ subtree: true });
         await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));

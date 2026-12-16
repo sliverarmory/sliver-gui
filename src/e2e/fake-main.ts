@@ -334,6 +334,19 @@ const beaconManagementDenialFixture = process.argv.includes("--beacon-management
 const beaconExecutionFixture = process.argv.includes("--beacon-execution-fixture");
 const beaconBC03Fixture = process.argv.includes("--beacon-bc03-fixture");
 const crackFixture = process.argv.includes("--crack-fixture");
+const performanceTargetArguments = process.argv.filter((argument) =>
+  argument === "--performance-target-count" || argument.startsWith("--performance-target-count="));
+const performanceTargetCount = performanceTargetArguments.length
+  ? Number(performanceTargetArguments[0]!.slice("--performance-target-count=".length)) : undefined;
+if (performanceTargetArguments.length && (performanceTargetArguments.length !== 1 ||
+    !/^--performance-target-count=[1-9]\d*$/u.test(performanceTargetArguments[0]!) ||
+    !Number.isSafeInteger(performanceTargetCount) || performanceTargetCount! > 1_000)) {
+  throw new Error("--performance-target-count must be a single integer from 1 to 1000");
+}
+if (performanceTargetCount !== undefined && (registryLayoutFixture || overviewPivotFixture ||
+    overviewEgressFixture || overviewRdpFixture || beaconsTableFixture || beaconExecutionFixture)) {
+  throw new Error("The performance target inventory cannot be combined with other target inventory fixtures");
+}
 if (registryLayoutFixture && overviewPivotFixture) {
   throw new Error("The Registry layout and Overview pivot fixtures cannot be enabled together");
 }
@@ -1024,6 +1037,36 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
         Filename: platform === "windows" ? "C:\\ProgramData\\execution-beacon.exe" : "/tmp/execution-beacon",
       }));
     }
+  }
+  if (performanceTargetCount !== undefined) {
+    // Keep the original targets available for existing interaction journeys.
+    // Additional rows are synthetic inventory only; no target is launched.
+    sessions = Array.from({ length: performanceTargetCount }, (_, index) => {
+      if (index === 0) return seedSession(testState.sessionName);
+      const suffix = String(index + 1).padStart(4, "0");
+      return clientpb.Session.create({
+        ...seedSession(`performance-session-${suffix}`),
+        ID: `performance_session_${suffix}`,
+        Hostname: `performance-session-host-${suffix}`,
+        UUID: `00000001-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        RemoteAddress: `198.18.${Math.floor(index / 254)}.${index % 254 + 1}:41001`,
+        PID: 42_000 + index,
+        Filename: `/private/tmp/performance-session-${suffix}`,
+      });
+    });
+    beacons = Array.from({ length: performanceTargetCount }, (_, index) => {
+      if (index === 0) return seedBeacon(testState.beaconName);
+      const suffix = String(index + 1).padStart(4, "0");
+      return clientpb.Beacon.create({
+        ...seedBeacon(`performance-beacon-${suffix}`),
+        ID: `performance_beacon_${suffix}`,
+        Hostname: `performance-beacon-host-${suffix}`,
+        UUID: `00000002-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        RemoteAddress: `198.19.${Math.floor(index / 254)}.${index % 254 + 1}:41002`,
+        PID: 43_000 + index,
+        Filename: `/private/tmp/performance-beacon-${suffix}`,
+      });
+    });
   }
   let lootStore: clientpb.Loot[] = [
     clientpb.Loot.create({

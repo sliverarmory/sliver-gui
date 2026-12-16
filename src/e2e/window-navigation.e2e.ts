@@ -144,7 +144,7 @@ test("window navigation supports pointer, keyboard and palette actions without d
       if (collapsed) {
         await clickAt(page, navigation.getByRole("button", { name: "Collapse sidebar" }), "corner");
         await navigation.getByRole("button", { name: "Expand sidebar" }).waitFor();
-        await page.locator('.app-shell[data-state="collapsed"]').waitFor();
+        await page.locator('.sidebar.app-sidebar[data-state="collapsed"]').waitFor();
       }
       await assertDragRegionsExcludeNavigation(page);
       for (const target of ["icon", "edge", "corner"] as const) {
@@ -162,7 +162,7 @@ test("window navigation supports pointer, keyboard and palette actions without d
     }
     await clickAt(page, navigation.getByRole("button", { name: "Expand sidebar" }), "icon");
     await navigation.getByRole("button", { name: "Collapse sidebar" }).waitFor();
-    await page.locator('.app-shell[data-state="expanded"]').waitFor();
+    await page.locator('.sidebar.app-sidebar[data-state="expanded"]').waitFor();
     await assertDragRegionsExcludeNavigation(page);
 
     // Platform shortcuts must work repeatedly, including at either boundary.
@@ -453,7 +453,7 @@ const inspectNavigationDragRegions = `(() => {
       overlaps,
       navigationBounds: navigationBounds.toJSON(),
       sidebarBounds: document.querySelector('.sidebar.app-sidebar')?.getBoundingClientRect().toJSON(),
-      sidebarState: document.querySelector('.app-shell')?.getAttribute('data-state'),
+      sidebarState: document.querySelector('.sidebar.app-sidebar')?.getAttribute('data-state'),
       dragRegion: (() => {
         const drag = document.querySelector('.app-header-drag-region');
         if (!drag) return null;

@@ -22,6 +22,7 @@ import type { BeaconSummary, SessionSummary, TargetRef } from "../../shared/targ
 import { App, ConnectionMenu, NavigationContent, WindowMenu } from "./App";
 import { ApplicationSettingsProvider } from "./components/ApplicationSettingsProvider";
 import * as connectionContext from "./components/ConnectionProvider";
+import * as credentialsPage from "./pages/CredentialsPage";
 import { renderWithApplicationContextMenu as render } from "./application-context-menu-test-utils";
 import { navigationShortcuts, shortcutAriaKeyShortcuts } from "./navigation-shortcuts";
 import { formatCommandPaletteShortcut, isApplePlatform } from "./components/CommandPaletteShortcut";
@@ -328,6 +329,38 @@ function selectPaletteTarget(snapshot: SliverSnapshot, target: TargetRef): Slive
 }
 
 describe("App command palette targets", () => {
+  it("opens and closes the palette without rerendering the underlying credentials page", async () => {
+    const user = userEvent.setup();
+    const api = installSliverAPI(vi.fn().mockResolvedValue({ ok: true, value: [] }), paletteTargetSnapshot());
+    vi.mocked(api.listCredentials).mockResolvedValue(credentialCountResult(0));
+    const pageRender = vi.spyOn(credentialsPage, "CredentialsPage");
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Saved configurations" })).not.toBeInTheDocument());
+      await user.click(within(screen.getByRole("treegrid", { name: "Data navigation" })).getByRole("row", { name: "Credentials" }));
+      expect(await screen.findByRole("heading", { name: "Credentials" })).toBeInTheDocument();
+      await waitFor(() => {
+        expect(api.listCredentials).toHaveBeenCalledWith({ query: "", kind: "all", limit: 100 });
+        expect(screen.queryByText("Loading credentials")).not.toBeInTheDocument();
+      });
+      expect(pageRender).toHaveBeenCalled();
+      const grid = screen.getByRole("grid", { name: "Sliver credentials" });
+      pageRender.mockClear();
+      const trigger = screen.getByRole("button", { name: "Open command palette" });
+      await user.click(trigger);
+      expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+      expect(pageRender).not.toHaveBeenCalled();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(pageRender).not.toHaveBeenCalled();
+      expect(screen.getByRole("grid", { name: "Sliver credentials" })).toBe(grid);
+    } finally {
+      cleanup();
+      pageRender.mockRestore();
+    }
+  });
+
   it.each(["session", "beacon"] as const)("opens a %s workspace by searching its name", async (mode) => {
     const user = userEvent.setup();
     const initial = paletteTargetSnapshot();

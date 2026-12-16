@@ -78,10 +78,8 @@ import type {
 import { AreaField, Field } from "../components/FormControls";
 import { useApplicationContextMenuScope } from "../components/ApplicationContextMenu";
 import { RenameSessionModal } from "../components/RenameSessionModal";
-import { ResponsiveTargetStatus } from "../components/ResponsiveTargetStatus";
 import { sessionContextMenuActions, type SessionContextActionId } from "../components/session-context-menu-actions";
 import {
-  beaconCheckinTiming,
   beaconTaskCountLabel,
   capabilityFor,
   filterTargets,
@@ -98,7 +96,8 @@ import {
 } from "./target-page-model";
 import type { TargetModeFilter } from "./target-page-model";
 import { BeaconInteractionWorkspace } from "./BeaconInteractionWorkspace";
-import { BeaconWorkspaceHeader } from "./BeaconWorkspaceHeader";
+import { TargetCatalogGrid } from "./TargetCatalogGrid";
+import { BeaconCheckinCell, LiveBeaconWorkspaceHeader, TargetCheckinClockProvider, TargetStatusCell } from "./target-checkin-clock";
 import { getBeaconTaskPresentation } from "./beacon-task-presentation";
 import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { TARGETS_COPY, type TargetsCopy } from "../i18n/targets-copy";
@@ -210,7 +209,6 @@ export function TargetsPage({
   const language = useApplicationLanguage();
   const number = useMemo(() => new Intl.NumberFormat(language), [language]);
   const [query, setQuery] = useState("");
-  const [checkinNow, setCheckinNow] = useState(Date.now);
   const [isSelecting, setIsSelecting] = useState(false);
   const [isChangingWatch, setIsChangingWatch] = useState(false);
   const [isOpeningInteractionWindow, setIsOpeningInteractionWindow] = useState(false);
@@ -329,13 +327,6 @@ export function TargetsPage({
       ? filteredTargets.length > 0
       : dedicatedTargetIsCurrent && active?.mode === "beacon"
   );
-
-  useEffect(() => {
-    if (!hasVisibleBeaconTiming) return;
-    setCheckinNow(Date.now());
-    const timer = window.setInterval(() => setCheckinNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
-  }, [hasVisibleBeaconTiming]);
 
   useEffect(() => () => {
     targetSelectionRequestSequence.current += 1;
@@ -1003,11 +994,7 @@ export function TargetsPage({
       header: copy.status,
       allowsSorting: true,
       minWidth: 114,
-      sortFn: (left, right) => targetStatus(left, checkinNow, copy).label.localeCompare(targetStatus(right, checkinNow, copy).label),
-      cell: (target) => {
-        const status = targetStatus(target, checkinNow, copy);
-        return <ResponsiveTargetStatus color={status.color} label={status.label} />;
-      },
+      cell: (target) => <TargetStatusCell copy={copy} target={target} />,
     },
     ...(mode === "beacon" ? [
       {
@@ -1022,20 +1009,8 @@ export function TargetsPage({
         id: "next-checkin",
         header: copy.nextCheckin,
         minWidth: 190,
-        cell: (target: TargetSummary) => {
-          if (target.mode !== "beacon") return null;
-          const timing = beaconCheckinTiming(target, checkinNow, copy);
-          return (
-            <div className="text-xs tabular-nums">
-              <p className={timing.status.color === "warning" ? "text-warning" : "text-foreground"}>
-                {timing.countdown}
-              </p>
-              {timing.countdown !== copy.notReported ? (
-                <p className="mt-0.5 text-[11px] text-muted">{formatTimestamp(target.nextCheckinAt, language, copy.notReported)}</p>
-              ) : null}
-            </div>
-          );
-        },
+        cell: (target: TargetSummary) => target.mode === "beacon"
+          ? <BeaconCheckinCell beacon={target} copy={copy} language={language} /> : null,
       },
       {
         id: "interval",
@@ -1078,7 +1053,7 @@ export function TargetsPage({
         </Button>
       ),
     },
-  ], [checkinNow, copy, isSelecting, language, mode, number, selectTarget, targetSearchIsStale]);
+  ], [copy, isSelecting, language, mode, selectTarget, targetSearchIsStale]);
 
   if (!dedicatedTargetIsCurrent) {
     return (
@@ -1134,6 +1109,7 @@ export function TargetsPage({
   const taskExecutionCapability = capabilityFor(snapshot.targetContext.capabilities, "target.task.execute");
 
   return (
+    <TargetCheckinClockProvider enabled={hasVisibleBeaconTiming}>
     <section className={`page-stack targets-page${isDedicatedBeacon ? " beacon-workspace" : ""}`} data-presentation={presentation}>
       {presentation === "catalog" ? <header className="page-heading targets-page__header">
         <div className="min-w-0">
@@ -1207,7 +1183,7 @@ export function TargetsPage({
               ) void runTargetRowAction(ref, actionId);
             }}
           >
-            <DataGrid
+            <TargetCatalogGrid
               aria-label={formatMessage(copy.sliverTargets, { targets: pageLabelLower })}
               {...(mode === "beacon" ? { className: "beacons-inventory-grid" } : {})}
               columns={targetColumns}
@@ -1390,7 +1366,7 @@ export function TargetsPage({
               </Tooltip>
             ) : null}
           </header>
-          <BeaconWorkspaceHeader beacon={active} details={targetDetail} key={`${backendIncarnation}:${activeIdentity}`} nowMs={checkinNow}>
+          <LiveBeaconWorkspaceHeader beacon={active} details={targetDetail} key={`${backendIncarnation}:${activeIdentity}`}>
             <BeaconInteractionWorkspace
               expectedTarget={activeRef!}
               beacon={active}
@@ -1428,7 +1404,7 @@ export function TargetsPage({
                 return true;
               }}
             />
-          </BeaconWorkspaceHeader>
+          </LiveBeaconWorkspaceHeader>
         </>
       ) : targetDetail}
 
@@ -1538,6 +1514,7 @@ export function TargetsPage({
         }}
       />
     </section>
+    </TargetCheckinClockProvider>
   );
 }
 

@@ -1206,6 +1206,61 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
     ? [...treeCache.snapshots.values()]
     : [], [routeKey, treeCache]);
 
+  // DropZone hover updates must not rebuild the directory table's collection.
+  const directoryContents = (
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-label={text("directoryContents")}>
+      {visibleState.status === "loading" ? <PanelLoading label={visibleRequestedPath ? text("loadingPath", { path: visibleRequestedPath }) : text("loadingDirectory")} /> : null}
+      {visibleState.status === "error" ? (
+        <div className="overflow-auto p-4">
+          <PanelError
+            message={visibleState.error}
+            onRetry={() => visibleRequestedPath ? void loadPath(visibleRequestedPath) : void initializeFiles()}
+          />
+        </div>
+      ) : null}
+      {visibleState.status === "ready" && !visibleState.value.exists ? (
+        <div className="overflow-auto p-4">
+          <PanelError
+            message={text("remotePathMissing", { path: visibleRequestedPath || visibleState.value.path })}
+            onRetry={() => visibleRequestedPath && void loadPath(visibleRequestedPath)}
+          />
+        </div>
+      ) : null}
+      {visibleState.status === "ready" && visibleState.value.exists ? (
+        <>
+          <div className="min-h-0 flex-1 overflow-hidden" data-files-scroll-region="entries">
+            <FileContextMenu
+              disabled={fileActionsDisabled}
+              files={visibleState.value.items}
+              onAction={contextFileAction}
+            >
+              <DataGrid
+                aria-label={text("filesIn", { path: visibleState.value.path })}
+                className="session-files-grid h-full rounded-none bg-transparent p-0"
+                columns={columns}
+                contentClassName="min-w-[780px]"
+                data={visibleState.value.items}
+                getRowId={(file) => file.path}
+                scrollContainerClassName="h-full max-h-full overflow-auto overscroll-contain rounded-none"
+                variant="secondary"
+                onRowAction={(key) => {
+                  const file = visibleState.value.items.find((candidate) => candidate.path === String(key));
+                  if (file) openInspector(file);
+                }}
+                renderEmptyState={() => <GridEmpty label={text("directoryEmpty")} />}
+              />
+            </FileContextMenu>
+          </div>
+          {visibleState.value.page.nextCursor ? (
+            <div className="shrink-0 border-t border-separator p-2">
+              <Button isPending={isLoadingMore} size="sm" variant="ghost" onPress={() => void loadPath(visibleState.value.path, visibleState.value.page.nextCursor)}>{text("loadMore")}</Button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+
   return (
     <>
       <section className="session-files-browser flex h-full max-h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-separator bg-surface" aria-label={text("fileBrowserRegion")}>
@@ -1299,57 +1354,7 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
                     >
                       {({ isDropTarget }) => (
                         <>
-                          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-label={text("directoryContents")}>
-                            {visibleState.status === "loading" ? <PanelLoading label={visibleRequestedPath ? text("loadingPath", { path: visibleRequestedPath }) : text("loadingDirectory")} /> : null}
-                            {visibleState.status === "error" ? (
-                              <div className="overflow-auto p-4">
-                                <PanelError
-                                  message={visibleState.error}
-                                  onRetry={() => visibleRequestedPath ? void loadPath(visibleRequestedPath) : void initializeFiles()}
-                                />
-                              </div>
-                            ) : null}
-                            {visibleState.status === "ready" && !visibleState.value.exists ? (
-                              <div className="overflow-auto p-4">
-                                <PanelError
-                                  message={text("remotePathMissing", { path: visibleRequestedPath || visibleState.value.path })}
-                                  onRetry={() => visibleRequestedPath && void loadPath(visibleRequestedPath)}
-                                />
-                              </div>
-                            ) : null}
-                            {visibleState.status === "ready" && visibleState.value.exists ? (
-                              <>
-                                <div className="min-h-0 flex-1 overflow-hidden" data-files-scroll-region="entries">
-                                  <FileContextMenu
-                                    disabled={fileActionsDisabled}
-                                    files={visibleState.value.items}
-                                    onAction={contextFileAction}
-                                  >
-                                    <DataGrid
-                                      aria-label={text("filesIn", { path: visibleState.value.path })}
-                                      className="session-files-grid h-full rounded-none bg-transparent p-0"
-                                      columns={columns}
-                                      contentClassName="min-w-[780px]"
-                                      data={visibleState.value.items}
-                                      getRowId={(file) => file.path}
-                                      scrollContainerClassName="h-full max-h-full overflow-auto overscroll-contain rounded-none"
-                                      variant="secondary"
-                                      onRowAction={(key) => {
-                                        const file = visibleState.value.items.find((candidate) => candidate.path === String(key));
-                                        if (file) openInspector(file);
-                                      }}
-                                      renderEmptyState={() => <GridEmpty label={text("directoryEmpty")} />}
-                                    />
-                                  </FileContextMenu>
-                                </div>
-                                {visibleState.value.page.nextCursor ? (
-                                  <div className="shrink-0 border-t border-separator p-2">
-                                    <Button isPending={isLoadingMore} size="sm" variant="ghost" onPress={() => void loadPath(visibleState.value.path, visibleState.value.page.nextCursor)}>{text("loadMore")}</Button>
-                                  </div>
-                                ) : null}
-                              </>
-                            ) : null}
-                          </div>
+                          {directoryContents}
                           {isDropTarget ? (
                             <div
                               className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-1 rounded-xl border border-accent bg-accent-soft px-6 py-4 text-center text-accent-soft-foreground"

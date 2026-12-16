@@ -21,7 +21,6 @@ import {
   faGlobe,
   faLink,
   faLinkSlash,
-  faMagnifyingGlass,
   faNetworkWired,
   faKey,
   faPlus,
@@ -51,10 +50,8 @@ import {
 } from "../../shared/application-settings-contracts";
 import type { BeaconSummary, SessionSummary, TargetRef } from "../../shared/target-contracts";
 import { applicationIcons } from "./assets/application-icons";
-import {
-  AppCommandPalette,
-  type AppCommandPaletteCommand,
-} from "./components/AppCommandPalette";
+import type { AppCommandPaletteCommand } from "./components/AppCommandPalette";
+import { AppCommandPaletteLauncher } from "./components/AppCommandPaletteLauncher";
 import { CommandPaletteShortcutKbd, isApplePlatform } from "./components/CommandPaletteShortcut";
 import { useSessionContextActions } from "./components/useSessionContextActions";
 import { SavedConfigSelector } from "./components/SavedConfigSelector";
@@ -186,7 +183,6 @@ export function App() {
     entry === "overview" || entry === "settings" || connected, [connected]);
   const { current: view, navigate: setView, goBack, goForward, canGoBack, canGoForward } =
     useNavigationHistory<ViewId>("overview", isViewAvailable);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [sessionWorkspaceRoute, setSessionWorkspaceRoute] = useState<SessionWorkspaceRoute>();
   const [beaconWorkspaceRoute, setBeaconWorkspaceRoute] = useState<BeaconWorkspaceRoute>();
   const [isConnecting, setIsConnecting] = useState(false);
@@ -202,10 +198,6 @@ export function App() {
   const [dismissedCompatibilityKeys, setDismissedCompatibilityKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-
-  useEffect(() => window.sliver.onCommandPaletteRequested(() => {
-    setIsCommandPaletteOpen((current) => !current);
-  }), []);
 
   const loadSavedConfigs = useCallback(async (afterInFlight = false): Promise<void> => {
     const activeRequest = savedConfigLoadRef.current;
@@ -872,11 +864,14 @@ export function App() {
     },
   ];
 
+  // The default (non-inset) shell needs no provider DOM state. Keep context/aside
+  // state while avoiding broad invalidation from the shared data-state attribute.
   const content = (
     <Sidebar.Provider
       className="app-shell"
       collapsible="icon"
       data-platform={globalThis.navigator?.platform.startsWith("Mac") ? "mac" : "other"}
+      data-state={undefined}
       defaultOpen
     >
       <Sidebar className="app-sidebar">
@@ -932,23 +927,11 @@ export function App() {
           <div className="header-actions">
             {connected ? <EventStatus status={snapshot.eventStream.status} /> : null}
             {connected && snapshot.connection.status === "reconnecting" ? <ReconnectingStatus /> : null}
-            <Tooltip delay={250}>
-              <Button
-                aria-label={shell.openPalette}
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                onPress={() => setIsCommandPaletteOpen(true)}
-              >
-                <FontAwesomeIcon aria-hidden icon={faMagnifyingGlass} />
-              </Button>
-              <Tooltip.Content placement="bottom">
-                <span className="flex items-center gap-2">
-                  {shell.commandPalette}
-                  <CommandPaletteShortcutKbd className="text-xs" shortcut={settings.commandPaletteShortcut} />
-                </span>
-              </Tooltip.Content>
-            </Tooltip>
+            <AppCommandPaletteLauncher
+              commands={commandPaletteCommands}
+              hasMoreTargets={connected && (snapshot.domains.sessions.page.truncated || snapshot.domains.beacons.page.truncated)}
+              shortcut={settings.commandPaletteShortcut}
+            />
             <WindowMenu connected={connected} settings={settings} onOpenWindow={openWindow} />
             <Tooltip delay={250}>
               <Button
@@ -1105,13 +1088,6 @@ export function App() {
           isOpen={isCompatibilityNoticeOpen}
           snapshot={snapshot}
           onOpenChange={setCompatibilityNoticeOpen}
-        />
-        <AppCommandPalette
-          commands={commandPaletteCommands}
-          hasMoreTargets={connected && (snapshot.domains.sessions.page.truncated || snapshot.domains.beacons.page.truncated)}
-          isOpen={isCommandPaletteOpen}
-          shortcut={settings.commandPaletteShortcut}
-          onOpenChange={setIsCommandPaletteOpen}
         />
       </Sidebar.Main>
       <WindowNavigation

@@ -348,19 +348,19 @@
     }
   }
 
-  .firewall-rules-grid.table-root--secondary .table__row:has([data-firewall-rule-accent="success"]) > .table__cell {
+  .firewall-rules-grid.table-root--secondary .table__row:has([data-firewall-rule-accent="success"]) > .firewall-rule-cell {
     background-color: color-mix(in srgb, var(--color-success-soft) 82%, transparent);
   }
 
-  .firewall-rules-grid.table-root--secondary .table__row:has([data-firewall-rule-accent="success"]) > .table__cell:first-child {
+  .firewall-rules-grid.table-root--secondary .table__row:has([data-firewall-rule-accent="success"]) > .firewall-rule-cell:first-child {
     box-shadow: inset 3px 0 var(--color-success);
   }
 
-  .firewall-rules-grid.table-root--secondary .table__row:has([data-firewall-rule-accent="danger"]) > .table__cell {
+  .firewall-rules-grid.table-root--secondary .table__row:has([data-firewall-rule-accent="danger"]) > .firewall-rule-cell {
     background-color: color-mix(in srgb, var(--color-danger-soft) 82%, transparent);
   }
 
-  .firewall-rules-grid.table-root--secondary .table__row:has([data-firewall-rule-accent="danger"]) > .table__cell:first-child {
+  .firewall-rules-grid.table-root--secondary .table__row:has([data-firewall-rule-accent="danger"]) > .firewall-rule-cell:first-child {
     box-shadow: inset 3px 0 var(--color-danger);
   }
 
@@ -679,7 +679,7 @@
     color: var(--color-muted);
   }
 
-  .app-shell[data-state] .app-header {
+  .app-shell[data-sidebar="provider"] .app-header {
     /* Keep the draggable server area beyond the fixed navigation throughout sidebar animation. */
     padding-inline-start: max(
       1.25rem,
@@ -700,7 +700,7 @@
   }
 
   @media (max-width: 768px) {
-    .app-shell[data-state] .app-header {
+    .app-shell[data-sidebar="provider"] .app-header {
       min-height: 108px;
       padding-block-start: 2.75rem;
       padding-inline-start: 1.25rem;
@@ -710,7 +710,7 @@
       height: calc(100vh - 108px);
     }
 
-    .app-shell[data-state] .app-header-drag-region {
+    .app-shell[data-sidebar="provider"] .app-header-drag-region {
       inset-block-start: 2.5rem;
       inset-inline-start: 0;
     }
@@ -1547,7 +1547,9 @@ html.dark .session-processes-grid.table-root--secondary {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* A nonzero duration creates transitions on otherwise static descendants,
+       delaying inherited text colors by additional frames at each level. */
+    transition-duration: 0s !important;
   }
 }
 
@@ -1557,5 +1559,5 @@ html[data-reduce-motion="true"] *::after {
   scroll-behavior: auto !important;
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+  transition-duration: 0s !important;
 }

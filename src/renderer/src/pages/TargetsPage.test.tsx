@@ -24,6 +24,7 @@ import { SessionWorkspacePage } from "./SessionWorkspacePage";
 import { TargetExecutionWorkbench } from "./TargetExecutionWorkbench";
 import { TargetsPage } from "./TargetsPage";
 import { formatTimestamp } from "./target-page-model";
+import * as targetPageModel from "./target-page-model";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { renderWithApplicationContextMenu as render } from "../application-context-menu-test-utils";
 
@@ -926,6 +927,206 @@ describe("TargetsPage", () => {
     expect(api.setBeaconWatch).not.toHaveBeenCalled();
     unmount();
     expect(clearInterval).toHaveBeenCalledWith(timer);
+  });
+
+  it.each([
+    { language: "en", direction: "ascending", initial: "first", overdueOrder: [secondBeacon.name, beacon.name] },
+    { language: "en", direction: "descending", initial: "second", overdueOrder: [beacon.name, secondBeacon.name] },
+    { language: "pt-BR", direction: "ascending", initial: "second", overdueOrder: [beacon.name, secondBeacon.name] },
+    { language: "pt-BR", direction: "descending", initial: "first", overdueOrder: [secondBeacon.name, beacon.name] },
+  ] as const)("keeps $language status sorting $direction and selection current across deadlines and check-ins", async ({ language, direction, initial, overdueOrder }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const setInterval = vi.spyOn(window, "setInterval");
+    const user = userEvent.setup();
+    const nowMs = Date.parse("2026-08-09T20:02:00.000Z");
+    vi.setSystemTime(nowMs);
+    const imminent: BeaconSummary = { ...beacon, nextCheckinAt: new Date(nowMs + 2_000).toISOString() };
+    const later: BeaconSummary = { ...secondBeacon, nextCheckinAt: new Date(nowMs + 60_000).toISOString() };
+    const snapshot = switchableBeaconSnapshot();
+    snapshot.beacons = initial === "first" ? [imminent, later] : [later, imminent];
+    snapshot.domains.beacons.items = snapshot.beacons;
+    snapshot.targetContext.activeTargetSummary = imminent;
+    const api = installAPI();
+    const onSnapshot = vi.fn();
+    const view = (value: SliverSnapshot) => <ApplicationLocaleProvider language={language}>
+      <TargetsPage mode="beacon" snapshot={value} onSnapshot={onSnapshot} />
+    </ApplicationLocaleProvider>;
+    const { rerender } = render(view(snapshot));
+    await act(async () => {});
+    const grid = screen.getByRole("grid", { name: language === "en" ? "Sliver beacons" : "beacons do Sliver" });
+    const status = within(grid).getByRole("columnheader", { name: "Status" });
+    await user.click(status);
+    if (direction === "descending") await user.click(status);
+    expect(status).toHaveAttribute("aria-sort", direction);
+    const rowOrder = () => within(grid).getAllByRole("rowheader").map((cell) =>
+      within(cell).queryByText(beacon.name, { exact: true }) ? beacon.name : secondBeacon.name);
+    const initialOrder = snapshot.beacons.map((target) => target.name);
+    expect(rowOrder()).toEqual(initialOrder);
+    const selectedRow = () => within(grid).getByRole("row", { name: /warehouse/ });
+    expect(selectedRow()).toHaveAttribute("aria-selected", "true");
+    const tick = setInterval.mock.calls.find((call) => call[1] === 1_000)?.[0];
+    if (typeof tick !== "function") throw new Error("The catalog countdown interval was not installed");
+
+    await act(async () => { vi.setSystemTime(nowMs + 2_000); tick(); });
+    expect(rowOrder()).toEqual(initialOrder);
+    expect(within(selectedRow()).getByText(language === "en" ? "Due now" : "Devido agora")).toBeInTheDocument();
+    await act(async () => { vi.setSystemTime(nowMs + 3_000); tick(); });
+    expect(rowOrder()).toEqual(overdueOrder);
+    expect(selectedRow()).toHaveAttribute("aria-selected", "true");
+    expect(within(selectedRow()).getByText(language === "en" ? "Overdue" : "Atrasado", { exact: true })).toBeInTheDocument();
+
+    const checkedIn = { ...imminent, nextCheckinAt: new Date(nowMs + 33_000).toISOString() };
+    const resetBeacons = snapshot.beacons.map((target) => target.id === beacon.id ? checkedIn : target);
+    rerender(view({
+      ...snapshot,
+      beacons: resetBeacons,
+      domains: { ...snapshot.domains, beacons: { ...snapshot.domains.beacons, revision: 5, items: resetBeacons } },
+      targetContext: { ...snapshot.targetContext, activeTargetSummary: checkedIn },
+    }));
+    expect(rowOrder()).toEqual(initialOrder);
+    expect(status).toHaveAttribute("aria-sort", direction);
+    expect(selectedRow()).toHaveAttribute("aria-selected", "true");
+    expect(within(selectedRow()).getByText(language === "en" ? "In 30s" : "Em 30s")).toBeInTheDocument();
+    expect(api.selectTarget).not.toHaveBeenCalled();
+    expect(api.listTargets).not.toHaveBeenCalled();
+    expect(api.refresh).not.toHaveBeenCalled();
+    expect(onSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("updates ticking countdowns and static timestamps when the catalog locale changes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const setInterval = vi.spyOn(window, "setInterval");
+    const nowMs = Date.parse("2026-08-09T20:02:00.000Z");
+    vi.setSystemTime(nowMs);
+    const timedBeacon: BeaconSummary = {
+      ...beacon,
+      lastCheckinAt: new Date(nowMs - 60_000).toISOString(),
+      nextCheckinAt: new Date(nowMs + 2_000).toISOString(),
+    };
+    const snapshot = targetSnapshot();
+    snapshot.beacons = [timedBeacon];
+    snapshot.domains.beacons.items = [timedBeacon];
+    installAPI();
+    const onSnapshot = vi.fn();
+    const view = (language: "en" | "pt-BR") => <ApplicationLocaleProvider language={language}>
+      <TargetsPage mode="beacon" snapshot={snapshot} onSnapshot={onSnapshot} />
+    </ApplicationLocaleProvider>;
+    const { rerender } = render(view("en"));
+    await act(async () => {});
+    const row = () => screen.getByRole("row", { name: /warehouse/ });
+    const timestamp = (value: string, language: string) => new Intl.DateTimeFormat(language, {
+      dateStyle: "medium", timeStyle: "short",
+    }).format(new Date(value));
+    expect(within(row()).getByText(timestamp(timedBeacon.lastCheckinAt!, "en"))).toBeInTheDocument();
+    expect(within(row()).getByText("In 2s")).toBeInTheDocument();
+    const tick = setInterval.mock.calls.find((call) => call[1] === 1_000)?.[0];
+    if (typeof tick !== "function") throw new Error("The localized catalog interval was not installed");
+    await act(async () => { vi.setSystemTime(nowMs + 1_000); tick(); });
+    expect(within(row()).getByText("In 1s")).toBeInTheDocument();
+
+    rerender(view("pt-BR"));
+    expect(within(row()).getByText("Em 1s")).toBeInTheDocument();
+    expect(within(row()).getByText("No prazo")).toBeInTheDocument();
+    expect(within(row()).getByText(timestamp(timedBeacon.lastCheckinAt!, "pt-BR"))).toBeInTheDocument();
+    expect(within(row()).getByText(timestamp(timedBeacon.nextCheckinAt!, "pt-BR"))).toBeInTheDocument();
+    expect(within(row()).queryByText(timestamp(timedBeacon.lastCheckinAt!, "en"))).not.toBeInTheDocument();
+    await act(async () => { vi.setSystemTime(nowMs + 2_000); tick(); });
+    expect(within(row()).getByText("Devido agora")).toBeInTheDocument();
+    await act(async () => { vi.setSystemTime(nowMs + 3_000); tick(); });
+    expect(within(row()).getByText("Atrasado há 1s")).toBeInTheDocument();
+    expect(within(row()).getByText("Atrasado", { exact: true })).toBeInTheDocument();
+    expect(setInterval.mock.calls.filter((call) => call[1] === 1_000)).toHaveLength(1);
+  });
+
+  it("ticks countdown leaves without reformatting unchanged timestamps or replacing action controls", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const setInterval = vi.spyOn(window, "setInterval");
+    const format = vi.spyOn(targetPageModel, "formatTimestamp");
+    const nowMs = Date.parse("2026-08-09T20:02:00.000Z");
+    vi.setSystemTime(nowMs);
+    const snapshot = targetSnapshot();
+    const timedBeacon = { ...beacon, nextCheckinAt: new Date(nowMs + 30_000).toISOString() };
+    snapshot.beacons = [timedBeacon];
+    snapshot.domains.beacons.items = [timedBeacon];
+    installAPI();
+    render(<TargetsPage mode="beacon" snapshot={snapshot} onSnapshot={vi.fn()} />);
+    await act(async () => {});
+    expect(format).toHaveBeenCalled();
+    const action = screen.getByRole("button", { name: "Interact with warehouse" });
+    action.focus();
+    const tick = setInterval.mock.calls.find((call) => call[1] === 1_000)?.[0];
+    if (typeof tick !== "function") throw new Error("The catalog countdown interval was not installed");
+    format.mockClear();
+    await act(async () => { vi.setSystemTime(nowMs + 1_000); tick(); });
+    expect(screen.getByText("In 29s")).toBeInTheDocument();
+    expect(format).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Interact with warehouse" })).toBe(action);
+    expect(action).toHaveFocus();
+  });
+
+  it("refreshes last and next check-in timestamps after the OS timezone changes, with one zone lookup per tick", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const nowMs = Date.parse("2026-08-09T20:02:00.000Z");
+    vi.setSystemTime(nowMs);
+    const NativeDateTimeFormat = Intl.DateTimeFormat;
+    let timeZone = "UTC";
+    const withDefaultZone = (options?: Intl.DateTimeFormatOptions) => ({
+      ...options, timeZone: options?.timeZone ?? timeZone,
+    });
+    // Model a changing OS default while retaining native Intl formatting and
+    // honoring explicit zones used by other components or expected values.
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation(new Proxy(NativeDateTimeFormat, {
+      construct: (Formatter, [locales, options]) => new Formatter(locales, withDefaultZone(options)),
+      apply: (Formatter, _receiver, [locales, options]) => Formatter(locales, withDefaultZone(options)),
+    }));
+    const resolveZone = vi.spyOn(NativeDateTimeFormat.prototype, "resolvedOptions");
+    const format = vi.spyOn(targetPageModel, "formatTimestamp");
+    const setInterval = vi.spyOn(window, "setInterval");
+    const timedBeacons = [beacon, secondBeacon].map((target, index): BeaconSummary => ({
+      ...target,
+      lastCheckinAt: new Date(nowMs - (index + 1) * 60_000).toISOString(),
+      nextCheckinAt: new Date(nowMs + (index + 1) * 30_000).toISOString(),
+    }));
+    const snapshot = targetSnapshot();
+    snapshot.beacons = timedBeacons;
+    snapshot.domains.beacons.items = timedBeacons;
+    snapshot.domains.beacons.page.total = timedBeacons.length;
+    snapshot.targetContext.selectableTargets = [beaconRef, secondBeaconRef];
+    installAPI();
+    render(<TargetsPage mode="beacon" snapshot={snapshot} onSnapshot={vi.fn()} />);
+    await act(async () => {});
+    const grid = screen.getByRole("grid", { name: "Sliver beacons" });
+    const timestamp = (value: string, zone: string) => new NativeDateTimeFormat("en", {
+      dateStyle: "medium", timeStyle: "short", timeZone: zone,
+    }).format(new Date(value));
+    const assertTimestamps = (zone: string) => {
+      for (const target of timedBeacons) {
+        const row = within(grid).getByRole("row", { name: new RegExp(target.name) });
+        expect(within(row).getByText(timestamp(target.lastCheckinAt!, zone))).toBeInTheDocument();
+        expect(within(row).getByText(timestamp(target.nextCheckinAt!, zone))).toBeInTheDocument();
+      }
+    };
+    assertTimestamps("UTC");
+    const tick = setInterval.mock.calls.find((call) => call[1] === 1_000)?.[0];
+    if (typeof tick !== "function") throw new Error("The timezone-aware catalog interval was not installed");
+
+    resolveZone.mockClear();
+    format.mockClear();
+    await act(async () => { vi.setSystemTime(nowMs + 1_000); tick(); });
+    expect(resolveZone).toHaveBeenCalledTimes(1);
+    expect(format).not.toHaveBeenCalled();
+    expect(within(grid).getByText("In 29s")).toBeInTheDocument();
+    expect(within(grid).getByText("In 59s")).toBeInTheDocument();
+
+    resolveZone.mockClear();
+    timeZone = "Asia/Tokyo";
+    await act(async () => { vi.setSystemTime(nowMs + 2_000); tick(); });
+    expect(resolveZone).toHaveBeenCalledTimes(1);
+    assertTimestamps("Asia/Tokyo");
+    expect(within(grid).queryByText(timestamp(timedBeacons[0]!.lastCheckinAt!, "UTC"))).not.toBeInTheDocument();
+    expect(within(grid).getByText("In 28s")).toBeInTheDocument();
+    expect(within(grid).getByText("In 58s")).toBeInTheDocument();
+    expect(setInterval.mock.calls.filter((call) => call[1] === 1_000)).toHaveLength(1);
   });
 
   it("shows neutral timing for a beacon without an expected check-in and skips catalog timers for sessions", async () => {

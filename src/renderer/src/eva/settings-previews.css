@@ -8,7 +8,7 @@
     border-block-end: 1px solid var(--eu-border-soft);
   }
 
-  .card__header:has(> .eva-settings-preview) > :first-child {
+  .card__header:has(> .eva-settings-preview) > .eva-settings-preview-copy {
     flex: 1 1 15rem;
   }
 

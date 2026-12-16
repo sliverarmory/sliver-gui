@@ -232,8 +232,13 @@ test("Eva configurations stay legible and modal backdrops cover the viewport wit
     await page.screenshot({ path: join(screenshots, "saved-configuration-hover-eva.png"), animations: "disabled" });
     await page.mouse.move(0, 0);
     await configuration.focus();
-    await configuration.press("Home");
+    // Leave the option, then enter it through actual keyboard navigation.
+    // Home on the only option does not move focus after pointer interaction.
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
     await configuration.and(page.locator('[data-focus-visible="true"]')).waitFor();
+    assert.equal(await configuration.evaluate((element) => element.matches(":focus")), true,
+      "The saved configuration must receive keyboard focus");
     assert.notEqual(await configuration.getAttribute("data-hovered"), "true");
     await assertConfigurationContrast(configuration, "keyboard focus");
     await selector.getByRole("button", { name: "Forget", exact: true }).click();
@@ -303,18 +308,22 @@ async function assertEvaViewportBackdrop(page: Page, selector: string): Promise<
 }
 
 async function assertConfigurationContrast(configuration: Locator, state: string): Promise<void> {
-  // Read the painted hover/focus state after inherited colors have settled.
-  await configuration.page().evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+  // Reduced motion must apply inherited text colors immediately. Waiting extra
+  // frames here would hide transitions accidentally created on static wrappers.
   const paint = await configuration.evaluate((element) => {
     const browser = globalThis as unknown as {
-      getComputedStyle(node: unknown): { backgroundColor: string; color: string };
+      getComputedStyle(node: unknown): { backgroundColor: string; color: string; transitionDuration: string };
     };
     return {
       background: browser.getComputedStyle(element).backgroundColor,
       foregrounds: Array.from(element.querySelectorAll(".text-muted, .text-muted span, .text-muted time, .text-muted svg"),
         (node) => browser.getComputedStyle(node).color),
+      transitionDurations: [...new Set([element, ...Array.from(element.querySelectorAll("*"))]
+        .map((node) => browser.getComputedStyle(node).transitionDuration))],
     };
   });
+  assert.deepEqual(paint.transitionDurations, ["0s"],
+    "Reduced motion must not introduce color transitions on configuration wrappers or captions");
   assert.ok(paint.foregrounds.length >= 7, "Check the filename, endpoint, date, and their icons");
   const background = parseBrowserColor(paint.background);
   assert.equal(background[3], 1, "Contrast is measured against the opaque highlighted row");
