@@ -31,7 +31,7 @@ body.eu-shell {
   --danger-foreground: var(--eu-bg);
   --success-foreground: var(--eu-bg);
   --warning-foreground: var(--eu-bg);
-  --backdrop: rgb(6 4 5 / 78%);
+  --backdrop: rgb(0 0 0 / 58%);
   --field-background: var(--eu-bg);
   --field-foreground: var(--eu-ink);
   --field-placeholder: var(--muted);
@@ -104,14 +104,11 @@ body.eu-shell:has(.terminal-window[data-transparent="true"]) {
 
 @scope (body.eu-shell) to (.monaco-editor) {
   .sidebar.app-sidebar, .sidebar__mobile.app-sidebar {
-    background: var(--surface);
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
     border-inline-end: 1px solid var(--eu-border);
     box-shadow: none;
-    backdrop-filter: none;
-  }
-
-  .sidebar.app-sidebar {
-    background: color-mix(in srgb, var(--surface) 93%, transparent);
+    backdrop-filter: blur(28px);
+    -webkit-backdrop-filter: blur(28px);
   }
 
   .app-main, .auxiliary-window-frame {

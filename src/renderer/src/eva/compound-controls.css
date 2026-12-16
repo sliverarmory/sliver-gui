@@ -54,7 +54,7 @@
   }
   :is(.eu-dialog-backdrop, .modal__backdrop, .alert-dialog__backdrop,
       .sheet__backdrop, .command__backdrop) {
-    background: rgba(22, 5, 8, .58);
+    background: var(--backdrop);
     backdrop-filter: blur(4px) saturate(.65);
   }
   /* Electron's popover top layer can size a fixed, inset backdrop to 0×0. */
@@ -100,8 +100,12 @@
     box-shadow: inset 2px 0 var(--eu-accent);
   }
 
+  /* Plain captions and selection indicators share the active row's ink.
+     Keep the muted foreground on independently painted icon tiles. */
   :is(.list-box-item, .menu-item, .command__item):is([data-focused="true"], [data-hovered="true"]):not([data-disabled="true"])
-      :is(svg, [data-slot="label"], [data-slot="description"]) { color: inherit; }
+      :is(svg, [data-slot="label"], [data-slot="description"],
+          .text-muted:not(.bg-default), .text-foreground,
+          .list-box-item__indicator, .menu-item__indicator) { color: inherit; }
 
   .switch__thumb { box-shadow: none; }
   :is(.checkbox, .radio):is([data-selected="true"], [data-indeterminate="true"]) :is(.checkbox__control, .radio__control) {

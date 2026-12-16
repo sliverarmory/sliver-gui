@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
+import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 
 import type { ApplicationInterfaceStyle } from "../shared/application-settings-contracts.js";
 import type { ApplicationUpdateState } from "../shared/application-update-contracts.js";
@@ -177,7 +177,7 @@ test("the interface changes across open windows and portals, preserves an editor
   }
 });
 
-test("Eva confirmations and modal forms cover the Electron viewport with a backdrop", {
+test("Eva configurations stay legible and modal backdrops cover the viewport without a color tint", {
   timeout: 60_000,
 }, async () => {
   const root = await mkdtemp(join(tmpdir(), "sliver-gui-eva-backdrop-"));
@@ -224,6 +224,18 @@ test("Eva confirmations and modal forms cover the Electron viewport with a backd
     const selector = page.getByRole("dialog", { name: "Saved configurations" });
     await selector.waitFor();
     await assertEvaViewportBackdrop(page, ".modal__backdrop");
+    const configuration = selector.getByRole("option").first();
+    await configuration.hover();
+    await configuration.and(page.locator('[data-hovered="true"]')).waitFor();
+    await assertConfigurationContrast(configuration, "hover");
+    await mkdir(screenshots, { recursive: true });
+    await page.screenshot({ path: join(screenshots, "saved-configuration-hover-eva.png"), animations: "disabled" });
+    await page.mouse.move(0, 0);
+    await configuration.focus();
+    await configuration.press("Home");
+    await configuration.and(page.locator('[data-focus-visible="true"]')).waitFor();
+    assert.notEqual(await configuration.getAttribute("data-hovered"), "true");
+    await assertConfigurationContrast(configuration, "keyboard focus");
     await selector.getByRole("button", { name: "Forget", exact: true }).click();
     const forget = page.getByRole("alertdialog", { name: "Forget this configuration?" });
     await forget.waitFor();
@@ -283,7 +295,60 @@ async function assertEvaViewportBackdrop(page: Page, selector: string): Promise<
     return { background: style.backgroundColor, filter: style.backdropFilter };
   });
   assert.notEqual(paint.background, "rgba(0, 0, 0, 0)");
+  const [red, green, blue, alpha] = parseBrowserColor(paint.background);
+  assert.equal(red, green, "The backdrop must have a neutral tint");
+  assert.equal(green, blue, "The backdrop must have a neutral tint");
+  assert.ok(alpha > 0 && alpha < 1, "The backdrop must dim the content without hiding it");
   assert.match(paint.filter, /blur\(/u);
+}
+
+async function assertConfigurationContrast(configuration: Locator, state: string): Promise<void> {
+  // Read the painted hover/focus state after inherited colors have settled.
+  await configuration.page().evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+  const paint = await configuration.evaluate((element) => {
+    const browser = globalThis as unknown as {
+      getComputedStyle(node: unknown): { backgroundColor: string; color: string };
+    };
+    return {
+      background: browser.getComputedStyle(element).backgroundColor,
+      foregrounds: Array.from(element.querySelectorAll(".text-muted, .text-muted span, .text-muted time, .text-muted svg"),
+        (node) => browser.getComputedStyle(node).color),
+    };
+  });
+  assert.ok(paint.foregrounds.length >= 7, "Check the filename, endpoint, date, and their icons");
+  const background = parseBrowserColor(paint.background);
+  assert.equal(background[3], 1, "Contrast is measured against the opaque highlighted row");
+  const luminance = (channels: readonly number[]): number => channels.slice(0, 3)
+    .map((value) => value / 255)
+    .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
+  const backgroundLuminance = luminance(background);
+  for (const color of paint.foregrounds) {
+    const foreground = parseBrowserColor(color);
+    const foregroundLuminance = luminance(foreground.slice(0, 3)
+      .map((channel, index) => channel * foreground[3] + background[index]! * (1 - foreground[3])));
+    const ratio = (Math.max(backgroundLuminance, foregroundLuminance) + 0.05)
+      / (Math.min(backgroundLuminance, foregroundLuminance) + 0.05);
+    assert.ok(ratio >= 4.5, `Configuration metadata on ${state} must reach 4.5:1 contrast; got ${ratio.toFixed(2)}:1 (${color} on ${paint.background})`);
+  }
+}
+
+function parseBrowserColor(color: string): [number, number, number, number] {
+  // Chromium serializes color-mix() as color(srgb), and ordinary colors as rgb(a).
+  const match = /^(?:rgba?\(|color\(srgb\s+)([^)]+)\)$/u.exec(color);
+  assert.ok(match, `Unsupported computed color: ${color}`);
+  const channels = match[1]!.trim().split(/[\s,/]+/u).map(Number);
+  const scale = color.startsWith("color(srgb") ? 255 : 1;
+  return [channels[0]! * scale, channels[1]! * scale, channels[2]! * scale, channels[3] ?? 1];
+}
+
+async function assertEvaSidebarTransparency(sidebar: Locator): Promise<void> {
+  const background = await sidebar.evaluate((element) => {
+    const browser = globalThis as unknown as { getComputedStyle(node: unknown): { backgroundColor: string } };
+    return browser.getComputedStyle(element).backgroundColor;
+  });
+  const alpha = parseBrowserColor(background)[3];
+  assert.ok(alpha > 0 && alpha <= 0.65, `Eva sidebar must let the background show through; got opacity ${alpha}`);
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -318,6 +383,7 @@ async function waitForStyle(page: Page, style: ApplicationInterfaceStyle): Promi
 async function verifyEvaNavigation(application: ElectronApplication, page: Page): Promise<void> {
   const collapse = page.getByRole("button", { name: "Collapse sidebar", exact: true });
   const expand = page.getByRole("button", { name: "Expand sidebar", exact: true });
+  await assertEvaSidebarTransparency(page.locator(".sidebar.app-sidebar"));
   await collapse.click();
   const compact = page.locator('nav.eva-navigation[data-compact="true"]');
   await compact.waitFor();
@@ -349,6 +415,7 @@ async function verifyEvaNavigation(application: ElectronApplication, page: Page)
     await expand.click();
     const sheet = page.getByRole("dialog").filter({ has: page.locator("nav.eva-navigation") });
     await sheet.locator(".eva-masthead__name", { hasText: "Sliver Desktop" }).waitFor();
+    await assertEvaSidebarTransparency(sheet.locator(".sidebar__mobile.app-sidebar"));
     assert.equal(await sheet.locator(".eva-masthead img").count(), 0);
     await sheet.getByRole("button", { name: "Settings", exact: true }).click();
     await sheet.waitFor({ state: "hidden" });
