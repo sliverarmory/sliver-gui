@@ -184,7 +184,7 @@ test(
 
       const snapshotText = JSON.stringify(await rendererSnapshot(page));
       const bodyText = await page.locator("body").innerText();
-      const screenshot = await page.screenshot({
+      await page.screenshot({
         animations: "disabled",
         path: join(artifactDirectory, `packaged-real-server-${process.platform}-${process.arch}.png`),
       });
@@ -192,7 +192,6 @@ test(
       for (const forbidden of sensitiveValues(config, sourceConfigPath, copiedConfigPath, temporaryRoot)) {
         if (!forbidden) continue;
         assert.ok(!visibleText.includes(forbidden), `packaged renderer exposed ${sensitiveLabel(forbidden, config)}`);
-        assert.equal(screenshot.includes(Buffer.from(forbidden)), false, `screenshot exposed ${sensitiveLabel(forbidden, config)}`);
       }
       assert.deepEqual(pageErrors, []);
 

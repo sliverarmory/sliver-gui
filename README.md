@@ -154,13 +154,19 @@ Unit and component tests live beside source files; Electron scenarios live in
 disposable infrastructure. A fixture test does not establish live-server or
 installed-package compatibility.
 
+On macOS, run Electron tests with desktop access. The E2E entrypoints stop before
+launching inside Codex's seatbelt sandbox, which blocks macOS application
+registration and otherwise produces repeated native crash dialogs. Rerun from a
+normal terminal or with Codex desktop access; keep Electron's Chromium sandbox
+enabled.
+
 The protocol check uses Go and fetches the pinned upstream source into a
 temporary directory. See [protocol documentation](protocol/README.md) for
 provenance checks and using an explicitly selected local baseline.
 
 ### Native console and packaging
 
-Console and distribution builds require Go 1.27.1 and a clean Sliver checkout
+Console and distribution builds require Go 1.27.5 and a clean Sliver checkout
 at the commit and tree recorded in
 [console provenance](protocol/sliver-console-provenance.json). Place it in
 `sliver/` or set `SLIVER_SOURCE_DIR`. The console build validates the source;

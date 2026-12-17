@@ -17,7 +17,7 @@ Use Node 24.15+ on the 24.x line or Node 26+, npm 11.19+, and HeroUI Pro authent
 - `npm run build`: typecheck and produce `dist/`.
 - `npm run package` / `npm run dist`: create an unpacked application or installers in `release/`.
 
-Native packaging requires Go 1.27.1 and a clean Sliver checkout matching `protocol/sliver-console-provenance.json`, supplied through `sliver/` or `SLIVER_SOURCE_DIR`.
+Native packaging requires Go 1.27.5 and a clean Sliver checkout matching `protocol/sliver-console-provenance.json`, supplied through `sliver/` or `SLIVER_SOURCE_DIR`.
 
 ## Coding Style & Naming Conventions
 

@@ -3,18 +3,18 @@
   "component": "sliver-client console",
   "source": {
     "repository": "https://github.com/BishopFox/sliver.git",
-    "commit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
-    "tree": "430f88ba6707f253c628022e201084657ac5a3c2",
+    "commit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
+    "tree": "ae27435269c1bbfdf5b43a5a274c5c58c328ca26",
     "entrypoint": "./client",
     "module": "github.com/bishopfox/sliver",
     "commandPackage": "github.com/bishopfox/sliver/client",
     "license": "GPL-3.0-or-later",
     "licenseFile": "LICENSE",
     "licenseSha256": "8b1ba204bb69a0ade2bfcf65ef294a920f6bb361b317dba43c7ef29d96332b9b",
-    "correspondingSource": "https://github.com/BishopFox/sliver/tree/f8430cecf7ceb5cb332c84fb36aba9b75188802d"
+    "correspondingSource": "https://github.com/BishopFox/sliver/tree/dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d"
   },
   "toolchain": {
-    "go": "go1.27.1"
+    "go": "go1.27.5"
   },
   "build": {
     "moduleMode": "vendor",
@@ -43,23 +43,16 @@
         {
           "sourcePath": "client/cli/config.go",
           "replacementPath": "protocol/sliver-console-overlay/client/cli/config.go",
-          "baseSha256": "e427ad862b7e3f5f23e7e6877b36d02b7d5b931437258883fc16ed6573d5851c",
-          "sha256": "cc28a287eb7c09b1a4797b9ef1beeb0505047093489f2163014bb5ebf10e256b",
-          "review": "Honor an explicit SLIVER_CLIENT_CONFIG path before the standard normal-console profile selection without changing the unset fallback."
-        },
-        {
-          "sourcePath": "client/cli/console.go",
-          "replacementPath": "protocol/sliver-console-overlay/client/cli/console.go",
-          "baseSha256": "34da06225ff438817523d56bb5bd981a7b753601e34bea4581d57797817c4c30",
-          "sha256": "5ab664f7c968cd0e75fc3f552b95132898f69649aa652dd39207b1ca477e4d34",
-          "review": "Avoid enumerating unrelated shared-root profiles when SLIVER_CLIENT_CONFIG is explicit; retain the original empty-root precheck when it is unset."
+          "baseSha256": "e783b9c855884bbb6b49f2b940b38c622c2198ed8c29dd5b4419db117e3ac034",
+          "sha256": "eb94419f71f7c957ec0d46e04b718ad4dd9370e5ce7c0d7a5495c8bb7ae37823",
+          "review": "Honor an explicit SLIVER_CLIENT_CONFIG path before the standard config flag or console profile selection without changing the unset fallback. Upstream now selects the explicit profile before enumerating shared-root profiles."
         },
         {
           "sourcePath": "client/console/console.go",
           "replacementPath": "protocol/sliver-console-overlay/client/console/console.go",
-          "baseSha256": "3d7dddfddf5717d2665bf64f14a6313ec274fdb18934de2f110a88122f669bd7",
-          "sha256": "b4883d49900ea3858ff55c3000d029dd73e9fa745e043b072362e1e6f79385bc",
-          "review": "Let the GUI force in-memory console logging off and place command history in its private workspace while the rest of the client root remains shared. Print the startup update reminder directly before readline enables raw input to avoid blocking on a cursor-position query."
+          "baseSha256": "13396346480e7dc0d5675eae38907326a89a96ea885db09d62d36a8a1a9640a8",
+          "sha256": "b17ec4fe83bc5854bb0a31b7c44def031907f87937f015d1d1ef8cfb387c6e6f",
+          "review": "Let the GUI force in-memory console logging off and place command history in its private workspace while the rest of the client root remains shared. Preserve upstream non-interactive execution, multiline input, and direct startup update reminder printing."
         }
       ]
     },

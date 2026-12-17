@@ -133,14 +133,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: BishopFox/sliver
-          ref: f8430cecf7ceb5cb332c84fb36aba9b75188802d
+          ref: dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d
           path: sliver
           persist-credentials: false
 
       - name: Set up exact Go for the native console
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.27.1
+          go-version: 1.27.5
           cache: false
 
       - name: Set up exact Node.js

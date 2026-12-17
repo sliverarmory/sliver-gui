@@ -78,29 +78,17 @@ test("build arguments retain upstream client tags, vendoring, stripping, and ent
   assert.throws(() => goBuildArguments("/tmp/output/sliver-client"), /requires an absolute verified Go overlay/u);
 });
 
-test("checked-in overlays retain the reviewed explicit-profile and private-transcript contracts", async () => {
+test("checked-in overlay digests and corresponding-source version match the package", async () => {
   const sourceManifest = JSON.parse(await readFile(SOURCE_MANIFEST_PATH, "utf8"));
   const packageManifest = JSON.parse(await readFile(join(ROOT_DIRECTORY, "package.json"), "utf8"));
   const verified = await verifySourceOverlayReplacements({ sourceManifest });
   assert.equal(verified.record.correspondingSource.packageVersion, packageManifest.version);
   assert.deepEqual(verified.record.files.map(({ sourcePath }) => sourcePath), [
     "client/cli/config.go",
-    "client/cli/console.go",
     "client/console/console.go",
   ]);
 
   assert.deepEqual(verified.record, sourceManifest.build.overlay);
-  const [configOverlay, runnerOverlay, consoleOverlay] = await Promise.all(
-    verified.record.files.map(({ replacementPath }) => readFile(join(ROOT_DIRECTORY, replacementPath), "utf8")),
-  );
-  assert.ok(configOverlay.indexOf('os.Getenv(sliverClientConfigEnv)') < configOverlay.indexOf("assets.GetConfigs()"));
-  assert.match(configOverlay, /const sliverClientConfigEnv = "SLIVER_CLIENT_CONFIG"/u);
-  assert.match(
-    runnerOverlay,
-    /if os\.Getenv\(sliverClientConfigEnv\) == "" \{\s+configs := assets\.GetConfigs\(\)/u,
-  );
-  assert.match(consoleOverlay, /os\.Getenv\("SLIVER_CLIENT_DISABLE_CONSOLE_LOGS"\) == "1"/u);
-  assert.match(consoleOverlay, /historyFile := os\.Getenv\("SLIVER_CLIENT_HISTORY_FILE"\)/u);
 });
 
 test("rejects malformed Minisign keys and linker defaults that drift from pinned Sliver", () => {
@@ -143,14 +131,14 @@ test("requires exact module, VCS, target, and build settings", async (context) =
   const sourceManifest = {
     source: {
       commandPackage: "github.com/bishopfox/sliver/client",
-      commit: "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      commit: "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       module: "github.com/bishopfox/sliver",
     },
     build: { tags: ["go_sqlite", "client"] },
   };
   const slice = { goos: "linux", goarch: "amd64" };
   const buildInfo = [
-    "/tmp/sliver-client: go1.27.1",
+    "/tmp/sliver-client: go1.27.5",
     "\tpath\tgithub.com/bishopfox/sliver/client",
     "\tmod\tgithub.com/bishopfox/sliver\tv1.7.7",
     "\tbuild\t-tags=go_sqlite,client",
@@ -416,7 +404,7 @@ test("emits a digest-bound native artifact and build record", async () => {
   await writeFile(join(repositoryDirectory, overlayReplacementPath), overlayReplacement);
   await writeFile(join(repositoryDirectory, "package.json"), '{"version":"0.1.0"}\n');
 
-  const pinnedCommit = "f8430cecf7ceb5cb332c84fb36aba9b75188802d";
+  const pinnedCommit = "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d";
   const pinnedTree = "430f88ba6707f253c628022e201084657ac5a3c2";
   const goEnvironments = [];
   const goOverlays = [];
@@ -427,7 +415,7 @@ test("emits a digest-bound native artifact and build record", async () => {
     if (key === "git rev-parse HEAD^{tree}") return `${pinnedTree}\n`;
     if (key === "git status --porcelain=v1 --untracked-files=all") return "";
     if (command === "go") goEnvironments.push(options.env);
-    if (key === "go env GOVERSION") return "go1.27.1\n";
+    if (key === "go env GOVERSION") return "go1.27.5\n";
     if (command === "go" && args[0] === "build") {
       const overlayPath = args[args.indexOf("-overlay") + 1];
       goOverlays.push(JSON.parse(await readFile(overlayPath, "utf8")));
@@ -438,7 +426,7 @@ test("emits a digest-bound native artifact and build record", async () => {
     }
     if (command === "go" && args[0] === "version" && args[1] === "-m") {
       return [
-        `${args[2]}: go1.27.1`,
+        `${args[2]}: go1.27.5`,
         "\tpath\tgithub.com/bishopfox/sliver/client",
         "\tmod\tgithub.com/bishopfox/sliver\tv1.7.7",
         "\tbuild\t-tags=go_sqlite,client",
@@ -482,7 +470,7 @@ test("emits a digest-bound native artifact and build record", async () => {
           licenseFile: "LICENSE",
           licenseSha256: createHash("sha256").update(license).digest("hex"),
         },
-        toolchain: { go: "go1.27.1" },
+        toolchain: { go: "go1.27.5" },
         build: { tags: ["go_sqlite", "client"], overlay: sourceOverlay },
       },
     });

@@ -1,6 +1,6 @@
 # Beacon command protocol and capability matrix (BC-01)
 
-- Pinned Sliver commit: [`f8430cecf7ceb5cb332c84fb36aba9b75188802d`](../protocol/sliver-baseline.json)
+- Pinned Sliver commit: [`dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d`](../protocol/sliver-baseline.json)
 - Scope: command-tree rows labeled beacon-visible in the pinned [parity inventory](operator-parity.md)
 - Delivery boundary: this assessment does not add a command to the interactive view or authorize a new RPC
 
@@ -10,7 +10,7 @@ The 92 beacon-labeled tree rows divide into M1 13, M2 45, M4 18, M5 9, and M8 7.
 
 ## Task identity, output, and bounds
 
-The pinned generic task handler sets a queued task's `Description` to the **protobuf request type name**, and its asynchronous acknowledgement supplies `BeaconID` and `TaskID` ([pinned server code](https://github.com/BishopFox/sliver/blob/f8430cecf7ceb5cb332c84fb36aba9b75188802d/server/rpc/rpc.go#L213-L252)). For example, `cat`, `head`, `tail`, `download`, and editor reads all use `DownloadReq`; their description alone cannot identify the user's intended command. A future decoder must bind the exact target, local operation, request bytes, task ID, and matching response type. An empty list or empty text can be a valid successful read. The special beacon `kill` path is an exception: the RPC accepts `KillReq` but queues a serialized `commonpb.Request` with description `KillReq` and no normal task result.
+The pinned generic task handler sets a queued task's `Description` to the **protobuf request type name**, and its asynchronous acknowledgement supplies `BeaconID` and `TaskID` ([pinned server code](https://github.com/BishopFox/sliver/blob/dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d/server/rpc/rpc.go#L215-L254)). For example, `cat`, `head`, `tail`, `download`, and editor reads all use `DownloadReq`; their description alone cannot identify the user's intended command. A future decoder must bind the exact target, local operation, request bytes, task ID, and matching response type. An empty list or empty text can be a valid successful read. The special beacon `kill` path is an exception: the RPC accepts `KillReq` but queues a serialized `commonpb.Request` with description `KillReq` and no normal task result.
 
 Decoded `Response.Err` reports handler failure. A successful mutation response often only confirms the handler accepted the operation; it does not independently prove durable remote state. Service start/stop and Registry write/create/delete responses contain no state read-back. Those operations need an explicit later verification task if the UI claims the new state. Shellcode and Metasploit `TaskReq` responses remain outcome-unknown as recorded in [M4 verification](m4-verification.md).
 
@@ -18,7 +18,7 @@ The generic M2 task-content path allows a 64 KiB decoded preview over an 80 KiB 
 
 The matrix separates `delivery` from `support`: an existing main path can still lack interactive UI or option parity, and a source-confirmed handler is not live-target certification. A planned row is unavailable even when its source route is known. For task routes, `requestType` names the **queued** protobuf and `rpcRequestType` records a different server RPC input when the server transforms it (for example, migration and .NET execution). Response ceilings are `none` 0 bytes for the special kill path, `current-preview` 64 KiB, `current-execution` two 1 MiB streams plus a 64 KiB envelope, proposed bounded text/structured fetch 1 MiB, and proposed native artifact result 64 MiB. A separate proposed 64 MiB main-owned upload-input cap is not a response ceiling. `direct-result`, `requires-requery`, and `unverifiable` distinguish a decoded task result from proof of persistent remote effect.
 
-For architecture, the pinned compiler lists Windows and Linux on 386/amd64/arm64, and Darwin on amd64/arm64 ([pinned compiler targets](https://github.com/BishopFox/sliver/blob/f8430cecf7ceb5cb332c84fb36aba9b75188802d/server/generate/binaries.go#L58-L71)). These are build targets, not per-command live proof. The command-tree transport label `any` does not establish beacon support on every transport: the main assessment withholds unknown and unproved pivot transports; WG SOCKS additionally requires WG transport and an `IncludeWG` build. Dispatch still needs the existing exact target, server-support, and review checks.
+For architecture, the pinned compiler lists Windows and Linux on 386/amd64/arm64, and Darwin on amd64/arm64 ([pinned compiler targets](https://github.com/BishopFox/sliver/blob/dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d/server/generate/binaries.go#L58-L71)). These are build targets, not per-command live proof. The command-tree transport label `any` does not establish beacon support on every transport: the main assessment withholds unknown and unproved pivot transports; WG SOCKS additionally requires WG transport and an `IncludeWG` build. Dispatch still needs the existing exact target, server-support, and review checks.
 
 ## M2 protocol mapping
 

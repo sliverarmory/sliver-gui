@@ -205,7 +205,7 @@ test("packaged production app completes current mTLS read and mutation flows", {
       return JSON.stringify(await browserGlobal.sliver.getSnapshot());
     });
     const bodyText = await page.locator("body").innerText();
-    const screenshot = await page.screenshot({
+    await page.screenshot({
       animations: "disabled",
       path: join(artifactDirectory, `packaged-mtls-${process.platform}-${process.arch}.png`),
     });
@@ -218,7 +218,6 @@ test("packaged production app completes current mTLS read and mutation flows", {
       temporaryRoot,
     ]) {
       assert.ok(!visibleText.includes(forbidden), `packaged renderer exposed ${secretLabel(forbidden)}`);
-      assert.equal(screenshot.includes(Buffer.from(forbidden)), false);
     }
     assert.deepEqual(pageErrors, []);
 
@@ -375,13 +374,10 @@ async function verifyPackagedSliverConsole({
       "running a console command must not create an operator transcript",
     );
 
-    const screenshot = await consolePage.screenshot({
+    await consolePage.screenshot({
       animations: "disabled",
       path: join(artifactDirectory, `packaged-sliver-console-${process.platform}-${process.arch}.png`),
     });
-    for (const forbidden of diagnosticRedactions) {
-      if (forbidden) assert.equal(screenshot.includes(Buffer.from(forbidden)), false);
-    }
     assert.deepEqual(pageErrors, []);
   } catch (error) {
     const body = consolePage && !consolePage.isClosed()

@@ -1,14 +1,14 @@
 {
   "schemaVersion": 2,
   "repository": "https://github.com/BishopFox/sliver.git",
-  "commit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
-  "tree": "430f88ba6707f253c628022e201084657ac5a3c2",
+  "commit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
+  "tree": "ae27435269c1bbfdf5b43a5a274c5c58c328ca26",
   "commandSources": [
     "client/command/server.go",
     "client/command/sliver.go",
     "client/cli/cli.go"
   ],
   "toolchain": {
-    "go": "1.27.1"
+    "go": "1.27.5"
   }
 }

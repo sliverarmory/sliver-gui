@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
-  "reviewVersion": 7,
+  "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
+  "reviewVersion": 8,
   "reviewPolicy": "Every generated reachable node has an explicit product classification. Regeneration never edits this file.",
   "scopeDecisions": [
     {
@@ -5235,6 +5235,45 @@
       "notes": "A session-only M2 workbench panel and closed main/wrapper path are implemented. The supported beacon path remains pending, so this command is in progress rather than complete."
     },
     {
+      "id": "root.armory",
+      "operatorScope": true,
+      "status": "planned",
+      "milestone": "M8",
+      "restrictionReview": {
+        "targetModes": [
+          "not-applicable"
+        ],
+        "targetOperatingSystems": [
+          "operator-host"
+        ],
+        "transports": [
+          "local"
+        ]
+      },
+      "restrictionEvidenceReview": {
+        "targetModes": "separately-audited-root-mode",
+        "targetOperatingSystems": "separately-audited-root-mode",
+        "transports": "separately-audited-root-mode"
+      },
+      "meaningfulModes": [
+        "not-applicable"
+      ],
+      "meaningfulOptions": [
+        "insecure",
+        "proxy",
+        "ignore-cache",
+        "timeout"
+      ],
+      "dependencies": [
+        "armory-catalog"
+      ],
+      "guiSurface": "armory",
+      "testIds": [
+        "parity-contract:root.armory"
+      ],
+      "notes": "The pinned client adds offline armory entry mode. Its local alias and extension workflows share the server.armory product surface and remain subject to those rows; unattended flags and native-console certification are not claimed complete."
+    },
+    {
       "id": "root.console",
       "operatorScope": true,
       "status": "complete",
@@ -5261,6 +5300,7 @@
       ],
       "meaningfulOptions": [
         "rc",
+        "config",
         "enable-wg",
         "disable-wg"
       ],
@@ -5300,6 +5340,7 @@
       ],
       "meaningfulOptions": [
         "rc",
+        "config",
         "enable-wg",
         "disable-wg"
       ],
@@ -5339,6 +5380,7 @@
       ],
       "meaningfulOptions": [
         "use",
+        "config",
         "enable-wg",
         "disable-wg"
       ],
@@ -5941,7 +5983,8 @@
       ],
       "meaningfulOptions": [
         "armory",
-        "force"
+        "force",
+        "yes"
       ],
       "dependencies": [
         "compatible-server"
@@ -5950,7 +5993,7 @@
       "testIds": [
         "parity-contract:server.armory.install"
       ],
-      "notes": "Registered server workflow assigned to M8."
+      "notes": "Registered server workflow assigned to M8. The upstream --yes unattended CLI option does not bypass GUI review or confirmation."
     },
     {
       "id": "server.armory.modify",
@@ -6188,7 +6231,8 @@
         "not-applicable"
       ],
       "meaningfulOptions": [
-        "armory"
+        "armory",
+        "yes"
       ],
       "dependencies": [
         "compatible-server"
@@ -6197,7 +6241,7 @@
       "testIds": [
         "parity-contract:server.armory.update"
       ],
-      "notes": "Registered server workflow assigned to M8."
+      "notes": "Registered server workflow assigned to M8. The upstream --yes unattended CLI option does not bypass GUI review or confirmation."
     },
     {
       "id": "server.beacons",
@@ -6530,6 +6574,43 @@
         "parity-contract:server.c2profiles.import"
       ],
       "notes": "Registered server workflow assigned to M6."
+    },
+    {
+      "id": "server.canaries",
+      "operatorScope": true,
+      "status": "planned",
+      "milestone": "M7",
+      "restrictionReview": {
+        "targetModes": [
+          "not-applicable"
+        ],
+        "targetOperatingSystems": [
+          "not-applicable"
+        ],
+        "transports": [
+          "any"
+        ]
+      },
+      "restrictionEvidenceReview": {
+        "targetModes": "server-command-tree-not-target-bound",
+        "targetOperatingSystems": "server-command-tree-not-target-bound",
+        "transports": "server-command-tree-visible-unless-console-hidden"
+      },
+      "meaningfulModes": [
+        "not-applicable"
+      ],
+      "meaningfulOptions": [
+        "burned",
+        "timeout"
+      ],
+      "dependencies": [
+        "compatible-server"
+      ],
+      "guiSurface": "payloads",
+      "testIds": [
+        "parity-contract:server.canaries"
+      ],
+      "notes": "The pinned upstream now registers canary inventory in the reachable server command tree. GUI inventory and burned-only filtering are planned; no completed implementation or certification is claimed."
     },
     {
       "id": "server.certificates",

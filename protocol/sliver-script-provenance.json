@@ -2,35 +2,35 @@
   "schemaVersion": 3,
   "package": {
     "name": "sliver-script",
-    "version": "2.0.0-rc.5",
-    "dependencySpec": "2.0.0-rc.5",
-    "tarball": "https://registry.npmjs.org/sliver-script/-/sliver-script-2.0.0-rc.5.tgz",
-    "integrity": "sha512-H9WR/6rNdPiIJWbYeaPzTFF1V50ZlnmsgYRVkSeWLFXEuR0FE00A3rQ1Z6gV1WBhLm75/JUD3jzBPs5w8vVB2Q==",
-    "shasum": "be2d88676fc40835c2edfec7ad009c4289edb46a",
+    "version": "2.0.0-rc.7",
+    "dependencySpec": "2.0.0-rc.7",
+    "tarball": "https://registry.npmjs.org/sliver-script/-/sliver-script-2.0.0-rc.7.tgz",
+    "integrity": "sha512-9VpGKPxlOe1Kz5aj+pu3f43G9mrTLDYoh8hgLgfqz9hiNiG4Xnuv2+zRmEJFfvshzodBwnj5QrOZFKzUmMTjvA==",
+    "shasum": "cb63751a1e9be1089467c5a663441ba368f2c2d1",
     "source": {
       "repository": "https://github.com/sliverarmory/sliver-script.git",
-      "tag": "v2.0.0-rc.5",
-      "commit": "d96ba366fdf497218258d5ead8155eccbb3af72e"
+      "tag": "v2.0.0-rc.7",
+      "commit": "70672c5f8d8ea440d9e885b0131d88d81be4fef4"
     }
   },
   "installedPackage": {
     "root": "node_modules/sliver-script",
     "tree": {
-      "files": 66,
-      "sha256": "9cd7630b140c48c7395ff987d2d8bee026f2e6358dc09dc859da072596682332"
+      "files": 72,
+      "sha256": "20c584cb3355e24131d922aa7627a8ed279cfed27574365a93c6b9391c4f3706"
     },
     "files": [
       {
         "path": "package.json",
-        "sha256": "1a6211609897804b2e98fba7deb4df8be7c4b029b94dfe56e03e9a4715fd7637"
+        "sha256": "e163382b0ca1849f5e36dbacd4e7227012fd5f1460dce8aa110f9098eb207798"
       },
       {
         "path": "integration.lock.json",
-        "sha256": "3b708b95dfb64c454c6ca7872dca506a2db2d9800c8387cdc3a5a7fe0b25202a"
+        "sha256": "338e42ed0fe96b1b5d1478e7289fd8e7d47bb88bf926cc964851c594a82d713a"
       },
       {
         "path": "protobuf.lock.json",
-        "sha256": "5a28d88699c1efc30fdcb5c2ab1ee3b82a777b7154c3809013c1372819239e18"
+        "sha256": "6829a54ecf37fef1112e20fcad972e80446fdf466e9faa35569965626e1f07f1"
       }
     ]
   },

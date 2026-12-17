@@ -22,6 +22,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 
 	"github.com/bishopfox/sliver/client/assets"
@@ -30,27 +31,37 @@ import (
 
 const sliverClientConfigEnv = "SLIVER_CLIENT_CONFIG"
 
-func selectConfig() (string, *assets.ClientConfig) {
-	if configPath := os.Getenv(sliverClientConfigEnv); configPath != "" {
-		config, err := assets.ReadConfig(configPath)
+func selectConfig(configPath string, stdinTTY bool) (string, *assets.ClientConfig, error) {
+	if selectedPath := os.Getenv(sliverClientConfigEnv); selectedPath != "" {
+		config, err := assets.ReadConfig(selectedPath)
 		if err != nil {
-			fmt.Printf("Could not read the client config selected by %s\n", sliverClientConfigEnv)
-			return "", nil
+			return "", nil, fmt.Errorf("could not read the client config selected by %s", sliverClientConfigEnv)
 		}
 		digest := sha256.Sum256([]byte(config.Certificate))
-		return fmt.Sprintf("%s@%s (%x)", config.Operator, config.LHost, digest[:8]), config
+		return fmt.Sprintf("%s@%s (%x)", config.Operator, config.LHost, digest[:8]), config, nil
 	}
+	if configPath != "" {
+		config, err := loadMCPClientConfig(configPath)
+		if err != nil {
+			return "", nil, fmt.Errorf("load client config: %w", err)
+		}
+		return filepath.Base(configPath), config, nil
+	}
+	return selectConfigFrom(assets.GetConfigs(), stdinTTY)
+}
 
-	configs := assets.GetConfigs()
-
+func selectConfigFrom(configs map[string]*assets.ClientConfig, stdinTTY bool) (string, *assets.ClientConfig, error) {
 	if len(configs) == 0 {
-		return "", nil
+		return "", nil, fmt.Errorf("no config files found at %s", assets.GetConfigDir())
 	}
 
 	if len(configs) == 1 {
 		for key, config := range configs {
-			return key, config
+			return key, config, nil
 		}
+	}
+	if !stdinTTY {
+		return "", nil, fmt.Errorf("multiple configs found; use --config to select one")
 	}
 
 	keys := make([]string, 0, len(configs))
@@ -62,9 +73,8 @@ func selectConfig() (string, *assets.ClientConfig) {
 	selection := keys[0]
 	err := forms.Select("Select a server:", keys, &selection)
 	if err != nil {
-		fmt.Println(err.Error())
-		return "", nil
+		return "", nil, err
 	}
 
-	return selection, configs[selection]
+	return selection, configs[selection], nil
 }

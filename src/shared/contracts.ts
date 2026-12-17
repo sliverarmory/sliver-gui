@@ -318,7 +318,7 @@ export const IPC = {
 export type IpcInvokeChannel = (typeof IPC_INVOKE)[keyof typeof IPC_INVOKE];
 
 export const DEFAULT_C2_SCHEME = "mtls" as const;
-export const SLIVER_PROTOCOL_BASELINE_COMMIT = "f8430cecf7ceb5cb332c84fb36aba9b75188802d" as const;
+export const SLIVER_PROTOCOL_BASELINE_COMMIT = "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d" as const;
 export const SLIVER_PROTOCOL_COMPATIBILITY = {
   major: 1,
   minor: 7,

@@ -1,7 +1,7 @@
 import type { TargetSummary, TargetTransport } from "../shared/target-contracts.js";
 
 /** Pinned command-tree source and runtime assessment; no renderer or IPC import. */
-export const BEACON_COMMAND_BASELINE_COMMIT = "f8430cecf7ceb5cb332c84fb36aba9b75188802d" as const;
+export const BEACON_COMMAND_BASELINE_COMMIT = "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d" as const;
 
 export type BeaconCommandMilestone = "M1" | "M2" | "M4" | "M5" | "M8";
 export type BeaconCommandPlatform = "windows" | "linux" | "darwin";

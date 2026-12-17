@@ -3,8 +3,8 @@
   "generatorVersion": 1,
   "baseline": {
     "repository": "https://github.com/BishopFox/sliver.git",
-    "commit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
-    "tree": "430f88ba6707f253c628022e201084657ac5a3c2",
+    "commit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
+    "tree": "ae27435269c1bbfdf5b43a5a274c5c58c328ca26",
     "sources": [
       "client/command/server.go",
       "client/command/sliver.go",
@@ -37,7 +37,7 @@
     "addedNodes": [
       {
         "id": "implant.parity-alias",
-        "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+        "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
         "surface": "implant",
         "path": [
           "parity-alias"
@@ -125,7 +125,7 @@
       },
       {
         "id": "implant.parity-extension",
-        "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+        "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
         "surface": "implant",
         "path": [
           "parity-extension"
@@ -191,7 +191,7 @@
   "commands": [
     {
       "id": "implant.ai",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "ai"
@@ -233,7 +233,7 @@
     },
     {
       "id": "implant.aka",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "aka"
@@ -275,7 +275,7 @@
     },
     {
       "id": "implant.aka.create",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "aka",
@@ -318,7 +318,7 @@
     },
     {
       "id": "implant.aka.delete",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "aka",
@@ -361,7 +361,7 @@
     },
     {
       "id": "implant.backdoor",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "backdoor"
@@ -422,7 +422,7 @@
     },
     {
       "id": "implant.background",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "background"
@@ -474,7 +474,7 @@
     },
     {
       "id": "implant.cat",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cat"
@@ -580,7 +580,7 @@
     },
     {
       "id": "implant.cd",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cd"
@@ -632,7 +632,7 @@
     },
     {
       "id": "implant.chmod",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "chmod"
@@ -693,7 +693,7 @@
     },
     {
       "id": "implant.chown",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "chown"
@@ -754,7 +754,7 @@
     },
     {
       "id": "implant.chtimes",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "chtimes"
@@ -838,7 +838,7 @@
     },
     {
       "id": "implant.close",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "close"
@@ -890,7 +890,7 @@
     },
     {
       "id": "implant.cp",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cp"
@@ -942,7 +942,7 @@
     },
     {
       "id": "implant.cursed",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cursed"
@@ -995,7 +995,7 @@
     },
     {
       "id": "implant.cursed.chrome",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cursed",
@@ -1101,7 +1101,7 @@
     },
     {
       "id": "implant.cursed.console",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cursed",
@@ -1153,7 +1153,7 @@
     },
     {
       "id": "implant.cursed.cookies",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cursed",
@@ -1205,7 +1205,7 @@
     },
     {
       "id": "implant.cursed.edge",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cursed",
@@ -1311,7 +1311,7 @@
     },
     {
       "id": "implant.cursed.electron",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cursed",
@@ -1372,7 +1372,7 @@
     },
     {
       "id": "implant.cursed.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cursed",
@@ -1424,7 +1424,7 @@
     },
     {
       "id": "implant.cursed.screenshot",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "cursed",
@@ -1485,7 +1485,7 @@
     },
     {
       "id": "implant.dllhijack",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "dllhijack"
@@ -1573,7 +1573,7 @@
     },
     {
       "id": "implant.docs",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "docs"
@@ -1615,7 +1615,7 @@
     },
     {
       "id": "implant.download",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "download"
@@ -1712,7 +1712,7 @@
     },
     {
       "id": "implant.edit",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "edit"
@@ -1788,7 +1788,7 @@
     },
     {
       "id": "implant.env",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "env"
@@ -1840,7 +1840,7 @@
     },
     {
       "id": "implant.env.set",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "env",
@@ -1883,7 +1883,7 @@
     },
     {
       "id": "implant.env.unset",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "env",
@@ -1926,7 +1926,7 @@
     },
     {
       "id": "implant.execute",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "execute"
@@ -2092,7 +2092,7 @@
     },
     {
       "id": "implant.execute-assembly",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "execute-assembly"
@@ -2270,7 +2270,7 @@
     },
     {
       "id": "implant.execute-shellcode",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "execute-shellcode"
@@ -2449,7 +2449,7 @@
     },
     {
       "id": "implant.execute.children",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "execute",
@@ -2502,7 +2502,7 @@
     },
     {
       "id": "implant.extensions",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "extensions"
@@ -2545,7 +2545,7 @@
     },
     {
       "id": "implant.extensions.list",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "extensions",
@@ -2597,7 +2597,7 @@
     },
     {
       "id": "implant.getgid",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "getgid"
@@ -2649,7 +2649,7 @@
     },
     {
       "id": "implant.getpid",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "getpid"
@@ -2701,7 +2701,7 @@
     },
     {
       "id": "implant.getprivs",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "getprivs"
@@ -2753,7 +2753,7 @@
     },
     {
       "id": "implant.getsystem",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "getsystem"
@@ -2813,7 +2813,7 @@
     },
     {
       "id": "implant.getuid",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "getuid"
@@ -2865,7 +2865,7 @@
     },
     {
       "id": "implant.grep",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "grep"
@@ -3007,7 +3007,7 @@
     },
     {
       "id": "implant.head",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "head"
@@ -3131,7 +3131,7 @@
     },
     {
       "id": "implant.hex-edit",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "hex-edit"
@@ -3199,7 +3199,7 @@
     },
     {
       "id": "implant.ifconfig",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "ifconfig"
@@ -3260,7 +3260,7 @@
     },
     {
       "id": "implant.impersonate",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "impersonate"
@@ -3312,7 +3312,7 @@
     },
     {
       "id": "implant.info",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "info"
@@ -3364,7 +3364,7 @@
     },
     {
       "id": "implant.interactive",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "interactive"
@@ -3480,7 +3480,7 @@
     },
     {
       "id": "implant.kill",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "kill"
@@ -3541,7 +3541,7 @@
     },
     {
       "id": "implant.ls",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "ls"
@@ -3620,7 +3620,7 @@
     },
     {
       "id": "implant.make-token",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "make-token"
@@ -3708,7 +3708,7 @@
     },
     {
       "id": "implant.memfiles",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "memfiles"
@@ -3760,7 +3760,7 @@
     },
     {
       "id": "implant.memfiles.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "memfiles",
@@ -3803,7 +3803,7 @@
     },
     {
       "id": "implant.memfiles.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "memfiles",
@@ -3846,7 +3846,7 @@
     },
     {
       "id": "implant.migrate",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "migrate"
@@ -3924,7 +3924,7 @@
     },
     {
       "id": "implant.mkdir",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "mkdir"
@@ -3976,7 +3976,7 @@
     },
     {
       "id": "implant.mount",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "mount"
@@ -4028,7 +4028,7 @@
     },
     {
       "id": "implant.msf",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "msf"
@@ -4125,7 +4125,7 @@
     },
     {
       "id": "implant.msf-inject",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "msf-inject"
@@ -4231,7 +4231,7 @@
     },
     {
       "id": "implant.mv",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "mv"
@@ -4283,7 +4283,7 @@
     },
     {
       "id": "implant.netstat",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "netstat"
@@ -4389,7 +4389,7 @@
     },
     {
       "id": "implant.ping",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "ping"
@@ -4441,7 +4441,7 @@
     },
     {
       "id": "implant.pivots",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "pivots"
@@ -4493,7 +4493,7 @@
     },
     {
       "id": "implant.pivots.details",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "pivots",
@@ -4546,7 +4546,7 @@
     },
     {
       "id": "implant.pivots.graph",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "pivots",
@@ -4589,7 +4589,7 @@
     },
     {
       "id": "implant.pivots.named-pipe",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "pivots",
@@ -4651,7 +4651,7 @@
     },
     {
       "id": "implant.pivots.stop",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "pivots",
@@ -4704,7 +4704,7 @@
     },
     {
       "id": "implant.pivots.tcp",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "pivots",
@@ -4766,7 +4766,7 @@
     },
     {
       "id": "implant.portfwd",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "portfwd"
@@ -4819,7 +4819,7 @@
     },
     {
       "id": "implant.portfwd.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "portfwd",
@@ -4889,7 +4889,7 @@
     },
     {
       "id": "implant.portfwd.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "portfwd",
@@ -4941,7 +4941,7 @@
     },
     {
       "id": "implant.procdump",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "procdump"
@@ -5038,7 +5038,7 @@
     },
     {
       "id": "implant.ps",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "ps"
@@ -5162,7 +5162,7 @@
     },
     {
       "id": "implant.psexec",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "psexec"
@@ -5259,7 +5259,7 @@
     },
     {
       "id": "implant.pwd",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "pwd"
@@ -5311,7 +5311,7 @@
     },
     {
       "id": "implant.reconfig",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "reconfig"
@@ -5400,7 +5400,7 @@
     },
     {
       "id": "implant.registry",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "registry"
@@ -5452,7 +5452,7 @@
     },
     {
       "id": "implant.registry.create",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "registry",
@@ -5512,7 +5512,7 @@
     },
     {
       "id": "implant.registry.delete",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "registry",
@@ -5572,7 +5572,7 @@
     },
     {
       "id": "implant.registry.list-subkeys",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "registry",
@@ -5632,7 +5632,7 @@
     },
     {
       "id": "implant.registry.list-values",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "registry",
@@ -5692,7 +5692,7 @@
     },
     {
       "id": "implant.registry.read",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "registry",
@@ -5752,7 +5752,7 @@
     },
     {
       "id": "implant.registry.read.hive",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "registry",
@@ -5840,7 +5840,7 @@
     },
     {
       "id": "implant.registry.write",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "registry",
@@ -5918,7 +5918,7 @@
     },
     {
       "id": "implant.rename",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "rename"
@@ -5979,7 +5979,7 @@
     },
     {
       "id": "implant.rev2self",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "rev2self"
@@ -6031,7 +6031,7 @@
     },
     {
       "id": "implant.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "rm"
@@ -6101,7 +6101,7 @@
     },
     {
       "id": "implant.rportfwd",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "rportfwd"
@@ -6154,7 +6154,7 @@
     },
     {
       "id": "implant.rportfwd.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "rportfwd",
@@ -6224,7 +6224,7 @@
     },
     {
       "id": "implant.rportfwd.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "rportfwd",
@@ -6276,7 +6276,7 @@
     },
     {
       "id": "implant.runas",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "runas"
@@ -6391,7 +6391,7 @@
     },
     {
       "id": "implant.screenshot",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "screenshot"
@@ -6470,7 +6470,7 @@
     },
     {
       "id": "implant.services",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "services"
@@ -6531,7 +6531,7 @@
     },
     {
       "id": "implant.services.info",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "services",
@@ -6591,7 +6591,7 @@
     },
     {
       "id": "implant.services.start",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "services",
@@ -6651,7 +6651,7 @@
     },
     {
       "id": "implant.services.stop",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "services",
@@ -6711,7 +6711,7 @@
     },
     {
       "id": "implant.shell",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "shell"
@@ -6782,7 +6782,7 @@
     },
     {
       "id": "implant.shell.attach",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "shell",
@@ -6834,7 +6834,7 @@
     },
     {
       "id": "implant.shell.kill",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "shell",
@@ -6895,7 +6895,7 @@
     },
     {
       "id": "implant.shell.ls",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "shell",
@@ -6937,7 +6937,7 @@
     },
     {
       "id": "implant.sideload",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "sideload"
@@ -7070,7 +7070,7 @@
     },
     {
       "id": "implant.socks5",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "socks5"
@@ -7123,7 +7123,7 @@
     },
     {
       "id": "implant.socks5.start",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "socks5",
@@ -7193,7 +7193,7 @@
     },
     {
       "id": "implant.socks5.stop",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "socks5",
@@ -7245,7 +7245,7 @@
     },
     {
       "id": "implant.spawndll",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "spawndll"
@@ -7369,7 +7369,7 @@
     },
     {
       "id": "implant.ssh",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "ssh"
@@ -7493,7 +7493,7 @@
     },
     {
       "id": "implant.tail",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "tail"
@@ -7617,7 +7617,7 @@
     },
     {
       "id": "implant.tasks",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "tasks"
@@ -7697,7 +7697,7 @@
     },
     {
       "id": "implant.tasks.cancel",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "tasks",
@@ -7739,7 +7739,7 @@
     },
     {
       "id": "implant.tasks.fetch",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "tasks",
@@ -7781,7 +7781,7 @@
     },
     {
       "id": "implant.terminate",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "terminate"
@@ -7842,7 +7842,7 @@
     },
     {
       "id": "implant.upload",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "upload"
@@ -7912,7 +7912,7 @@
     },
     {
       "id": "implant.wasm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "wasm"
@@ -8009,7 +8009,7 @@
     },
     {
       "id": "implant.wasm.ls",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "wasm",
@@ -8052,7 +8052,7 @@
     },
     {
       "id": "implant.wg-portfwd",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "wg-portfwd"
@@ -8105,7 +8105,7 @@
     },
     {
       "id": "implant.wg-portfwd.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "wg-portfwd",
@@ -8166,7 +8166,7 @@
     },
     {
       "id": "implant.wg-portfwd.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "wg-portfwd",
@@ -8208,7 +8208,7 @@
     },
     {
       "id": "implant.wg-socks",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "wg-socks"
@@ -8262,7 +8262,7 @@
     },
     {
       "id": "implant.wg-socks.start",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "wg-socks",
@@ -8315,7 +8315,7 @@
     },
     {
       "id": "implant.wg-socks.stop",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "wg-socks",
@@ -8358,7 +8358,7 @@
     },
     {
       "id": "implant.whoami",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "implant",
       "path": [
         "whoami"
@@ -8409,8 +8409,80 @@
       "gateFingerprint": "a1118f6748a293389d4890cea4a2245f4827a145794b03504922464b1ec1ba9e"
     },
     {
+      "id": "root.armory",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
+      "surface": "root",
+      "path": [
+        "armory"
+      ],
+      "use": "armory",
+      "aliases": [],
+      "summary": "Manage local aliases and extensions without a server connection",
+      "hidden": false,
+      "deprecated": "",
+      "source": {
+        "file": "client/cli/armory.go",
+        "line": 28,
+        "symbol": "client/cli.root.armory",
+        "key": "client/cli/armory.go:28#root.armory"
+      },
+      "restrictions": {
+        "targetModes": [
+          "not-applicable"
+        ],
+        "targetOperatingSystems": [
+          "operator-host"
+        ],
+        "transports": [
+          "local"
+        ]
+      },
+      "options": [
+        {
+          "name": "insecure",
+          "type": "string",
+          "default": "",
+          "usage": "See pinned root command source",
+          "required": false,
+          "persistent": false
+        },
+        {
+          "name": "proxy",
+          "type": "string",
+          "default": "",
+          "usage": "See pinned root command source",
+          "required": false,
+          "persistent": false
+        },
+        {
+          "name": "ignore-cache",
+          "type": "string",
+          "default": "",
+          "usage": "See pinned root command source",
+          "required": false,
+          "persistent": false
+        },
+        {
+          "name": "timeout",
+          "type": "string",
+          "default": "",
+          "usage": "See pinned root command source",
+          "required": false,
+          "persistent": false
+        }
+      ],
+      "upstreamAnnotations": {},
+      "restrictionEvidence": {
+        "targetModes": "separately-audited-root-mode",
+        "targetOperatingSystems": "separately-audited-root-mode",
+        "transports": "separately-audited-root-mode"
+      },
+      "fingerprint": "ff2d59dcb2aa47376a25bff9adeaeeb99677eccbbcb084fc9ba398232cf34739",
+      "gateFingerprint": "c624f05f4a688bd0cd4da06fc22243ef528e26c411264cea9cbeee351b796b50"
+    },
+    {
       "id": "root.console",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "root",
       "path": [
         "console"
@@ -8422,9 +8494,9 @@
       "deprecated": "",
       "source": {
         "file": "client/cli/console.go",
-        "line": 35,
+        "line": 38,
         "symbol": "client/cli.root.console",
-        "key": "client/cli/console.go:35#root.console"
+        "key": "client/cli/console.go:38#root.console"
       },
       "restrictions": {
         "targetModes": [
@@ -8441,6 +8513,14 @@
       "options": [
         {
           "name": "rc",
+          "type": "string",
+          "default": "",
+          "usage": "See pinned root command source",
+          "required": false,
+          "persistent": false
+        },
+        {
+          "name": "config",
           "type": "string",
           "default": "",
           "usage": "See pinned root command source",
@@ -8470,12 +8550,12 @@
         "targetOperatingSystems": "separately-audited-root-mode",
         "transports": "separately-audited-root-mode"
       },
-      "fingerprint": "6ecd5faf2cd9eb8cf5d401e586ad2a848acd673a75a88df4e14a9fa0f6fa706c",
+      "fingerprint": "9ccd033cac5b06b935ac16b4f51f66700401b5fdea423789f52c8e331a3af7be",
       "gateFingerprint": "62cee8958d7c20cb3d05f3dc21a5ed7c7e04342d4f31cf73872a8e8d12230903"
     },
     {
       "id": "root.default-console",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "root",
       "path": [
         "default-console"
@@ -8487,9 +8567,9 @@
       "deprecated": "",
       "source": {
         "file": "client/cli/cli.go",
-        "line": 86,
+        "line": 99,
         "symbol": "client/cli.root.default-console",
-        "key": "client/cli/cli.go:86#root.default-console"
+        "key": "client/cli/cli.go:99#root.default-console"
       },
       "restrictions": {
         "targetModes": [
@@ -8506,6 +8586,14 @@
       "options": [
         {
           "name": "rc",
+          "type": "string",
+          "default": "",
+          "usage": "See pinned root command source",
+          "required": false,
+          "persistent": false
+        },
+        {
+          "name": "config",
           "type": "string",
           "default": "",
           "usage": "See pinned root command source",
@@ -8535,12 +8623,12 @@
         "targetOperatingSystems": "separately-audited-root-mode",
         "transports": "separately-audited-root-mode"
       },
-      "fingerprint": "1547cb911af94b13a7244015c6dfa69607e6d5951d59101e8c7496448b2b1995",
+      "fingerprint": "1d1256ac503e0c667fa2fa789b6dd25150d72327f289ac14990efd26491df55e",
       "gateFingerprint": "62cee8958d7c20cb3d05f3dc21a5ed7c7e04342d4f31cf73872a8e8d12230903"
     },
     {
       "id": "root.implant",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "root",
       "path": [
         "implant"
@@ -8578,6 +8666,14 @@
           "persistent": false
         },
         {
+          "name": "config",
+          "type": "string",
+          "default": "",
+          "usage": "See pinned root command source",
+          "required": false,
+          "persistent": false
+        },
+        {
           "name": "enable-wg",
           "type": "string",
           "default": "",
@@ -8600,12 +8696,12 @@
         "targetOperatingSystems": "separately-audited-root-mode",
         "transports": "separately-audited-root-mode"
       },
-      "fingerprint": "c64b172accf5b6fe4fc3c91b1da9669aed9ee4721ccf62830328c6bcf0cb58df",
+      "fingerprint": "75c096a19467ae3e5ce1125e0927a676734632d7e7fda43ffd91dcf78eb9995a",
       "gateFingerprint": "62cee8958d7c20cb3d05f3dc21a5ed7c7e04342d4f31cf73872a8e8d12230903"
     },
     {
       "id": "root.import",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "root",
       "path": [
         "import"
@@ -8653,7 +8749,7 @@
     },
     {
       "id": "root.mcp",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "root",
       "path": [
         "mcp"
@@ -8665,9 +8761,9 @@
       "deprecated": "",
       "source": {
         "file": "client/cli/mcp.go",
-        "line": 33,
+        "line": 35,
         "symbol": "client/cli.root.mcp",
-        "key": "client/cli/mcp.go:33#root.mcp"
+        "key": "client/cli/mcp.go:35#root.mcp"
       },
       "restrictions": {
         "targetModes": [
@@ -8718,7 +8814,7 @@
     },
     {
       "id": "root.version",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "root",
       "path": [
         "version"
@@ -8757,7 +8853,7 @@
     },
     {
       "id": "server.ai",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "ai"
@@ -8796,7 +8892,7 @@
     },
     {
       "id": "server.aka",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "aka"
@@ -8835,7 +8931,7 @@
     },
     {
       "id": "server.aka.create",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "aka",
@@ -8875,7 +8971,7 @@
     },
     {
       "id": "server.aka.delete",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "aka",
@@ -8915,7 +9011,7 @@
     },
     {
       "id": "server.aliases",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "aliases"
@@ -8954,7 +9050,7 @@
     },
     {
       "id": "server.aliases.install",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "aliases",
@@ -8994,7 +9090,7 @@
     },
     {
       "id": "server.aliases.load",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "aliases",
@@ -9034,7 +9130,7 @@
     },
     {
       "id": "server.aliases.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "aliases",
@@ -9074,7 +9170,7 @@
     },
     {
       "id": "server.armory",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory"
@@ -9150,7 +9246,7 @@
     },
     {
       "id": "server.armory.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9163,9 +9259,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 116,
+        "line": 118,
         "symbol": "client/command/armory.Commands.func10",
-        "key": "client/command/armory/commands.go:116#server.armory.add"
+        "key": "client/command/armory/commands.go:118#server.armory.add"
       },
       "restrictions": {
         "targetModes": [
@@ -9242,7 +9338,7 @@
     },
     {
       "id": "server.armory.disable",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9255,9 +9351,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 177,
+        "line": 179,
         "symbol": "client/command/armory.Commands.func15",
-        "key": "client/command/armory/commands.go:177#server.armory.disable"
+        "key": "client/command/armory/commands.go:179#server.armory.disable"
       },
       "restrictions": {
         "targetModes": [
@@ -9282,7 +9378,7 @@
     },
     {
       "id": "server.armory.enable",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9295,9 +9391,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 163,
+        "line": 165,
         "symbol": "client/command/armory.Commands.func14",
-        "key": "client/command/armory/commands.go:163#server.armory.enable"
+        "key": "client/command/armory/commands.go:165#server.armory.enable"
       },
       "restrictions": {
         "targetModes": [
@@ -9322,7 +9418,7 @@
     },
     {
       "id": "server.armory.info",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9335,9 +9431,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 102,
+        "line": 104,
         "symbol": "client/command/armory.Commands.func9",
-        "key": "client/command/armory/commands.go:102#server.armory.info"
+        "key": "client/command/armory/commands.go:104#server.armory.info"
       },
       "restrictions": {
         "targetModes": [
@@ -9362,7 +9458,7 @@
     },
     {
       "id": "server.armory.install",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9408,6 +9504,15 @@
           "usage": "force installation of package, overwriting the package if it exists",
           "required": false,
           "persistent": false
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "type": "bool",
+          "default": "false",
+          "usage": "assume yes to all confirmation prompts",
+          "required": false,
+          "persistent": false
         }
       ],
       "upstreamAnnotations": {},
@@ -9416,12 +9521,12 @@
         "targetOperatingSystems": "server-command-tree-not-target-bound",
         "transports": "server-command-tree-visible-unless-console-hidden"
       },
-      "fingerprint": "6165398e795f56567895811f6d3cf02494443c008f8ecd45f2504dd8c6141f83",
+      "fingerprint": "79de93c26449aa247e0fc843c5a76dd5e7a018b026ab89e87efbd97bcb8c80ec",
       "gateFingerprint": "08834148fa996a7c36bf4723f204caba40342a0704c1caab5a6d083466454da8"
     },
     {
       "id": "server.armory.modify",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9434,9 +9539,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 191,
+        "line": 193,
         "symbol": "client/command/armory.Commands.func16",
-        "key": "client/command/armory/commands.go:191#server.armory.modify"
+        "key": "client/command/armory/commands.go:193#server.armory.modify"
       },
       "restrictions": {
         "targetModes": [
@@ -9516,7 +9621,7 @@
     },
     {
       "id": "server.armory.refresh",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9529,9 +9634,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 212,
+        "line": 214,
         "symbol": "client/command/armory.Commands.func18",
-        "key": "client/command/armory/commands.go:212#server.armory.refresh"
+        "key": "client/command/armory/commands.go:214#server.armory.refresh"
       },
       "restrictions": {
         "targetModes": [
@@ -9556,7 +9661,7 @@
     },
     {
       "id": "server.armory.reset",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9569,9 +9674,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 222,
+        "line": 224,
         "symbol": "client/command/armory.Commands.func19",
-        "key": "client/command/armory/commands.go:222#server.armory.reset"
+        "key": "client/command/armory/commands.go:224#server.armory.reset"
       },
       "restrictions": {
         "targetModes": [
@@ -9596,7 +9701,7 @@
     },
     {
       "id": "server.armory.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9609,9 +9714,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 139,
+        "line": 141,
         "symbol": "client/command/armory.Commands.func12",
-        "key": "client/command/armory/commands.go:139#server.armory.rm"
+        "key": "client/command/armory/commands.go:141#server.armory.rm"
       },
       "restrictions": {
         "targetModes": [
@@ -9636,7 +9741,7 @@
     },
     {
       "id": "server.armory.save",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9649,9 +9754,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 152,
+        "line": 154,
         "symbol": "client/command/armory.Commands.func13",
-        "key": "client/command/armory/commands.go:152#server.armory.save"
+        "key": "client/command/armory/commands.go:154#server.armory.save"
       },
       "restrictions": {
         "targetModes": [
@@ -9676,7 +9781,7 @@
     },
     {
       "id": "server.armory.search",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9689,9 +9794,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 90,
+        "line": 92,
         "symbol": "client/command/armory.Commands.func8",
-        "key": "client/command/armory/commands.go:90#server.armory.search"
+        "key": "client/command/armory/commands.go:92#server.armory.search"
       },
       "restrictions": {
         "targetModes": [
@@ -9716,7 +9821,7 @@
     },
     {
       "id": "server.armory.update",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "armory",
@@ -9729,9 +9834,9 @@
       "deprecated": "",
       "source": {
         "file": "client/command/armory/commands.go",
-        "line": 76,
+        "line": 77,
         "symbol": "client/command/armory.Commands.func6",
-        "key": "client/command/armory/commands.go:76#server.armory.update"
+        "key": "client/command/armory/commands.go:77#server.armory.update"
       },
       "restrictions": {
         "targetModes": [
@@ -9753,6 +9858,15 @@
           "usage": "name of armory to get updates from",
           "required": false,
           "persistent": false
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "type": "bool",
+          "default": "false",
+          "usage": "automatically install all available updates without prompting",
+          "required": false,
+          "persistent": false
         }
       ],
       "upstreamAnnotations": {},
@@ -9761,12 +9875,12 @@
         "targetOperatingSystems": "server-command-tree-not-target-bound",
         "transports": "server-command-tree-visible-unless-console-hidden"
       },
-      "fingerprint": "8dfe93d2f66cb38244202bb63869759218334cab54e97137f4c850a3ae0ff401",
+      "fingerprint": "2583db1a61e5a88b6940dbe33224f5397aa86f405c9654ce59a2b35f2c243895",
       "gateFingerprint": "08834148fa996a7c36bf4723f204caba40342a0704c1caab5a6d083466454da8"
     },
     {
       "id": "server.beacons",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "beacons"
@@ -9869,7 +9983,7 @@
     },
     {
       "id": "server.beacons.prune",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "beacons",
@@ -9919,7 +10033,7 @@
     },
     {
       "id": "server.beacons.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "beacons",
@@ -9959,7 +10073,7 @@
     },
     {
       "id": "server.beacons.watch",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "beacons",
@@ -9999,7 +10113,7 @@
     },
     {
       "id": "server.builders",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "builders"
@@ -10048,7 +10162,7 @@
     },
     {
       "id": "server.c2profiles",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "c2profiles"
@@ -10097,7 +10211,7 @@
     },
     {
       "id": "server.c2profiles.export",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "c2profiles",
@@ -10156,7 +10270,7 @@
     },
     {
       "id": "server.c2profiles.generate",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "c2profiles",
@@ -10233,7 +10347,7 @@
     },
     {
       "id": "server.c2profiles.import",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "c2profiles",
@@ -10300,8 +10414,66 @@
       "gateFingerprint": "08834148fa996a7c36bf4723f204caba40342a0704c1caab5a6d083466454da8"
     },
     {
+      "id": "server.canaries",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
+      "surface": "server",
+      "path": [
+        "canaries"
+      ],
+      "use": "canaries",
+      "aliases": [],
+      "summary": "List previously generated canaries",
+      "hidden": false,
+      "deprecated": "",
+      "source": {
+        "file": "client/command/generate/commands.go",
+        "line": 306,
+        "symbol": "client/command/generate.Commands.func29",
+        "key": "client/command/generate/commands.go:306#server.canaries"
+      },
+      "restrictions": {
+        "targetModes": [
+          "not-applicable"
+        ],
+        "targetOperatingSystems": [
+          "not-applicable"
+        ],
+        "transports": [
+          "any"
+        ]
+      },
+      "options": [
+        {
+          "name": "burned",
+          "shorthand": "b",
+          "type": "bool",
+          "default": "false",
+          "usage": "show only triggered/burned canaries",
+          "required": false,
+          "persistent": false
+        },
+        {
+          "name": "timeout",
+          "shorthand": "t",
+          "type": "int64",
+          "default": "60",
+          "usage": "grpc timeout in seconds",
+          "required": false,
+          "persistent": false
+        }
+      ],
+      "upstreamAnnotations": {},
+      "restrictionEvidence": {
+        "targetModes": "server-command-tree-not-target-bound",
+        "targetOperatingSystems": "server-command-tree-not-target-bound",
+        "transports": "server-command-tree-visible-unless-console-hidden"
+      },
+      "fingerprint": "38309db7e74b47fa5695999331ada6928d7ba66093b8ddb222ae62831967481d",
+      "gateFingerprint": "08834148fa996a7c36bf4723f204caba40342a0704c1caab5a6d083466454da8"
+    },
+    {
       "id": "server.certificates",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "certificates"
@@ -10386,7 +10558,7 @@
     },
     {
       "id": "server.certificates.authorities",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "certificates",
@@ -10426,7 +10598,7 @@
     },
     {
       "id": "server.clean",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "clean"
@@ -10465,7 +10637,7 @@
     },
     {
       "id": "server.crack",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack"
@@ -11748,7 +11920,7 @@
     },
     {
       "id": "server.crack.benchmarks",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -11798,7 +11970,7 @@
     },
     {
       "id": "server.crack.hcstat2",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -11838,7 +12010,7 @@
     },
     {
       "id": "server.crack.hcstat2.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -11889,7 +12061,7 @@
     },
     {
       "id": "server.crack.hcstat2.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -11930,7 +12102,7 @@
     },
     {
       "id": "server.crack.job",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -11997,7 +12169,7 @@
     },
     {
       "id": "server.crack.job.cancel",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12038,7 +12210,7 @@
     },
     {
       "id": "server.crack.job.pause",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12079,7 +12251,7 @@
     },
     {
       "id": "server.crack.job.resume",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12120,7 +12292,7 @@
     },
     {
       "id": "server.crack.job.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12161,7 +12333,7 @@
     },
     {
       "id": "server.crack.jobs",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12211,7 +12383,7 @@
     },
     {
       "id": "server.crack.rules",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12251,7 +12423,7 @@
     },
     {
       "id": "server.crack.rules.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12302,7 +12474,7 @@
     },
     {
       "id": "server.crack.rules.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12343,7 +12515,7 @@
     },
     {
       "id": "server.crack.stations",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12392,7 +12564,7 @@
     },
     {
       "id": "server.crack.top",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12441,7 +12613,7 @@
     },
     {
       "id": "server.crack.wordlists",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12481,7 +12653,7 @@
     },
     {
       "id": "server.crack.wordlists.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12532,7 +12704,7 @@
     },
     {
       "id": "server.crack.wordlists.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "crack",
@@ -12573,7 +12745,7 @@
     },
     {
       "id": "server.creds",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "creds"
@@ -12622,7 +12794,7 @@
     },
     {
       "id": "server.creds.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "creds",
@@ -12708,7 +12880,7 @@
     },
     {
       "id": "server.creds.add.file",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "creds",
@@ -12777,7 +12949,7 @@
     },
     {
       "id": "server.creds.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "creds",
@@ -12817,7 +12989,7 @@
     },
     {
       "id": "server.dns",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "dns"
@@ -12893,7 +13065,7 @@
     },
     {
       "id": "server.docs",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "docs"
@@ -12932,7 +13104,7 @@
     },
     {
       "id": "server.exit",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "exit"
@@ -12971,7 +13143,7 @@
     },
     {
       "id": "server.extensions",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "extensions"
@@ -13010,7 +13182,7 @@
     },
     {
       "id": "server.extensions.install",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "extensions",
@@ -13050,7 +13222,7 @@
     },
     {
       "id": "server.extensions.load",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "extensions",
@@ -13090,7 +13262,7 @@
     },
     {
       "id": "server.extensions.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "extensions",
@@ -13130,7 +13302,7 @@
     },
     {
       "id": "server.generate",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "generate"
@@ -13702,7 +13874,7 @@
     },
     {
       "id": "server.generate.beacon",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "generate",
@@ -14311,7 +14483,7 @@
     },
     {
       "id": "server.generate.info",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "generate",
@@ -14351,7 +14523,7 @@
     },
     {
       "id": "server.generate.traffic-encoders",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "generate",
@@ -14391,7 +14563,7 @@
     },
     {
       "id": "server.generate.traffic-encoders.add",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "generate",
@@ -14442,7 +14614,7 @@
     },
     {
       "id": "server.generate.traffic-encoders.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "generate",
@@ -14483,7 +14655,7 @@
     },
     {
       "id": "server.hosts",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "hosts"
@@ -14532,7 +14704,7 @@
     },
     {
       "id": "server.hosts.ioc",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "hosts",
@@ -14572,7 +14744,7 @@
     },
     {
       "id": "server.hosts.ioc.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "hosts",
@@ -14613,7 +14785,7 @@
     },
     {
       "id": "server.hosts.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "hosts",
@@ -14653,7 +14825,7 @@
     },
     {
       "id": "server.http",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "http"
@@ -14756,7 +14928,7 @@
     },
     {
       "id": "server.https",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "https"
@@ -14895,7 +15067,7 @@
     },
     {
       "id": "server.implants",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "implants"
@@ -14998,7 +15170,7 @@
     },
     {
       "id": "server.implants.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "implants",
@@ -15038,22 +15210,22 @@
     },
     {
       "id": "server.implants.stage",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "implants",
         "stage"
       ],
-      "use": "stage",
+      "use": "stage [implant-name] ...",
       "aliases": [],
       "summary": "Serve a previously generated build",
       "hidden": false,
       "deprecated": "",
       "source": {
         "file": "client/command/generate/commands.go",
-        "line": 294,
+        "line": 295,
         "symbol": "client/command/generate.Commands.func28",
-        "key": "client/command/generate/commands.go:294#server.implants.stage"
+        "key": "client/command/generate/commands.go:295#server.implants.stage"
       },
       "restrictions": {
         "targetModes": [
@@ -15073,12 +15245,12 @@
         "targetOperatingSystems": "server-command-tree-not-target-bound",
         "transports": "server-command-tree-visible-unless-console-hidden"
       },
-      "fingerprint": "107dc5af1dd6c92d8e98e1d1a9b3c26810212d103299feee9ab491083a5d62d5",
+      "fingerprint": "e6d903b73fb3258da51a88b3658c5872f47b77fe91caf23f03091184c35d29af",
       "gateFingerprint": "08834148fa996a7c36bf4723f204caba40342a0704c1caab5a6d083466454da8"
     },
     {
       "id": "server.info",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "info"
@@ -15127,7 +15299,7 @@
     },
     {
       "id": "server.jobs",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "jobs"
@@ -15194,7 +15366,7 @@
     },
     {
       "id": "server.licenses",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "licenses"
@@ -15233,7 +15405,7 @@
     },
     {
       "id": "server.loot",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "loot"
@@ -15291,7 +15463,7 @@
     },
     {
       "id": "server.loot.fetch",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "loot",
@@ -15350,7 +15522,7 @@
     },
     {
       "id": "server.loot.local",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "loot",
@@ -15418,7 +15590,7 @@
     },
     {
       "id": "server.loot.remote",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "loot",
@@ -15486,7 +15658,7 @@
     },
     {
       "id": "server.loot.rename",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "loot",
@@ -15526,7 +15698,7 @@
     },
     {
       "id": "server.loot.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "loot",
@@ -15576,7 +15748,7 @@
     },
     {
       "id": "server.mcp",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "mcp"
@@ -15615,7 +15787,7 @@
     },
     {
       "id": "server.mcp.console",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "mcp",
@@ -15682,7 +15854,7 @@
     },
     {
       "id": "server.mcp.start",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "mcp",
@@ -15764,7 +15936,7 @@
     },
     {
       "id": "server.mcp.stop",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "mcp",
@@ -15804,7 +15976,7 @@
     },
     {
       "id": "server.monitor",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "monitor"
@@ -15843,7 +16015,7 @@
     },
     {
       "id": "server.monitor.start",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "monitor",
@@ -15883,7 +16055,7 @@
     },
     {
       "id": "server.monitor.stop",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "monitor",
@@ -15923,7 +16095,7 @@
     },
     {
       "id": "server.mtls",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "mtls"
@@ -15981,7 +16153,7 @@
     },
     {
       "id": "server.operators",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "operators"
@@ -16030,7 +16202,7 @@
     },
     {
       "id": "server.profiles",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "profiles"
@@ -16079,7 +16251,7 @@
     },
     {
       "id": "server.profiles.generate",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "profiles",
@@ -16155,7 +16327,7 @@
     },
     {
       "id": "server.profiles.info",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "profiles",
@@ -16195,7 +16367,7 @@
     },
     {
       "id": "server.profiles.new",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "profiles",
@@ -16759,7 +16931,7 @@
     },
     {
       "id": "server.profiles.new.beacon",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "profiles",
@@ -17369,7 +17541,7 @@
     },
     {
       "id": "server.profiles.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "profiles",
@@ -17409,7 +17581,7 @@
     },
     {
       "id": "server.profiles.stage",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "profiles",
@@ -17513,7 +17685,7 @@
     },
     {
       "id": "server.reaction",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "reaction"
@@ -17552,7 +17724,7 @@
     },
     {
       "id": "server.reaction.reload",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "reaction",
@@ -17592,7 +17764,7 @@
     },
     {
       "id": "server.reaction.save",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "reaction",
@@ -17632,7 +17804,7 @@
     },
     {
       "id": "server.reaction.set",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "reaction",
@@ -17682,7 +17854,7 @@
     },
     {
       "id": "server.reaction.unset",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "reaction",
@@ -17732,7 +17904,7 @@
     },
     {
       "id": "server.regenerate",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "regenerate"
@@ -17781,7 +17953,7 @@
     },
     {
       "id": "server.sessions",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "sessions"
@@ -17893,7 +18065,7 @@
     },
     {
       "id": "server.sessions.prune",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "sessions",
@@ -17943,7 +18115,7 @@
     },
     {
       "id": "server.settings",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings"
@@ -17991,7 +18163,7 @@
     },
     {
       "id": "server.settings.always-overflow",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18031,7 +18203,7 @@
     },
     {
       "id": "server.settings.autoadult",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18071,7 +18243,7 @@
     },
     {
       "id": "server.settings.beacon-autoresults",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18111,7 +18283,7 @@
     },
     {
       "id": "server.settings.console-logs",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18151,7 +18323,7 @@
     },
     {
       "id": "server.settings.readline",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18191,7 +18363,7 @@
     },
     {
       "id": "server.settings.readline.bind",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18377,7 +18549,7 @@
     },
     {
       "id": "server.settings.readline.set",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18418,7 +18590,7 @@
     },
     {
       "id": "server.settings.save",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18458,7 +18630,7 @@
     },
     {
       "id": "server.settings.small-terminal",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18498,7 +18670,7 @@
     },
     {
       "id": "server.settings.tables",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18538,7 +18710,7 @@
     },
     {
       "id": "server.settings.user-connect",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "settings",
@@ -18578,7 +18750,7 @@
     },
     {
       "id": "server.shellcode-encoders",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "shellcode-encoders"
@@ -18627,7 +18799,7 @@
     },
     {
       "id": "server.shellcode-encoders.encode",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "shellcode-encoders",
@@ -18722,7 +18894,7 @@
     },
     {
       "id": "server.shikata-ga-nai",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "shikata-ga-nai"
@@ -18807,7 +18979,7 @@
     },
     {
       "id": "server.socks5",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "socks5"
@@ -18858,7 +19030,7 @@
     },
     {
       "id": "server.socks5.stop",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "socks5",
@@ -18908,7 +19080,7 @@
     },
     {
       "id": "server.stage-listener",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "stage-listener"
@@ -19035,7 +19207,7 @@
     },
     {
       "id": "server.taskmany",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "taskmany"
@@ -19074,7 +19246,7 @@
     },
     {
       "id": "server.update",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "update"
@@ -19167,7 +19339,7 @@
     },
     {
       "id": "server.use",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "use"
@@ -19216,7 +19388,7 @@
     },
     {
       "id": "server.use.beacons",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "use",
@@ -19256,7 +19428,7 @@
     },
     {
       "id": "server.use.sessions",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "use",
@@ -19296,7 +19468,7 @@
     },
     {
       "id": "server.version",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "version"
@@ -19345,7 +19517,7 @@
     },
     {
       "id": "server.websites",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "websites"
@@ -19394,7 +19566,7 @@
     },
     {
       "id": "server.websites.add-content",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "websites",
@@ -19480,7 +19652,7 @@
     },
     {
       "id": "server.websites.content-type",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "websites",
@@ -19548,7 +19720,7 @@
     },
     {
       "id": "server.websites.list",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "websites",
@@ -19588,7 +19760,7 @@
     },
     {
       "id": "server.websites.rm",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "websites",
@@ -19628,7 +19800,7 @@
     },
     {
       "id": "server.websites.rm-content",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "websites",
@@ -19696,7 +19868,7 @@
     },
     {
       "id": "server.websites.show",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "websites",
@@ -19736,7 +19908,7 @@
     },
     {
       "id": "server.wg",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "wg"
@@ -19812,7 +19984,7 @@
     },
     {
       "id": "server.wg-config",
-      "baselineCommit": "f8430cecf7ceb5cb332c84fb36aba9b75188802d",
+      "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
       "surface": "server",
       "path": [
         "wg-config"
