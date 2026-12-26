@@ -9,6 +9,7 @@ import { _electron as electron, type ElectronApplication, type Locator, type Pag
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import { assertExecutionComposerScrollLayout, assertExecutionOutputLayout } from "./execution-layout-assertions.js";
 import { withIsolatedClipboard } from "./isolated-clipboard.js";
+import { sendNativeContextMenu } from "./native-window-controls.js";
 
 const PROCESS_STDOUT = "deterministic M4 process stdout";
 
@@ -507,33 +508,6 @@ async function assertReadOnlyTerminalContextMenu(
     }
     assert.fail(`Copy must use Ghostty's selected output; got ${JSON.stringify(copied)}`);
   });
-}
-
-async function sendNativeContextMenu(
-  application: ElectronApplication,
-  page: Page,
-  point: { readonly x: number; readonly y: number },
-): Promise<void> {
-  const sent = await application.evaluate(({ app, BrowserWindow }, input) => {
-    const window = BrowserWindow.getAllWindows().find(
-      (candidate) => candidate.webContents.getURL() === input.url,
-    );
-    if (!window) return false;
-    app.focus({ steal: true });
-    window.show();
-    window.focus();
-    window.webContents.focus();
-    const event = {
-      x: Math.max(0, Math.round(input.x)),
-      y: Math.max(0, Math.round(input.y)),
-      button: "right" as const,
-      clickCount: 1,
-    };
-    window.webContents.sendInputEvent({ type: "mouseDown", ...event });
-    window.webContents.sendInputEvent({ type: "mouseUp", ...event });
-    return true;
-  }, { ...point, url: page.url() });
-  assert.equal(sent, true, `expected a native Electron window for ${page.url()}`);
 }
 
 async function waitForClipboard(readText: () => Promise<string>, expected: string): Promise<void> {

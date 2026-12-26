@@ -22,11 +22,8 @@ sizes, and SHA-256 digests are pinned in
 `protocol/terminal-fonts-provenance.json`. Cascadia Code and Source are
 Reserved Font Names. Sliver GUI does not modify or rename the embedded files.
 
-`@heroui/react@3.2.4` and `@heroui/styles@3.2.4` currently have conflicting
-upstream metadata: their package manifests declare MIT, while their bundled
-licenses and upstream release history identify Apache-2.0. This repository
-preserves the bundled Apache-2.0 text and does not use that metadata
-discrepancy to broaden the grant.
+Current HeroUI component attribution, package metadata discrepancies, and the
+preserved license terms are recorded in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
 The current `@heroui-pro/react` dependency remains governed by the separate
 HeroUI Pro License Agreement. Adding compatible open-source license texts does

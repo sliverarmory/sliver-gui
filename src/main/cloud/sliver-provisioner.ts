@@ -1185,7 +1185,7 @@ export class SliverProvisioner {
     }
   }
 
-  private async connect(target: RequiredNormalizedInput["ssh"]): Promise<ConnectedSsh> {
+  private async connect(target: NormalizedInput["ssh"]): Promise<ConnectedSsh> {
     let lastError: SliverProvisionError | undefined;
     let retryTarget = target;
     for (let attempt = 1; attempt <= this.connectAttempts; attempt += 1) {
@@ -2115,7 +2115,6 @@ interface RequiredNormalizedSshTarget {
   readonly hostKeySha256?: string;
 }
 
-type RequiredNormalizedInput = NormalizedInput;
 
 function normalizeOperatorInput(input: CreateSliverOperatorInput): NormalizedOperatorInput {
   const normalized = normalizeInput(input);

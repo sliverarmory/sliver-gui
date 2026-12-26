@@ -40,7 +40,6 @@ import {
   faRotate,
   faSatellite,
   faSkullCrossbones,
-  faStop,
   faTerminal,
   faTrash,
   faTriangleExclamation,
@@ -94,6 +93,7 @@ import {
   targetTimingLabel,
   taskStateColor,
 } from "./target-page-model";
+import { TARGET_OPERATION_CAPABILITIES } from "./target-operation-capabilities";
 import type { TargetModeFilter } from "./target-page-model";
 import { BeaconInteractionWorkspace } from "./BeaconInteractionWorkspace";
 import { TargetCatalogGrid } from "./TargetCatalogGrid";
@@ -161,38 +161,6 @@ const DEFAULT_OPERATION_DRAFT: OperationDraft = {
   intervalSeconds: "",
   jitterSeconds: "",
   delaySeconds: "0",
-};
-
-const OPERATION_CAPABILITIES: Readonly<Record<TargetOperationId, TargetCapabilityId>> = {
-  "target.ping": "target.ping",
-  "target.rename": "target.rename",
-  "target.env-set": "target.environment.write",
-  "target.env-unset": "target.environment.write",
-  "beacon.reconfigure": "beacon.reconfigure",
-  "beacon.open-session": "beacon.open-session",
-  "beacon.filesystem.pwd": "target.task.execute",
-  "beacon.filesystem.ls": "target.task.execute",
-  "beacon.process.list": "target.task.execute",
-  "beacon.network.interfaces": "target.task.execute",
-  "beacon.environment.list": "target.task.execute",
-  "beacon.identity.whoami": "target.task.execute",
-  "beacon.network.netstat": "target.task.execute",
-  "beacon.filesystem.mount": "target.task.execute",
-  "beacon.filesystem.memfiles": "target.task.execute",
-  "beacon.filesystem.cat": "target.task.execute",
-  "beacon.filesystem.head": "target.task.execute",
-  "beacon.filesystem.tail": "target.task.execute",
-  "beacon.filesystem.grep": "target.task.execute",
-  "beacon.registry.read": "target.task.execute",
-  "beacon.registry.list-subkeys": "target.task.execute",
-  "beacon.registry.list-values": "target.task.execute",
-  "beacon.registry.write": "target.task.execute",
-  "beacon.registry.create": "target.task.execute",
-  "beacon.registry.delete": "target.task.execute",
-  "beacon.service.list": "target.task.execute",
-  "beacon.service.info": "target.task.execute",
-  "beacon.service.start": "target.task.execute",
-  "beacon.service.stop": "target.task.execute",
 };
 
 export function TargetsPage({
@@ -1080,27 +1048,15 @@ export function TargetsPage({
     );
   }
 
-  const targetDetail = mode === "beacon" && presentation === "dedicated" ? (
+  const targetDetail = mode === "beacon" && presentation === "dedicated" && active?.mode === "beacon" ? (
     <TargetDetail
       active={active}
-      mode={mode}
       capabilities={snapshot.targetContext.capabilities}
       isBusy={isSelecting || isPreparingAction}
       isChangingWatch={isChangingWatch}
-      isDedicated={presentation === "dedicated"}
       watchEnabled={snapshot.targetContext.beaconWatch}
-      unavailableReason={snapshot.targetContext.activeTarget?.mode === mode
-        ? snapshot.targetContext.unavailableReason
-        : undefined}
       onPrepareAction={(action) => void prepareAction(action)}
       onWatchChange={(enabled) => void setBeaconWatch(enabled)}
-      onOperationSubmitted={(operation) => {
-        const submittedIncarnation = backendIncarnation;
-        if (submittedIncarnation !== backendIncarnationRef.current) return false;
-        mergeOperation(operation);
-        return true;
-      }}
-      operationTargetIdentity={`${backendIncarnation}:${targetRefIdentity(activeRef) ?? `${active?.mode ?? "none"}:${active?.id ?? "none"}`}`}
     />
   ) : null;
   const isDedicatedBeacon = presentation === "dedicated" &&
@@ -1560,77 +1516,28 @@ function TargetsPageContent({
 
 function TargetDetail({
   active,
-  mode,
   capabilities,
   isBusy,
   isChangingWatch,
-  isDedicated,
   watchEnabled,
-  unavailableReason,
   onPrepareAction,
   onWatchChange,
-  onOperationSubmitted,
-  operationTargetIdentity,
 }: {
-  active: TargetSummary | null;
-  mode: TargetMode;
+  active: BeaconSummary;
   capabilities: SliverSnapshot["targetContext"]["capabilities"];
   isBusy: boolean;
   isChangingWatch: boolean;
-  isDedicated: boolean;
   watchEnabled: boolean;
-  unavailableReason: string | undefined;
   onPrepareAction: (action: DestructiveTargetActionId) => void;
   onWatchChange: (enabled: boolean) => void;
-  onOperationSubmitted: (operation: TargetOperationRecord) => boolean;
-  operationTargetIdentity: string;
 }): React.JSX.Element {
   const copy = useLocalizedCopy(TARGETS_COPY);
   const language = useApplicationLanguage();
-  const modeLabel = mode === "session" ? copy.session.toLocaleLowerCase(language) : copy.beacon.toLocaleLowerCase(language);
-  if (!active) {
-    return (
-      <aside className={`min-w-0 rounded-2xl border border-separator bg-surface p-6 ${isDedicated ? "" : "self-start 2xl:sticky 2xl:top-0"}`}>
-        <EmptyState size="sm">
-          <EmptyState.Media><FontAwesomeIcon aria-hidden icon={mode === "session" ? faComputer : faSatellite} /></EmptyState.Media>
-          <EmptyState.Content>
-            <EmptyState.Title>{unavailableReason ? formatMessage(copy.unavailableMode, { mode: modeLabel }) : formatMessage(copy.selectMode, { mode: modeLabel })}</EmptyState.Title>
-            <EmptyState.Description>
-              {unavailableReason ?? formatMessage(copy.chooseMode, { mode: modeLabel })}
-            </EmptyState.Description>
-          </EmptyState.Content>
-        </EmptyState>
-      </aside>
-    );
-  }
-
-  const status = targetStatus(active, undefined, copy);
-  const lifecycleActions: DestructiveTargetActionId[] = active.mode === "session"
-    ? ["target.kill", "session.close"]
-    : ["target.kill", "beacon.remove"];
+  const lifecycleActions: DestructiveTargetActionId[] = ["target.kill", "beacon.remove"];
 
   return (
-    <aside aria-label={isDedicated ? copy.beaconDetails : undefined} className={`min-w-0 overflow-hidden ${isDedicated ? "" : "rounded-2xl border border-separator bg-surface self-start 2xl:sticky 2xl:top-0"}`}>
-      {!isDedicated ? <div className="flex items-start gap-3 px-4 py-4">
-        <span className="section-icon"><FontAwesomeIcon aria-hidden icon={active.mode === "session" ? faComputer : faSatellite} /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-sm font-semibold text-foreground">{active.name || active.hostname || copy.unnamedTarget}</h1>
-            <Chip color={status.color} size="sm" variant="soft">{status.label}</Chip>
-          </div>
-          <p className="mt-1 truncate font-mono text-[11px] text-muted">{active.id}</p>
-        </div>
-      </div> : null}
-
-      <dl className={`grid grid-cols-2 gap-x-4 gap-y-3 border-y border-separator px-4 py-4 text-xs ${isDedicated ? "sm:grid-cols-3 xl:grid-cols-4" : "bg-default"}`}>
-        {!isDedicated ? (
-          <>
-            <DetailItem label={copy.host} value={active.hostname || copy.notReported} />
-            <DetailItem label={copy.user} value={active.username || copy.notReported} />
-            <DetailItem label={copy.platform} value={`${active.os || "unknown"}/${active.arch || "unknown"}`} mono />
-            <DetailItem label={copy.process} value={active.pid === undefined ? copy.notReported : String(active.pid)} mono />
-          </>
-        ) : null}
+    <aside aria-label={copy.beaconDetails} className="min-w-0 overflow-hidden">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-separator px-4 py-4 text-xs sm:grid-cols-3 xl:grid-cols-4">
         <DetailItem label={copy.transport} value={active.transport.toUpperCase()} />
         <DetailItem label={copy.remote} value={active.remoteAddress || copy.notReported} mono />
         <DetailItem className="col-span-2" label={copy.activeC2} value={active.activeC2 || copy.notReported} mono />
@@ -1640,34 +1547,25 @@ function TargetDetail({
         <DetailItem label={copy.integrity} value={active.integrity || copy.notReported} />
         <DetailItem label={copy.burned} value={active.burned ? copy.yes : copy.no} />
         <DetailItem label={copy.firstContact} value={formatTimestamp(active.firstContactAt, language, copy.notReported)} />
-        {!isDedicated ? <DetailItem label={copy.lastCheckin} value={formatTimestamp(active.lastCheckinAt, language, copy.notReported)} /> : null}
-        {active.mode === "session" ? (
-          <DetailItem label={copy.reconnect} value={formatDuration(active.reconnectIntervalMs, copy.notReported)} />
-        ) : (
-          <>
-            <DetailItem label={copy.nextCheckin} value={formatTimestamp(active.nextCheckinAt, language, copy.notReported)} />
-            <DetailItem label={copy.intervalJitter} value={`${formatDuration(active.intervalMs, copy.notReported)} / ${formatDuration(active.jitterMs, copy.notReported)}`} />
-            <DetailItem label={copy.tasks} value={beaconTaskCountLabel(active, language, copy)} />
-          </>
-        )}
+        <DetailItem label={copy.nextCheckin} value={formatTimestamp(active.nextCheckinAt, language, copy.notReported)} />
+        <DetailItem label={copy.intervalJitter} value={`${formatDuration(active.intervalMs, copy.notReported)} / ${formatDuration(active.jitterMs, copy.notReported)}`} />
+        <DetailItem label={copy.tasks} value={beaconTaskCountLabel(active, language, copy)} />
       </dl>
 
-      {active.mode === "beacon" ? (
-        <div className="border-b border-separator px-4 py-3">
-          <Switch
-            aria-label={copy.watchActive}
-            isDisabled={isChangingWatch || !capabilityFor(capabilities, "beacon.tasks.read")?.available}
-            isSelected={watchEnabled}
-            onChange={onWatchChange}
-          >
-            <Switch.Content className="min-w-0 flex-1">
-              <span className="block text-xs font-medium text-foreground">{copy.watchActive}</span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">{copy.watchDescription}</span>
-            </Switch.Content>
-            <Switch.Control><Switch.Thumb /></Switch.Control>
-          </Switch>
-        </div>
-      ) : null}
+      <div className="border-b border-separator px-4 py-3">
+        <Switch
+          aria-label={copy.watchActive}
+          isDisabled={isChangingWatch || !capabilityFor(capabilities, "beacon.tasks.read")?.available}
+          isSelected={watchEnabled}
+          onChange={onWatchChange}
+        >
+          <Switch.Content className="min-w-0 flex-1">
+            <span className="block text-xs font-medium text-foreground">{copy.watchActive}</span>
+            <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">{copy.watchDescription}</span>
+          </Switch.Content>
+          <Switch.Control><Switch.Thumb /></Switch.Control>
+        </Switch>
+      </div>
 
       <div className="px-4 py-4">
         <h3 className="text-xs font-semibold text-foreground">{copy.capabilities}</h3>
@@ -1690,17 +1588,6 @@ function TargetDetail({
         ) : null}
       </div>
 
-      {active.mode === "session" ? (
-        <div className="border-t border-separator px-4 py-4">
-          <OperationComposer
-            active={active}
-            targetIdentity={operationTargetIdentity}
-            capabilities={capabilities}
-            onSubmitted={onOperationSubmitted}
-          />
-        </div>
-      ) : null}
-
       <div className="flex flex-wrap gap-2 border-t border-separator px-4 py-4">
         {lifecycleActions.map((action) => {
           const capability = capabilityFor(capabilities, lifecycleCapabilityId(action));
@@ -1713,7 +1600,7 @@ function TargetDetail({
                 variant="danger-soft"
                 onPress={() => onPrepareAction(action)}
               >
-                <FontAwesomeIcon aria-hidden icon={action === "beacon.remove" ? faTrash : action === "session.close" ? faStop : faSkullCrossbones} />
+                <FontAwesomeIcon aria-hidden icon={action === "beacon.remove" ? faTrash : faSkullCrossbones} />
                 {targetActionLabel(action, copy)}
               </Button>
               <Tooltip.Content>{capability?.available ? targetActionLabel(action, copy) : unavailableReason}</Tooltip.Content>
@@ -1796,7 +1683,7 @@ export function OperationComposer({
   const [error, setError] = useState<string>();
   const targetIdentityRef = useRef(targetIdentity);
   targetIdentityRef.current = targetIdentity;
-  const capability = capabilityFor(capabilities, OPERATION_CAPABILITIES[draft.operationId]);
+  const capability = capabilityFor(capabilities, TARGET_OPERATION_CAPABILITIES[draft.operationId]);
 
   useEffect(() => {
     if (!availableOperations.includes(draft.operationId)) {

@@ -3,6 +3,7 @@ import { TextDecoder } from "node:util";
 import { clientpb, commonpb, sliverpb } from "sliver-script";
 
 import type { SliverClientAdapter } from "./sliver-client-adapter.js";
+import { isProbablyTextLoot } from "./loot-content.js";
 import {
   SESSION_EDITOR_MAX_BYTES,
   SESSION_WORKBENCH_DEFAULT_PAGE_LIMIT,
@@ -1373,23 +1374,6 @@ function safeBasename(value: unknown, fallback: string): string {
     sanitized = [...sanitized].slice(0, -1).join("");
   }
   return sanitized || fallback;
-}
-
-function isProbablyTextLoot(data: Uint8Array): boolean {
-  try {
-    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(data);
-    if (decoded.includes("\0")) return false;
-    let controls = 0;
-    for (const character of decoded) {
-      const code = character.codePointAt(0) ?? 0;
-      if ((code < 32 && character !== "\n" && character !== "\r" && character !== "\t") || code === 127) {
-        controls += 1;
-      }
-    }
-    return controls <= Math.max(1, Math.floor(decoded.length / 100));
-  } catch {
-    return false;
-  }
 }
 
 function boundedText(value: unknown, maximum: number = SESSION_WORKBENCH_MAX_TEXT_LENGTH): string {

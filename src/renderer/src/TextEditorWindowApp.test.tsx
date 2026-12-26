@@ -1,8 +1,8 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { deferred } from "../../tests/renderer-test-helpers";
+import { deferred, useRendererTestEnvironment } from "../../tests/renderer-test-helpers";
 
 import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../shared/application-settings-contracts";
 import {
@@ -95,22 +95,7 @@ const api: TextEditorAPI = {
   onEditorSettingsChanged: vi.fn(() => () => undefined),
 };
 
-beforeAll(() => {
-  vi.stubGlobal("ResizeObserver", class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-  Object.defineProperty(Element.prototype, "getAnimations", {
-    configurable: true,
-    value: () => [],
-  });
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(Element.prototype, "getAnimations");
-});
+useRendererTestEnvironment();
 
 beforeEach(() => {
   remoteOverwriteListener = undefined;

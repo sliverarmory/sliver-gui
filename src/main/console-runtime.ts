@@ -687,16 +687,7 @@ function* encodeOutputChunks(data: string, maxBytes: number): Generator<Buffer> 
   for (let offset = 0; offset < data.length;) {
     let end = Math.min(data.length, offset + maxCodeUnits);
     if (end < data.length && end > offset && isHighSurrogate(data.charCodeAt(end - 1))) end -= 1;
-    if (end === offset) end += 1;
-    const encoded = Buffer.from(data.slice(offset, end), "utf8");
-    if (encoded.length > maxBytes) {
-      for (let byteOffset = 0; byteOffset < encoded.length; byteOffset += maxBytes) {
-        yield Buffer.from(encoded.subarray(byteOffset, byteOffset + maxBytes));
-      }
-      encoded.fill(0);
-    } else {
-      yield encoded;
-    }
+    yield Buffer.from(data.slice(offset, end), "utf8");
     offset = end;
   }
 }

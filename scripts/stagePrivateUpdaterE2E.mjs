@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { assertPackagedGitHubUpdateConfiguration } from "./privateUpdaterE2EConfig.mjs";
+import { argumentValue } from "./cliArguments.mjs";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const platform = requiredArgument("--platform");
@@ -116,14 +117,5 @@ async function requirePublicX509Certificate(path) {
 function requiredArgument(name) {
   const value = argumentValue(name);
   if (!value) throw new Error(`${name} is required`);
-  return value;
-}
-
-function argumentValue(name) {
-  const indexes = process.argv.flatMap((argument, index) => argument === name ? [index] : []);
-  if (indexes.length > 1) throw new Error(`${name} may be specified only once`);
-  if (indexes.length === 0) return undefined;
-  const value = process.argv[indexes[0] + 1];
-  if (!value || value.startsWith("--")) throw new Error(`${name} requires a value`);
   return value;
 }

@@ -169,7 +169,7 @@ function optionsForJob(job: JobSummary, copy: ListenerEndpointCopy): ListenerEnd
   const protocol = normalizedJobProtocol(job);
   if (protocol === "stage" || !isListenerEndpointProtocol(protocol)) return [];
 
-  const description = job.description.trim() || formatMessage(copy.listenerFallback, { protocol: protocolLabel(protocol) });
+  const description = job.description.trim() || formatMessage(copy.listenerFallback, { protocol: listenerProtocolLabel(protocol) });
   if (protocol === "wireguard") {
     return [
       unavailableOption(
@@ -448,10 +448,6 @@ function isListenerEndpointProtocol(value: string): value is ListenerEndpointPro
 }
 
 export function listenerProtocolLabel(protocol: ListenerEndpointProtocol): string {
-  return protocolLabel(protocol);
-}
-
-function protocolLabel(protocol: ListenerEndpointProtocol): string {
   if (protocol === "mtls") return "mTLS";
   if (protocol === "wireguard") return "WireGuard";
   return protocol.toUpperCase();

@@ -226,10 +226,6 @@ async function loadCloudTerminalRuntime(api: TerminalRuntimeAPI, unavailableMess
       });
       return cachedCloudTerminalRuntime;
     })
-    .catch((error: unknown) => {
-      cachedCloudTerminalRuntime = undefined;
-      throw error;
-    })
     .finally(() => {
       if (pendingCloudTerminalRuntime === request) pendingCloudTerminalRuntime = undefined;
     });

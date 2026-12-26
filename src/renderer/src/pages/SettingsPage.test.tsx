@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_APPLICATION_SETTINGS_STATE,
@@ -13,25 +13,10 @@ import {
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { messagesForLanguage } from "../i18n/messages";
 import { SettingsPage, type SettingsPageProps } from "./SettingsPage";
-import { deferred } from "../../../tests/renderer-test-helpers";
+import { deferred, useRendererTestEnvironment } from "../../../tests/renderer-test-helpers";
 import { InterfaceStyleContext } from "../eva/use-eva-interface";
 
-beforeAll(() => {
-  vi.stubGlobal("ResizeObserver", class ResizeObserver {
-    observe(): void {}
-    unobserve(): void {}
-    disconnect(): void {}
-  });
-  Object.defineProperty(Element.prototype, "getAnimations", {
-    configurable: true,
-    value: () => [],
-  });
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(Element.prototype, "getAnimations");
-});
+useRendererTestEnvironment();
 
 afterEach(() => {
   cleanup();

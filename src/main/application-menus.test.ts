@@ -463,18 +463,18 @@ describe("application menu templates", () => {
 
     const cloud = menuItems(template, "Deploy");
     expect(itemLabels(cloud)).toEqual(["Local", "Local Manager", "Cloud", "Cloud Manager", "AWS", "Azure"]);
-    const aws = nestedMenuItems(cloud, "AWS");
+    const aws = menuItems(cloud, "AWS");
     expect(aws.map(({ id, label }) => ({ id, label }))).toEqual([
       { id: `cloud.aws.${runningId}`, label: "operator-control" },
       { id: `cloud.aws.${stoppedId}`, label: "i-00000000000000002" },
       { id: `cloud.aws.${busyId}`, label: busyId },
       { id: `cloud.aws.${missingSshId}`, label: "firewall-only" },
     ]);
-    const azure = nestedMenuItems(cloud, "Azure");
+    const azure = menuItems(cloud, "Azure");
     expect(azure.map(({ id, label }) => ({ id, label }))).toEqual([
       { id: `cloud.azure.${azureId}`, label: "azure-control" },
     ]);
-    expect(nestedMenuItems(azure, "azure-control").map(({ id }) => id).filter(Boolean)).toEqual([
+    expect(menuItems(azure, "azure-control").map(({ id }) => id).filter(Boolean)).toEqual([
       `cloud.azure.${azureId}.start`,
       `cloud.azure.${azureId}.stop`,
       `cloud.azure.${azureId}.terminate`,
@@ -483,7 +483,7 @@ describe("application menu templates", () => {
       `cloud.azure.${azureId}.operator`,
     ]);
 
-    const running = nestedMenuItems(aws, "operator-control");
+    const running = menuItems(aws, "operator-control");
     expect(running.map((item) => item.type === "separator"
       ? { type: item.type }
       : { label: item.label, enabled: item.enabled })).toEqual([
@@ -505,11 +505,11 @@ describe("application menu templates", () => {
     const awsOperator = running.find(({ label }) => label === "Add Operator");
     expect(awsOperator).toMatchObject({ id: `cloud.aws.${runningId}.operator` });
     clickItem(awsOperator);
-    const azureOperator = nestedMenuItems(azure, "azure-control").find(({ label }) => label === "Add Operator");
+    const azureOperator = menuItems(azure, "azure-control").find(({ label }) => label === "Add Operator");
     expect(azureOperator).toMatchObject({ id: `cloud.azure.${azureId}.operator`, enabled: true });
     clickItem(azureOperator);
 
-    const stopped = nestedMenuItems(aws, "i-00000000000000002");
+    const stopped = menuItems(aws, "i-00000000000000002");
     expect(stopped.map((item) => item.type === "separator"
       ? { type: item.type }
       : { label: item.label, enabled: item.enabled })).toEqual([
@@ -523,10 +523,10 @@ describe("application menu templates", () => {
     ]);
     clickItem(stopped.find(({ label }) => label === "Start"));
 
-    const busy = nestedMenuItems(aws, busyId);
+    const busy = menuItems(aws, busyId);
     expect(busy.filter(({ type }) => type !== "separator").every(({ enabled }) => enabled === false)).toBe(true);
     expect(busy.filter(({ type }) => type === "separator")).toHaveLength(1);
-    const missingSsh = nestedMenuItems(aws, "firewall-only");
+    const missingSsh = menuItems(aws, "firewall-only");
     expect(missingSsh.find(({ label }) => label === "SSH")).toMatchObject({
       id: `cloud.aws.${missingSshId}.ssh`,
       enabled: false,
@@ -712,28 +712,28 @@ describe("application menu templates", () => {
       "Download Crackstation",
     ]);
 
-    const server = nestedMenuItems(help, "Download Server");
+    const server = menuItems(help, "Download Server");
     expect(server[0]?.label).toBe("Latest release: v1.7.3");
     expect(server.filter((item) => item.submenu).map((item) => item.label)).toEqual(["macOS", "Linux"]);
-    const macosServer = nestedMenuItems(server, "macOS");
+    const macosServer = menuItems(server, "macOS");
     expect(macosServer.map((item) => item.label)).toEqual(["x86_64 (amd64)", "arm64"]);
     clickItem(macosServer[1]);
     expect(downloadRelease).toHaveBeenCalledExactlyOnceWith({ artifact: "server", os: "darwin", arch: "arm64" });
 
-    const client = nestedMenuItems(help, "Download Console Client");
+    const client = menuItems(help, "Download Console Client");
     expect(client.filter((item) => item.submenu).map((item) => item.label)).toEqual(["macOS", "Windows"]);
-    expect(nestedMenuItems(client, "Windows").map((item) => item.label)).toEqual(["x86 (386)"]);
+    expect(menuItems(client, "Windows").map((item) => item.label)).toEqual(["x86 (386)"]);
 
-    const crackstation = nestedMenuItems(help, "Download Crackstation");
+    const crackstation = menuItems(help, "Download Crackstation");
     expect(crackstation[0]?.label).toBe("Latest release: v0.0.4");
     expect(crackstation.filter((item) => item.submenu).map((item) => item.label)).toEqual([
       "macOS",
       "Linux",
       "Windows",
     ]);
-    expect(nestedMenuItems(crackstation, "macOS").map((item) => item.label)).toEqual(["arm64"]);
-    expect(nestedMenuItems(crackstation, "Linux").map((item) => item.label)).toEqual(["x86_64 (amd64)"]);
-    const windowsCrackstation = nestedMenuItems(crackstation, "Windows");
+    expect(menuItems(crackstation, "macOS").map((item) => item.label)).toEqual(["arm64"]);
+    expect(menuItems(crackstation, "Linux").map((item) => item.label)).toEqual(["x86_64 (amd64)"]);
+    const windowsCrackstation = menuItems(crackstation, "Windows");
     expect(windowsCrackstation.map((item) => item.label)).toEqual(["x86_64 (amd64)"]);
     clickItem(windowsCrackstation[0]);
     expect(downloadRelease).toHaveBeenLastCalledWith({
@@ -757,10 +757,10 @@ describe("application menu templates", () => {
       restartToApplyApplicationUpdate: vi.fn(),
     };
     const loading = menuItems(buildApplicationMenuTemplate("linux", "Sliver GUI", actions), "Help");
-    expect(nestedMenuItems(loading, "Download Server")).toEqual([
+    expect(menuItems(loading, "Download Server")).toEqual([
       expect.objectContaining({ label: "Checking latest release…", enabled: false }),
     ]);
-    expect(nestedMenuItems(loading, "Download Crackstation")).toEqual([
+    expect(menuItems(loading, "Download Crackstation")).toEqual([
       expect.objectContaining({ label: "Checking latest release…", enabled: false }),
     ]);
     const unavailable = menuItems(buildApplicationMenuTemplate(
@@ -769,10 +769,10 @@ describe("application menu templates", () => {
       actions,
       { status: "unavailable" },
     ), "Help");
-    expect(nestedMenuItems(unavailable, "Download Console Client")).toEqual([
+    expect(menuItems(unavailable, "Download Console Client")).toEqual([
       expect.objectContaining({ label: "Latest release unavailable", enabled: false }),
     ]);
-    expect(nestedMenuItems(unavailable, "Download Crackstation")).toEqual([
+    expect(menuItems(unavailable, "Download Crackstation")).toEqual([
       expect.objectContaining({ label: "Checking latest release…", enabled: false }),
     ]);
 
@@ -787,10 +787,10 @@ describe("application menu templates", () => {
       false,
       { status: "unavailable" },
     ), "Help");
-    expect(nestedMenuItems(crackstationUnavailable, "Download Server")).toEqual([
+    expect(menuItems(crackstationUnavailable, "Download Server")).toEqual([
       expect.objectContaining({ label: "Checking latest release…", enabled: false }),
     ]);
-    expect(nestedMenuItems(crackstationUnavailable, "Download Crackstation")).toEqual([
+    expect(menuItems(crackstationUnavailable, "Download Crackstation")).toEqual([
       expect.objectContaining({ label: "Latest release unavailable", enabled: false }),
     ]);
   });
@@ -894,15 +894,6 @@ function menuRoles(template: readonly MenuItemConstructorOptions[], label: strin
   return menuItems(template, label)
     .map((item) => item.role)
     .filter((role): role is NonNullable<typeof role> => role !== undefined);
-}
-
-function nestedMenuItems(
-  template: readonly MenuItemConstructorOptions[],
-  label: string,
-): MenuItemConstructorOptions[] {
-  const item = template.find((candidate) => candidate.label === label);
-  if (!item || !Array.isArray(item.submenu)) throw new Error(`Missing ${label} submenu`);
-  return item.submenu;
 }
 
 function itemLabels(template: readonly MenuItemConstructorOptions[]): string[] {

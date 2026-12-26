@@ -21,7 +21,6 @@ import {
 interface ReadySessionShellWindow {
   readonly route: SessionTerminalRoute;
   readonly session: SessionSummary;
-  readonly snapshot: SliverSnapshot;
   readonly preferredResourceId?: string;
 }
 
@@ -132,7 +131,6 @@ function resolveReadySessionShellWindow(
       targetFingerprint: target.fingerprint,
     },
     session: summary,
-    snapshot,
     ...(preferredResourceId === undefined ? {} : { preferredResourceId }),
   };
 }

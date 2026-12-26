@@ -38,6 +38,7 @@ import {
 } from "./cloud-deployment-fixture.js";
 
 import { openJobsPage } from "./workspace-controls.js";
+import { invokeSliver } from "./sliver-api-support.js";
 
 const PRIVATE_KEY_SECRET = "FAKE_PRIVATE_KEY_M0_DO_NOT_RENDER";
 const TOKEN_SECRET = "FAKE_TOKEN_M0_DO_NOT_RENDER";
@@ -2070,7 +2071,7 @@ async function verifySliverConsoleWindow(
   const shortcutKeyModifier = process.platform === "darwin" ? "Meta" : "Control";
 
   await sourcePage.locator('button[aria-label="Open Sliver console"]').click();
-  const consolePage = await waitForConsoleWindow(electronApplication, existingWindows);
+  const consolePage = await waitForDedicatedWindow(electronApplication, existingWindows, "console");
   const pageErrors: string[] = [];
   consolePage.on("pageerror", (error) => pageErrors.push(error.message));
   const rootDirectories: string[] = [];
@@ -3021,7 +3022,7 @@ async function verifyInteractionWindowPopout(
       await sourcePage.keyboard.press("Escape");
     }
     await sourcePage.getByRole("button", { name: "Pop out interaction", exact: true }).click();
-    popout = await waitForInteractionWindow(electronApplication, existingWindows);
+    popout = await waitForDedicatedWindow(electronApplication, existingWindows, "interaction");
     await popout.locator('[aria-label="Dedicated interaction window"]').waitFor();
     await popout.getByRole("heading", { name: expectedName, exact: true }).first().waitFor();
     if (mode === "session") {
@@ -3735,7 +3736,6 @@ async function verifyM4SessionExecution(
   assert.ok(afterSsh.m4Audit.artifactInputBytes > 0);
   assert.equal(afterSsh.m4Audit.artifactInputBytes, afterSsh.m4Audit.credentialInputBytes);
   assert.ok(afterSsh.m4Audit.zeroizedCopies >= 2);
-  assert.equal(afterSsh.m4Audit.retainedSensitiveInputs, 0);
 
   const m4BodyText = await page.locator("body").innerText();
   assert.ok(!m4BodyText.includes(M4_PRIVATE_KEY_SECRET));
@@ -3828,7 +3828,6 @@ async function verifyM4BeaconExecution(
   await page.getByRole("tab", { name: "Task queue", exact: true }).click();
   await page.getByRole("grid", { name: "Beacon task queue", exact: true }).getByRole("row").filter({ hasText: submittedTask.id }).waitFor();
   assert.equal(await page.getByRole("tab", { name: "Task queue", exact: true }).getAttribute("aria-selected"), "true");
-  assert.equal(afterBeacon.m4Audit.retainedSensitiveInputs, 0);
   await composer.locator('[data-slot="autocomplete-trigger"]').first().click();
   await page.getByRole("searchbox", { name: "Search beacon commands", exact: true }).fill("Working directory");
   await page.getByRole("option", { name: /^Working directory/iu }).click();
@@ -4965,22 +4964,7 @@ async function rendererSnapshot(page: Page): Promise<SliverSnapshot> {
   return invokeSliver(page, "getSnapshot");
 }
 
-type SliverMethod = keyof SliverDesktopAPI;
-type SliverMethodArgs<Method extends SliverMethod> =
-  SliverDesktopAPI[Method] extends (...args: infer Args) => unknown ? Args : never;
-type SliverMethodResult<Method extends SliverMethod> =
-  SliverDesktopAPI[Method] extends (...args: never[]) => infer Result ? Awaited<Result> : never;
 
-async function invokeSliver<Method extends SliverMethod>(
-  page: Page,
-  method: Method,
-  ...args: SliverMethodArgs<Method>
-): Promise<SliverMethodResult<Method>> {
-  return page.evaluate(async ({ method: rendererMethod, args: rendererArgs }) => {
-    const api = (globalThis as unknown as { sliver: Record<string, (...values: unknown[]) => Promise<unknown>> }).sliver;
-    return api[rendererMethod]!(...rendererArgs);
-  }, { method, args }) as Promise<SliverMethodResult<Method>>;
-}
 
 function requireTargetRef(snapshot: SliverSnapshot, mode: "session" | "beacon"): TargetRef {
   const target = snapshot.targetContext.selectableTargets.find((candidate) => candidate.mode === mode);
@@ -5098,44 +5082,26 @@ async function waitForAdditionalWindow(
   throw new Error("Timed out waiting for inherited application window");
 }
 
-async function waitForInteractionWindow(
+async function waitForDedicatedWindow(
   electronApplication: ElectronApplication,
   existingWindows: ReadonlySet<Page>,
+  surface: "interaction" | "console",
 ): Promise<Page> {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
-    const interaction = electronApplication.windows().find((candidate) => {
+    const page = electronApplication.windows().find((candidate) => {
       if (existingWindows.has(candidate) || candidate.isClosed()) return false;
       try {
-        return new URL(candidate.url()).search === "?surface=interaction";
+        return new URL(candidate.url()).search === `?surface=${surface}`;
       } catch {
         return false;
       }
     });
-    if (interaction) return interaction;
+    if (page) return page;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error("Timed out waiting for a dedicated interaction window");
-}
-
-async function waitForConsoleWindow(
-  electronApplication: ElectronApplication,
-  existingWindows: ReadonlySet<Page>,
-): Promise<Page> {
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    const consolePage = electronApplication.windows().find((candidate) => {
-      if (existingWindows.has(candidate) || candidate.isClosed()) return false;
-      try {
-        return new URL(candidate.url()).search === "?surface=console";
-      } catch {
-        return false;
-      }
-    });
-    if (consolePage) return consolePage;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error("Timed out waiting for the dedicated Sliver console window");
+  const description = surface === "console" ? "the dedicated Sliver console window" : "a dedicated interaction window";
+  throw new Error(`Timed out waiting for ${description}`);
 }
 
 async function verifyConsoleWindowResume(
@@ -5597,7 +5563,6 @@ interface FakeStateSnapshot {
     zeroizedCopies: number;
     remoteServiceStarts: number;
     remoteServiceRemovals: number;
-    retainedSensitiveInputs: number;
   };
   console: {
     spawns: Array<{

@@ -222,7 +222,6 @@ describe("LocalDeploymentProcessManager", () => {
     expect(body).toContain("WantedBy=default.target");
     expect(body).toContain('ExecStart=');
     expect(body).toContain('a $$HOME %% test');
-    expect(body).toContain('%% test');
     expect(fake.calls.some((call) => call.args.join(" ") === `--user enable --now ${unit}`)).toBe(true);
     expect(await manager.inspect(deployment.id)).toEqual({ running: true, pid: 12_345 });
 

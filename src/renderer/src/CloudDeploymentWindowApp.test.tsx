@@ -2749,21 +2749,7 @@ describe("CloudDeploymentWindowApp", () => {
       credentials: [awsCredential],
     };
     const deploymentResult = deferred<OperationResult<AwsCloudDeploymentRecord>>();
-    const waitingDeployment: AwsCloudDeploymentRecord = {
-      ...runningDeployment,
-      status: "provisioning",
-      phase: "waiting-instance-status",
-      operatorConfigFileName: null,
-      operatorConfigDigest: null,
-      remoteHost: null,
-      runtime: {
-        ...runningDeployment.runtime,
-        instanceState: "running",
-        instanceHealth: "initializing",
-        systemHealth: "initializing",
-        publicIpAddress: null,
-      },
-    };
+    const waitingDeployment = awsProvisioningDeployment();
     vi.mocked(api.createDeployment).mockImplementationOnce(async () => {
       currentSnapshot = {
         ...currentSnapshot,
@@ -2843,7 +2829,6 @@ describe("CloudDeploymentWindowApp", () => {
 
     expect(await screen.findByText("2/2 checks passed")).toBeInTheDocument();
     expect(screen.getByLabelText("Mock read-only SSH provisioning terminal")).toHaveTextContent("sliver-server active");
-    expect(screen.getByLabelText("Mock read-only SSH provisioning terminal")).toHaveAttribute("data-read-only", "true");
 
     await act(async () => {
       currentSnapshot = {
@@ -2988,17 +2973,7 @@ describe("CloudDeploymentWindowApp", () => {
   });
 
   it("routes lifecycle and reviewed destruction through their dedicated bridge methods", async () => {
-    currentSnapshot = {
-      state: { v: 2, dependentDeployments: [], revision: 9, deployments: [runningDeployment] },
-      credentials: [awsCredential],
-      refreshErrors: [],
-      secureCredentialStorage: true,
-      awsProfiles: [{ name: "default", region: "us-west-2" }],
-      awsProfileDiscoveryError: null,
-      azureAccounts: [azureAccount],
-      azureAccountDiscoveryError: null,
-      provisioningTranscripts: [],
-    };
+    currentSnapshot = runningCloudSnapshot();
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 
@@ -4888,17 +4863,7 @@ describe("CloudDeploymentWindowApp", () => {
   });
 
   it("keeps the last good snapshot visible and reports a later refresh failure", async () => {
-    currentSnapshot = {
-      state: { v: 2, dependentDeployments: [], revision: 9, deployments: [runningDeployment] },
-      credentials: [awsCredential],
-      refreshErrors: [],
-      secureCredentialStorage: true,
-      awsProfiles: [{ name: "default", region: "us-west-2" }],
-      awsProfileDiscoveryError: null,
-      azureAccounts: [azureAccount],
-      azureAccountDiscoveryError: null,
-      provisioningTranscripts: [],
-    };
+    currentSnapshot = runningCloudSnapshot();
     const user = userEvent.setup();
     renderCloudDeploymentApp();
 

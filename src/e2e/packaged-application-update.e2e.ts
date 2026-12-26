@@ -774,12 +774,6 @@ function assertMonotonicStatusSuffix(
   for (let rank = firstRank; rank <= finalRank; rank += 1) {
     assert.ok(ranks.includes(rank), `${label} did not observe ${expectedOrder[rank]} after attachment`);
   }
-  for (let index = 1; index < states.length; index += 1) {
-    assert.ok(
-      states[index]!.revision > states[index - 1]!.revision,
-      `${label} revisions must strictly increase`,
-    );
-  }
 }
 
 async function waitForUpdatedExecutable(

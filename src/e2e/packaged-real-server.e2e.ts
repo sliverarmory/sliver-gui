@@ -6,7 +6,6 @@ import {
   mkdtemp,
   mkdir,
   readFile,
-  readdir,
   realpath,
   rm,
   stat,
@@ -28,6 +27,7 @@ import {
 } from "../shared/contracts.js";
 
 import { openJobsPage } from "./workspace-controls.js";
+import { findPackagedExecutable } from "./packaged-test-support.js";
 
 const OPTED_IN =
   Boolean(process.env["SLIVER_GUI_E2E_CONFIG"]) &&
@@ -541,38 +541,6 @@ function requiredListenerPort(): number {
     throw new Error("SLIVER_GUI_E2E_LISTENER_PORT must be between 1 and 65535");
   }
   return port;
-}
-
-async function findPackagedExecutable(repositoryRoot: string): Promise<string> {
-  const configured = process.env["SLIVER_GUI_PACKAGED_EXECUTABLE"];
-  if (configured) return resolve(configured);
-
-  const releaseDirectory = join(repositoryRoot, "release");
-  const files = await listFiles(releaseDirectory);
-  const matches = files.filter((path) => {
-    const normalized = path.replaceAll("\\", "/");
-    if (process.platform === "darwin") return normalized.endsWith(".app/Contents/MacOS/Sliver GUI");
-    if (process.platform === "win32") return /\/win-unpacked\/Sliver GUI\.exe$/iu.test(normalized);
-    return /\/linux-unpacked\/sliver-gui$/u.test(normalized);
-  });
-  if (matches.length === 0) {
-    throw new Error(`No packaged ${process.platform} Sliver GUI executable was found under ${releaseDirectory}`);
-  }
-  const dated = await Promise.all(
-    matches.map(async (path) => ({ path, modifiedAt: (await stat(path)).mtimeMs })),
-  );
-  dated.sort((left, right) => right.modifiedAt - left.modifiedAt || left.path.localeCompare(right.path));
-  return dated[0]!.path;
-}
-
-async function listFiles(directory: string): Promise<string[]> {
-  const files: string[] = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...(await listFiles(path)));
-    else if (entry.isFile()) files.push(path);
-  }
-  return files;
 }
 
 function sensitiveValues(

@@ -498,11 +498,6 @@ function buildApplicationUpdateMenuItems(
   copy: NativeMessages,
 ): MenuItemConstructorOptions[] {
   switch (state.status) {
-    case "disabled":
-      return [{
-        label: copy.checkUpdates,
-        click: actions.checkForApplicationUpdates,
-      }];
     case "checking":
       return [{ label: copy.checkingUpdates, enabled: false }];
     case "available":
@@ -517,6 +512,7 @@ function buildApplicationUpdateMenuItems(
         label: formatNativeMessage(copy.restartToUpdate, { version: state.availableVersion }),
         click: actions.restartToApplyApplicationUpdate,
       }];
+    case "disabled":
     case "idle":
     case "up-to-date":
     case "trust-required":

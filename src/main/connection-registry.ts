@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, posix as posixPath, resolve, win32 as win32Path } from "node:path";
 import { createSecureContext } from "node:tls";
 import { isDeepStrictEqual } from "node:util";
+import { isProbablyTextLoot } from "./loot-content.js";
 
 import {
   BrowserWindow,
@@ -3190,7 +3191,7 @@ export class ConnectionRegistry {
         const [removed] = history.entries.splice(index, 1);
         this.releaseDotNetExecutionRecord(removed!.record);
       }
-      this.publishDotNetExecutionHistoryChanged(history);
+      this.publishExecutionHistoryChanged(history, IPC.dotNetExecutionHistoryChanged);
     });
     return result.ok ? { ok: true } : result;
   }
@@ -3218,7 +3219,7 @@ export class ConnectionRegistry {
     };
     history.entries.unshift({ order: ++this.nextDotNetExecutionHistoryOrder, record });
     this.dotNetExecutionHistoryEntryCount += 1;
-    this.publishDotNetExecutionHistoryChanged(history);
+    this.publishExecutionHistoryChanged(history, IPC.dotNetExecutionHistoryChanged);
     this.evictDotNetExecutionHistory();
     return key;
   }
@@ -3232,7 +3233,7 @@ export class ConnectionRegistry {
     entry.record = next;
     this.dotNetExecutionHistoryOutputBytes += dotNetExecutionOutputBytes(next) - dotNetExecutionOutputBytes(previous);
     clearDotNetExecutionOutput(previous);
-    this.publishDotNetExecutionHistoryChanged(history);
+    this.publishExecutionHistoryChanged(history, IPC.dotNetExecutionHistoryChanged);
     this.evictDotNetExecutionHistory();
   }
 
@@ -3241,19 +3242,11 @@ export class ConnectionRegistry {
       this.dotNetExecutionHistoryEntryCount > MAX_DOTNET_EXECUTION_HISTORY_ENTRIES ||
       this.dotNetExecutionHistoryOutputBytes > MAX_DOTNET_EXECUTION_HISTORY_OUTPUT_BYTES
     ) {
-      let oldestHistory: InternalDotNetExecutionHistory | undefined;
-      let oldestOrder = Number.POSITIVE_INFINITY;
-      for (const history of this.dotNetExecutionHistories.values()) {
-        const last = history.entries.at(-1);
-        if (last && last.order < oldestOrder) {
-          oldestHistory = history;
-          oldestOrder = last.order;
-        }
-      }
+      const oldestHistory = oldestExecutionHistory(this.dotNetExecutionHistories.values());
       if (!oldestHistory) break;
       const removed = oldestHistory.entries.pop()!;
       this.releaseDotNetExecutionRecord(removed.record);
-      this.publishDotNetExecutionHistoryChanged(oldestHistory);
+      this.publishExecutionHistoryChanged(oldestHistory, IPC.dotNetExecutionHistoryChanged);
     }
   }
 
@@ -3261,26 +3254,6 @@ export class ConnectionRegistry {
     this.dotNetExecutionHistoryEntryCount -= 1;
     this.dotNetExecutionHistoryOutputBytes -= dotNetExecutionOutputBytes(record);
     clearDotNetExecutionOutput(record);
-  }
-
-  private publishDotNetExecutionHistoryChanged(history: InternalDotNetExecutionHistory): void {
-    history.revision += 1;
-    for (const context of this.windows.values()) {
-      if (
-        context.poolKey !== history.poolKey ||
-        !context.activeTarget ||
-        !sameTargetRefIdentity(context.activeTarget, history.target)
-      ) continue;
-      const pool = this.pools.get(context.poolKey);
-      if (!pool || pool.epoch !== history.epoch) continue;
-      const contents = webContents.fromId(context.contentsId);
-      if (!contents || contents.isDestroyed()) continue;
-      try {
-        contents.send(IPC.dotNetExecutionHistoryChanged, { ...context.activeTarget }, history.revision);
-      } catch {
-        // The next snapshot is authoritative if an advisory invalidation is missed.
-      }
-    }
   }
 
   async listProcessExecutionHistory(
@@ -3317,7 +3290,7 @@ export class ConnectionRegistry {
         const [removed] = bucket.entries.splice(index, 1);
         this.releaseProcessExecutionRecord(removed!.record);
       }
-      this.publishProcessExecutionHistoryChanged(bucket);
+      this.publishExecutionHistoryChanged(bucket, IPC.processExecutionHistoryChanged);
     });
     return result.ok ? { ok: true } : result;
   }
@@ -3511,7 +3484,7 @@ export class ConnectionRegistry {
     };
     bucket.entries.unshift({ order: ++this.nextProcessExecutionHistoryOrder, record });
     this.processExecutionHistoryEntryCount += 1;
-    this.publishProcessExecutionHistoryChanged(bucket);
+    this.publishExecutionHistoryChanged(bucket, IPC.processExecutionHistoryChanged);
     this.evictProcessExecutionHistory();
     return key;
   }
@@ -3530,7 +3503,7 @@ export class ConnectionRegistry {
     entry.record = next;
     this.processExecutionHistoryOutputBytes += processExecutionOutputBytes(next) - processExecutionOutputBytes(previous);
     clearProcessExecutionOutput(previous);
-    this.publishProcessExecutionHistoryChanged(bucket);
+    this.publishExecutionHistoryChanged(bucket, IPC.processExecutionHistoryChanged);
     this.evictProcessExecutionHistory();
   }
 
@@ -3539,19 +3512,11 @@ export class ConnectionRegistry {
       this.processExecutionHistoryEntryCount > MAX_PROCESS_EXECUTION_HISTORY_ENTRIES ||
       this.processExecutionHistoryOutputBytes > MAX_PROCESS_EXECUTION_HISTORY_OUTPUT_BYTES
     ) {
-      let oldestBucket: InternalProcessExecutionHistory | undefined;
-      let oldestOrder = Number.POSITIVE_INFINITY;
-      for (const bucket of this.processExecutionHistories.values()) {
-        const last = bucket.entries.at(-1);
-        if (last && last.order < oldestOrder) {
-          oldestBucket = bucket;
-          oldestOrder = last.order;
-        }
-      }
+      const oldestBucket = oldestExecutionHistory(this.processExecutionHistories.values());
       if (!oldestBucket) break;
       const removed = oldestBucket.entries.pop()!;
       this.releaseProcessExecutionRecord(removed.record);
-      this.publishProcessExecutionHistoryChanged(oldestBucket);
+      this.publishExecutionHistoryChanged(oldestBucket, IPC.processExecutionHistoryChanged);
     }
   }
 
@@ -3561,7 +3526,10 @@ export class ConnectionRegistry {
     clearProcessExecutionOutput(record);
   }
 
-  private publishProcessExecutionHistoryChanged(bucket: InternalProcessExecutionHistory): void {
+  private publishExecutionHistoryChanged(
+    bucket: InternalProcessExecutionHistory | InternalDotNetExecutionHistory,
+    channel: typeof IPC.processExecutionHistoryChanged | typeof IPC.dotNetExecutionHistoryChanged,
+  ): void {
     bucket.revision += 1;
     for (const context of this.windows.values()) {
       if (
@@ -3574,7 +3542,7 @@ export class ConnectionRegistry {
       const contents = webContents.fromId(context.contentsId);
       if (!contents || contents.isDestroyed()) continue;
       try {
-        contents.send(IPC.processExecutionHistoryChanged, { ...context.activeTarget }, bucket.revision);
+        contents.send(channel, { ...context.activeTarget }, bucket.revision);
       } catch {
         // An invalidation is advisory; a newly loaded renderer reads the authoritative snapshot.
       }
@@ -5750,8 +5718,8 @@ export class ConnectionRegistry {
     uploadSourcePath?: string,
   ): SessionWorkbenchArtifactGateway {
     const owner = requireOwnerWindow(sender);
-    const nativeSaves = new WeakMap<object, { path: string; intent: SessionSaveIntent }>();
-    const storedSaves = new WeakMap<object, { handle: string; path: string; intent: SessionSaveIntent }>();
+    const nativeSaves = new WeakMap<object, { intent: SessionSaveIntent }>();
+    const storedSaves = new WeakMap<object, { handle: string; intent: SessionSaveIntent }>();
     return {
       prepareNativeSave: async ({ suggestedBasename }) => {
         assertCurrent();
@@ -5778,7 +5746,6 @@ export class ConnectionRegistry {
           throw error;
         }
         nativeSaves.set(capability, {
-          path: selection.filePath,
           intent,
         });
         return Object.freeze({ capability });
@@ -5929,7 +5896,6 @@ export class ConnectionRegistry {
         }
         storedSaves.set(capability, {
           handle,
-          path: selection.filePath,
           intent,
         });
         return Object.freeze({
@@ -8258,8 +8224,8 @@ export class ConnectionRegistry {
           throw new Error("A hash type may only be selected when a hash is provided");
         }
         await pool.client.credentialAdd(clientpb.Credential.create({
-          Username: boundedServerText(input.username, OPERATOR_DATA_LIMITS.usernameCharacters),
-          Collection: boundedServerText(input.collection, OPERATOR_DATA_LIMITS.collectionCharacters),
+          Username: boundedText(input.username, OPERATOR_DATA_LIMITS.usernameCharacters),
+          Collection: boundedText(input.collection, OPERATOR_DATA_LIMITS.collectionCharacters),
           Plaintext: plaintext,
           Hash: hash,
           HashType: hashType,
@@ -8901,9 +8867,6 @@ export class ConnectionRegistry {
     this.targetCatalogSnapshots.set(key, snapshot);
     this.targetCatalogSnapshotBytes += estimatedBytes;
     this.pruneTargetCatalogSnapshots(key);
-    if (!this.targetCatalogSnapshots.has(key)) {
-      throw new Error("The bounded target paging snapshot capacity is busy; finish or let an existing page expire");
-    }
     return snapshot;
   }
 
@@ -10100,6 +10063,19 @@ function sameTargetRefIdentity(left: TargetRef, right: TargetRef): boolean {
     left.fingerprint === right.fingerprint;
 }
 
+function oldestExecutionHistory<T extends { entries: readonly { order: number }[] }>(histories: Iterable<T>): T | undefined {
+  let oldest: T | undefined;
+  let oldestOrder = Number.POSITIVE_INFINITY;
+  for (const history of histories) {
+    const last = history.entries.at(-1);
+    if (last && last.order < oldestOrder) {
+      oldest = history;
+      oldestOrder = last.order;
+    }
+  }
+  return oldest;
+}
+
 function processExecutionHistoryKey(poolKey: string, epoch: number, target: TargetRef): string {
   return JSON.stringify([poolKey, epoch, target.mode, target.id, target.fingerprint]);
 }
@@ -11278,7 +11254,7 @@ async function loadLootSummary(client: SliverClientAdapter, lootId: string): Pro
 
 function lootSummary(loot: clientpb.Loot): LootSummary {
   const id = operatorDataServerId(loot.ID, "loot");
-  const name = boundedServerText(loot.Name, OPERATOR_DATA_LIMITS.nameCharacters) || "Untitled loot";
+  const name = boundedText(loot.Name, OPERATOR_DATA_LIMITS.nameCharacters) || "Untitled loot";
   const fileName = safeArtifactFileName(loot.File?.Name || name);
   const sizeBytes = loot.Size || String(loot.File?.Data.byteLength ?? 0);
   decimalByteSize(sizeBytes);
@@ -11287,7 +11263,7 @@ function lootSummary(loot: clientpb.Loot): LootSummary {
     name,
     fileName,
     fileType: loot.FileType === clientpb.FileType.TEXT ? "text" : "binary",
-    originHostId: boundedServerText(loot.OriginHostUUID, 64),
+    originHostId: boundedText(loot.OriginHostUUID, 64),
     sizeBytes,
   };
 }
@@ -11296,9 +11272,9 @@ function credentialSummary(credential: clientpb.Credential): CredentialSummary {
   const hasHash = credential.Hash.length > 0;
   return {
     id: operatorDataServerId(credential.ID, "credential"),
-    username: boundedServerText(credential.Username, OPERATOR_DATA_LIMITS.usernameCharacters),
-    collection: boundedServerText(credential.Collection, OPERATOR_DATA_LIMITS.collectionCharacters),
-    originHostId: boundedServerText(credential.OriginHostUUID, 64),
+    username: boundedText(credential.Username, OPERATOR_DATA_LIMITS.usernameCharacters),
+    collection: boundedText(credential.Collection, OPERATOR_DATA_LIMITS.collectionCharacters),
+    originHostId: boundedText(credential.OriginHostUUID, 64),
     hashType: credential.HashType,
     hashTypeName: hasHash ? credentialHashTypeName(credential.HashType) : "None",
     isCracked: credential.IsCracked,
@@ -11385,30 +11361,9 @@ function operatorDataServerId(value: string, label: string): string {
   return value;
 }
 
-function boundedServerText(value: string, maximum: number): string {
-  return boundedText(value, maximum);
-}
-
 function decimalByteSize(value: string): bigint {
   if (!/^(0|[1-9][0-9]{0,19})$/u.test(value)) throw new Error("The server returned an invalid loot size");
   return BigInt(value);
-}
-
-function isProbablyTextLoot(data: Uint8Array): boolean {
-  try {
-    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(data);
-    if (decoded.includes("\0")) return false;
-    let controls = 0;
-    for (const character of decoded) {
-      const code = character.codePointAt(0) ?? 0;
-      if ((code < 32 && character !== "\n" && character !== "\r" && character !== "\t") || code === 127) {
-        controls += 1;
-      }
-    }
-    return controls <= Math.max(1, Math.floor(decoded.length / 100));
-  } catch {
-    return false;
-  }
 }
 
 function clipboardDigest(value: string): string {

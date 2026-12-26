@@ -1874,73 +1874,39 @@ export class CloudDeploymentService {
       );
       if (!deployment) throw new Error("The managed SSH server no longer exists");
       const credentialId = deployment.credentialId;
-      const value = deployment.provider === "aws"
-        ? await this.#vault.withCredential(credentialId, "aws", async (secret, summary) => {
-            const target = this.#requireCurrentSshTarget(
-              deployment.id,
-              credentialId,
-              summary,
-              expectedTarget,
-            );
-            try {
-              const collision = this.#hasSshIdentityNameCollision(target);
-              const identity = await this.#sshIdentities.materialize({
-                managedName: target.name,
-                deploymentId: target.deploymentId,
-                privateKey: secret.sshPrivateKey,
-                collision,
-              });
-              const currentTarget = this.#requireCurrentSshTarget(
-                deployment.id,
-                credentialId,
-                summary,
-                expectedTarget,
-              );
-              if (this.#hasSshIdentityNameCollision(currentTarget) !== collision) {
-                throw sshReviewStateChanged();
-              }
-              return identity;
-            } catch (error) {
-              throw new Error(cloudErrorMessage(
-                error,
-                "The SSH identity file could not be prepared",
-                credentialValues(secret),
-              ));
-            }
-          })
-        : await this.#vault.withCredential(credentialId, "azure", async (secret, summary) => {
-            const target = this.#requireCurrentSshTarget(
-              deployment.id,
-              credentialId,
-              summary,
-              expectedTarget,
-            );
-            try {
-              const collision = this.#hasSshIdentityNameCollision(target);
-              const identity = await this.#sshIdentities.materialize({
-                managedName: target.name,
-                deploymentId: target.deploymentId,
-                privateKey: secret.sshPrivateKey,
-                collision,
-              });
-              const currentTarget = this.#requireCurrentSshTarget(
-                deployment.id,
-                credentialId,
-                summary,
-                expectedTarget,
-              );
-              if (this.#hasSshIdentityNameCollision(currentTarget) !== collision) {
-                throw sshReviewStateChanged();
-              }
-              return identity;
-            } catch (error) {
-              throw new Error(cloudErrorMessage(
-                error,
-                "The SSH identity file could not be prepared",
-                credentialValues(secret),
-              ));
-            }
+      const value = await this.#vault.withCredential(credentialId, deployment.provider, async (secret, summary) => {
+        const target = this.#requireCurrentSshTarget(
+          deployment.id,
+          credentialId,
+          summary,
+          expectedTarget,
+        );
+        try {
+          const collision = this.#hasSshIdentityNameCollision(target);
+          const identity = await this.#sshIdentities.materialize({
+            managedName: target.name,
+            deploymentId: target.deploymentId,
+            privateKey: secret.sshPrivateKey,
+            collision,
           });
+          const currentTarget = this.#requireCurrentSshTarget(
+            deployment.id,
+            credentialId,
+            summary,
+            expectedTarget,
+          );
+          if (this.#hasSshIdentityNameCollision(currentTarget) !== collision) {
+            throw sshReviewStateChanged();
+          }
+          return identity;
+        } catch (error) {
+          throw new Error(cloudErrorMessage(
+            error,
+            "The SSH identity file could not be prepared",
+            credentialValues(secret),
+          ));
+        }
+      });
       return { ok: true, value };
     } catch (error) {
       return failure(error, "The SSH identity file could not be prepared");
@@ -1957,27 +1923,16 @@ export class CloudDeploymentService {
       const deployment = state.deployments.find(({ id }) => id === deploymentId);
       if (!deployment) throw new Error("The managed SSH server no longer exists");
       const credentialId = deployment.credentialId;
-      const value = deployment.provider === "aws"
-        ? await this.#vault.withCredential(credentialId, "aws", async (secret, summary) => {
-            const expectedTarget = managedSshTarget(deployment, summary);
-            const target = this.#requireCurrentSshTarget(
-              deploymentId,
-              credentialId,
-              summary,
-              expectedTarget,
-            );
-            return await this.#startManagedSshSession(target, credentialId, secret);
-          })
-        : await this.#vault.withCredential(credentialId, "azure", async (secret, summary) => {
-            const expectedTarget = managedSshTarget(deployment, summary);
-            const target = this.#requireCurrentSshTarget(
-              deploymentId,
-              credentialId,
-              summary,
-              expectedTarget,
-            );
-            return await this.#startManagedSshSession(target, credentialId, secret);
-          });
+      const value = await this.#vault.withCredential(credentialId, deployment.provider, async (secret, summary) => {
+        const expectedTarget = managedSshTarget(deployment, summary);
+        const target = this.#requireCurrentSshTarget(
+          deploymentId,
+          credentialId,
+          summary,
+          expectedTarget,
+        );
+        return await this.#startManagedSshSession(target, credentialId, secret);
+      });
       return { ok: true, value };
     } catch (error) {
       return failure(error, "The SSH session could not be started");
@@ -2005,27 +1960,16 @@ export class CloudDeploymentService {
         deployment.provider !== review.target.provider ||
         deployment.credentialId !== review.credentialId
       ) throw sshReviewStateChanged();
-      const value = deployment.provider === "aws"
-        ? await this.#vault.withCredential(review.credentialId, "aws", async (secret, summary) => {
-            const target = this.#requireCurrentSshTarget(
-              review.deploymentId,
-              review.credentialId,
-              summary,
-              review.target,
-            );
-            await this.#sshHostKeys.remember(review.deploymentId, review.fingerprint);
-            return await this.#startPinnedSshSession(target, review.credentialId, secret, review.fingerprint);
-          })
-        : await this.#vault.withCredential(review.credentialId, "azure", async (secret, summary) => {
-            const target = this.#requireCurrentSshTarget(
-              review.deploymentId,
-              review.credentialId,
-              summary,
-              review.target,
-            );
-            await this.#sshHostKeys.remember(review.deploymentId, review.fingerprint);
-            return await this.#startPinnedSshSession(target, review.credentialId, secret, review.fingerprint);
-          });
+      const value = await this.#vault.withCredential(review.credentialId, deployment.provider, async (secret, summary) => {
+        const target = this.#requireCurrentSshTarget(
+          review.deploymentId,
+          review.credentialId,
+          summary,
+          review.target,
+        );
+        await this.#sshHostKeys.remember(review.deploymentId, review.fingerprint);
+        return await this.#startPinnedSshSession(target, review.credentialId, secret, review.fingerprint);
+      });
       return { ok: true, value };
     } catch (error) {
       return failure(error, "The SSH host key could not be approved");
@@ -3182,65 +3126,35 @@ export class CloudDeploymentService {
           const assertOperatorNameAvailable = async (): Promise<void> => {
             await this.#assertOperatorNameAvailable(deployment, parsed.operatorName);
           };
-          const generated = deployment.provider === "aws"
-            ? await this.#vault.withCredential(credentialId, "aws", async (secret, summary) => {
-                try {
-                  const target = this.#requireCurrentSshTarget(
-                    deployment.id,
-                    credentialId,
-                    summary,
-                    managedSshTarget(deployment, summary),
-                  );
-                  return await this.#provisioner.createOperator({
-                    deploymentId: deployment.id,
-                    operatorEndpointHost: parsed.publicIp,
-                    multiplayerPort: parsed.port,
-                    operatorName: parsed.operatorName,
-                    permissions: parsed.permissions,
-                    assertOperatorNameAvailable,
-                    ssh: {
-                      ...sshTerminalTarget(target, secret, hostKeySha256),
-                      hostKeySha256,
-                    },
-                  });
-                } catch (error) {
-                  if (error instanceof SliverOperatorCreationError) throw error;
-                  throw new Error(cloudErrorMessage(
-                    error,
-                    "The managed server operator could not be created",
-                    credentialValues(secret),
-                  ));
-                }
-              })
-            : await this.#vault.withCredential(credentialId, "azure", async (secret, summary) => {
-                try {
-                  const target = this.#requireCurrentSshTarget(
-                    deployment.id,
-                    credentialId,
-                    summary,
-                    managedSshTarget(deployment, summary),
-                  );
-                  return await this.#provisioner.createOperator({
-                    deploymentId: deployment.id,
-                    operatorEndpointHost: parsed.publicIp,
-                    multiplayerPort: parsed.port,
-                    operatorName: parsed.operatorName,
-                    permissions: parsed.permissions,
-                    assertOperatorNameAvailable,
-                    ssh: {
-                      ...sshTerminalTarget(target, secret, hostKeySha256),
-                      hostKeySha256,
-                    },
-                  });
-                } catch (error) {
-                  if (error instanceof SliverOperatorCreationError) throw error;
-                  throw new Error(cloudErrorMessage(
-                    error,
-                    "The managed server operator could not be created",
-                    credentialValues(secret),
-                  ));
-                }
+          const generated = await this.#vault.withCredential(credentialId, deployment.provider, async (secret, summary) => {
+            try {
+              const target = this.#requireCurrentSshTarget(
+                deployment.id,
+                credentialId,
+                summary,
+                managedSshTarget(deployment, summary),
+              );
+              return await this.#provisioner.createOperator({
+                deploymentId: deployment.id,
+                operatorEndpointHost: parsed.publicIp,
+                multiplayerPort: parsed.port,
+                operatorName: parsed.operatorName,
+                permissions: parsed.permissions,
+                assertOperatorNameAvailable,
+                ssh: {
+                  ...sshTerminalTarget(target, secret, hostKeySha256),
+                  hostKeySha256,
+                },
               });
+            } catch (error) {
+              if (error instanceof SliverOperatorCreationError) throw error;
+              throw new Error(cloudErrorMessage(
+                error,
+                "The managed server operator could not be created",
+                credentialValues(secret),
+              ));
+            }
+          });
           const validRecoveryPath = isManagedOperatorRecoveryPath(
             deployment.id,
             generated.remoteRecoveryPath,
@@ -5479,7 +5393,6 @@ function permissionSummary(
   provider: string,
   permissions: CloudPermissionEvaluation,
   noun: string,
-  prerequisite?: string,
 ): string {
   const verified = `${permissions.verified.length}/${permissions.required.length} required ${noun}${permissions.required.length === 1 ? "" : "s"} verified`;
   const qualifiers = [
@@ -5489,7 +5402,6 @@ function permissionSummary(
     permissions.unverifiable.length > 0
       ? `${permissions.unverifiable.length} require resource-specific validation`
       : undefined,
-    prerequisite,
   ].filter((value): value is string => value !== undefined);
   return `${provider}: ${verified}${qualifiers.length > 0 ? `; ${qualifiers.join("; ")}` : ""}`;
 }

@@ -1528,30 +1528,35 @@ function parseBeaconWatchArguments(args: readonly unknown[]): [input: { enabled:
   return [{ enabled: requireBooleanProperty(value, "enabled", "beacon watch input") }];
 }
 
-function parseTargetOperationArguments(args: readonly unknown[]): [input: ReturnType<typeof parseTargetOperationInput>] {
-  requireArgumentCount(args, 1, "target operation input");
-  return [parseTargetOperationInput(args[0])];
+function singleArgument<T>(
+  parser: (value: unknown) => T,
+  label: string,
+): (args: readonly unknown[]) => [input: T] {
+  return (args) => {
+    requireArgumentCount(args, 1, label);
+    return [parser(args[0])];
+  };
 }
 
-function parseBeaconMutationArguments(args: readonly unknown[]): [input: ReturnType<typeof parseBeaconMutationInput>] {
-  requireArgumentCount(args, 1, "beacon mutation input");
-  return [parseBeaconMutationInput(args[0])];
-}
+const parseTargetOperationArguments = singleArgument(
+  parseTargetOperationInput, "target operation input",
+);
 
-function parseBeaconMutationTokenArguments(args: readonly unknown[]): [input: ReturnType<typeof parseBeaconMutationTokenInput>] {
-  requireArgumentCount(args, 1, "beacon mutation token");
-  return [parseBeaconMutationTokenInput(args[0])];
-}
+const parseBeaconMutationArguments = singleArgument(
+  parseBeaconMutationInput, "beacon mutation input",
+);
 
-function parseOperationPageArguments(args: readonly unknown[]): [input: ReturnType<typeof parseOperationPageRequest>] {
-  requireArgumentCount(args, 1, "operation page request");
-  return [parseOperationPageRequest(args[0])];
-}
+const parseBeaconMutationTokenArguments = singleArgument(
+  parseBeaconMutationTokenInput, "beacon mutation token",
+);
 
-function parseOperationRequestArguments(args: readonly unknown[]): [input: ReturnType<typeof parseCancelTargetOperationInput>] {
-  requireArgumentCount(args, 1, "operation request");
-  return [parseCancelTargetOperationInput(args[0])];
-}
+const parseOperationPageArguments = singleArgument(
+  parseOperationPageRequest, "operation page request",
+);
+
+const parseOperationRequestArguments = singleArgument(
+  parseCancelTargetOperationInput, "operation request",
+);
 
 function parsePrepareTargetActionArguments(args: readonly unknown[]): [input: PrepareTargetActionInput] {
   const value = requireRecord(requireSingleArgument(args, "target action input"), "target action input");
@@ -1568,25 +1573,21 @@ function parseExecuteTargetActionPlanArguments(args: readonly unknown[]): [input
   return [{ token }];
 }
 
-function parseBeaconTaskArguments(args: readonly unknown[]): [input: ReturnType<typeof parseGetBeaconTaskInput>] {
-  requireArgumentCount(args, 1, "beacon task request");
-  return [parseGetBeaconTaskInput(args[0])];
-}
+const parseBeaconTaskArguments = singleArgument(
+  parseGetBeaconTaskInput, "beacon task request",
+);
 
-function parseBeaconTaskResponseArguments(args: readonly unknown[]): [input: ReturnType<typeof parseGetBeaconTaskResponseInput>] {
-  requireArgumentCount(args, 1, "beacon task response request");
-  return [parseGetBeaconTaskResponseInput(args[0])];
-}
+const parseBeaconTaskResponseArguments = singleArgument(
+  parseGetBeaconTaskResponseInput, "beacon task response request",
+);
 
-function parseCancelBeaconTaskArguments(args: readonly unknown[]): [input: ReturnType<typeof parseCancelBeaconTaskInput>] {
-  requireArgumentCount(args, 1, "beacon task cancellation");
-  return [parseCancelBeaconTaskInput(args[0])];
-}
+const parseCancelBeaconTaskArguments = singleArgument(
+  parseCancelBeaconTaskInput, "beacon task cancellation",
+);
 
-function parseSessionWorkbenchArguments(args: readonly unknown[]): [input: ReturnType<typeof parseSessionWorkbenchInput>] {
-  requireArgumentCount(args, 1, "session workbench input");
-  return [parseSessionWorkbenchInput(args[0])];
-}
+const parseSessionWorkbenchArguments = singleArgument(
+  parseSessionWorkbenchInput, "session workbench input",
+);
 
 function parseOpenRemoteTextEditorArguments(args: readonly unknown[]): [input: OpenRemoteTextEditorInput] {
   const value = requireRecord(requireSingleArgument(args, "remote text editor input"), "remote text editor input");
@@ -1604,66 +1605,42 @@ function parseOpenRemoteTextEditorArguments(args: readonly unknown[]): [input: O
   }
 }
 
-function parseDroppedSessionUploadArguments(
-  args: readonly unknown[],
-): [request: ReturnType<typeof parseSessionDroppedUploadIpcRequest>] {
-  requireArgumentCount(args, 1, "dropped session upload request");
-  return [parseSessionDroppedUploadIpcRequest(args[0])];
-}
+const parseDroppedSessionUploadArguments = singleArgument(
+  parseSessionDroppedUploadIpcRequest, "dropped session upload request",
+);
 
-function parsePrepareSessionDestructiveActionArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parsePrepareSessionDestructiveActionInput>] {
-  requireArgumentCount(args, 1, "session destructive action input");
-  return [parsePrepareSessionDestructiveActionInput(args[0])];
-}
+const parsePrepareSessionDestructiveActionArguments = singleArgument(
+  parsePrepareSessionDestructiveActionInput, "session destructive action input",
+);
 
-function parseExecuteSessionDestructiveActionPlanArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseExecuteSessionDestructiveActionPlanInput>] {
-  requireArgumentCount(args, 1, "session destructive action execution");
-  return [parseExecuteSessionDestructiveActionPlanInput(args[0])];
-}
+const parseExecuteSessionDestructiveActionPlanArguments = singleArgument(
+  parseExecuteSessionDestructiveActionPlanInput, "session destructive action execution",
+);
 
-function parsePrepareSessionShellArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parsePrepareSessionShellInput>] {
-  requireArgumentCount(args, 1, "session shell input");
-  return [parsePrepareSessionShellInput(args[0])];
-}
+const parsePrepareSessionShellArguments = singleArgument(
+  parsePrepareSessionShellInput, "session shell input",
+);
 
-function parseListSessionShellsArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseListSessionShellsInput>] {
-  requireArgumentCount(args, 1, "session shell list input");
-  return [parseListSessionShellsInput(args[0])];
-}
+const parseListSessionShellsArguments = singleArgument(
+  parseListSessionShellsInput, "session shell list input",
+);
 
-function parseSessionShellResourceActionArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseSessionShellResourceActionInput>] {
-  requireArgumentCount(args, 1, "session shell resource action");
-  return [parseSessionShellResourceActionInput(args[0])];
-}
+const parseSessionShellResourceActionArguments = singleArgument(
+  parseSessionShellResourceActionInput, "session shell resource action",
+);
 
-function parseRunExecutionReadArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseRunExecutionReadInput>] {
-  requireArgumentCount(args, 1, "execution read input");
-  return [parseRunExecutionReadInput(args[0])];
-}
+const parseRunExecutionReadArguments = singleArgument(
+  parseRunExecutionReadInput, "execution read input",
+);
 
 function parseBofArguments<T>(args: readonly unknown[], parser: (value: unknown) => T): [input: T] {
   requireArgumentCount(args, 1, "BOF input");
   return [parser(args[0])];
 }
 
-function parsePrepareExecutionActionArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parsePrepareExecutionActionInput>] {
-  requireArgumentCount(args, 1, "prepare execution action input");
-  return [parsePrepareExecutionActionInput(args[0])];
-}
+const parsePrepareExecutionActionArguments = singleArgument(
+  parsePrepareExecutionActionInput, "prepare execution action input",
+);
 
 function clearRawExecutionCredentialArguments(args: readonly unknown[]): void {
   // Electron has already made these structured-clone copies. The shared parser
@@ -1713,54 +1690,33 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
-function parseExecuteExecutionPlanArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseExecuteExecutionPlanInput>] {
-  requireArgumentCount(args, 1, "execute execution plan input");
-  return [parseExecuteExecutionPlanInput(args[0])];
-}
+const parseExecuteExecutionPlanArguments = singleArgument(
+  parseExecuteExecutionPlanInput, "execute execution plan input",
+);
 
-function parseExecutionResultRequestArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseExecutionResultRequest>] {
-  requireArgumentCount(args, 1, "execution result request");
-  return [parseExecutionResultRequest(args[0])];
-}
+const parseExecutionResultRequestArguments = singleArgument(
+  parseExecutionResultRequest, "execution result request",
+);
 
-function parseClearProcessExecutionHistoryArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseClearProcessExecutionHistoryInput>] {
-  requireArgumentCount(args, 1, "clear process execution history input");
-  return [parseClearProcessExecutionHistoryInput(args[0])];
-}
+const parseClearProcessExecutionHistoryArguments = singleArgument(
+  parseClearProcessExecutionHistoryInput, "clear process execution history input",
+);
 
-function parseClearDotNetExecutionHistoryArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseClearDotNetExecutionHistoryInput>] {
-  requireArgumentCount(args, 1, "clear .NET execution history input");
-  return [parseClearDotNetExecutionHistoryInput(args[0])];
-}
+const parseClearDotNetExecutionHistoryArguments = singleArgument(
+  parseClearDotNetExecutionHistoryInput, "clear .NET execution history input",
+);
 
-function parseSaveExecutionResultArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseSaveExecutionResultInput>] {
-  requireArgumentCount(args, 1, "save execution result input");
-  return [parseSaveExecutionResultInput(args[0])];
-}
+const parseSaveExecutionResultArguments = singleArgument(
+  parseSaveExecutionResultInput, "save execution result input",
+);
 
-function parseReadExecutionOutputArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseReadExecutionOutputInput>] {
-  requireArgumentCount(args, 1, "read execution output input");
-  return [parseReadExecutionOutputInput(args[0])];
-}
+const parseReadExecutionOutputArguments = singleArgument(
+  parseReadExecutionOutputInput, "read execution output input",
+);
 
-function parseAddExecutionOutputToLootArguments(
-  args: readonly unknown[],
-): [input: ReturnType<typeof parseAddExecutionOutputToLootInput>] {
-  requireArgumentCount(args, 1, "add execution output to loot input");
-  return [parseAddExecutionOutputToLootInput(args[0])];
-}
+const parseAddExecutionOutputToLootArguments = singleArgument(
+  parseAddExecutionOutputToLootInput, "add execution output to loot input",
+);
 
 function parseStartListenerArguments(args: readonly unknown[]): [input: StartListenerRequest] {
   const value = requireRecord(requireSingleArgument(args, "start-listener request"), "start-listener request");

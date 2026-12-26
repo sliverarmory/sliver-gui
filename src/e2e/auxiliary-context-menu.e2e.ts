@@ -9,6 +9,7 @@ import { _electron as electron, type ElectronApplication, type Locator, type Pag
 import type { ApplicationContextMenuAPI } from "../shared/application-context-menu-contracts.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
 import { readElectronSnapshot } from "./read-electron-snapshot.js";
+import { surfacePage, invokeMenu, waitFor } from "./native-window-controls.js";
 
 const APPLICATION_CLEANUP_SETTLE_TIMEOUT_MS = 5_000;
 
@@ -252,41 +253,8 @@ async function selectInput(input: Locator): Promise<void> {
   });
 }
 
-async function surfacePage(application: ElectronApplication, surface: string): Promise<Page> {
-  let page: Page | undefined;
-  await waitFor(async () => {
-    page = application.windows().find((candidate) => !candidate.isClosed() &&
-      candidate.url() === `sliver://app/index.html?surface=${surface}`);
-    return Boolean(page);
-  }, `${surface} window opens`);
-  return page!;
-}
-
-async function invokeMenu(application: ElectronApplication, page: Page, itemId: string): Promise<void> {
-  await waitFor(() => application.evaluate(({ BrowserWindow, Menu }, input) => {
-    const focused = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL() === input.url);
-    if (!focused) return false;
-    focused.show();
-    focused.focus();
-    focused.webContents.focus();
-    const item = Menu.getApplicationMenu()?.getMenuItemById(input.itemId);
-    if (!item?.enabled || typeof item.click !== "function") return false;
-    Reflect.apply(item.click, item, [item, focused, {}]);
-    return true;
-  }, { itemId, url: page.url() }), `${itemId} menu is available`);
-}
-
 function readClipboardText(application: ElectronApplication): Promise<string> {
   return readElectronSnapshot(() =>
     application.evaluate(({ clipboard }) => clipboard.readText())
   );
-}
-
-async function waitFor(predicate: () => Promise<boolean>, description: string): Promise<void> {
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
-    if (await predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  assert.fail(`Timed out: ${description}`);
 }

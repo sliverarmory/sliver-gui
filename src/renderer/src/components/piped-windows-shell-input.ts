@@ -116,8 +116,6 @@ export class PipedWindowsShellInput {
           this.#escapeState = "string";
         }
         break;
-      case "normal":
-        break;
     }
   }
 }

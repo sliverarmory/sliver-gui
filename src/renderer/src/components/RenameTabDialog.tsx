@@ -132,6 +132,4 @@ export function RenameTabDialog({
   );
 }
 
-export function normalizeTerminalTabName(value: string): string | undefined {
-  return normalizeTerminalTabLabel(value);
-}
+export const normalizeTerminalTabName = normalizeTerminalTabLabel;
