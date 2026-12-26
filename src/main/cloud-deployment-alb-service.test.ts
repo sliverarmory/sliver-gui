@@ -13,6 +13,7 @@ import { CloudCredentialVault, type CloudSafeStorageAdapter } from "./cloud-cred
 import { CloudDeploymentStore } from "./cloud-deployment-store.js";
 import {
   CloudDeploymentService,
+  type CloudDeploymentServiceOptions,
   type CloudAwsAlbAliasFactory,
   type CloudAwsAlbProviderFactory,
   type CloudSliverListenerClient,
@@ -114,7 +115,7 @@ function existingAlbInput(expectedRevision: number): CreateAwsAlbRedirectorDeplo
     listener: { mode: "existing", port: 80, jobId: 1 } } };
 }
 
-async function fixture() {
+async function fixture(overrides: Partial<CloudDeploymentServiceOptions> = {}) {
   temporaryDirectory = await mkdtemp(join(tmpdir(), "sliver-gui-alb-service-"));
   const rootDirectory = join(temporaryDirectory, "cloud-deployment", "v1");
   const operatorConfigDirectory = join(temporaryDirectory, "configs");
@@ -179,7 +180,7 @@ async function fixture() {
     discoverNetworkOptions: vi.fn(async () => network),
     create: vi.fn(async () => RESOURCE),
     destroy: vi.fn(async () => undefined),
-    refresh: vi.fn(async () => ({
+    refresh: vi.fn(async (_resource: Parameters<ReturnType<CloudAwsAlbProviderFactory>["refresh"]>[0], _signal?: AbortSignal) => ({
       dnsName: RESOURCE.dnsName, canonicalHostedZoneId: RESOURCE.canonicalHostedZoneId, targetHealth: "healthy",
     })),
     dispose: vi.fn(),
@@ -197,7 +198,7 @@ async function fixture() {
   const alias = {
     create: vi.fn(async () => ({ owned: true })),
     deleteIfMatches: vi.fn(async () => true),
-    matches: vi.fn(async () => true),
+    matches: vi.fn(async (_input: Parameters<ReturnType<CloudAwsAlbAliasFactory>["matches"]>[0], _signal?: AbortSignal) => true),
     dispose: vi.fn(),
   } satisfies ReturnType<CloudAwsAlbAliasFactory>;
   const jobs: Array<{ ID: number; Name: string; Protocol: string; Port: number }> = [];
@@ -223,7 +224,7 @@ async function fixture() {
   const awsAlbAliasFactory = vi.fn(() => alias);
   const unexpectedAwsEc2 = vi.fn(() => { throw new Error("Unexpected EC2 provider call"); });
   const unexpectedAzure = vi.fn(() => { throw new Error("Unexpected Azure provider call"); });
-  const service = await CloudDeploymentService.create({
+  const options = {
     rootDirectory, operatorConfigDirectory, safeStorage, store, vault, sshHostKeyStore,
     now: () => NOW.getTime(), idFactory: () => DESTROY_TOKEN,
     awsAlbProviderFactory, awsAcmDiscoveryFactory, awsDnsProviderFactory, awsAlbAliasFactory,
@@ -232,15 +233,90 @@ async function fixture() {
     awsProviderFactory: unexpectedAwsEc2,
     azureProviderFactory: unexpectedAzure,
     azureAccountSource: { list: vi.fn(async () => []) },
-  });
+    ...overrides,
+  };
+  const service = await CloudDeploymentService.create(options);
   return {
-    service, store, alb, acm, dns, alias, client, jobs, probePrivateHttpListener, probeExistingPrivateHttpListener, network,
+    options, service, store, alb, acm, dns, alias, client, jobs, probePrivateHttpListener, probeExistingPrivateHttpListener, network,
     awsAlbProviderFactory, awsAcmDiscoveryFactory, awsDnsProviderFactory, awsAlbAliasFactory,
     unexpectedAwsEc2, unexpectedAzure,
   };
 }
 
 describe("CloudDeploymentService ALB redirectors", () => {
+  it.each(["provisioning", "deleting"] as const)("recovers interrupted ALB %s on restart and permits refresh", async (status) => {
+    const f = await fixture();
+    let reopened: CloudDeploymentService | undefined;
+    try {
+      expect((await f.service.createAlbRedirectorDeployment(albInput(f.store.getState().revision))).ok).toBe(true);
+      const record = f.store.getState().dependentDeployments[0]!;
+      expect((await f.store.updateDependent({ expectedRevision: f.store.getState().revision,
+        deployment: { ...record, status, phase: status === "deleting" ? "deleting" : "creating-load-balancer" },
+      })).ok).toBe(true);
+      f.service.dispose();
+      const store = await CloudDeploymentStore.load(f.options.rootDirectory);
+      const vault = new CloudCredentialVault(f.options.rootDirectory, f.options.safeStorage);
+      reopened = await CloudDeploymentService.create({ ...f.options, store, vault });
+      expect(store.getState().dependentDeployments[0]).toMatchObject({ status: "failed", phase: "failed",
+        lastError: expect.stringContaining("interrupted when the application closed"),
+      });
+      f.alb.refresh.mockClear();
+      await reopened.refreshDeployments();
+      expect(f.alb.refresh).toHaveBeenCalledOnce();
+      expect(store.getState().dependentDeployments[0]?.lastError).toContain("interrupted");
+    } finally { f.service.dispose(); reopened?.dispose(); }
+  });
+
+  it.each(["alb", "alias"] as const)("bounds a pending %s refresh and ignores late results", async (step) => {
+    const f = await fixture({ deploymentRefreshTimeoutMs: 10 });
+    let release!: () => void;
+    const pendingProvider = new Promise<void>((resolve) => { release = resolve; });
+    try {
+      expect((await f.service.createAlbRedirectorDeployment(albInput(f.store.getState().revision))).ok).toBe(true);
+      f.alb.dispose.mockClear();
+      f.alias.dispose.mockClear();
+      if (step === "alb") f.alb.refresh.mockImplementationOnce(async () => {
+        await pendingProvider;
+        return { dnsName: RESOURCE.dnsName, canonicalHostedZoneId: RESOURCE.canonicalHostedZoneId, targetHealth: "unhealthy" };
+      });
+      else f.alias.matches.mockImplementationOnce(async () => { await pendingProvider; return true; });
+      const before = f.store.getState();
+      const result = await f.service.refreshDeployments();
+      expect(result).toMatchObject({ ok: true, value: { state: before,
+        refreshErrors: expect.arrayContaining([{ deploymentId: ALB_ID, message: expect.stringContaining("timed out") }]),
+      } });
+      expect(f.alb.refresh.mock.calls[0]?.[1]?.aborted).toBe(true);
+      release();
+      await vi.waitFor(() => expect(f.alb.dispose).toHaveBeenCalledOnce());
+      expect(f.store.getState()).toEqual(before);
+      expect(f.alias.dispose).toHaveBeenCalledOnce();
+    } finally { release(); f.service.dispose(); }
+  });
+
+  it("cancels ALB refresh on disposal without applying its late response", async () => {
+    const f = await fixture();
+    let release!: () => void;
+    const pendingProvider = new Promise<void>((resolve) => { release = resolve; });
+    try {
+      expect((await f.service.createAlbRedirectorDeployment(albInput(f.store.getState().revision))).ok).toBe(true);
+      f.alb.dispose.mockClear();
+      f.alias.dispose.mockClear();
+      f.alb.refresh.mockImplementationOnce(async () => {
+        await pendingProvider;
+        return { dnsName: RESOURCE.dnsName, canonicalHostedZoneId: RESOURCE.canonicalHostedZoneId, targetHealth: "unhealthy" };
+      });
+      const before = f.store.getState();
+      const pending = f.service.refreshDeployments();
+      await vi.waitFor(() => expect(f.alb.refresh).toHaveBeenCalledOnce());
+      f.service.dispose();
+      await expect(pending).resolves.toMatchObject({ ok: false });
+      expect(f.alb.refresh.mock.calls[0]?.[1]?.aborted).toBe(true);
+      release();
+      await vi.waitFor(() => expect(f.alb.dispose).toHaveBeenCalledOnce());
+      expect(f.store.getState()).toEqual(before);
+    } finally { release(); f.service.dispose(); }
+  });
+
   it("discovers only the parent VPC options and public Route 53 zones through mocked providers", async () => {
     const f = await fixture();
     try {

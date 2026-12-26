@@ -1242,7 +1242,7 @@ function BeaconTaskOutputList({
     if (!entry || !viewport) return;
     entry.focus({ preventScroll: true });
     const scrollport = viewport.closest(".app-content, .interaction-window__content");
-    const summary = scrollport?.querySelector('header[aria-label="Beacon summary"]');
+    const summary = scrollport?.querySelector(".beacon-workspace__summary");
     const revealOutput = (): void => {
       if (!scrollport) return;
       const viewportBounds = viewport.getBoundingClientRect();

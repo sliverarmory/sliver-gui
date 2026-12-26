@@ -156,7 +156,7 @@ export function ProcessExecutionView({
   return (
     <section
       aria-label={copy.processHistoryOutput}
-      className="mt-4 grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(20rem,1fr)] overflow-y-auto rounded-2xl border border-separator bg-surface sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:grid-rows-1 sm:overflow-hidden"
+      className="process-execution-workspace mt-4 grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(20rem,1fr)] overflow-y-auto rounded-2xl border border-separator bg-surface sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:grid-rows-1 sm:overflow-hidden"
     >
       <ExecutionHistorySidebar
         label={copy.processHistory}
@@ -395,6 +395,9 @@ function historyStatusIcon(record: ProcessExecutionRecord): { icon: IconDefiniti
 }
 
 function stateLabel(record: ProcessExecutionRecord, copy: (typeof executionViewCopy)["en"]): string {
+  if (record.state === "failed") return copy.failed;
+  if (record.state === "partial") return copy.partial;
+  if (record.state === "canceled") return copy.canceled;
   if (record.state === "request-failed") return copy.requestFailed;
   if (record.state === "outcome-unknown") return copy.outcomeUnknown;
   if (record.state === "target-disappeared") return copy.targetDisappeared;

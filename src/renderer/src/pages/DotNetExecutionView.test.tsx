@@ -121,6 +121,14 @@ async function selectAssembly(user: ReturnType<typeof userEvent.setup>, command:
 }
 
 describe(".NET execution view", () => {
+  it.each([
+    ["failed", "Failed"], ["partial", "Partial"], ["canceled", "Canceled"], ["target-disappeared", "Target disappeared"],
+  ] as const)("labels %s assembly history accurately", async (state, label) => {
+    installApi([{ ...historyRecord("terminal-request", "tool.exe", []), state }]);
+    render(<DotNetExecutionView capability={capability} isExecuting={false} isPreparing={false} isRefreshing={false} target={target} targetRef={targetRef} onPrepare={async () => undefined} />);
+    expect(await screen.findByRole("row", { name: "tool.exe" })).toHaveTextContent(label);
+  });
+
   it("switches assembly copy between German and Brazilian Portuguese", async () => {
     installApi();
     const view = <DotNetExecutionView capability={capability} isExecuting={false} isPreparing={false} isRefreshing={false} target={target} targetRef={targetRef} onPrepare={async () => undefined} />;

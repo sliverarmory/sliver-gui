@@ -40,6 +40,25 @@ describe("Route 53 ALB alias", () => {
     } });
   });
 
+  it("forwards cancellation through both alias status requests", async () => {
+    const fake = client();
+    const signals: AbortSignal[] = [];
+    const alias = new AwsAlbAliasProvider(connection, {
+      send: async (command, options) => {
+        if (options?.abortSignal) signals.push(options.abortSignal);
+        return fake.send(command);
+      },
+    });
+    const controller = new AbortController();
+    expect(await alias.matches(input, controller.signal)).toBe(false);
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => !signal.aborted)).toBe(true);
+    controller.abort();
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    await expect(alias.matches(input, controller.signal)).rejects.toThrow();
+    expect(signals).toHaveLength(2);
+  });
+
   it("refuses to replace a conflicting hostname", async () => {
     const fake = client([{ Name: "c2.example.test.", Type: "A", ResourceRecords: [{ Value: "203.0.113.10" }], TTL: 300 }]);
     await expect(new AwsAlbAliasProvider(connection, fake).create(input)).rejects.toThrow(/conflicting record/u);

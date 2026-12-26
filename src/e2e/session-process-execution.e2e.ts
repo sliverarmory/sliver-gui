@@ -8,6 +8,7 @@ import { _electron as electron, type ElectronApplication, type Locator, type Pag
 
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import { assertExecutionComposerScrollLayout, assertExecutionOutputLayout } from "./execution-layout-assertions.js";
+import { withIsolatedClipboard } from "./isolated-clipboard.js";
 
 const PROCESS_STDOUT = "deterministic M4 process stdout";
 
@@ -163,9 +164,11 @@ test("session Process executes into Ghostty and retains navigable in-memory hist
       return menu;
     };
     const copyMenu = await openOlderMenu();
-    await copyMenu.getByRole("menuitem", { name: "Copy output", exact: true }).click();
-    await copyMenu.waitFor({ state: "hidden" });
-    await waitForClipboard(application, "deterministic M4 process stdout\n");
+    await withIsolatedClipboard(page, async (readText) => {
+      await copyMenu.getByRole("menuitem", { name: "Copy output", exact: true }).click();
+      await copyMenu.waitFor({ state: "hidden" });
+      await waitForClipboard(readText, "deterministic M4 process stdout\n");
+    });
     await outputPanel.getByRole("heading", { name: '/usr/bin/id "second run" "escaped space"', exact: true }).waitFor();
     const lootMenu = await openOlderMenu();
     await lootMenu.getByRole("menuitem", { name: "Add stdout to Loot", exact: true }).click();
@@ -476,7 +479,6 @@ async function assertReadOnlyTerminalContextMenu(
   const canvas = terminal.locator("canvas");
   await canvas.scrollIntoViewIfNeeded();
   await page.bringToFront();
-  await application.evaluate(({ clipboard }) => clipboard.writeText("before-process-selection"));
   await canvas.dblclick({ position: { x: 12, y: 8 } });
   const bounds = await canvas.boundingBox();
   assert.ok(bounds, "Ghostty's canvas must have native input bounds");
@@ -493,16 +495,18 @@ async function assertReadOnlyTerminalContextMenu(
   assert.equal(await paste.getAttribute("aria-disabled"), "true",
     "the output-only terminal must not allow Paste");
   assert.equal(await menu.getByRole("menuitem", { name: "Inspect Element", exact: true }).count(), 1);
-  await copy.click();
-  await menu.waitFor({ state: "hidden" });
-  const deadline = Date.now() + 5_000;
-  let copied = "";
-  while (Date.now() < deadline) {
-    copied = await application.evaluate(({ clipboard }) => clipboard.readText());
-    if (copied.length > 0 && PROCESS_STDOUT.includes(copied.trim())) return;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  assert.fail(`Copy must use Ghostty's selected output; got ${JSON.stringify(copied)}`);
+  await withIsolatedClipboard(page, async (readText) => {
+    await copy.click();
+    await menu.waitFor({ state: "hidden" });
+    const deadline = Date.now() + 5_000;
+    let copied = "";
+    while (Date.now() < deadline) {
+      copied = await readText();
+      if (copied.length > 0 && PROCESS_STDOUT.includes(copied.trim())) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.fail(`Copy must use Ghostty's selected output; got ${JSON.stringify(copied)}`);
+  });
 }
 
 async function sendNativeContextMenu(
@@ -532,11 +536,11 @@ async function sendNativeContextMenu(
   assert.equal(sent, true, `expected a native Electron window for ${page.url()}`);
 }
 
-async function waitForClipboard(application: ElectronApplication, expected: string): Promise<void> {
+async function waitForClipboard(readText: () => Promise<string>, expected: string): Promise<void> {
   const deadline = Date.now() + 5_000;
   let actual = "";
   while (Date.now() < deadline) {
-    actual = await application.evaluate(({ clipboard }) => clipboard.readText());
+    actual = await readText();
     if (actual === expected) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }

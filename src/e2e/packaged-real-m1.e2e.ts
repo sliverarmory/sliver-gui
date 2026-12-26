@@ -32,6 +32,8 @@ import type { TargetOperationRecord } from "../shared/operation-contracts.js";
 import type { TargetRef } from "../shared/target-contracts.js";
 import { decodeReconfigureTaskRequest } from "./beacon-task-wire.js";
 
+import { openJobsPage } from "./workspace-controls.js";
+
 const ENABLED = process.env["SLIVER_GUI_M1_REAL_E2E"] === "1";
 const CONFIG_PATH = process.env["SLIVER_GUI_E2E_CONFIG"]?.trim();
 const LISTENER_PORT_TEXT = process.env["SLIVER_GUI_E2E_LISTENER_PORT"]?.trim();
@@ -397,12 +399,13 @@ async function connectSavedConfig(page: Page): Promise<void> {
   if ((await option.getAttribute("aria-selected")) !== "true") await option.click();
   await dialog.getByRole("button", { name: /^connect$/i }).click();
   await dialog.waitFor({ state: "hidden" });
-  await page.getByRole("heading", { name: "Jobs & listeners" }).waitFor({ timeout: 30_000 });
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor({ timeout: 30_000 });
   const mismatch = page.getByRole("dialog", { name: "Server version mismatch" });
   if (await mismatch.count()) {
     await mismatch.getByRole("button", { name: "Continue" }).click();
     await mismatch.waitFor({ state: "hidden" });
   }
+  await openJobsPage(page);
 }
 
 async function waitForOwnedTargets(

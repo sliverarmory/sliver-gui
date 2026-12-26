@@ -33,7 +33,7 @@ function processFixture(platform: "darwin" | "win32", initial: ProcessRecord[] =
       stderr: "",
     };
     if (command === "/bin/ps") return {
-      stdout: records.map(({ pid, parentPid = 1, commandLine }) => `${pid} ${parentPid} ${commandLine}`).join("\n"),
+      stdout: records.map(({ pid, parentPid = 1, executablePath, commandLine }) => `${pid} ${parentPid} ${args.includes("pid=,ppid=,comm=") ? executablePath : commandLine}`).join("\n"),
       stderr: "",
     };
     throw new Error(`Unexpected command: ${command}`);
@@ -106,7 +106,31 @@ describe("packaged updater process inventory", () => {
     expect((await fixture.controller.applicationProcesses(undefined, root, { includeDescendants: true })).map(({ pid }) => pid)).toEqual([12, 10]);
     expect((await fixture.controller.applicationProcesses(undefined, root, BROAD_APPLICATION_PROCESS_INVENTORY)).map(({ pid }) => pid)).toEqual([12, 11, 10]);
     expect(fixture.signal).not.toHaveBeenCalled();
-    if (platform === "darwin") expect(fixture.runCommand).toHaveBeenCalledWith("/bin/ps", ["-axo", "pid=,ppid=,command="]);
+    if (platform === "darwin") expect(fixture.runCommand).toHaveBeenCalledWith("/bin/ps", ["-axww", "-o", "pid=,ppid=,comm="]);
+  });
+
+  it("does not own or signal macOS processes that only mention the installation in arguments", async () => {
+    const main = application("darwin");
+    const unrelated = [
+      { pid: 20, parentPid: 1, executablePath: `${posixRoot}-other/Sliver GUI`, commandLine: `${posixRoot}-other/Sliver GUI` },
+      { pid: 30, parentPid: 1, executablePath: "/usr/bin/editor", commandLine: `/usr/bin/editor ${posixExecutable}` },
+    ];
+    const fixture = processFixture("darwin", [main, ...unrelated]);
+    expect((await fixture.controller.applicationProcesses(posixExecutable, posixRoot)).map(({ pid }) => pid)).toEqual([10]);
+    await fixture.controller.terminateRemainingApplicationProcesses(posixRoot);
+    expect(fixture.signal.mock.calls).toEqual([[10, "SIGTERM"]]);
+    expect(fixture.state.processes).toEqual(unrelated);
+  });
+
+  it("does not own Linux processes that open an AppImage as an argument", async () => {
+    const executable = `${posixRoot}/Sliver.AppImage`;
+    const fixture = linuxFixture({
+      ...procFiles(10, 1, [executable]),
+      ...procFiles(20, 1, ["/usr/bin/editor", executable]),
+      ...procFiles(30, 1, ["/usr/bin/editor", `--file=${executable}`]),
+    }, [10, 20, 30]);
+    expect((await fixture.controller.applicationProcesses(executable, posixRoot)).map(({ pid }) => pid)).toEqual([10]);
+    expect((await fixture.controller.applicationProcesses(undefined, posixRoot, BROAD_APPLICATION_PROCESS_INVENTORY)).map(({ pid }) => pid)).toEqual([10]);
   });
 
   it("matches Windows paths case-insensitively without accepting a sibling directory", async () => {
@@ -154,13 +178,13 @@ describe("packaged updater process inventory", () => {
     ]);
   });
 
-  it("finds Linux AppImages from environment or exact arguments and follows their helper descendants", async () => {
+  it("finds Linux AppImages from environment or the executable argument and follows their helper descendants", async () => {
     const executable = `${posixRoot}/Sliver.AppImage`;
     const fixture = linuxFixture({
       ...procFiles(10, 1, ["/tmp/.mount/application"], `APPIMAGE=${executable}\0`),
       ...procFiles(11, 10, ["/tmp/.mount/Helper", "--type=renderer"], `APPIMAGE=${executable}\0`),
       ...procFiles(12, 11, ["/usr/bin/worker"]),
-      ...procFiles(13, 1, ["/usr/bin/runner", `--appimage=${executable}`]),
+      ...procFiles(13, 1, [executable]),
       ...procFiles(20, 1, [`${posixRoot}-other/Sliver.AppImage`]),
       ...procFiles(21, 1, ["/usr/bin/unrelated"], "APPIMAGE=relative.AppImage\0"),
     }, [12, 11, 20, 21, 13, 10]);
@@ -294,7 +318,7 @@ describe("packaged updater process termination", () => {
 
   it("requires helpers and descendants to exit when broad absence proof is requested", async () => {
     const fixture = processFixture("darwin", [
-      { pid: 11, parentPid: 1, commandLine: `${posixRoot}/Helper --type=renderer` },
+      { pid: 11, parentPid: 1, executablePath: `${posixRoot}/Helper`, commandLine: `${posixRoot}/Helper --type=renderer` },
     ]);
     await expect(fixture.controller.waitForNoApplicationProcesses(undefined, posixRoot, 1_000)).resolves.toBeUndefined();
     await expect(fixture.controller.waitForNoApplicationProcesses(undefined, posixRoot, 1_000, BROAD_APPLICATION_PROCESS_INVENTORY)).rejects.toThrow("process tree to exit");

@@ -37,6 +37,8 @@ import {
   E2E_AZURE_TENANT_ID,
 } from "./cloud-deployment-fixture.js";
 
+import { openJobsPage } from "./workspace-controls.js";
+
 const PRIVATE_KEY_SECRET = "FAKE_PRIVATE_KEY_M0_DO_NOT_RENDER";
 const TOKEN_SECRET = "FAKE_TOKEN_M0_DO_NOT_RENDER";
 const EVENT_SECRET = "FAKE_EVENT_SECRET_M0_DO_NOT_RENDER";
@@ -308,8 +310,7 @@ test("real renderer reaches an injected fake only through frozen preload and tru
     }).click();
 
     await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
-    await page.locator('[aria-label="Jobs & listeners"]:visible').click();
-    await page.getByRole("heading", { name: "Jobs & listeners" }).waitFor();
+    await openJobsPage(page);
     assert.equal(await page.getByRole("dialog", { name: "Server version mismatch" }).count(), 0);
     await page.getByText("#41", { exact: true }).waitFor();
     await page.getByText("Seeded mTLS listener", { exact: true }).waitFor();
@@ -892,6 +893,13 @@ async function assertAwsFirewallDetails(cloudPage: Page, artifactDirectory?: str
   const firewallGrid = cloudPage.getByRole("grid", { name: "Inbound firewall rules" });
   await firewallGrid.waitFor();
   await assertFirewallAccentRendered(firewallGrid, "danger", "AWS public HTTP rule");
+  await assertFirewallAccentRendered(firewallGrid, "success", "AWS current-IP HTTP-only rule");
+  const httpOnlyRow = firewallGrid.getByRole("row").filter({
+    has: cloudPage.getByText("sgr-33333333333333333", { exact: true }),
+  });
+  await httpOnlyRow.getByText("80", { exact: true }).waitFor();
+  await httpOnlyRow.getByText("198.51.100.77/32", { exact: true }).waitFor();
+  // An HTTP-only current-IP rule does not configure managed SSH and operator access.
   await cloudPage.getByRole("button", {
     name: "Allow current IP 198.51.100.77/32",
   }).waitFor();

@@ -531,8 +531,8 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
   const outputChunks = useMemo(() => decodedOutputChunks(selectedProgress), [selectedProgress]);
   const outputText = useMemo(() => outputChunks.map(({ text }) => text).join(""), [outputChunks]);
   useEffect(() => {
-    if (terminalView !== "logs" || !api || !selectedRecordId) return;
-    let active = true;
+    if (!active || terminalView !== "logs" || !api || !selectedRecordId) return;
+    let current = true;
     let pending = false;
     setLogs(null);
     setLogsError(null);
@@ -542,7 +542,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
       pending = true;
       try {
         const result = await api.getLogs({ id: selectedRecordId });
-        if (!active) return;
+        if (!current) return;
         if (result.ok) {
           setLogs(result.value);
           setLogsError(null);
@@ -550,16 +550,16 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
           setLogsError(result.error);
         }
       } catch (error) {
-        if (active) setLogsError(failureMessage(error, t(logCopy.loadFailed)));
+        if (current) setLogsError(failureMessage(error, t(logCopy.loadFailed)));
       } finally {
         pending = false;
-        if (active) setLogsLoading(false);
+        if (current) setLogsLoading(false);
       }
     };
     void load();
     const timer = setInterval(() => void load(), 2_000);
-    return () => { active = false; clearInterval(timer); };
-  }, [api, logCopy.loadFailed, selectedRecordId, t, terminalView]);
+    return () => { current = false; clearInterval(timer); };
+  }, [active, api, logCopy.loadFailed, selectedRecordId, t, terminalView]);
 
   useEffect(() => {
     const output = outputRef.current;

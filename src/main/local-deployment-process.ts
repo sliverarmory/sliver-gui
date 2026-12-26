@@ -266,15 +266,19 @@ export class LocalDeploymentProcessManager {
 
   private async systemdStatus(unit: string): Promise<{ active: boolean; pid: number; fragmentPath: string | undefined }> {
     try {
-      const result = await this.runCommand("systemctl", ["--user", "show", unit, "--property=ActiveState,MainPID,FragmentPath", "--no-pager"]);
+      const result = await this.runCommand("systemctl", ["--user", "show", unit, "--property=LoadState,ActiveState,MainPID,FragmentPath", "--no-pager"]);
       const pid = Number(/^MainPID=(\d+)$/mu.exec(result.stdout)?.[1] ?? "0");
       return {
         active: /^ActiveState=active$/mu.test(result.stdout),
         pid: Number.isSafeInteger(pid) ? pid : 0,
         fragmentPath: /^FragmentPath=(.*)$/mu.exec(result.stdout)?.[1],
       };
-    } catch {
-      return { active: false, pid: 0, fragmentPath: undefined };
+    } catch (error) {
+      const stdout = (error as { stdout?: unknown } | null)?.stdout;
+      if (typeof stdout === "string" && /^LoadState=not-found$/mu.test(stdout)) {
+        return { active: false, pid: 0, fragmentPath: undefined };
+      }
+      throw error;
     }
   }
 

@@ -70,6 +70,35 @@ function Harness({ expectedTarget = targetRef, onQueuedTask = () => undefined, s
     <BeaconExecutionCommand expectedTarget={expectedTarget} targetIdentity={`backend:${expectedTarget.id}`} formId="beacon-execution-test" selection={selection} onQueuedTask={onQueuedTask} onStateChange={setState} /></>;
 }
 describe("beacon execution command", () => {
+  it("releases a superseded read without letting its late reply unlock a newer request", async () => {
+    const caps = [capability("execution.children", { risk: "read-only", confirmationRequired: false })];
+    const api = installApi(catalog(caps));
+    const first = deferred<Awaited<ReturnType<SliverDesktopAPI["runExecutionRead"]>>>();
+    const second = deferred<Awaited<ReturnType<SliverDesktopAPI["runExecutionRead"]>>>();
+    api.runExecutionRead.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const queued = vi.fn();
+    const user = userEvent.setup();
+    const view = render(<Harness selection="execution.children" onQueuedTask={queued} />);
+    const button = screen.getByRole("button", { name: "Queue task" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    expect(button).toBeDisabled();
+    const nextRef = { ...targetRef, domainRevision: targetRef.domainRevision + 1 };
+    api.listExecutionCatalog.mockResolvedValue({ ok: true, value: catalog(caps, target, nextRef) });
+    view.rerender(<Harness expectedTarget={nextRef} selection="execution.children" onQueuedTask={queued} />);
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await act(async () => first.resolve({ ok: true, value: { operationId: "execution.children", state: "submitted", taskId: "old-task", total: 0, truncated: false, items: [] } }));
+    expect(queued).not.toHaveBeenCalled();
+    expect(button).toBeDisabled();
+    const form = document.getElementById("beacon-execution-test") as HTMLFormElement;
+    act(() => form.requestSubmit());
+    expect(api.runExecutionRead).toHaveBeenCalledTimes(2);
+    await act(async () => second.resolve({ ok: true, value: { operationId: "execution.children", state: "submitted", taskId: "new-task", total: 0, truncated: false, items: [] } }));
+    expect(queued).toHaveBeenCalledExactlyOnceWith("new-task");
+    expect(button).toBeEnabled();
+  });
+
   it.each([
     ["execution.children", target],
     ["privilege.get", { ...target, os: "windows" }],

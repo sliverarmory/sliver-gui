@@ -268,6 +268,35 @@ describe("RdpStore credentials", () => {
 });
 
 describe("RdpStore persistence and trust", () => {
+  it("rejects credentials that would exceed the reload byte limit without changing saved state", async () => {
+    const instance = store(), password = "界".repeat(4096);
+    for (let index = 0; index < 62; index += 1) {
+      const profile = await instance.saveProfile({ ...options, label: `Desktop ${index}` });
+      await instance.saveCredential(profile.id, options, password, "secure");
+    }
+    const profile = await instance.saveProfile(options);
+    await instance.saveCredential(profile.id, options, PASSWORD, "session");
+    const persisted = await readFile(path);
+    await expect(instance.saveCredential(profile.id, options, password, "secure")).rejects.toThrow("RDP settings size limit reached");
+    expect(await readFile(path)).toEqual(persisted);
+    expect(instance.credential(profile.id, options)).toBe(PASSWORD);
+    const reopened = store(); await reopened.load();
+    expect(reopened.profiles()).toHaveLength(63);
+    expect(reopened.credential(reopened.profiles()[0]!.id, options)).toBe(password);
+  });
+
+  it("rejects an encrypted envelope larger than the reload limit and wipes its buffer", async () => {
+    const adapter = storage(), instance = store(adapter), profile = await instance.saveProfile(options);
+    const encrypted = Buffer.alloc(24_577, 1);
+    vi.mocked(adapter.encryptString).mockReturnValueOnce(encrypted);
+    const persisted = await readFile(path);
+    await expect(instance.saveCredential(profile.id, options, PASSWORD, "secure")).rejects.toThrow("Saved RDP credential size limit reached");
+    expect(encrypted.every((byte) => byte === 0)).toBe(true);
+    expect(await readFile(path)).toEqual(persisted);
+    expect(instance.profile(profile.id)?.hasCredential).toBe(false);
+    await expect(store().load()).resolves.toBeUndefined();
+  });
+
   it("does not publish profile creation before its durable write succeeds", async () => {
     const instance = store();
     vi.spyOn(secureFile, "writePrivateFileAtomic").mockRejectedValueOnce(new Error("disk failure"));

@@ -1145,6 +1145,33 @@ describe("StreamManager protocol and data lifetime", () => {
 });
 
 describe("StreamManager scheduler, timeouts, and teardown", () => {
+  it("rejects a shell kill that misses its deadline even when the endpoint ignores cancellation", async () => {
+    vi.useFakeTimers();
+    const scheduler = new ManualScheduler();
+    const manager = createManager(scheduler, { writeTimeoutMilliseconds: 10 });
+    const endpoint = endpointHarness(), pending = deferred<void>();
+    const kill = vi.fn((_signal: AbortSignal) => pending.promise);
+    const shell = await openShell(manager, scheduler, { endpoint: { ...endpoint.endpoint, kill } });
+    const killing = manager.actOnSessionShell(shell.binding, { resourceId: shell.resourceId, action: "kill" });
+    const outcome = killing.then((value) => value, (error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await outcome).toMatchObject({ name: "StreamStateError", message: "The shell kill request did not complete" });
+    expect(kill.mock.calls[0]?.[0].aborted).toBe(true);
+    expect(endpoint.close).toHaveBeenCalledOnce();
+    expect(manager.metricsForProcess()).toMatchObject({ activeStreams: 0, closesByReason: { "transport-error": "1" } });
+    pending.reject(new Error("late endpoint failure"));
+    await scheduler.flush();
+    const successfulKill = vi.fn(async (_signal: AbortSignal) => undefined);
+    const replacement = await openShell(manager, scheduler, { endpoint: { ...endpointHarness().endpoint, kill: successfulKill } });
+    await expect(manager.actOnSessionShell(replacement.binding, {
+      resourceId: replacement.resourceId, action: "kill",
+    })).resolves.toMatchObject({ action: "kill", resourceId: replacement.resourceId });
+    expect(successfulKill.mock.calls[0]?.[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(successfulKill.mock.calls[0]?.[0].aborted).toBe(false);
+    await manager.close();
+  });
+
   it("serializes writes per stream and respects backend and process in-flight caps without starvation", async () => {
     const scheduler = new ManualScheduler();
     const manager = createManager(scheduler, {

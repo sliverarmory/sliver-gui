@@ -10554,6 +10554,43 @@ describe("M3 session shell registry boundary", () => {
     expect(client.fetchBeaconTask).not.toHaveBeenCalled();
   });
 
+  it("reserves retained execution review capacity across concurrent identity checks and releases failed reservations", async () => {
+    const client = new FakeSliverClient(), windowsSession = session("session_review_limit", "review-limit");
+    windowsSession.OS = "windows";
+    windowsSession.Arch = "amd64";
+    client.sessionState.Sessions = [windowsSession];
+    const registry = createRegistry(() => client.adapter);
+    registry.registerWindow(1);
+    await connectSaved(registry, 1);
+    const target = registry.snapshot(1).targetContext.selectableTargets.find(({ mode }) => mode === "session");
+    if (!target) throw new Error("Expected a Windows session");
+    await registry.selectTarget(1, target);
+    const prepare = () => registry.prepareExecutionAction(sender(1), { draft: {
+      operationId: "privilege.make-token", username: "operator", domain: "LAB",
+      password: Uint8Array.from([1, 2, 3]), logonType: "interactive", timeoutSeconds: 60,
+    } });
+    const retained = await Promise.all([prepare(), prepare(), prepare()]);
+    expect(retained.every((result) => result.ok)).toBe(true);
+    client.currentTokenOwnerSession.mockClear();
+    const gate = deferred<sliverpb.CurrentTokenOwner>();
+    client.currentTokenOwnerSession.mockImplementation(() => gate.promise);
+    const pending = [prepare(), prepare(), prepare(), prepare()];
+    await vi.waitFor(() => expect(client.currentTokenOwnerSession).toHaveBeenCalled());
+    gate.resolve(sliverpb.CurrentTokenOwner.create({ Output: "LAB\\operator" }));
+    const results = await Promise.all(pending);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok)).toEqual(Array.from({ length: 3 }, () => ({
+      ok: false, error: "Too many execution reviews are already awaiting confirmation",
+    })));
+    expect(client.currentTokenOwnerSession).toHaveBeenCalledOnce();
+    const first = retained[0]!;
+    if (!first.ok) throw new Error(first.error);
+    await registry.discardExecutionPlan(1, { token: first.value.token });
+    client.currentTokenOwnerSession.mockRejectedValueOnce(new Error("identity unavailable"));
+    expect(await prepare()).toMatchObject({ ok: false, error: expect.stringContaining("could not be verified") });
+    expect(await prepare()).toMatchObject({ ok: true });
+  });
+
   it("rejects an identity review when the exact selected session changes during token-owner verification", async () => {
     const client = new FakeSliverClient();
     const first = session("session_identity_a", "identity-a");

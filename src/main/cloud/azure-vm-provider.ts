@@ -1237,7 +1237,7 @@ export class AzureVmProvider {
       ),
     );
     if (existing) throw new AzureVmProviderError("An Azure firewall rule with that name already exists.");
-    await this.assertUniqueFirewallPriority(resource, validated.priority);
+    await this.assertUniqueFirewallPriority(resource, validated.priority, validated.direction);
     const created = await this.call(
       "create the Azure firewall rule",
       () => this.clients.securityRules.createOrUpdate(
@@ -1268,7 +1268,7 @@ export class AzureVmProvider {
     if (current.editUnsupportedReason) {
       throw new AzureVmProviderError(current.editUnsupportedReason);
     }
-    await this.assertUniqueFirewallPriority(resource, validated.priority, name);
+    await this.assertUniqueFirewallPriority(resource, validated.priority, validated.direction, name);
     const updated = await this.call(
       "update the Azure firewall rule",
       () => this.clients.securityRules.createOrUpdate(
@@ -1421,10 +1421,11 @@ export class AzureVmProvider {
   private async assertUniqueFirewallPriority(
     resource: AzureVmDeploymentResource,
     priority: number,
+    direction: AzureFirewallRuleSpec["direction"],
     exceptName?: string,
   ): Promise<void> {
     const snapshot = await this.listFirewallRules(resource);
-    if (snapshot.rules.some((rule) => rule.priority === priority && rule.name !== exceptName)) {
+    if (snapshot.rules.some((rule) => rule.priority === priority && rule.direction === direction && rule.name !== exceptName)) {
       throw new AzureVmProviderError("An Azure firewall rule already uses that priority.");
     }
   }
@@ -2975,7 +2976,7 @@ function parseIpv4Cidr(value: string, label: string): { readonly address: number
   const prefix = Number(prefixValue);
   const address = ipv4Number(addressValue!);
   const mask = prefix === 0 ? 0 : (0xffff_ffff << (32 - prefix)) >>> 0;
-  if ((address & mask) !== address) {
+  if (((address & mask) >>> 0) !== address) {
     throw new AzureVmProviderError(`The Azure ${label} must use a canonical network address.`);
   }
   return { address, prefix };
