@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
 
 import type { SessionPanelWindowKind, SliverDesktopAPI } from "../shared/contracts.js";
+import { openSession } from "./workspace-controls.js";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
 
@@ -331,20 +332,6 @@ async function launchFixture(flags: readonly string[]): Promise<{
     await rm(temporaryRoot, { recursive: true, force: true });
     throw error;
   }
-}
-
-async function openSession(application: ElectronApplication): Promise<Page> {
-  const page = await application.firstWindow();
-  page.setDefaultTimeout(20_000);
-  const savedConfigurations = page.getByRole("dialog", { name: "Saved configurations" });
-  await savedConfigurations.waitFor();
-  await savedConfigurations.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
-  await page.locator('[aria-label="Sessions"]:visible').click();
-  await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Interact with m1-session", exact: true }).click();
-  await page.getByRole("heading", { name: "m1-session", exact: true }).waitFor();
-  return page;
 }
 
 async function snapshot(page: Page): Promise<Awaited<ReturnType<SliverDesktopAPI["getSnapshot"]>>> {

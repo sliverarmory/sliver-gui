@@ -379,31 +379,15 @@ describe("session workbench contracts", () => {
     })).toThrow(/Unexpected session input field/u);
   });
 
-  it("binds destructive confirmations to an exact backend and session identity", () => {
-    const plan: SessionDestructiveActionPlan = {
-      token: "plan-token",
-      expiresAt: "2026-08-10T00:00:00.000Z",
-      payloadDigest: "a".repeat(64),
-      action: { actionId: "session.filesystem.rm", path: "/tmp/file", recursive: false, force: false },
-      target: {
-        backend: { id: "backend-id", displayName: "Production" },
-        sessionId: "session-id",
-        fingerprint: "b".repeat(64),
-        name: "implant",
-        hostname: "host",
-        os: "linux",
-      },
-      warning: "Review this action",
-    };
-
-    expect(plan.target).toEqual({
-      backend: { id: "backend-id", displayName: "Production" },
-      sessionId: "session-id",
-      fingerprint: "b".repeat(64),
-      name: "implant",
-      hostname: "host",
-      os: "linux",
-    });
+  it("requires backend and session identity in destructive confirmation targets", () => {
+    expectTypeOf<SessionDestructiveActionPlan["target"]>().toEqualTypeOf<{
+      backend: { id: string; displayName: string };
+      sessionId: string;
+      fingerprint: string;
+      name: string;
+      hostname: string;
+      os: string;
+    }>();
   });
 
   it("binds each artifact operation to a closed result shape", () => {

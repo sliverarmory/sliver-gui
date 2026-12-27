@@ -994,7 +994,6 @@ function environmentEntries(value: unknown): ExecutionEnvironmentEntry[] {
     if (seen.has(name)) throw new TypeError(`duplicate environment name: ${name}`);
     seen.add(name);
     const environmentValue = stringValue(record["value"], `environment[${index}].value`, EXECUTION_LIMITS.string, true);
-    if (environmentValue.includes("\0")) throw new TypeError("environment values must not contain NUL");
     return { name, value: environmentValue };
   });
 }

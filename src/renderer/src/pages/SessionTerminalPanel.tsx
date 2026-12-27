@@ -683,7 +683,7 @@ export function SessionTerminalPanel({
 
   const runResourceAction = useCallback(async (
     resourceId: string,
-    action: SessionShellResourceAction,
+    action: Exclude<SessionShellResourceAction, "attach">,
   ) => {
     const generation = lifecycleGenerationRef.current;
     const expectedIdentity = routeIdentity;
@@ -695,10 +695,8 @@ export function SessionTerminalPanel({
         generation !== lifecycleGenerationRef.current ||
         !isCurrent(expectedIdentity)
       ) return;
-      if (!result.ok || !result.value) throw new Error(result.error ?? text("actionFailed", { action: text(action === "close" ? "close" : action === "kill" ? "kill" : action === "detach" ? "detach" : "attach") }));
-      if (action !== "attach") {
-        releaseTransport(resourceId, action === "detach" ? "detach" : "close");
-      }
+      if (!result.ok || !result.value) throw new Error(result.error ?? text("actionFailed", { action: text(action) }));
+      releaseTransport(resourceId, action === "detach" ? "detach" : "close");
       setPendingResourceAction(undefined);
       await loadInventory(expectedIdentity, generation);
     } catch (caught) {

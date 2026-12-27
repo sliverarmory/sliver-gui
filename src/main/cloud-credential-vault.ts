@@ -192,28 +192,8 @@ export class CloudCredentialVault {
         sshUsername: current.summary.sshUsername, secret,
       });
       if (envelope.summary.provider !== "aws") throw new Error("Cloud credential provider mismatch");
-      const serialized = Buffer.from(JSON.stringify(envelope), "utf8");
-      let ciphertext: Buffer | undefined;
-      try {
-        if (serialized.length > CLOUD_CREDENTIAL_CIPHERTEXT_MAX_BYTES) throw new Error("Cloud credential is too large");
-        this.#assertActive();
-        signal?.throwIfAborted();
-        if (session) {
-          session.plaintext.fill(0);
-          this.#sessionCredentials.set(id, { summary: envelope.summary, plaintext: Buffer.from(serialized) });
-        } else {
-          ciphertext = this.#safeStorage.encryptString(serialized.toString("utf8"));
-          if (ciphertext.length < 1 || ciphertext.length > CLOUD_CREDENTIAL_CIPHERTEXT_MAX_BYTES) throw new Error("Encrypted cloud credential is invalid");
-          await writePrivateFileAtomic(join(this.credentialDirectory, id), ciphertext, () => {
-            this.#assertActive();
-            signal?.throwIfAborted();
-          });
-        }
-        return envelope.summary;
-      } finally {
-        serialized.fill(0);
-        ciphertext?.fill(0);
-      }
+      await this.#persistLoginEnvelope(id, envelope, session, signal);
+      return envelope.summary;
     });
   }
 
@@ -241,28 +221,8 @@ export class CloudCredentialVault {
         sshUsername: current.summary.sshUsername, secret,
       });
       if (envelope.summary.provider !== "azure") throw new Error("Cloud credential provider mismatch");
-      const serialized = Buffer.from(JSON.stringify(envelope), "utf8");
-      let ciphertext: Buffer | undefined;
-      try {
-        if (serialized.length > CLOUD_CREDENTIAL_CIPHERTEXT_MAX_BYTES) throw new Error("Cloud credential is too large");
-        this.#assertActive();
-        signal?.throwIfAborted();
-        if (session) {
-          session.plaintext.fill(0);
-          this.#sessionCredentials.set(id, { summary: envelope.summary, plaintext: Buffer.from(serialized) });
-        } else {
-          ciphertext = this.#safeStorage.encryptString(serialized.toString("utf8"));
-          if (ciphertext.length < 1 || ciphertext.length > CLOUD_CREDENTIAL_CIPHERTEXT_MAX_BYTES) throw new Error("Encrypted cloud credential is invalid");
-          await writePrivateFileAtomic(join(this.credentialDirectory, id), ciphertext, () => {
-            this.#assertActive();
-            signal?.throwIfAborted();
-          });
-        }
-        return envelope.summary;
-      } finally {
-        serialized.fill(0);
-        ciphertext?.fill(0);
-      }
+      await this.#persistLoginEnvelope(id, envelope, session, signal);
+      return envelope.summary;
     });
   }
 
@@ -377,6 +337,35 @@ export class CloudCredentialVault {
     } finally {
       plaintext = undefined;
       loaded.data.fill(0);
+    }
+  }
+
+  async #persistLoginEnvelope(
+    id: string,
+    envelope: CloudCredentialEnvelope,
+    session: SessionCredential | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    const serialized = Buffer.from(JSON.stringify(envelope), "utf8");
+    let ciphertext: Buffer | undefined;
+    try {
+      if (serialized.length > CLOUD_CREDENTIAL_CIPHERTEXT_MAX_BYTES) throw new Error("Cloud credential is too large");
+      this.#assertActive();
+      signal?.throwIfAborted();
+      if (session) {
+        session.plaintext.fill(0);
+        this.#sessionCredentials.set(id, { summary: envelope.summary, plaintext: Buffer.from(serialized) });
+      } else {
+        ciphertext = this.#safeStorage.encryptString(serialized.toString("utf8"));
+        if (ciphertext.length < 1 || ciphertext.length > CLOUD_CREDENTIAL_CIPHERTEXT_MAX_BYTES) throw new Error("Encrypted cloud credential is invalid");
+        await writePrivateFileAtomic(join(this.credentialDirectory, id), ciphertext, () => {
+          this.#assertActive();
+          signal?.throwIfAborted();
+        });
+      }
+    } finally {
+      serialized.fill(0);
+      ciphertext?.fill(0);
     }
   }
 

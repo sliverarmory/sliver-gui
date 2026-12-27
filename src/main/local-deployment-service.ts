@@ -1063,7 +1063,7 @@ async function removeOwnedFile(path: string, expectedDigest: string | null, labe
     }
     await unlink(path);
   } catch (error) {
-    if (!isMissing(error)) throw error;
+    if (!isNotFound(error)) throw error;
   }
 }
 
@@ -1079,7 +1079,7 @@ async function removeUnverifiedProfile(path: string): Promise<void> {
     }
     await unlink(path);
   } catch (error) {
-    if (!isMissing(error)) throw error;
+    if (!isNotFound(error)) throw error;
   }
 }
 
@@ -1090,8 +1090,4 @@ function digest(data: Buffer): string {
 function displayError(error: unknown, fallback: string): string {
   const message = error instanceof Error ? error.message : fallback;
   return message.length > 500 ? `${message.slice(0, 497)}...` : message;
-}
-
-function isMissing(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }

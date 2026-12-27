@@ -225,8 +225,6 @@ export function WebsitesPage({ snapshot }: WebsitesPageProps): React.JSX.Element
     const expectedContext = context;
     const request = ++previewSequence.current;
     setPreviewTarget(item);
-    setPreview(undefined);
-    setPreviewError(undefined);
     setLoadingPreview(true);
     try {
       const result = await window.sliver.getWebsiteContent({ name, path: item.path });

@@ -65,6 +65,7 @@ import {
   ConnectionRegistry,
   negotiateServerVersion,
   summarizeEvent,
+  type ConnectionRegistryOptions,
   type SliverClientAdapter,
 } from "./connection-registry.js";
 import { BeaconTaskStore } from "./beacon-task-store.js";
@@ -463,11 +464,7 @@ describe("BOF execution records", () => {
         Response: { Err: "", Async: false, BeaconID: "", TaskID: "" },
       });
     });
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory, managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root, clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const target = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_bof_local");
@@ -542,11 +539,7 @@ describe("BOF execution records", () => {
         Response: { Err: "", Async: false, BeaconID: "", TaskID: "" },
       });
     });
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory, managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root, clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const target = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_bof_local_file");
@@ -583,11 +576,7 @@ describe("BOF execution records", () => {
       ...session("session_bof_local_invalid", "local"), OS: "windows", Arch: "amd64", Capabilities: "1",
     })];
     client.adapter.callBofSession = vi.fn(async () => sliverpb.CallExtension.create({ Response: { Err: "" } }));
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory, managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root, clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const target = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_bof_local_invalid");
@@ -624,11 +613,7 @@ describe("BOF execution records", () => {
       clientpb.Session.create({ ...session("session_bof_picker_a", "picker-a"), OS: "windows", Arch: "amd64", Capabilities: "1" }),
       clientpb.Session.create({ ...session("session_bof_picker_b", "picker-b"), OS: "windows", Arch: "amd64", Capabilities: "1" }),
     ];
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory, managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root, clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const first = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_bof_picker_a");
@@ -673,14 +658,7 @@ describe("BOF execution records", () => {
     client.sessionState.Sessions = [clientpb.Session.create({
       ...session("session_bof_file", "file"), OS: "windows", Arch: "amd64", Capabilities: "1",
     })];
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory,
-      managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root,
-      clientFactory: () => client.adapter,
-      now: () => Date.now(),
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root, now: () => Date.now() });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const targetRef = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_bof_file");
@@ -727,13 +705,7 @@ describe("BOF execution records", () => {
       ],
       Response: { Err: "private target error", Async: false, BeaconID: "", TaskID: "" },
     }));
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory,
-      managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root,
-      clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const targetRef = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_bof_partial");
@@ -776,13 +748,7 @@ describe("BOF execution records", () => {
       isDestroyed: () => false,
       send: id === 1 ? mainEvents : popoutEvents,
     }));
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory,
-      managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root,
-      clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const shared = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_bof_shared");
@@ -856,13 +822,7 @@ describe("BOF execution records", () => {
     })];
     let complete: ((response: sliverpb.CallExtension) => void) | undefined;
     client.adapter.callBofSession = vi.fn(() => new Promise<sliverpb.CallExtension>((resolve) => { complete = resolve; }));
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory,
-      managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root,
-      clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const target = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_bof_clear");
@@ -895,11 +855,7 @@ describe("BOF execution records", () => {
     client.adapter.callBofBeacon = vi.fn(async () => sliverpb.CallExtension.create({
       Response: { Async: true, BeaconID: "beacon_bof_output", TaskID: "bof-output-task" },
     }));
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory, managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root, clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     await selectOnlyBeacon(registry, 1);
@@ -948,9 +904,7 @@ describe("BOF execution records", () => {
     const beaconId = "beacon_ambiguous_fact";
     client.beaconState.Beacons = [clientpb.Beacon.create({ ...beacon(beaconId, "ambiguous"), OS: "windows", Arch: "amd64", Capabilities: "1" })];
     client.adapter.callBofBeacon = vi.fn(async () => sliverpb.CallExtension.create({ Response: { Async: true, BeaconID: beaconId, TaskID: "duplicate-task" } }));
-    const registry = new ConnectionRegistry({ savedConfigDirectory: externalDirectory, managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root, clientFactory: () => client.adapter });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     await selectOnlyBeacon(registry, 1);
@@ -1002,11 +956,7 @@ describe("BOF execution records", () => {
     client.adapter.callLegacyBofBeacon = vi.fn(async () => sliverpb.CallExtension.create({
       Response: { Async: true, BeaconID: "beacon_bof_reflektor", TaskID: "legacy-bof-task", Err: "" },
     }));
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory, managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root, clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     await selectOnlyBeacon(registry, 1);
@@ -1061,13 +1011,7 @@ describe("BOF execution records", () => {
         Response: { Async: true, BeaconID: "beacon_bof_loader", TaskID: `bof-task-${++invocation}`, Err: "" },
       });
     });
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory,
-      managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root,
-      clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const targetRef = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "beacon_bof_loader");
@@ -1123,13 +1067,7 @@ describe(".NET assembly execution sources", () => {
         ? [clientpb.Session.create({ ...session("session_dotnet_other", "dotnet-other"), OS: "windows", Arch: "amd64" })]
         : []),
     ];
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory,
-      managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root,
-      clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const target = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "session_dotnet");
@@ -1257,13 +1195,7 @@ describe(".NET assembly execution sources", () => {
     client.beaconState.Beacons = [clientpb.Beacon.create({
       ...beacon("beacon_dotnet", "dotnet"), OS: "windows", Arch: "amd64",
     })];
-    const registry = new ConnectionRegistry({
-      savedConfigDirectory: externalDirectory,
-      managedConfigDirectory: managedDirectory,
-      clientRootDirectory: root,
-      clientFactory: () => client.adapter,
-    });
-    registries.push(registry);
+    const registry = createRegistry(() => client.adapter, { clientRootDirectory: root });
     registry.registerWindow(1);
     await connectSaved(registry, 1);
     const target = registry.snapshot(1).targetContext.selectableTargets.find(({ id }) => id === "beacon_dotnet");
@@ -11403,11 +11335,15 @@ function terminalRuntimeAsset(): TerminalRuntimeAsset {
   };
 }
 
-function createRegistry(factory: () => SliverClientAdapter): ConnectionRegistry {
+function createRegistry(
+  factory: () => SliverClientAdapter,
+  options: Pick<ConnectionRegistryOptions, "clientRootDirectory" | "now"> = {},
+): ConnectionRegistry {
   const registry = new ConnectionRegistry({
     savedConfigDirectory: externalDirectory,
     managedConfigDirectory: managedDirectory,
     clientFactory: factory,
+    ...options,
   });
   registries.push(registry);
   return registry;

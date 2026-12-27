@@ -330,12 +330,7 @@ function sameSettings(left: ApplicationSettingsValues, right: ApplicationSetting
     left.reportScreenshotDirectory === right.reportScreenshotDirectory &&
     left.commandPaletteShortcut === right.commandPaletteShortcut &&
     keyboardShortcutsEqual(left.keyboardShortcuts, right.keyboardShortcuts) &&
-    left.terminal.fontId === right.terminal.fontId &&
-    left.terminal.fontSize === right.terminal.fontSize &&
-    left.terminal.cursorStyle === right.terminal.cursorStyle &&
-    left.terminal.cursorBlink === right.terminal.cursorBlink &&
-    left.terminal.smoothScrolling === right.terminal.smoothScrolling &&
-    left.terminal.transparentWindows === right.terminal.transparentWindows &&
+    sameTerminalSettings(left.terminal, right.terminal) &&
     left.rdp.clipboard === right.rdp.clipboard &&
     left.rdp.transparentClipboard === right.rdp.transparentClipboard &&
     sameOverviewSettings(left.overview, right.overview);

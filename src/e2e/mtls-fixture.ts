@@ -28,7 +28,6 @@ interface FixtureCallContext {
 
 export interface MtlsFixtureState {
   calls: string[];
-  authenticatedCalls: number;
   eventStreams: number;
   listenerRequests: Array<{ host: string; port: number }>;
   killedJobs: number[];
@@ -57,7 +56,6 @@ export async function startMtlsFixture(repositoryRoot: string): Promise<MtlsFixt
 
   const state: MtlsFixtureState = {
     calls: [],
-    authenticatedCalls: 0,
     eventStreams: 0,
     listenerRequests: [],
     killedJobs: [],
@@ -87,7 +85,6 @@ export async function startMtlsFixture(repositoryRoot: string): Promise<MtlsFixt
       throw new ServerError(Status.PERMISSION_DENIED, "The M0 fixture accepts loopback clients only");
     }
     state.calls.push(method);
-    state.authenticatedCalls += 1;
   };
 
   const emit = (event: clientpb.Event): void => {

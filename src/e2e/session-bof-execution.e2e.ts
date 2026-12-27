@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
+import { _electron as electron, type ElectronApplication, type Locator } from "playwright-core";
 
 import { assertExecutionComposerScrollLayout, assertExecutionOutputLayout } from "./execution-layout-assertions.js";
 import { withIsolatedClipboard } from "./isolated-clipboard.js";
-import { selectInstalledBof } from "./workspace-controls.js";
+import { openSession, selectInstalledBof } from "./workspace-controls.js";
+import { sendNativeContextMenu } from "./native-window-controls.js";
 
 test("session and beacon BOFs render Armory arguments, dispatch packed invocations, and capture output", { timeout: 120_000 }, async () => {
   const repositoryRoot = resolve(import.meta.dirname, "../../..");
@@ -474,20 +475,6 @@ async function launchBofPopoutFixture(): Promise<{ application: ElectronApplicat
   }
 }
 
-async function openSession(application: ElectronApplication): Promise<Page> {
-  const page = await application.firstWindow();
-  page.setDefaultTimeout(20_000);
-  const savedConfigurations = page.getByRole("dialog", { name: "Saved configurations" });
-  await savedConfigurations.waitFor();
-  await savedConfigurations.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
-  await page.locator('[aria-label="Sessions"]:visible').click();
-  await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Interact with m1-session", exact: true }).click();
-  await page.getByRole("heading", { name: "m1-session", exact: true }).waitFor();
-  return page;
-}
-
 async function assertOutput(workspace: Locator, text: string): Promise<void> {
   const transcript = workspace.getByLabel("Execution output transcript");
   try {
@@ -497,31 +484,6 @@ async function assertOutput(workspace: Locator, text: string): Promise<void> {
   }
   assert.match(await transcript.textContent() ?? "", new RegExp(text, "u"));
   await workspace.locator('[aria-label="Execution output terminal"] canvas').waitFor();
-}
-
-async function sendNativeContextMenu(
-  application: ElectronApplication,
-  page: Page,
-  point: { readonly x: number; readonly y: number },
-): Promise<void> {
-  const sent = await application.evaluate(({ app, BrowserWindow }, input) => {
-    const window = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL() === input.url);
-    if (!window) return false;
-    app.focus({ steal: true });
-    window.show();
-    window.focus();
-    window.webContents.focus();
-    const event = {
-      x: Math.max(0, Math.round(input.x)),
-      y: Math.max(0, Math.round(input.y)),
-      button: "right" as const,
-      clickCount: 1,
-    };
-    window.webContents.sendInputEvent({ type: "mouseDown", ...event });
-    window.webContents.sendInputEvent({ type: "mouseUp", ...event });
-    return true;
-  }, { ...point, url: page.url() });
-  assert.equal(sent, true, `expected a native Electron window for ${page.url()}`);
 }
 
 async function assertClipboard(readText: () => Promise<string>, expected: string): Promise<void> {

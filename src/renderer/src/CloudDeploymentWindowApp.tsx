@@ -4288,32 +4288,21 @@ function AwsInstanceDetails({
                           </Tabs.Tab>
                         </Tabs.List>
                       </Tabs.ListContainer>
-                      <Tabs.Panel className="pt-4" id="ingress">
-                        <AwsFirewallRulesContent
-                          columns={columns}
-                          direction="ingress"
-                          firewall={firewall}
-                          isLoading={isLoadingRules}
-                          isPending={pendingMutation !== null}
-                          rules={visibleRules}
-                          rulesError={rulesError}
-                          onEdit={openEditRule}
-                          onRetry={() => void loadRules()}
-                        />
-                      </Tabs.Panel>
-                      <Tabs.Panel className="pt-4" id="egress">
-                        <AwsFirewallRulesContent
-                          columns={columns}
-                          direction="egress"
-                          firewall={firewall}
-                          isLoading={isLoadingRules}
-                          isPending={pendingMutation !== null}
-                          rules={visibleRules}
-                          rulesError={rulesError}
-                          onEdit={openEditRule}
-                          onRetry={() => void loadRules()}
-                        />
-                      </Tabs.Panel>
+                      {(["ingress", "egress"] as const).map((direction) => (
+                        <Tabs.Panel className="pt-4" id={direction} key={direction}>
+                          <AwsFirewallRulesContent
+                            columns={columns}
+                            direction={direction}
+                            firewall={firewall}
+                            isLoading={isLoadingRules}
+                            isPending={pendingMutation !== null}
+                            rules={visibleRules}
+                            rulesError={rulesError}
+                            onEdit={openEditRule}
+                            onRetry={() => void loadRules()}
+                          />
+                        </Tabs.Panel>
+                      ))}
                     </Tabs>
                   </Card.Content>
                 </Card>
@@ -4930,9 +4919,7 @@ function AzureFirewallRuleSheet({
   );
   const updateDraft = (nextDraft: AzureFirewallRuleDraft): void => {
     if (!editor) return;
-    onChange(editor.mode === "edit"
-      ? { mode: "edit", ruleId: editor.ruleId, draft: nextDraft }
-      : { mode: "create", draft: nextDraft });
+    onChange({ ...editor, draft: nextDraft });
   };
 
   return (
@@ -5508,9 +5495,7 @@ function AwsFirewallRuleSheet({
 
   const updateDraft = (nextDraft: AwsFirewallRuleDraft): void => {
     if (!editor) return;
-    onChange(editor.mode === "edit"
-      ? { mode: "edit", ruleId: editor.ruleId, draft: nextDraft }
-      : { mode: "create", draft: nextDraft });
+    onChange({ ...editor, draft: nextDraft });
   };
 
   return (
@@ -6687,11 +6672,6 @@ function CredentialForm({
 
 function localizedCredentialReason(reason: string, t: ReturnType<typeof useCloudCredentialText>): string {
   if (isCloudCredentialPhrase(reason)) return t(reason);
-  const loginAction = /^(AWS Login|Azure Login) could not be (completed|cancelled)\.$/u.exec(reason);
-  if (loginAction) {
-    const phrase = `${loginAction[1]} could not be ${loginAction[2]}.`;
-    if (isCloudCredentialPhrase(phrase)) return t(phrase);
-  }
   return reason;
 }
 

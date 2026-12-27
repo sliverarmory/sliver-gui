@@ -194,8 +194,7 @@ function requireMessage(value: unknown): string {
     typeof value !== "string" ||
     value.length < 1 ||
     value.length > APPLICATION_UPDATE_MESSAGE_MAX_LENGTH ||
-    FORBIDDEN_MESSAGE_PATTERN.test(value) ||
-    value.includes("://")
+    FORBIDDEN_MESSAGE_PATTERN.test(value)
   ) {
     throw new TypeError("Invalid application update state");
   }

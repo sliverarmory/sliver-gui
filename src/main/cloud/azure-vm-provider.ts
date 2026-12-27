@@ -2163,9 +2163,6 @@ function validateFirewallInput(input: AzureVmFirewallInput): AzureVmFirewallInpu
   const operatorPort = validateInteger(input.operatorPort, "Azure operator port", 1, 65_535);
   const sshSourceCidrs = validatePrefixList(input.sshSourceCidrs, "SSH source CIDRs");
   const operatorSourceCidrs = validatePrefixList(input.operatorSourceCidrs, "operator source CIDRs");
-  if (sshSourceCidrs.length + operatorSourceCidrs.length > BASELINE_PRIORITY_END - BASELINE_PRIORITY_START + 1) {
-    throw new AzureVmProviderError("Too many Azure baseline firewall rules were requested.");
-  }
   return { sshPort, sshSourceCidrs, operatorPort, operatorSourceCidrs };
 }
 

@@ -177,7 +177,6 @@ interface FakeMainState {
     zeroizedCopies: number;
     remoteServiceStarts: number;
     remoteServiceRemovals: number;
-    retainedSensitiveInputs: number;
   };
   console: {
     spawns: Array<{
@@ -279,7 +278,6 @@ const state: FakeMainState = {
     zeroizedCopies: 0,
     remoteServiceStarts: 0,
     remoteServiceRemovals: 0,
-    retainedSensitiveInputs: 0,
   },
   console: {
     spawns: [],

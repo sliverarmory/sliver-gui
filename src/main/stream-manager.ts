@@ -853,10 +853,9 @@ export class StreamManager {
       emitOutputWithBackpressure: (data: Uint8Array) =>
         this.acceptEndpointOutputWithBackpressure(resource.resourceId, data),
       remoteClose: (reason: StreamEndpointCloseReason) => {
-        const closeReason: StreamCloseReason = reason === "transport-error" ? "transport-error" : reason;
         const current = this.resources.get(resource.resourceId);
         if (current) {
-          if (reason === "transport-error") void this.closeResource(current, closeReason);
+          if (reason === "transport-error") void this.closeResource(current, reason);
           else this.beginRemoteClose(current, reason);
         }
       },
@@ -1534,7 +1533,7 @@ export class StreamManager {
       delete resource.commandInFlight;
     }
     this.resources.delete(resource.resourceId);
-    this.releaseAdmission(resource, reason, true);
+    this.releaseAdmissionForBinding(resource.binding, reason, true);
   }
 
   private clearQueuedData(resource: StreamResourceRecord): void {
@@ -1661,10 +1660,6 @@ export class StreamManager {
       usage.reservedBytes += this.limits.reservedBytesPerResource;
       usage.highWaterReservedBytes = Math.max(usage.highWaterReservedBytes, usage.reservedBytes);
     }
-  }
-
-  private releaseAdmission(resource: StreamResourceRecord, reason: StreamCloseReason, recordClose: boolean): void {
-    this.releaseAdmissionForBinding(resource.binding, reason, recordClose);
   }
 
   private releaseAdmissionForBinding(

@@ -35,6 +35,19 @@ const officialServerPath = "/root/sliver-server";
 const installedServer = Buffer.from("officially installed sliver server", "utf8");
 const installedServerSha256 = createHash("sha256").update(installedServer).digest("hex");
 
+function provisionerFor(ssh: FakeSshHost): SliverProvisioner {
+  return new SliverProvisioner({
+    createSshClient: () => ssh.asClient(),
+    createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    wait: async () => undefined,
+    connectTimeoutMs: 100,
+    commandTimeoutMs: 100,
+    cloudInitTimeoutMs: 20_000,
+    installerTimeoutMs: 20_000,
+    transferTimeoutMs: 100,
+  });
+}
+
 describe("SliverProvisioner", () => {
   it("pins SSH, runs the verified official installer, and preserves isolated direct-mTLS provisioning", async () => {
     const ssh = new FakeSshHost();
@@ -192,16 +205,7 @@ describe("SliverProvisioner", () => {
 
   it("skips the cloud-init wait when cloud-init is absent", async () => {
     const ssh = new FakeSshHost({ cloudInitPresent: false });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -213,16 +217,7 @@ describe("SliverProvisioner", () => {
 
   it("creates, activates, and persists enough private managed swap before installing on a low-memory host", async () => {
     const ssh = new FakeSshHost({ physicalMemoryKiB: 1024 * 1024 });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -310,16 +305,7 @@ describe("SliverProvisioner", () => {
       physicalMemoryKiB: 4 * 1024 * 1024,
       availableMemoryKiB: 1024 * 1024,
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -330,16 +316,7 @@ describe("SliverProvisioner", () => {
 
   it("does not create managed swap when physical memory already meets the installer target", async () => {
     const ssh = new FakeSshHost({ physicalMemoryKiB: 4 * 1024 * 1024 });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -357,16 +334,7 @@ describe("SliverProvisioner", () => {
       activeSwapPaths: [managedSwapPath],
       fstabSwapPaths: [managedSwapPath],
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -385,16 +353,7 @@ describe("SliverProvisioner", () => {
       activeSwapKiB: 2 * 1024 * 1024,
       activeSwapPaths: [managedSwapPath],
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -414,16 +373,7 @@ describe("SliverProvisioner", () => {
       activeSwapPaths: [managedSwapPath],
       ...invalidFile,
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const failure = await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -437,16 +387,7 @@ describe("SliverProvisioner", () => {
       physicalMemoryKiB: 1024 * 1024,
       availableDiskBytes: 5 * 1024 * 1024 * 1024,
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const failure = await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -463,16 +404,7 @@ describe("SliverProvisioner", () => {
       activeSwapPaths: [managedSwapPath],
       invalidFstabSwapPaths: [managedSwapPath],
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const failure = await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -486,16 +418,7 @@ describe("SliverProvisioner", () => {
       physicalMemoryKiB: 1024 * 1024,
       failSwapCommand: "dd",
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const failure = await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -511,16 +434,7 @@ describe("SliverProvisioner", () => {
       physicalMemoryKiB: 1024 * 1024,
       allocatedSwapSizeDeltaBytes: 1,
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const failure = await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -531,16 +445,7 @@ describe("SliverProvisioner", () => {
 
   it("removes the final swap file after swapon fails and /proc/swaps conclusively reports it inactive", async () => {
     const ssh = new FakeSshHost({ physicalMemoryKiB: 1024 * 1024, failSwapCommand: "swapon" });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const failure = await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -557,16 +462,7 @@ describe("SliverProvisioner", () => {
       failSwapCommand: "swapon",
       swaponFailureActivates: true,
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -580,16 +476,7 @@ describe("SliverProvisioner", () => {
       failSwapCommand: "swapon",
       invalidSwapReportAfterSwaponFailure: true,
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -602,16 +489,7 @@ describe("SliverProvisioner", () => {
       physicalMemoryKiB: 1024 * 1024,
       swaponSucceedsWithoutActivation: true,
     });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const failure = await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 
@@ -622,16 +500,7 @@ describe("SliverProvisioner", () => {
 
   it("bootstraps the pinned amd64 minisign binary only when it is absent", async () => {
     const ssh = new FakeSshHost({ minisignPresent: false });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -652,16 +521,7 @@ describe("SliverProvisioner", () => {
 
   it("selects only the pinned aarch64 minisign member for an arm64 host", async () => {
     const ssh = new FakeSshHost({ architecture: "aarch64", minisignPresent: false });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -734,16 +594,7 @@ describe("SliverProvisioner", () => {
 
   it("uses a shorter server-side TERM/KILL timeout for cloud-init and the installer", async () => {
     const ssh = new FakeSshHost();
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const result = await provisioner.provision(provisionInput(hostKeySha256));
 
@@ -752,7 +603,6 @@ describe("SliverProvisioner", () => {
     const installer = ssh.commands.find((value) => value.includes("'bash'") && value.includes(".official-installer-"));
     for (const remoteCommand of [cloudInit, installer]) {
       expect(remoteCommand).toContain("'timeout' '--signal=TERM' '--kill-after=15s' '4s'");
-      expect(4_000 + 15_000).toBeLessThan(20_000);
     }
     result.operatorConfig.fill(0);
   });
@@ -1024,16 +874,7 @@ describe("SliverProvisioner", () => {
 
   it("removes the private operator handoff when SFTP retrieval fails", async () => {
     const ssh = new FakeSshHost({ failHandoffRead: true });
-    const provisioner = new SliverProvisioner({
-      createSshClient: () => ssh.asClient(),
-      createNonce: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      wait: async () => undefined,
-      connectTimeoutMs: 100,
-      commandTimeoutMs: 100,
-      cloudInitTimeoutMs: 20_000,
-      installerTimeoutMs: 20_000,
-      transferTimeoutMs: 100,
-    });
+    const provisioner = provisionerFor(ssh);
 
     const failure = await captureFailure(provisioner.provision(provisionInput(hostKeySha256)));
 

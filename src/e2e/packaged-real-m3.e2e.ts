@@ -3,11 +3,8 @@ import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import {
   access,
-  lstat,
   mkdtemp,
   mkdir,
-  readFile,
-  readdir,
   realpath,
   rm,
   stat,
@@ -18,7 +15,7 @@ import { basename, isAbsolute, join, posix, resolve, win32 } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 
-import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
+import { type ElectronApplication, type Page } from "playwright-core";
 import {
   SliverClient,
   clientpb,
@@ -26,12 +23,14 @@ import {
   type SliverClientConfig,
 } from "sliver-script";
 
-import type { SliverDesktopAPI, SliverSnapshot } from "../shared/contracts.js";
+import type { SliverSnapshot } from "../shared/contracts.js";
 import type {
   SessionShellResource,
   SessionShellResourceAction,
   SessionShellResourceList,
 } from "../shared/stream-contracts.js";
+import { launchPackagedApplication, listFiles, readBoundedConfig } from "./packaged-test-support.js";
+import { invokeSliver } from "./sliver-api-support.js";
 
 const ENABLED = process.env["SLIVER_GUI_M3_REAL_E2E"] === "1";
 const ALLOW_REMOTE = process.env["SLIVER_GUI_M3_REAL_E2E_ALLOW_REMOTE"] === "1";
@@ -102,7 +101,7 @@ test(
     const userDataDirectory = join(temporaryRoot, "user-data");
     const copiedConfigPath = join(savedConfigDirectory, "m3-real-operator.cfg");
 
-    const configBytes = await readBoundedConfig(sourceConfigPath);
+    const configBytes = await readBoundedConfig(sourceConfigPath, MAX_OPERATOR_CONFIG_BYTES);
     let config: SliverClientConfig;
     try {
       config = parseConfig(configBytes);
@@ -913,24 +912,7 @@ async function assertAuthorizedSessionUnchanged(
   );
 }
 
-type SliverMethod = keyof SliverDesktopAPI;
-type SliverMethodArgs<Method extends SliverMethod> =
-  SliverDesktopAPI[Method] extends (...args: infer Args) => unknown ? Args : never;
-type SliverMethodResult<Method extends SliverMethod> =
-  SliverDesktopAPI[Method] extends (...args: never[]) => infer Result ? Awaited<Result> : never;
 
-async function invokeSliver<Method extends SliverMethod>(
-  page: Page,
-  method: Method,
-  ...args: SliverMethodArgs<Method>
-): Promise<SliverMethodResult<Method>> {
-  return page.evaluate(async ({ method: rendererMethod, args: rendererArgs }) => {
-    const api = (globalThis as unknown as {
-      sliver: Record<string, (...values: unknown[]) => Promise<unknown>>;
-    }).sliver;
-    return api[rendererMethod]!(...rendererArgs);
-  }, { method, args }) as Promise<SliverMethodResult<Method>>;
-}
 
 async function rendererSnapshot(page: Page): Promise<SliverSnapshot> {
   return invokeSliver(page, "getSnapshot");
@@ -968,42 +950,6 @@ async function connectSavedConfig(page: Page): Promise<void> {
     await mismatch.getByRole("button", { name: "Continue" }).click();
     await mismatch.waitFor({ state: "hidden" });
   }
-}
-
-async function launchPackagedApplication(input: {
-  executablePath: string;
-  isolatedHome: string;
-  repositoryRoot: string;
-  userDataDirectory: string;
-}): Promise<ElectronApplication> {
-  const environment = Object.fromEntries(
-    Object.entries(process.env).filter((entry): entry is [string, string] =>
-      typeof entry[1] === "string" && !entry[0].startsWith("SLIVER_GUI_"),
-    ),
-  );
-  return electron.launch({
-    executablePath: input.executablePath,
-    args: ["--enable-sandbox", `--user-data-dir=${input.userDataDirectory}`],
-    bypassCSP: false,
-    chromiumSandbox: true,
-    cwd: input.repositoryRoot,
-    env: {
-      ...environment,
-      HOME: input.isolatedHome,
-      USERPROFILE: input.isolatedHome,
-      XDG_CONFIG_HOME: join(input.isolatedHome, ".config"),
-      ELECTRON_RENDERER_URL: "http://127.0.0.1:65535/",
-    },
-  } as Parameters<typeof electron.launch>[0] & { chromiumSandbox: true });
-}
-
-async function readBoundedConfig(path: string): Promise<Buffer> {
-  const info = await lstat(path);
-  if (!info.isFile()) throw new Error("SLIVER_GUI_E2E_CONFIG must name a regular file");
-  if (info.size < 1 || info.size > MAX_OPERATOR_CONFIG_BYTES) {
-    throw new Error(`SLIVER_GUI_E2E_CONFIG must be between 1 and ${MAX_OPERATOR_CONFIG_BYTES} bytes`);
-  }
-  return readFile(path);
 }
 
 function requiredConfigPath(): string {
@@ -1089,16 +1035,6 @@ async function verifyExactPackagedArchive(repositoryRoot: string, archivePath: s
     [join(repositoryRoot, "scripts", "verifyReleaseContent.mjs"), "--packaged", "--archive", archivePath],
     { cwd: repositoryRoot, maxBuffer: 4 * 1024 * 1024 },
   );
-}
-
-async function listFiles(directory: string): Promise<string[]> {
-  const files: string[] = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await listFiles(path));
-    else if (entry.isFile()) files.push(path);
-  }
-  return files;
 }
 
 async function delay(milliseconds: number): Promise<void> {

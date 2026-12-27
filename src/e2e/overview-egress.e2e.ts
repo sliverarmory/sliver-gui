@@ -8,6 +8,7 @@ import { _electron as electron, type ElectronApplication, type Locator, type Pag
 
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
+import { nodeByLabel, inspectorProperty, fitGraph, useDarkTheme } from "./overview-graph-support.js";
 
 const SHARED_IP = "198.51.100.10";
 const OTHER_IP = "203.0.113.20";
@@ -211,10 +212,6 @@ test("Overview groups passive session and beacon inventory by incoming IP with d
   }
 });
 
-function nodeByLabel(page: Page, label: string): Locator {
-  return page.getByTestId("topology-node").filter({ has: page.locator("strong").filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}$`, "u") }) });
-}
-
 async function verifySidebarControls(application: ElectronApplication, page: Page, edgeId: string, artifactDirectory: string): Promise<void> {
   const inspector = page.getByRole("complementary", { name: "Infrastructure details", exact: true });
   const disableSidebar = page.getByRole("switch", { name: "Disable sidebar", exact: true });
@@ -353,45 +350,7 @@ async function egressEdgeIds(page: Page): Promise<string[]> {
   return ids.filter((id) => decodeURIComponent(id.slice("rf__edge-".length)).includes("/egress-connection/"));
 }
 
-async function inspectorProperty(page: Page, label: string): Promise<string> {
-  return page.getByRole("complementary", { name: "Infrastructure details", exact: true })
-    .locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd").innerText();
-}
-
 async function closeInspector(page: Page): Promise<void> {
   await page.getByRole("complementary", { name: "Infrastructure details", exact: true })
     .getByRole("button", { name: "Close", exact: true }).click();
-}
-
-async function fitGraph(page: Page): Promise<void> {
-  await page.getByRole("status").filter({ hasText: "Arranging infrastructure" }).waitFor({ state: "hidden" });
-  assert.equal(await page.locator('.topology-graph__message[role="alert"]').count(), 0);
-  await page.getByRole("button", { name: "Fit view", exact: true }).click();
-  await page.evaluate(async () => {
-    const browser = globalThis as unknown as { requestAnimationFrame: (callback: () => void) => number };
-    await new Promise<void>((resolve) => browser.requestAnimationFrame(() => browser.requestAnimationFrame(resolve)));
-  });
-}
-
-async function useDarkTheme(page: Page): Promise<void> {
-  const updated = await page.evaluate(async () => {
-    const api = (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver;
-    const settings = await api.getApplicationSettings();
-    return api.updateApplicationSettings({
-      expectedRevision: settings.revision,
-      settings: {
-        theme: "dark", appIcon: settings.appIcon, reduceMotion: settings.reduceMotion,
-        language: settings.language,
-        interfaceStyle: settings.interfaceStyle,
-        disableWindowTransparency: settings.disableWindowTransparency,
-        reportScreenshotDirectory: settings.reportScreenshotDirectory,
-        commandPaletteShortcut: settings.commandPaletteShortcut, keyboardShortcuts: settings.keyboardShortcuts,
-        terminal: settings.terminal,
-        overview: settings.overview,
-        rdp: settings.rdp,
-      },
-    });
-  });
-  assert.ok(updated.ok);
-  await page.locator("html.dark").waitFor();
 }
