@@ -5299,12 +5299,15 @@
         "not-applicable"
       ],
       "meaningfulOptions": [
+        "timeout",
         "config",
-        "disable-wg",
         "enable-wg",
-        "timeout"
+        "disable-wg"
       ],
       "dependencies": [
+        "compatible-server",
+        "operator-config",
+        "server-chat",
         "sliver-script@2.0.0-rc.8"
       ],
       "guiSurface": "chat",
@@ -6755,6 +6758,8 @@
         "timeout"
       ],
       "dependencies": [
+        "compatible-server",
+        "operator-chat-contracts",
         "sliver-script@2.0.0-rc.8"
       ],
       "guiSurface": "chat",

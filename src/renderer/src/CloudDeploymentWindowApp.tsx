@@ -4089,7 +4089,7 @@ function AwsInstanceDetails({
     firewall &&
     currentEgressCidr &&
     currentEgressAddress &&
-    !awsFirewallHasSpecificIngressRangeFor(firewall.rules, currentEgressAddress),
+    !managedAccessIncludesAddress(deployment.spec, currentEgressAddress),
   );
   const columns = awsFirewallColumns({
     language,
@@ -4288,32 +4288,21 @@ function AwsInstanceDetails({
                           </Tabs.Tab>
                         </Tabs.List>
                       </Tabs.ListContainer>
-                      <Tabs.Panel className="pt-4" id="ingress">
-                        <AwsFirewallRulesContent
-                          columns={columns}
-                          direction="ingress"
-                          firewall={firewall}
-                          isLoading={isLoadingRules}
-                          isPending={pendingMutation !== null}
-                          rules={visibleRules}
-                          rulesError={rulesError}
-                          onEdit={openEditRule}
-                          onRetry={() => void loadRules()}
-                        />
-                      </Tabs.Panel>
-                      <Tabs.Panel className="pt-4" id="egress">
-                        <AwsFirewallRulesContent
-                          columns={columns}
-                          direction="egress"
-                          firewall={firewall}
-                          isLoading={isLoadingRules}
-                          isPending={pendingMutation !== null}
-                          rules={visibleRules}
-                          rulesError={rulesError}
-                          onEdit={openEditRule}
-                          onRetry={() => void loadRules()}
-                        />
-                      </Tabs.Panel>
+                      {(["ingress", "egress"] as const).map((direction) => (
+                        <Tabs.Panel className="pt-4" id={direction} key={direction}>
+                          <AwsFirewallRulesContent
+                            columns={columns}
+                            direction={direction}
+                            firewall={firewall}
+                            isLoading={isLoadingRules}
+                            isPending={pendingMutation !== null}
+                            rules={visibleRules}
+                            rulesError={rulesError}
+                            onEdit={openEditRule}
+                            onRetry={() => void loadRules()}
+                          />
+                        </Tabs.Panel>
+                      ))}
                     </Tabs>
                   </Card.Content>
                 </Card>
@@ -4566,7 +4555,7 @@ function AzureInstanceDetails({
     firewall &&
     currentEgressCidr &&
     currentEgressAddress &&
-    !azureFirewallHasSpecificIngressRangeFor(firewall.rules, currentEgressAddress),
+    !managedAccessIncludesAddress(deployment.spec, currentEgressAddress),
   );
   const columns = azureFirewallColumns({
     language,
@@ -4930,9 +4919,7 @@ function AzureFirewallRuleSheet({
   );
   const updateDraft = (nextDraft: AzureFirewallRuleDraft): void => {
     if (!editor) return;
-    onChange(editor.mode === "edit"
-      ? { mode: "edit", ruleId: editor.ruleId, draft: nextDraft }
-      : { mode: "create", draft: nextDraft });
+    onChange({ ...editor, draft: nextDraft });
   };
 
   return (
@@ -5262,29 +5249,13 @@ function azureFirewallRuleAccent(
   );
 }
 
-function awsFirewallHasSpecificIngressRangeFor(
-  rules: readonly AwsFirewallRule[],
+function managedAccessIncludesAddress(
+  access: { readonly sshCidrs: readonly string[]; readonly operatorCidrs: readonly string[] },
   currentEgressAddress: string,
 ): boolean {
-  return rules.some((rule) => (
-    rule.direction === "ingress" &&
-    rule.peerType === "ipv4" &&
-    !isAnyIpv4Cidr(rule.peer) &&
-    ipv4CidrContainsAddress(rule.peer, currentEgressAddress)
-  ));
-}
-
-function azureFirewallHasSpecificIngressRangeFor(
-  rules: readonly AzureFirewallRule[],
-  currentEgressAddress: string,
-): boolean {
-  return rules.some((rule) => (
-    rule.direction === "ingress" &&
-    rule.access === "allow" &&
-    rule.sourceAddressPrefixes.some((cidr) => (
-      !isAnyIpv4Cidr(cidr) && ipv4RangeContainsAddress(cidr, currentEgressAddress)
-    ))
-  ));
+  return [access.sshCidrs, access.operatorCidrs].every((cidrs) => cidrs.some((cidr) => (
+    !isAnyIpv4Cidr(cidr) && ipv4CidrContainsAddress(cidr, currentEgressAddress)
+  )));
 }
 
 function appendUniqueCidr(cidrs: readonly string[], cidr: string): readonly string[] {
@@ -5524,9 +5495,7 @@ function AwsFirewallRuleSheet({
 
   const updateDraft = (nextDraft: AwsFirewallRuleDraft): void => {
     if (!editor) return;
-    onChange(editor.mode === "edit"
-      ? { mode: "edit", ruleId: editor.ruleId, draft: nextDraft }
-      : { mode: "create", draft: nextDraft });
+    onChange({ ...editor, draft: nextDraft });
   };
 
   return (
@@ -6703,11 +6672,6 @@ function CredentialForm({
 
 function localizedCredentialReason(reason: string, t: ReturnType<typeof useCloudCredentialText>): string {
   if (isCloudCredentialPhrase(reason)) return t(reason);
-  const loginAction = /^(AWS Login|Azure Login) could not be (completed|cancelled)\.$/u.exec(reason);
-  if (loginAction) {
-    const phrase = `${loginAction[1]} could not be ${loginAction[2]}.`;
-    if (isCloudCredentialPhrase(phrase)) return t(phrase);
-  }
   return reason;
 }
 
@@ -8299,7 +8263,7 @@ function parseManagedIpv4Cidr(value: string): ManagedIpv4Cidr | null {
     0,
   );
   const mask = (0xffff_ffff << (32 - prefix)) >>> 0;
-  return (address & mask) === address ? { address, prefix } : null;
+  return ((address & mask) >>> 0) === address ? { address, prefix } : null;
 }
 
 function managedIpv4CidrContains(parent: ManagedIpv4Cidr, child: ManagedIpv4Cidr): boolean {

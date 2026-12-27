@@ -3,11 +3,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { constants } from "node:fs";
 import {
   access,
-  lstat,
   mkdtemp,
   mkdir,
   readFile,
-  readdir,
   realpath,
   rm,
   stat,
@@ -17,7 +15,7 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
+import { type ElectronApplication, type Page } from "playwright-core";
 import {
   SliverClient,
   clientpb,
@@ -31,6 +29,10 @@ import { cloneGenerateInput, defaultGenerateInput } from "../shared/generate-def
 import type { TargetOperationRecord } from "../shared/operation-contracts.js";
 import type { TargetRef } from "../shared/target-contracts.js";
 import { decodeReconfigureTaskRequest } from "./beacon-task-wire.js";
+
+import { openJobsPage } from "./workspace-controls.js";
+import { launchPackagedApplication, listFiles, readBoundedConfig } from "./packaged-test-support.js";
+import { invokeSliver } from "./sliver-api-support.js";
 
 const ENABLED = process.env["SLIVER_GUI_M1_REAL_E2E"] === "1";
 const CONFIG_PATH = process.env["SLIVER_GUI_E2E_CONFIG"]?.trim();
@@ -72,7 +74,7 @@ test(
     const sessionBuildName = `m1ss-${suffix}`;
     const beaconBuildName = `m1bb-${suffix}`;
 
-    const configBytes = await readBoundedConfig(sourceConfigPath);
+    const configBytes = await readBoundedConfig(sourceConfigPath, MAX_OPERATOR_CONFIG_BYTES);
     let config: SliverClientConfig;
     try {
       config = parseConfig(configBytes);
@@ -397,12 +399,13 @@ async function connectSavedConfig(page: Page): Promise<void> {
   if ((await option.getAttribute("aria-selected")) !== "true") await option.click();
   await dialog.getByRole("button", { name: /^connect$/i }).click();
   await dialog.waitFor({ state: "hidden" });
-  await page.getByRole("heading", { name: "Jobs & listeners" }).waitFor({ timeout: 30_000 });
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor({ timeout: 30_000 });
   const mismatch = page.getByRole("dialog", { name: "Server version mismatch" });
   if (await mismatch.count()) {
     await mismatch.getByRole("button", { name: "Continue" }).click();
     await mismatch.waitFor({ state: "hidden" });
   }
+  await openJobsPage(page);
 }
 
 async function waitForOwnedTargets(
@@ -850,60 +853,10 @@ function requireOperation(result: Awaited<ReturnType<SliverDesktopAPI["submitTar
   return result.value;
 }
 
-type SliverMethod = keyof SliverDesktopAPI;
-type SliverMethodArgs<Method extends SliverMethod> =
-  SliverDesktopAPI[Method] extends (...args: infer Args) => unknown ? Args : never;
-type SliverMethodResult<Method extends SliverMethod> =
-  SliverDesktopAPI[Method] extends (...args: never[]) => infer Result ? Awaited<Result> : never;
 
-async function invokeSliver<Method extends SliverMethod>(
-  page: Page,
-  method: Method,
-  ...args: SliverMethodArgs<Method>
-): Promise<SliverMethodResult<Method>> {
-  return page.evaluate(async ({ method: rendererMethod, args: rendererArgs }) => {
-    const api = (globalThis as unknown as { sliver: Record<string, (...values: unknown[]) => Promise<unknown>> }).sliver;
-    return api[rendererMethod]!(...rendererArgs);
-  }, { method, args }) as Promise<SliverMethodResult<Method>>;
-}
 
 async function rendererSnapshot(page: Page): Promise<SliverSnapshot> {
   return invokeSliver(page, "getSnapshot");
-}
-
-async function launchPackagedApplication(input: {
-  executablePath: string;
-  isolatedHome: string;
-  repositoryRoot: string;
-  userDataDirectory: string;
-}): Promise<ElectronApplication> {
-  const environment = Object.fromEntries(
-    Object.entries(process.env).filter((entry): entry is [string, string] =>
-      typeof entry[1] === "string" && !entry[0].startsWith("SLIVER_GUI_")),
-  );
-  return electron.launch({
-    executablePath: input.executablePath,
-    args: ["--enable-sandbox", `--user-data-dir=${input.userDataDirectory}`],
-    bypassCSP: false,
-    chromiumSandbox: true,
-    cwd: input.repositoryRoot,
-    env: {
-      ...environment,
-      HOME: input.isolatedHome,
-      USERPROFILE: input.isolatedHome,
-      XDG_CONFIG_HOME: join(input.isolatedHome, ".config"),
-      ELECTRON_RENDERER_URL: "http://127.0.0.1:65535/",
-    },
-  } as Parameters<typeof electron.launch>[0] & { chromiumSandbox: true });
-}
-
-async function readBoundedConfig(path: string): Promise<Buffer> {
-  const info = await lstat(path);
-  if (!info.isFile()) throw new Error("SLIVER_GUI_E2E_CONFIG must name a regular file");
-  if (info.size < 1 || info.size > MAX_OPERATOR_CONFIG_BYTES) {
-    throw new Error(`SLIVER_GUI_E2E_CONFIG must be between 1 and ${MAX_OPERATOR_CONFIG_BYTES} bytes`);
-  }
-  return readFile(path);
 }
 
 function requiredConfigPath(): string {
@@ -942,16 +895,6 @@ async function findPackagedExecutable(repositoryRoot: string): Promise<string> {
   dated.sort((left, right) => right.time - left.time || left.path.localeCompare(right.path));
   await access(dated[0]!.path, constants.X_OK);
   return realpath(dated[0]!.path);
-}
-
-async function listFiles(directory: string): Promise<string[]> {
-  const files: string[] = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await listFiles(path));
-    else if (entry.isFile()) files.push(path);
-  }
-  return files;
 }
 
 function sensitiveLabel(value: string, config: SliverClientConfig): string {

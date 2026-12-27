@@ -3,6 +3,7 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { TargetSummary } from "../shared/target-contracts.js";
+import { normalizeArmoryArchitecture } from "./armory-architecture.js";
 import { armoryRecord, armoryText, parseArmoryManifest, safeArmoryName, safeArmoryPath } from "./armory-archive.js";
 import { MAX_ARMORY_MANIFEST_BYTES } from "./armory-signature.js";
 import { readBoundedRegularFile } from "./secure-file.js";
@@ -19,15 +20,6 @@ export interface InstalledBofLoader {
   readonly exportName: string;
   /** Optional native initialization export used during RegisterExtension. */
   readonly init: string;
-}
-
-function targetArchitecture(value: string): string {
-  switch (value.trim().toLowerCase()) {
-    case "x64": case "x86_64": return "amd64";
-    case "x86": case "i386": case "i686": return "386";
-    case "aarch64": return "arm64";
-    default: return value.trim().toLowerCase();
-  }
 }
 
 async function requireDirectory(path: string): Promise<void> {
@@ -80,7 +72,7 @@ export async function readInstalledBofLoader(
     if (!Array.isArray(files)) throw new Error("Armory loader has no target artifacts");
     const selected = files.map(armoryRecord).find((file) =>
       armoryText(file["os"]).trim().toLowerCase() === target.os.trim().toLowerCase() &&
-      targetArchitecture(armoryText(file["arch"])) === targetArchitecture(target.arch));
+      normalizeArmoryArchitecture(armoryText(file["arch"])) === normalizeArmoryArchitecture(target.arch));
     if (!selected) throw new Error("No Armory loader matches this target's OS and architecture");
     const relativePath = safeArmoryPath(armoryText(selected["path"], true), true);
     requireNativeLoaderArtifact(relativePath, target.os);

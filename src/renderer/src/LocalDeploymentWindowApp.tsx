@@ -51,12 +51,6 @@ type DeploymentView = {
   readonly name: string;
 };
 
-const KIND_LABELS: Record<LocalDeploymentKind, LocalDeploymentPhrase> = {
-  server: "server",
-  builder: "builder",
-  crackstation: "crackstation",
-};
-
 const KIND_DESCRIPTIONS: Record<LocalDeploymentKind, LocalDeploymentPhrase> = {
   server: "serverDescription",
   builder: "builderDescription",
@@ -130,15 +124,6 @@ function statusColor(status: LocalDeploymentRecord["status"]): "success" | "warn
     case "installing": return "warning";
     case "failed": return "danger";
     case "stopped": return "default";
-  }
-}
-
-function statusLabel(status: LocalDeploymentRecord["status"]): LocalDeploymentPhrase {
-  switch (status) {
-    case "running": return "running";
-    case "installing": return "installing";
-    case "failed": return "failed";
-    case "stopped": return "stopped";
   }
 }
 
@@ -531,8 +516,8 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
   const outputChunks = useMemo(() => decodedOutputChunks(selectedProgress), [selectedProgress]);
   const outputText = useMemo(() => outputChunks.map(({ text }) => text).join(""), [outputChunks]);
   useEffect(() => {
-    if (terminalView !== "logs" || !api || !selectedRecordId) return;
-    let active = true;
+    if (!active || terminalView !== "logs" || !api || !selectedRecordId) return;
+    let current = true;
     let pending = false;
     setLogs(null);
     setLogsError(null);
@@ -542,7 +527,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
       pending = true;
       try {
         const result = await api.getLogs({ id: selectedRecordId });
-        if (!active) return;
+        if (!current) return;
         if (result.ok) {
           setLogs(result.value);
           setLogsError(null);
@@ -550,16 +535,16 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
           setLogsError(result.error);
         }
       } catch (error) {
-        if (active) setLogsError(failureMessage(error, t(logCopy.loadFailed)));
+        if (current) setLogsError(failureMessage(error, t(logCopy.loadFailed)));
       } finally {
         pending = false;
-        if (active) setLogsLoading(false);
+        if (current) setLogsLoading(false);
       }
     };
     void load();
     const timer = setInterval(() => void load(), 2_000);
-    return () => { active = false; clearInterval(timer); };
-  }, [api, logCopy.loadFailed, selectedRecordId, t, terminalView]);
+    return () => { current = false; clearInterval(timer); };
+  }, [active, api, logCopy.loadFailed, selectedRecordId, t, terminalView]);
 
   useEffect(() => {
     const output = outputRef.current;
@@ -646,10 +631,10 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                 </span>
                 <div className="min-w-0 flex-1">
                   <Card.Title>{selectedRecord?.name ?? selectedView.name}</Card.Title>
-                  <Card.Description>{t(KIND_LABELS[selectedView.kind])}</Card.Description>
+                  <Card.Description>{t(selectedView.kind)}</Card.Description>
                 </div>
                 <Chip color={selectedRecord ? statusColor(selectedRecord.status) : installError ? "danger" : "warning"} size="sm" variant="soft">
-                  {selectedRecord ? t(statusLabel(selectedRecord.status)) : t(installError ? "failed" : "installing")}
+                  {selectedRecord ? t(selectedRecord.status) : t(installError ? "failed" : "installing")}
                 </Chip>
               </Card.Header>
               <Card.Content className="space-y-5">
@@ -709,7 +694,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                 ) : null}
                 {selectedRecord ? (
                   <div className="grid gap-x-3 gap-y-1 sm:grid-cols-2">
-                    <ReviewItem compact label={t("deployment")} value={`${t(KIND_LABELS[selectedRecord.kind])} · ${selectedRecord.name}`} />
+                    <ReviewItem compact label={t("deployment")} value={`${t(selectedRecord.kind)} · ${selectedRecord.name}`} />
                     <ReviewItem compact label={t("lifecycle")} value={t(selectedRecord.mode === "login" ? "afterSignIn" : "whileOpen")} />
                     {selectedRecord.targetName ? <ReviewItem compact label={t("targetServer")} value={selectedRecord.targetName} /> : null}
                     {selectedRecord.multiplayerPort ? (
@@ -765,10 +750,10 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                       if (key === "server" || key === "builder" || key === "crackstation") openWizard(key);
                     }}>
                       {(["server", "builder", "crackstation"] as const).map((kind) => (
-                        <Dropdown.Item id={kind} key={kind} textValue={t(KIND_LABELS[kind])}>
+                        <Dropdown.Item id={kind} key={kind} textValue={t(kind)}>
                           <FontAwesomeIcon aria-hidden icon={KIND_ICONS[kind]} className="size-4 shrink-0 text-muted" />
                           <div className="min-w-0 flex flex-col">
-                            <Label>{t(KIND_LABELS[kind])}</Label>
+                            <Label>{t(kind)}</Label>
                             <Description>{t(KIND_DESCRIPTIONS[kind])}</Description>
                           </div>
                         </Dropdown.Item>
@@ -782,7 +767,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
             {wizardKind ? (
               <Card className="w-full">
                 <Card.Header>
-                  <Card.Title>{t(wizardStep === "review" ? "reviewKind" : "newKind", { kind: t(KIND_LABELS[wizardKind]) })}</Card.Title>
+                  <Card.Title>{t(wizardStep === "review" ? "reviewKind" : "newKind", { kind: t(wizardKind) })}</Card.Title>
                   <Card.Description>{wizardStep === "review" ? t("reviewDescription") : t(KIND_DESCRIPTIONS[wizardKind])}</Card.Description>
                 </Card.Header>
                 <Card.Content className="space-y-5">
@@ -817,7 +802,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                       <Checkbox isSelected={keepRunning} variant="secondary" onChange={(value) => { setKeepRunning(value); invalidateReview(); }}>
                         <Checkbox.Content>
                           <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
-                          {wizardKind === "server" ? t("keepServerRunning") : t("keepWorkerRunning", { kind: t(KIND_LABELS[wizardKind]) })}
+                          {wizardKind === "server" ? t("keepServerRunning") : t("keepWorkerRunning", { kind: t(wizardKind) })}
                         </Checkbox.Content>
                       </Checkbox>
                       <p className="text-xs text-muted">{keepRunning
@@ -875,7 +860,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                     </>
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <ReviewItem label={t("deployment")} value={`${t(KIND_LABELS[wizardKind])} · ${name.trim()}`} />
+                      <ReviewItem label={t("deployment")} value={`${t(wizardKind)} · ${name.trim()}`} />
                       <ReviewItem label={t("lifecycle")} value={t(keepRunning ? "afterSignIn" : "whileOpen")} />
                       {wizardKind === "server" ? (
                         <>
@@ -902,7 +887,7 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                   {wizardStep === "details" ? (
                     <Button isDisabled={isChoosingKey || isConfiguringSsh} isPending={isChecking} onPress={() => void checkReadiness()}>{t("reviewReadiness")}</Button>
                   ) : (
-                    <Button isPending={isInstalling} onPress={() => void install()}>{t("installKind", { kind: t(KIND_LABELS[wizardKind]) })}</Button>
+                    <Button isPending={isInstalling} onPress={() => void install()}>{t("installKind", { kind: t(wizardKind) })}</Button>
                   )}
                 </Card.Footer>
               </Card>
@@ -924,10 +909,10 @@ export function LocalDeploymentWindowApp({ active = true }: { readonly active?: 
                         </span>
                         <div className="min-w-0">
                           <Card.Title className="truncate">{record.name}</Card.Title>
-                          <Card.Description>{t(KIND_LABELS[record.kind])}</Card.Description>
+                          <Card.Description>{t(record.kind)}</Card.Description>
                         </div>
                       </div>
-                      <Chip color={statusColor(record.status)} size="sm" variant="soft">{t(statusLabel(record.status))}</Chip>
+                      <Chip color={statusColor(record.status)} size="sm" variant="soft">{t(record.status)}</Chip>
                     </Card.Header>
                     <Card.Content className="space-y-2 text-sm">
                       <p className="text-muted">{t(record.mode === "login" ? "startsAfterSignIn" : "runsWithGui")}</p>

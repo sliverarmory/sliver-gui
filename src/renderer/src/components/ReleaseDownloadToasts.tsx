@@ -77,7 +77,7 @@ function ReleaseDownloadHeading({ downloadId }: { readonly downloadId: string })
       <span className="flex min-w-0 flex-col gap-0.5">
         <span>{artifactTitle(state.artifact, copy)}</span>
         <span className="text-xs font-normal text-muted tabular-nums [overflow-wrap:anywhere]">
-          {operatingSystemLabel(state.os)} / {architectureLabel(state.arch)}
+          {operatingSystemLabel(state.os)} / {state.arch}
           {state.status !== "started" ? ` · ${state.version}` : ""}
         </span>
       </span>
@@ -161,7 +161,7 @@ function scheduleDownloadStateRemoval(downloadId: string): void {
 }
 
 function downloadTitle(event: Pick<SliverReleaseDownloadEvent, "artifact" | "os" | "arch">, copy: TransferCopy): string {
-  return `${formatMessage(copy.downloading, { title: artifactTitle(event.artifact, copy) })} · ${operatingSystemLabel(event.os)} / ${architectureLabel(event.arch)}`;
+  return `${formatMessage(copy.downloading, { title: artifactTitle(event.artifact, copy) })} · ${operatingSystemLabel(event.os)} / ${event.arch}`;
 }
 
 function artifactTitle(value: SliverReleaseDownloadEvent["artifact"], copy: TransferCopy): string {
@@ -181,10 +181,6 @@ function operatingSystemLabel(value: string): string {
   return value;
 }
 
-function architectureLabel(value: string): string {
-  if (value === "amd64") return "amd64";
-  return value;
-}
 
 export function formatBytes(bytes: number, language = "en"): string {
   if (bytes < 1_024) return `${bytes.toLocaleString(language)} B`;

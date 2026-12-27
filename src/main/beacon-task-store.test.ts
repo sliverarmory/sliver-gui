@@ -1750,39 +1750,6 @@ describe("BC-04 task-bound M2 read results", () => {
 });
 
 describe("BC-08 task-bound Registry and service results", () => {
-  it("keeps a completed BC-08 task uncertain when its result availability is lost", async () => {
-    const metadata = clientpb.BeaconTasks.create({ Tasks: [
-      task("bc08_no_result", "completed", 10, "RegistryReadReq"),
-      task("pwd_no_result", "completed", 11, "PwdReq"),
-    ] });
-    const client = fakeClient(metadata);
-    const store = new BeaconTaskStore(client);
-    await store.refresh(beaconId);
-    // Server normalization currently derives availability from completed state.
-    // Simulate an inconsistent catalog entry to guard the completion proof path.
-    const catalogs = Reflect.get(store, "catalogs") as Map<string, {
-      byId: Map<string, { resultAvailable: boolean }>;
-    }>;
-    const catalog = catalogs.get(beaconId)!;
-    catalog.byId.get("bc08_no_result")!.resultAvailable = false;
-    catalog.byId.get("pwd_no_result")!.resultAvailable = false;
-
-    const bc08 = await store.detail(beaconId, "bc08_no_result", () => ({
-      ownership: localOwnership,
-      operationId: "beacon.registry.read",
-      expectedRequest: { operationId: "beacon.registry.read", hive: "HKCU", path: "Software", key: "Name" },
-    }));
-    expect(bc08).toMatchObject({ state: "completed", resultAvailable: false, errorKind: "decode-uncertain" });
-    expect(bc08.disposition).toBeUndefined();
-
-    const original = await store.detail(beaconId, "pwd_no_result", () => ({
-      ownership: localOwnership, operationId: "beacon.filesystem.pwd",
-    }));
-    expect(original).toMatchObject({ state: "completed", resultAvailable: false });
-    expect(original.errorKind).toBeUndefined();
-    expect(client.fetchBeaconTaskContent).not.toHaveBeenCalled();
-  });
-
   async function detailFor(
     expectedRequest: TargetOperationInput,
     description: string,

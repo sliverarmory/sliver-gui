@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { deferred } from "../../../tests/renderer-test-helpers";
+import { deferred, useRendererTestEnvironment } from "../../../tests/renderer-test-helpers";
 
 import { disconnectedSnapshot } from "../../../shared/contracts";
 import type { OperationResult, SliverDesktopAPI, SliverSnapshot } from "../../../shared/contracts";
@@ -21,14 +21,7 @@ const SITE: WebsiteDetail = { site: { id: "site-1", name: "public", contentCount
 const OTHER_SITE: WebsiteDetail = { ...SITE, site: { ...SITE.site, id: "site-2", name: "other" }, contents: [{ ...ITEM, path: "/other.html" }] };
 const HOSTED_PREVIEW = { name: "public", path: "/welcome.html", origin: "http://127.0.0.1:41234", url: "http://127.0.0.1:41234/welcome.html" };
 
-beforeAll(() => {
-  vi.stubGlobal("ResizeObserver", class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-});
-afterAll(() => { vi.unstubAllGlobals(); });
+useRendererTestEnvironment({ animations: false });
 afterEach(() => { cleanup(); Reflect.deleteProperty(window, "sliver"); });
 
 function connectedSnapshot(incarnation = 1): SliverSnapshot {

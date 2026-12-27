@@ -37,7 +37,7 @@ import type { DataGridColumn } from "@heroui-pro/react/data-grid";
 import { EmptyState } from "../eva/empty-state";
 
 import type { PageSummary } from "../../../shared/contracts";
-import type { BeaconSummary, TargetCapabilityId, TargetCapabilityState, TargetRef } from "../../../shared/target-contracts";
+import type { BeaconSummary, TargetCapabilityState, TargetRef } from "../../../shared/target-contracts";
 import type { ExecutionReadResult } from "../../../shared/execution-contracts";
 import type { SessionRegistryHive, SessionRegistryWriteValue } from "../../../shared/session-contracts";
 import type {
@@ -59,6 +59,7 @@ import { BeaconExecutionCommand, type BeaconExecutionCommandState, type BeaconEx
 import { BeaconExecutionTaskOutput } from "./BeaconExecutionTaskOutput";
 import { BeaconTaskDetails } from "./BeaconTaskDetails";
 import { getBeaconTaskPresentation } from "./beacon-task-presentation";
+import { TARGET_OPERATION_CAPABILITIES } from "./target-operation-capabilities";
 import { capabilityFor, formatTimestamp, operationStateLabel, taskStateColor } from "./target-page-model";
 import { useBeaconTaskOutputs, type BeaconTaskOutputEntry } from "./useBeaconTaskOutputs";
 
@@ -329,38 +330,6 @@ function beaconMessage(t: BeaconTranslator, key: BeaconCopyKey, values: Record<s
 
 type BeaconMetadataCommandId = "beacon.identity.pid" | "beacon.identity.uid" | "beacon.identity.gid";
 
-const COMMAND_CAPABILITIES: Readonly<Record<Exclude<BeaconInteractionCommandId, BeaconExecutionSelection | BeaconMetadataCommandId>, TargetCapabilityId>> = {
-  "beacon.filesystem.pwd": "target.task.execute",
-  "beacon.filesystem.ls": "target.task.execute",
-  "beacon.process.list": "target.task.execute",
-  "beacon.network.interfaces": "target.task.execute",
-  "beacon.environment.list": "target.task.execute",
-  "beacon.identity.whoami": "target.task.execute",
-  "beacon.network.netstat": "target.task.execute",
-  "beacon.filesystem.mount": "target.task.execute",
-  "beacon.filesystem.memfiles": "target.task.execute",
-  "beacon.filesystem.cat": "target.task.execute",
-  "beacon.filesystem.head": "target.task.execute",
-  "beacon.filesystem.tail": "target.task.execute",
-  "beacon.filesystem.grep": "target.task.execute",
-  "beacon.registry.list-subkeys": "target.task.execute",
-  "beacon.registry.list-values": "target.task.execute",
-  "beacon.registry.read": "target.task.execute",
-  "beacon.registry.create": "target.task.execute",
-  "beacon.registry.delete": "target.task.execute",
-  "beacon.registry.write": "target.task.execute",
-  "beacon.service.list": "target.task.execute",
-  "beacon.service.info": "target.task.execute",
-  "beacon.service.start": "target.task.execute",
-  "beacon.service.stop": "target.task.execute",
-  "target.ping": "target.ping",
-  "target.rename": "target.rename",
-  "target.env-set": "target.environment.write",
-  "target.env-unset": "target.environment.write",
-  "beacon.reconfigure": "beacon.reconfigure",
-  "beacon.open-session": "beacon.open-session",
-};
-
 export interface BeaconInteractionWorkspaceProps {
   expectedTarget: TargetRef;
   beacon: BeaconSummary;
@@ -438,7 +407,7 @@ export function BeaconInteractionWorkspace({
   const metadataFact = beaconMetadataFact(commandId, beacon, expectedTarget);
   const capability = isExecutionCommand || isBeaconMetadataCommandId(commandId)
     ? undefined
-    : capabilityFor(capabilities, COMMAND_CAPABILITIES[commandId]);
+    : capabilityFor(capabilities, TARGET_OPERATION_CAPABILITIES[commandId]);
   const commandAvailable = metadataFact === undefined && capability?.available === true &&
     beacon.id === expectedTarget.id &&
     (isManagementCommand ? expectedTarget.mode === "beacon" : canQueue) &&
@@ -1242,7 +1211,7 @@ function BeaconTaskOutputList({
     if (!entry || !viewport) return;
     entry.focus({ preventScroll: true });
     const scrollport = viewport.closest(".app-content, .interaction-window__content");
-    const summary = scrollport?.querySelector('header[aria-label="Beacon summary"]');
+    const summary = scrollport?.querySelector(".beacon-workspace__summary");
     const revealOutput = (): void => {
       if (!scrollport) return;
       const viewportBounds = viewport.getBoundingClientRect();

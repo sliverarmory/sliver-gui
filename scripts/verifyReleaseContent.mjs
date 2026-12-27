@@ -20,6 +20,7 @@ import {
 import { packagedRuntimeFilesForPlatform, runtimeFilesForPlatform } from "./prepareNodePtyRuntime.mjs";
 import { readUpdateSigningAssets, releaseSigningProfile, verifyPinnedMacosSignatures, verifyPinnedWindowsSignatures } from "./releaseSigning.mjs";
 import { verifyPreparedRdpRuntime, verifyPackagedRdpRuntime, verifyRdpArchiveRecord } from "./verifyRdpRuntime.mjs";
+import { argumentValue } from "./cliArguments.mjs";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = join(rootDir, "dist");
@@ -865,15 +866,6 @@ async function verifyExternalLegalAssets(archivePath) {
   }
 }
 
-function argumentValue(name) {
-  const indexes = process.argv.flatMap((argument, index) => argument === name ? [index] : []);
-  if (indexes.length > 1) throw new Error(`${name} may be specified only once`);
-  if (indexes.length === 0) return undefined;
-  const value = process.argv[indexes[0] + 1];
-  if (!value || value.startsWith("--")) throw new Error(`${name} requires a value`);
-  return value;
-}
-
 async function exactPackagedArchive(configuredPath) {
   if (!isAbsolute(configuredPath)) throw new Error("--archive must be an absolute app.asar path");
   const archive = await realpath(configuredPath);
@@ -947,9 +939,6 @@ function verifyArchive(archivePath, rendererFontEvidence, sliverClientEvidence, 
   const terminalRuntimeEntry = entries.find(
     ({ normalizedPath }) => normalizedPath === "node_modules/ghostty-web/ghostty-vt.wasm",
   );
-  if (!terminalRuntimeEntry) {
-    throw new Error("Packaged archive lost the required Ghostty runtime entry during verification");
-  }
   const terminalRuntime = extractFile(archivePath, terminalRuntimeEntry.lookupPath, false);
   const terminalRuntimeSha256 = sha256(terminalRuntime);
   if (terminalRuntime.byteLength !== 423_045 || terminalRuntimeSha256 !== "d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a") {

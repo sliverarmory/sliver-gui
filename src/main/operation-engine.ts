@@ -1153,7 +1153,7 @@ export class OperationEngine {
             "The requested state was confirmed after the operation response was lost",
           );
         }
-        return this.finish(internal, "outcome-unknown", mutationFailureMessage(error));
+        return this.finish(internal, "outcome-unknown", "The request was dispatched, but its outcome is unknown");
       }
     }
     return this.finish(internal, "failed", "The operation exhausted its retry policy");
@@ -2168,11 +2168,6 @@ function foldEnvironmentName(value: string): string {
 
 function hashValue(value: string): string {
   return createHash("sha256").update(value).digest("hex");
-}
-
-function mutationFailureMessage(error: unknown): string {
-  void error;
-  return "The request was dispatched, but its outcome is unknown";
 }
 
 function errorMessage(error: unknown): string {

@@ -45,6 +45,7 @@ import { createLocalWorkerRegistrationMonitor } from "./local-worker-registratio
 const execFileAsync = promisify(execFile);
 const PROFILE_LIMIT = 4 * 1024 * 1024;
 const TARGET_TOKEN_LIFETIME_MS = 5 * 60 * 1000;
+const MAX_TARGET_BINDINGS = 64;
 const BUILDER_REGISTRATION_TIMEOUT_MS = 45_000;
 const CRACKSTATION_REGISTRATION_TIMEOUT_MS = 180_000;
 const INSTALL_OUTPUT_CHUNK_LIMIT = 16 * 1024;
@@ -349,12 +350,19 @@ export class LocalDeploymentService {
           setupRequired: "ssh", activeServer,
         } };
       }
+      const now = (this.#options.now ?? Date.now)();
+      for (const [pendingToken, binding] of this.#targets) {
+        if (binding.expiresAt <= now) this.#targets.delete(pendingToken);
+      }
+      if (this.#targets.size >= MAX_TARGET_BINDINGS) {
+        throw new Error("Too many local deployment targets are awaiting confirmation; wait for them to expire");
+      }
       const token = randomBytes(32).toString("base64url");
       this.#targets.set(token, {
         token, contentsId: this.#targetSourceContentsId!, digest: target.digest,
         endpoint: target.endpoint, port: target.port, name: target.summary.name, source: target.summary.source,
         serverId: target.serverId, managedCloudServer: target.managedCloudServer,
-        expiresAt: (this.#options.now ?? Date.now)() + TARGET_TOKEN_LIFETIME_MS,
+        expiresAt: now + TARGET_TOKEN_LIFETIME_MS,
       });
       return { ok: true, value: { kind: input.kind, hostOs, hostArch, eligible: true,
         reason: null, activeServer, targetToken: token } };
@@ -529,7 +537,7 @@ export class LocalDeploymentService {
   async #createWorker(input: Extract<CreateLocalDeploymentInput, { kind: "builder" | "crackstation" }>): Promise<OperationResult<LocalDeploymentRecord>> {
     const binding = this.#targets.get(input.targetToken);
     this.#targets.delete(input.targetToken);
-    if (!binding || binding.expiresAt < (this.#options.now ?? Date.now)() ||
+    if (!binding || binding.expiresAt <= (this.#options.now ?? Date.now)() ||
       binding.contentsId !== this.#targetSourceContentsId) {
       return { ok: false, error: "The current server selection expired; run preflight again" };
     }
@@ -1206,7 +1214,7 @@ async function removeOwnedFile(path: string, expectedDigest: string | null, labe
     }
     await unlink(path);
   } catch (error) {
-    if (!isMissing(error)) throw error;
+    if (!isNotFound(error)) throw error;
   }
 }
 
@@ -1222,7 +1230,7 @@ async function removeUnverifiedProfile(path: string): Promise<void> {
     }
     await unlink(path);
   } catch (error) {
-    if (!isMissing(error)) throw error;
+    if (!isNotFound(error)) throw error;
   }
 }
 
@@ -1233,8 +1241,4 @@ function digest(data: Buffer): string {
 function displayError(error: unknown, fallback: string): string {
   const message = error instanceof Error ? error.message : fallback;
   return message.length > 500 ? `${message.slice(0, 497)}...` : message;
-}
-
-function isMissing(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }

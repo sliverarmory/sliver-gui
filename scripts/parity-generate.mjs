@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,52 +25,56 @@ const source = resolve(arguments_.source);
 await verifySource(source);
 verifyGoToolchain();
 const workspace = await mkdtemp(join(tmpdir(), "sliver-parity-generate-"));
-const stagedSource = join(workspace, "sliver");
-stageSource(source, stagedSource);
-await mkdir(join(stagedSource, "tools/parity-dump"), { recursive: true });
-await copyFile(join(repositoryRoot, "tools/parity-dump/main.go"), join(stagedSource, "tools/parity-dump/main.go"));
+try {
+  const stagedSource = join(workspace, "sliver");
+  stageSource(source, stagedSource);
+  await mkdir(join(stagedSource, "tools/parity-dump"), { recursive: true });
+  await copyFile(join(repositoryRoot, "tools/parity-dump/main.go"), join(stagedSource, "tools/parity-dump/main.go"));
 
-const cleanRoot = join(workspace, "client-clean");
-const dynamicRoot = join(workspace, "client-dynamic");
-await mkdir(cleanRoot, { recursive: true });
-await createDynamicFixtures(dynamicRoot);
+  const cleanRoot = join(workspace, "client-clean");
+  const dynamicRoot = join(workspace, "client-dynamic");
+  await mkdir(cleanRoot, { recursive: true });
+  await createDynamicFixtures(dynamicRoot);
 
-const cleanDump = runDump(stagedSource, cleanRoot, join(workspace, "go-cache"));
-const dynamicDump = runDump(stagedSource, dynamicRoot, join(workspace, "go-cache"));
-const generated = buildGenerated(cleanDump, dynamicDump);
-const generatedText = stableJSON(generated);
+  const cleanDump = runDump(stagedSource, cleanRoot, join(workspace, "go-cache"));
+  const dynamicDump = runDump(stagedSource, dynamicRoot, join(workspace, "go-cache"));
+  const generated = buildGenerated(cleanDump, dynamicDump);
+  const generatedText = stableJSON(generated);
 
-let annotations;
-if (arguments_.bootstrapAnnotations) {
-  if (existsSync(annotationsPath) && !arguments_.force) {
-    throw new Error(`Refusing to replace reviewed annotations without --force: ${annotationsPath}`);
-  }
-  annotations = bootstrapAnnotations(generated.commands);
-} else if (existsSync(annotationsPath)) {
-  annotations = JSON.parse(await readFile(annotationsPath, "utf8"));
-} else {
-  throw new Error("Reviewed annotations are missing; use --bootstrap-annotations for the initial review file");
-}
-
-const reportText = renderReport(generated, annotations);
-
-if (arguments_.check) {
-  await assertSame(generatedPath, generatedText, "generated parity inventory");
-  await assertSame(reportPath, reportText, "human parity report");
-} else {
-  await mkdir(dirname(generatedPath), { recursive: true });
-  await writeFile(generatedPath, generatedText, "utf8");
+  let annotations;
   if (arguments_.bootstrapAnnotations) {
-    await writeFile(annotationsPath, stableJSON(annotations), "utf8");
+    if (existsSync(annotationsPath) && !arguments_.force) {
+      throw new Error(`Refusing to replace reviewed annotations without --force: ${annotationsPath}`);
+    }
+    annotations = bootstrapAnnotations(generated.commands);
+  } else if (existsSync(annotationsPath)) {
+    annotations = JSON.parse(await readFile(annotationsPath, "utf8"));
+  } else {
+    throw new Error("Reviewed annotations are missing; use --bootstrap-annotations for the initial review file");
   }
-  await writeFile(reportPath, reportText, "utf8");
-}
 
-if (arguments_.compare) {
-  const previous = JSON.parse(await readFile(resolve(arguments_.compare), "utf8"));
-  console.log(JSON.stringify(compareInventories(previous, generated), null, 2));
-} else {
-  console.log(`${generated.commands.length} static command nodes; dynamic fixture audit passed`);
+  const reportText = renderReport(generated, annotations);
+
+  if (arguments_.check) {
+    await assertSame(generatedPath, generatedText, "generated parity inventory");
+    await assertSame(reportPath, reportText, "human parity report");
+  } else {
+    await mkdir(dirname(generatedPath), { recursive: true });
+    await writeFile(generatedPath, generatedText, "utf8");
+    if (arguments_.bootstrapAnnotations) {
+      await writeFile(annotationsPath, stableJSON(annotations), "utf8");
+    }
+    await writeFile(reportPath, reportText, "utf8");
+  }
+
+  if (arguments_.compare) {
+    const previous = JSON.parse(await readFile(resolve(arguments_.compare), "utf8"));
+    console.log(JSON.stringify(compareInventories(previous, generated), null, 2));
+  } else {
+    console.log(`${generated.commands.length} static command nodes; dynamic fixture audit passed`);
+  }
+} finally {
+  await rm(workspace, { recursive: true, force: true });
 }
 
 function buildGenerated(cleanDump, dynamicDump) {
@@ -187,18 +191,18 @@ function rootModes() {
     gateFingerprint: digest({ ...anyRestriction, transports }),
   });
   return [
-    mode("root.default-console", ["default-console"], "sliver-client", "client/cli/cli.go", 99,
+    mode("root.default-console", ["default-console"], "sliver-client", "client/cli/cli.go", 100,
       "Start the interactive console when no subcommand is supplied", ["rc", "config", "enable-wg", "disable-wg"], ["mtls", "wireguard"]),
     mode("root.armory", ["armory"], "armory", "client/cli/armory.go", 28,
       "Manage local aliases and extensions without a server connection", ["insecure", "proxy", "ignore-cache", "timeout"]),
+    mode("root.chat", ["chat"], "chat [#channel]", "client/cli/chat.go", 21,
+      "Connect to a server and open operator chat", ["timeout", "config", "enable-wg", "disable-wg"], ["mtls", "wireguard"]),
     mode("root.import", ["import"], "import", "client/cli/import.go", 30,
       "Import an operator configuration", ["path"]),
     mode("root.version", ["version"], "version", "client/cli/version.go", 28,
       "Print the local client version"),
     mode("root.console", ["console"], "console", "client/cli/console.go", 38,
       "Start the interactive console explicitly", ["rc", "config", "enable-wg", "disable-wg"], ["mtls", "wireguard"]),
-    mode("root.chat", ["chat"], "chat [#channel]", "client/cli/chat.go", 21,
-      "Connect to a server and open operator chat", ["config", "enable-wg", "disable-wg", "timeout"], ["mtls", "wireguard"]),
     mode("root.mcp", ["mcp"], "mcp", "client/cli/mcp.go", 35,
       "Start the client MCP stdio server", ["config", "enable-wg", "disable-wg"], ["mtls", "wireguard"]),
     mode("root.implant", ["implant"], "implant", "client/cli/implant.go", 33,
@@ -264,6 +268,8 @@ function classify(command) {
   if (id === "root.import" || id === "root.version") {
     return decision(true, "in-progress", "M0", "connection", "Current M0 local-client workflow requires final lifecycle or compatibility coverage.");
   }
+  if (id === "root.chat") return decision(true, "deferred", "M9", "long-tail",
+    "Standalone operator chat shares the server chat workflow; GUI chat implementation and certification remain deferred.");
   if (id === "root.mcp") return decision(true, "planned", "M8", "integrations", "Client MCP parity is planned as a policy-gated integration.");
 
   const m1OperationOverrides = new Map([

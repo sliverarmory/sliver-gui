@@ -452,9 +452,7 @@ export function TextEditorWorkspace({
 }
 
 function preservesOverlayEditing(event: KeyboardEvent, apple: boolean): boolean {
-  const target = event.target instanceof Element ? event.target : null;
-  const editable = target?.closest('input, textarea, [contenteditable]:not([contenteditable="false"])');
-  if (!editable || editable.matches(".monaco-editor .inputarea")) return false;
+  if (!isMonacoOverlayEditable(event.target)) return false;
   return matchesKeyboardShortcut(defaultKeyboardShortcut("textEditorUndo", apple), event, apple) ||
     matchesKeyboardShortcut(defaultKeyboardShortcut("textEditorRedo", apple), event, apple);
 }

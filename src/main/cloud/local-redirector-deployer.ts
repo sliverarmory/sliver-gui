@@ -67,7 +67,6 @@ export class LocalRedirectorDeploymentError extends Error {
 const HOST_KEY = /^SHA256:[A-Za-z0-9+/]{43}$/u;
 const USERNAME = /^[A-Za-z_][A-Za-z0-9_.@-]{0,63}$/u;
 const SSH_HOST = /^[A-Za-z0-9.:[\]-]{1,253}$/u;
-const PORT = /^[0-9]+$/u;
 const PROGRESS_CHUNK_BYTES = 16 * 1024;
 
 /**
@@ -353,7 +352,7 @@ export function parseListeningSockets(output: string): readonly ListeningSocket[
     const local = columns[3];
     if (!local) continue;
     const match = /^(.*):([0-9]+)$/u.exec(local);
-    if (!match || !PORT.test(match[2] ?? "")) continue;
+    if (!match) continue;
     const address = match[1]?.replace(/^\[(.*)\]$/u, "$1") ?? "";
     const process = /users:\(\("([^"]+)"/u.exec(line)?.[1] ?? null;
     sockets.push({ address, port: Number(match[2]), process });

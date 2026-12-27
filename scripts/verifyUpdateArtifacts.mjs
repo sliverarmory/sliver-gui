@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { assertPackagedGitHubUpdateConfiguration } from "./privateUpdaterE2EConfig.mjs";
+import { argumentValue } from "./cliArguments.mjs";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const directory = resolve(argumentValue("--directory") ?? join(rootDir, "release"));
@@ -280,15 +281,6 @@ function assertExactNames(actualNames, expectedNames, label) {
       (missing.length > 0 ? `\nMissing:\n${missing.join("\n")}` : "") +
       (unexpected.length > 0 ? `\nUnexpected:\n${unexpected.join("\n")}` : ""),
   );
-}
-
-function argumentValue(name) {
-  const indexes = process.argv.flatMap((argument, index) => argument === name ? [index] : []);
-  if (indexes.length > 1) throw new Error(`${name} may be specified only once`);
-  if (indexes.length === 0) return undefined;
-  const value = process.argv[indexes[0] + 1];
-  if (!value || value.startsWith("--")) throw new Error(`${name} requires a value`);
-  return value;
 }
 
 function argumentFlag(name) {

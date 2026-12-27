@@ -52,7 +52,7 @@
           "replacementPath": "protocol/sliver-console-overlay/client/console/console.go",
           "baseSha256": "af61e971818601ecdeae8e69fa2a03c2e5534bbf7115bc3d6c22d4f11ce6d6a5",
           "sha256": "c6ea4cbbdd9260419f9bf40f81d46feaca0d3043b82db067132883f0e3021153",
-          "review": "Let the GUI force in-memory console logging off and place command history in its private workspace while the rest of the client root remains shared. Preserve upstream non-interactive execution, multiline input, and direct startup update reminder printing."
+          "review": "Let the GUI force in-memory console logging off and place command history in its private workspace while the rest of the client root remains shared. Preserve upstream non-interactive execution, multiline input, direct startup update reminder printing, and active-session synchronization."
         }
       ]
     },

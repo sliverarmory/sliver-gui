@@ -551,6 +551,58 @@ describe("BOF execution view", () => {
     await waitFor(() => expect(api.runBof).toHaveBeenCalledWith({ commandId: "sa-nslookup/sa-nslookup", arguments: ["example.com", null, 28], timeoutSeconds: 60 }));
   });
 
+  it("releases a superseded execution after a target revision without losing the draft", async () => {
+    const user = userEvent.setup();
+    const { api, setTarget } = installApi();
+    const pending = deferred<Awaited<ReturnType<typeof api.runBof>>>();
+    api.runBof.mockReturnValueOnce(pending.promise);
+    const view = render(<BofExecutionView isRefreshing={false} target={target} targetRef={targetRef} />);
+    const composer = await screen.findByRole("region", { name: "Execute an Armory BOF" });
+    await chooseBof(user, composer, "Directory", /sa-dir/iu);
+    const execute = within(composer).getByRole("button", { name: "Execute" });
+    await user.click(execute);
+    expect(api.runBof).toHaveBeenCalledOnce();
+    const nextRef = { ...targetRef, domainRevision: targetRef.domainRevision + 1 };
+    setTarget(nextRef, [], 2);
+    view.rerender(<BofExecutionView isRefreshing={false} target={target} targetRef={nextRef} />);
+    await waitFor(() => expect(execute).toBeEnabled());
+    expect(composer).toHaveTextContent("sa-dir");
+    await act(async () => pending.resolve({ ok: true, value: {
+      id: "stale-run", startedAt: "2026-09-25T11:00:00.000Z", commandId: "sa-dir/sa-dir", commandName: "sa-dir", state: "completed",
+      stdout: { data: new TextEncoder().encode("stale output"), truncated: false }, stderr: { data: new Uint8Array(), truncated: false },
+    } }));
+    expect(screen.queryByText("stale output")).not.toBeInTheDocument();
+    expect(execute).toBeEnabled();
+  });
+
+  it("releases a superseded file selection after a target revision", async () => {
+    const user = userEvent.setup();
+    const { api, setTarget } = installApi();
+    const pending = deferred<Awaited<ReturnType<typeof api.chooseBofArgumentFile>>>();
+    api.chooseBofArgumentFile.mockReturnValueOnce(pending.promise);
+    const view = render(<BofExecutionView isRefreshing={false} target={target} targetRef={targetRef} />);
+    const composer = await screen.findByRole("region", { name: "Execute an Armory BOF" });
+    await chooseBof(user, composer, "inject", /inject/iu);
+    const choose = within(composer).getByRole("button", { name: "Choose file for bin" });
+    await user.click(choose);
+    const nextRef = { ...targetRef, domainRevision: targetRef.domainRevision + 1 };
+    setTarget(nextRef, [], 2);
+    view.rerender(<BofExecutionView isRefreshing={false} target={target} targetRef={nextRef} />);
+    await waitFor(() => expect(api.listInstalledBofs).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(choose).not.toHaveAttribute("data-pending"));
+    await act(async () => pending.resolve({ ok: true, value: { token: "stale-token", fileName: "stale.bin", size: 8 } }));
+    expect(composer).not.toHaveTextContent("stale.bin");
+    await user.click(choose);
+    expect(await within(composer).findByText("payload.bin")).toBeInTheDocument();
+  });
+
+  it.each([["en", "Failed"], ["de", "Fehlgeschlagen"]] as const)("labels failed BOF history in %s", async (language, label) => {
+    installApi([{ id: "failed-bof", startedAt: "2026-09-25T11:00:00.000Z", commandId: "sa-dir/sa-dir", commandName: "sa-dir", state: "failed" }]);
+    render(<ApplicationLocaleProvider language={language}><BofExecutionView isRefreshing={false} target={target} targetRef={targetRef} /></ApplicationLocaleProvider>);
+    const row = await screen.findByRole("row", { name: "sa-dir" });
+    expect(row).toHaveTextContent(label);
+  });
+
   it("uses an opaque file token and keeps Process style output actions", async () => {
     const user = userEvent.setup();
     const { api, clipboard } = installApi();

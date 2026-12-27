@@ -97,19 +97,6 @@ describe("packaged application update E2E support", () => {
     });
   });
 
-  it("pins controlled application launches to one explicit user-data directory", () => {
-    const profileRoot = resolve("private", "tmp", "e2e-profile");
-    const userDataDirectory = join(profileRoot, "user-data");
-
-    expect(packagedUpdateLaunchProfile(profileRoot, "linux")).toEqual({
-      arguments: [
-        "--enable-sandbox",
-        `--user-data-dir=${userDataDirectory}`,
-      ],
-      userDataDirectory,
-    });
-  });
-
   it.each(["darwin", "linux", "win32"] as const)("isolates %s profile storage while retaining sandboxed launches", (platform) => {
     const profileRoot = resolve("private", "tmp", "e2e-profile");
     expect(packagedUpdateLaunchProfile(profileRoot, platform)).toEqual({

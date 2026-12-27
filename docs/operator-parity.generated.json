@@ -8512,6 +8512,14 @@
       },
       "options": [
         {
+          "name": "timeout",
+          "type": "string",
+          "default": "",
+          "usage": "See pinned root command source",
+          "required": false,
+          "persistent": false
+        },
+        {
           "name": "config",
           "type": "string",
           "default": "",
@@ -8534,14 +8542,6 @@
           "usage": "See pinned root command source",
           "required": false,
           "persistent": false
-        },
-        {
-          "name": "timeout",
-          "type": "string",
-          "default": "",
-          "usage": "See pinned root command source",
-          "required": false,
-          "persistent": false
         }
       ],
       "upstreamAnnotations": {},
@@ -8550,7 +8550,7 @@
         "targetOperatingSystems": "separately-audited-root-mode",
         "transports": "separately-audited-root-mode"
       },
-      "fingerprint": "8b6c7e026a50b41e751a91e098e622ba857abae17502418326b1ab3d9a143c57",
+      "fingerprint": "672d88ea930e42f285105c7d83fc009d67ecd3c6666b2223293fb1e34b7fbf9f",
       "gateFingerprint": "62cee8958d7c20cb3d05f3dc21a5ed7c7e04342d4f31cf73872a8e8d12230903"
     },
     {
@@ -8640,9 +8640,9 @@
       "deprecated": "",
       "source": {
         "file": "client/cli/cli.go",
-        "line": 99,
+        "line": 100,
         "symbol": "client/cli.root.default-console",
-        "key": "client/cli/cli.go:99#root.default-console"
+        "key": "client/cli/cli.go:100#root.default-console"
       },
       "restrictions": {
         "targetModes": [

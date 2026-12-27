@@ -49,12 +49,12 @@ import {
 
 import type {
   CertificatePairSelection,
-  ConnectionStatus,
   JobStopPlan,
   JobSummary,
   RecentEventSummary,
   SliverSnapshot,
 } from "../../../shared/contracts";
+import { isUsableConnection } from "../connection-status";
 import { WEBSITE_LIMITS } from "../../../shared/website-contracts";
 import { SwitchRow } from "../components/FormControls";
 import { EvaAlertDialog } from "../eva/EvaAlertDialog";
@@ -1444,10 +1444,6 @@ function stopFirewallSuccessMessage(status: string | undefined, removalRequested
     return copy.firewallRetained;
   }
   return "";
-}
-
-function isUsableConnection(status: ConnectionStatus): boolean {
-  return status === "connected" || status === "degraded" || status === "reconnecting";
 }
 
 function streamColor(

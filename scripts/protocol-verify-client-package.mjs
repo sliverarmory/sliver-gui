@@ -96,13 +96,13 @@ for (const file of installedMetadata.files) {
   assertSha256(file.sha256, `Installed client file lock ${file.path}`);
 }
 const actualFileLocks = installedMetadata.files.map((entry) => entry.path).sort();
-assert(stable(actualFileLocks) === stable(expectedFileLocks), "Installed client package file-lock set drifted");
+assert(JSON.stringify(actualFileLocks) === JSON.stringify(expectedFileLocks), "Installed client package file-lock set drifted");
 assert(Number.isSafeInteger(installedMetadata.tree.files) && installedMetadata.tree.files > 0, "Invalid client tree file count");
 assertSha256(installedMetadata.tree.sha256, "Installed client tree hash");
 
 const installedTree = await packageTree(packageRoot);
 assert(
-  stable(installedMetadata.tree) === stable(installedTree),
+  JSON.stringify(installedMetadata.tree) === JSON.stringify(installedTree),
   "Installed client package tree drifted",
 );
 const lockedBytes = new Map();
@@ -206,7 +206,7 @@ async function packageTree(root) {
   }
   return {
     files: entries.length,
-    sha256: sha256(Buffer.from(stable(entries), "utf8")),
+    sha256: sha256(Buffer.from(JSON.stringify(entries), "utf8")),
   };
 }
 
@@ -218,14 +218,10 @@ function sha256(data) {
   return createHash("sha256").update(data).digest("hex");
 }
 
-function stable(value) {
-  return JSON.stringify(value);
-}
-
 function assertExactKeys(value, expected, label) {
   assert(value !== null && typeof value === "object" && !Array.isArray(value), `${label} must be an object`);
   assert(
-    stable(Object.keys(value).sort()) === stable([...expected].sort()),
+    JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...expected].sort()),
     `${label} field set drifted`,
   );
 }

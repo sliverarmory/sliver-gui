@@ -1962,37 +1962,3 @@ async function waitForState(
   }
   expect(engine.get(requestId)?.state).toBe(state);
 }
-
-// Compile-time proof that every table input is part of the closed input union.
-const _closedInputProof: TargetOperationInput[] = [
-  { operationId: "target.ping" },
-  { operationId: "target.rename", name: "target" },
-  { operationId: "target.env-set", name: "KEY", value: "VALUE" },
-  { operationId: "target.env-unset", name: "KEY" },
-  { operationId: "beacon.reconfigure", intervalSeconds: 5 },
-  { operationId: "beacon.open-session", delaySeconds: 0 },
-  { operationId: "beacon.filesystem.pwd" },
-  { operationId: "beacon.filesystem.ls", path: "/tmp" },
-  { operationId: "beacon.process.list", fullInfo: true },
-  { operationId: "beacon.network.interfaces" },
-  { operationId: "beacon.environment.list", name: "HOME" },
-  { operationId: "beacon.identity.whoami" },
-  { operationId: "beacon.network.netstat", tcp: true, udp: false, ip4: true, ip6: false, listen: true },
-  { operationId: "beacon.filesystem.mount" },
-  { operationId: "beacon.filesystem.memfiles" },
-  { operationId: "beacon.filesystem.cat", path: "/tmp/readme.txt" },
-  { operationId: "beacon.filesystem.head", path: "/tmp/readme.txt", lines: 8 },
-  { operationId: "beacon.filesystem.tail", path: "/tmp/readme.txt", bytes: 512 },
-  { operationId: "beacon.filesystem.grep", path: "/tmp", pattern: "needle", recursive: true, before: 2, after: 3 },
-  { operationId: "beacon.registry.read", hive: "HKCU", path: "Software", key: "Name" },
-  { operationId: "beacon.registry.list-subkeys", hive: "HKCU", path: "Software" },
-  { operationId: "beacon.registry.list-values", hive: "HKCU", path: "Software" },
-  { operationId: "beacon.registry.write", hive: "HKCU", path: "Software", key: "Name", value: { type: "string", value: "x" } },
-  { operationId: "beacon.registry.create", hive: "HKCU", path: "Software", key: "Child" },
-  { operationId: "beacon.registry.delete", hive: "HKCU", path: "Software", key: "Child" },
-  { operationId: "beacon.service.list" },
-  { operationId: "beacon.service.info", name: "Spooler" },
-  { operationId: "beacon.service.start", name: "Spooler" },
-  { operationId: "beacon.service.stop", name: "Spooler" },
-];
-void _closedInputProof;

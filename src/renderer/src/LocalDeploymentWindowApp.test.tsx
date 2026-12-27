@@ -419,6 +419,29 @@ describe("LocalDeploymentWindowApp", () => {
     expect(within(screen.getByRole("region", { name: "Deployment details" })).queryByRole("log")).not.toBeInTheDocument();
   });
 
+  it("pauses log polling while the manager is inactive and resumes when shown", async () => {
+    const user = userEvent.setup();
+    currentSnapshot = { ...emptySnapshot, records: [server] };
+    const view = render(<LocalDeploymentWindowApp />);
+    await user.click(await screen.findByRole("button", { name: "View details" }));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await user.click(screen.getByRole("button", { name: "View server logs" }));
+    await screen.findByText("Server started");
+    try {
+      view.rerender(<LocalDeploymentWindowApp active={false} />);
+      const calls = vi.mocked(api.getLogs).mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+      expect(api.getLogs).toHaveBeenCalledTimes(calls);
+      view.rerender(<LocalDeploymentWindowApp active />);
+      await waitFor(() => expect(api.getLogs).toHaveBeenCalledTimes(calls + 1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      expect(api.getLogs).toHaveBeenCalledTimes(calls + 2);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("never displays another deployment's logs while loading a selected worker", async () => {
     const user = userEvent.setup();
     const worker: LocalDeploymentRecord = {

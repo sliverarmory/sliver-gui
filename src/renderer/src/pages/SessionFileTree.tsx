@@ -102,14 +102,12 @@ export function SessionFileTree({ path, breadcrumbs, snapshots, windows, isDisab
     for (const snapshot of snapshots) {
       const parentId = sessionFileTreePathKey(snapshot.path, windows);
       if (!parentId || !nodeDetails.has(parentId)) continue;
-      const children = childIds.get(parentId) ?? new Set<string>();
       for (const directory of snapshot.directories) {
         if (!directory.isDirectory) continue;
         const id = ensureNode(directory.path, directory.name);
         if (!id) continue;
         attachChild(parentId, id, false);
       }
-      if (!childIds.has(parentId)) childIds.set(parentId, children);
     }
 
     const nodes = new Map<string, FileTreeNode>();
