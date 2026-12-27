@@ -139,6 +139,15 @@ test("Overview groups passive session and beacon inventory by incoming IP with d
     await other.waitFor({ state: "hidden" });
     for (const label of [SESSIONS[0], SESSIONS[1], BEACON]) await nodeByLabel(page, label).waitFor();
     assert.equal(await nodeByLabel(page, SESSIONS[2]).count(), 0);
+    // Filtering publishes nodes before the layout worker rebuilds their edges.
+    await page.waitForFunction(() => {
+      const browser = globalThis as unknown as {
+        document: { querySelectorAll(selector: string): ArrayLike<{ getAttribute(name: string): string | null }> };
+      };
+      return Array.from(browser.document.querySelectorAll(".react-flow__edge"))
+        .filter((element) => decodeURIComponent((element.getAttribute("data-testid") ?? "").slice("rf__edge-".length))
+          .includes("/egress-connection/")).length === 1;
+    }, undefined, { timeout: 15_000 });
     assert.equal((await egressEdgeIds(page)).length, 1);
     await search.fill(SESSIONS[1]);
     await nodeByLabel(page, SESSIONS[0]).waitFor({ state: "hidden" });
