@@ -17,6 +17,10 @@ Font Awesome.
 
 - Multiple application windows with saved operator configurations, shared
   connections for matching configurations, and independent workspace state.
+- [Operator chat](docs/chat.md) with channels, direct messages, live updates,
+  unread counts, and paginated history in Classic and Eva. A dedicated
+  [sIRC window](docs/sirc-chat.md) adds commands, moderation, presence,
+  away status, and message search.
 - An Overview topology view, Sessions and Beacons dashboards, and dedicated
   interaction workspaces with Files, Processes, Environment, Registry, and
   Activity panels.
@@ -226,6 +230,7 @@ validation and review flows. Do not weaken these boundaries for development.
 - [Overview topology](docs/overview-topology.md)
 - [Armory package management](docs/armory.md)
 - [Standalone Text Editor](docs/text-editor.md)
+- [Operator chat](docs/chat.md) and [sIRC chat window](docs/sirc-chat.md)
 - [AWS authentication](docs/aws-login.md) and [Azure authentication](docs/azure-login.md)
 - [Cloud DNS management](docs/cloud-dns.md)
 - [Local deployment](docs/local-deployment.md)

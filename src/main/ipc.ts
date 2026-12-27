@@ -1,3 +1,9 @@
+import {
+  parseChatChannelInput, parseChatConnectionInput, parseChatCreateChannelInput, parseChatHistoryInput,
+  parseChatMarkReadInput, parseChatPageInput, parseChatSendInput,
+  parseChatAwayInput, parseChatMemberInput, parseChatPartChannelInput, parseChatPresenceInput,
+  parseChatSearchInput, parseChatUpdateChannelInput,
+} from "../shared/chat-contracts.js";
 import { isIP } from "node:net";
 
 import {
@@ -160,6 +166,10 @@ export interface TrustedWindowIdentity {
   readonly rendererFrameToken: string;
 }
 
+export interface ChatWindowController {
+  open(source: TrustedWindowIdentity, input: ReturnType<typeof parseChatConnectionInput>): MaybePromise<OperationResult>;
+}
+
 export interface SessionShellWindowController {
   open(
     source: TrustedWindowIdentity,
@@ -258,6 +268,22 @@ export type IpcConnectionRegistry = Pick<
   | "setStagedBuilds"
   | "saveProfile"
   | "deleteProfile"
+  | "chatOpen"
+  | "chatListChannels"
+  | "chatListDMs"
+  | "chatGetChannel"
+  | "chatJoinChannel"
+  | "chatCreateChannel"
+  | "chatUpdateChannel"
+  | "chatPartChannel"
+  | "chatMember"
+  | "chatListBans"
+  | "chatGetPresence"
+  | "chatSetAway"
+  | "chatSearch"
+  | "chatHistory"
+  | "chatSend"
+  | "chatMarkRead"
   | "listLoot"
   | "listWebsites"
   | "getWebsite"
@@ -391,6 +417,7 @@ export function registerIpcHandlers(
   sessionPanelWindows?: SessionPanelWindowController,
   rdpWindows?: RdpWindowController,
   localDeploymentWindows?: LocalDeploymentWindowController,
+  chatWindows?: ChatWindowController,
 ): void {
   handleTrusted(IPC.chooseConfig, rendererUrl, parseNoArguments, ({ sender }) => registry.chooseAndConnect(sender));
   handleTrusted(IPC.importConfig, rendererUrl, parseImportConfigArguments, ({ sender }, input) =>
@@ -423,6 +450,10 @@ export function registerIpcHandlers(
       return { ok: false, error: "Unable to read this machine's network interfaces" };
     }
   });
+  handleTrusted(IPC.openChatWindow, rendererUrl, args => parseChatArguments(args, parseChatConnectionInput),
+    ({ contentsId, rendererProcessId, rendererFrameToken }, input) =>
+      chatWindows?.open({ contentsId, rendererProcessId, rendererFrameToken }, input) ??
+        { ok: false, error: "The chat window is unavailable" });
   handleTrusted(IPC.openWindow, rendererUrl, parseOpenWindowArguments, ({ contentsId }, input) => {
     createWindow(input.inheritConnection ? contentsId : undefined);
     return { ok: true };
@@ -753,6 +784,38 @@ export function registerIpcHandlers(
       return { ok: false, error: error instanceof Error ? error.message : "The website content could not be opened" };
     }
   });
+  handleTrusted(IPC.chatOpen, rendererUrl, args => parseChatArguments(args, parseChatConnectionInput), ({ contentsId }, input) =>
+    registry.chatOpen(contentsId, input));
+  handleTrusted(IPC.chatListChannels, rendererUrl, args => parseChatArguments(args, (input) => parseChatPageInput(input, true)), ({ contentsId }, input) =>
+    registry.chatListChannels(contentsId, input));
+  handleTrusted(IPC.chatListDMs, rendererUrl, args => parseChatArguments(args, parseChatPageInput), ({ contentsId }, input) =>
+    registry.chatListDMs(contentsId, input));
+  handleTrusted(IPC.chatGetChannel, rendererUrl, args => parseChatArguments(args, parseChatChannelInput), ({ contentsId }, input) =>
+    registry.chatGetChannel(contentsId, input));
+  handleTrusted(IPC.chatJoinChannel, rendererUrl, args => parseChatArguments(args, parseChatChannelInput), ({ contentsId }, input) =>
+    registry.chatJoinChannel(contentsId, input));
+  handleTrusted(IPC.chatCreateChannel, rendererUrl, args => parseChatArguments(args, parseChatCreateChannelInput), ({ contentsId }, input) =>
+    registry.chatCreateChannel(contentsId, input));
+  handleTrusted(IPC.chatHistory, rendererUrl, args => parseChatArguments(args, parseChatHistoryInput), ({ contentsId }, input) =>
+    registry.chatHistory(contentsId, input));
+  handleTrusted(IPC.chatSend, rendererUrl, args => parseChatArguments(args, parseChatSendInput), ({ contentsId }, input) =>
+    registry.chatSend(contentsId, input));
+  handleTrusted(IPC.chatMarkRead, rendererUrl, args => parseChatArguments(args, parseChatMarkReadInput), ({ contentsId }, input) =>
+    registry.chatMarkRead(contentsId, input));
+  handleTrusted(IPC.chatUpdateChannel, rendererUrl, args => parseChatArguments(args, parseChatUpdateChannelInput), ({ contentsId }, input) =>
+    registry.chatUpdateChannel(contentsId, input));
+  handleTrusted(IPC.chatPartChannel, rendererUrl, args => parseChatArguments(args, parseChatPartChannelInput), ({ contentsId }, input) =>
+    registry.chatPartChannel(contentsId, input));
+  handleTrusted(IPC.chatMember, rendererUrl, args => parseChatArguments(args, parseChatMemberInput), ({ contentsId }, input) =>
+    registry.chatMember(contentsId, input));
+  handleTrusted(IPC.chatListBans, rendererUrl, args => parseChatArguments(args, parseChatChannelInput), ({ contentsId }, input) =>
+    registry.chatListBans(contentsId, input));
+  handleTrusted(IPC.chatGetPresence, rendererUrl, args => parseChatArguments(args, parseChatPresenceInput), ({ contentsId }, input) =>
+    registry.chatGetPresence(contentsId, input));
+  handleTrusted(IPC.chatSetAway, rendererUrl, args => parseChatArguments(args, parseChatAwayInput), ({ contentsId }, input) =>
+    registry.chatSetAway(contentsId, input));
+  handleTrusted(IPC.chatSearch, rendererUrl, args => parseChatArguments(args, parseChatSearchInput), ({ contentsId }, input) =>
+    registry.chatSearch(contentsId, input));
   handleTrusted(IPC.listLoot, rendererUrl, parseListLootArguments, ({ contentsId }, input) =>
     registry.listLoot(contentsId, input),
   );
@@ -1387,6 +1450,12 @@ function parseTargetRefArguments(args: readonly unknown[]): [target: TargetRef] 
     throw invalidArguments("target reference");
   }
   return [{ mode, id, backendEpoch, domainRevision, fingerprint }];
+}
+
+function parseChatArguments<T>(args: readonly unknown[], parser: (value: unknown) => T): [input: T] {
+  requireArgumentCount(args, 1, "chat input");
+  try { return [parser(args[0])]; }
+  catch { throw invalidArguments("chat input"); }
 }
 
 function parseWebsiteArguments<T>(args: readonly unknown[], parser: (value: unknown) => T): [input: T] {

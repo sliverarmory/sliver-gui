@@ -4,7 +4,7 @@ import type { CloudDeploymentController } from "./cloud-deployment-ipc.js";
 import type { RemoteWorkerProfileInput, RemoteWorkerProfileProvider, RemoteWorkerProfileTarget } from "./local-deployment-service.js";
 import type { ManagedSshTarget } from "../shared/ssh-contracts.js";
 
-interface CloudProfileController extends Pick<CloudDeploymentController, "getSnapshot" | "generateOperatorConfig" | "resolveManagedServer"> {
+interface CloudProfileController extends Pick<CloudDeploymentController, "getSnapshot" | "generateOperatorConfig" | "resolveManagedServer" | "resolveCrackstationOwner"> {
   listSshTargets?(): Promise<{ ok: true; value: readonly ManagedSshTarget[] } | { ok: false; error: string }>;
 }
 
@@ -25,19 +25,35 @@ export class LocalCloudProfileProvider implements RemoteWorkerProfileProvider {
     return server?.status === "running" && server.spec.multiplayerPort === target.targetPort && ssh?.connectable === true;
   }
 
+  async resolveCrackstationOwner(target: RemoteWorkerProfileTarget, hostUUID: string): Promise<string | null> {
+    if (!await this.availability(target) || !this.controller.resolveCrackstationOwner) {
+      throw new Error("Managed server SSH access is unavailable for crackstation identity recovery");
+    }
+    const snapshot = await this.controller.getSnapshot();
+    if (!snapshot.ok) throw new Error("Managed server state could not be read");
+    return this.controller.resolveCrackstationOwner({
+      deploymentId: target.managedCloudServer!.deploymentId,
+      expectedRevision: snapshot.value.state.revision,
+      hostUUID,
+    });
+  }
+
   async create(input: RemoteWorkerProfileInput): Promise<Buffer> {
     if (!await this.availability(input)) throw new Error("Managed server SSH access is unavailable for restricted profile creation");
     const managed = input.managedCloudServer!;
     const snapshot = await this.controller.getSnapshot();
     if (!snapshot.ok) throw new Error("Managed server state could not be read");
-    const generated = await this.controller.generateOperatorConfig({
+    const request = {
       deploymentId: managed.deploymentId,
       expectedRevision: snapshot.value.state.revision,
       operatorName: input.operatorName,
       publicIp: input.targetEndpoint,
       port: input.targetPort,
       permissions: input.permission,
-    });
+    };
+    const generated = input.crackstationHostUUID === undefined
+      ? await this.controller.generateOperatorConfig(request)
+      : await this.controller.generateOperatorConfig(request, input.crackstationHostUUID);
     if (!generated.ok) {
       const suffix = generated.mutationState === "not-started" ? "" : " Check the managed server before retrying.";
       throw new Error(`${generated.error}${suffix}`);

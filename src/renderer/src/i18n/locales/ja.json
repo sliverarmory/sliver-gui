@@ -318,6 +318,13 @@
       "label": "ビーコン",
       "description": "非同期で動作するビーコンを表示します。"
     },
+    "chat": {
+      "label": "チャット",
+      "description": "チャンネルとダイレクトメッセージ",
+      "keywords": [
+        "chat"
+      ]
+    },
     "loot": {
       "label": "収集ファイル",
       "description": "収集したファイルを表示します。"

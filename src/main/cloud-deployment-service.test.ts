@@ -1354,6 +1354,33 @@ describe("CloudDeploymentService", () => {
     service.dispose();
   });
 
+  it("uses the managed pinned SSH credential for host-owner recovery and forwards host proof only internally", async () => {
+    const { service, store, provisioner } = await operatorGenerationFixture(() => fakeOperatorDirectoryClient());
+    const hostUUID = "12345678-1234-1234-1234-123456789abc";
+    const expectedRevision = store.getState().revision;
+    expect(await service.resolveCrackstationOwner({ deploymentId: DEPLOYMENT_ID, expectedRevision, hostUUID }))
+      .toBe("retained-worker");
+    expect(provisioner.resolveCrackstationOwner).toHaveBeenCalledExactlyOnceWith({
+      deploymentId: DEPLOYMENT_ID, hostUUID,
+      ssh: expect.objectContaining({ host: "203.0.113.20", username: "ubuntu",
+        hostKeySha256: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }),
+    });
+    await expect(service.resolveCrackstationOwner({ deploymentId: DEPLOYMENT_ID, expectedRevision: 0, hostUUID }))
+      .rejects.toThrow();
+    expect(provisioner.resolveCrackstationOwner).toHaveBeenCalledOnce();
+    const request = { deploymentId: DEPLOYMENT_ID, expectedRevision, operatorName: "retained-worker",
+      publicIp: "203.0.113.20", port: 31337, permissions: "crackstation" as const };
+    const result = await service.generateOperatorConfig(request, hostUUID);
+    expect(result.ok).toBe(true);
+    if (result.ok) result.value.data.fill(0);
+    expect(provisioner.createOperator).toHaveBeenCalledWith(expect.objectContaining({ crackstationHostUUID: hostUUID,
+      permissions: "crackstation", operatorName: "retained-worker" }));
+    await expect(service.generateOperatorConfig({ ...request, permissions: "all" }, hostUUID))
+      .resolves.toMatchObject({ ok: false, error: expect.stringContaining("requires crackstation permissions") });
+    expect(provisioner.createOperator).toHaveBeenCalledOnce();
+    service.dispose();
+  });
+
   it("rejects a server-side duplicate operator name before Sliver creates another profile", async () => {
     const operatorDirectoryClient = fakeOperatorDirectoryClient(["manual-operator"]);
     const operatorDirectoryClientFactory = vi.fn(() => operatorDirectoryClient);
@@ -4618,8 +4645,10 @@ async function operatorGenerationFixture(
 function fakeProvisioner(): CloudSliverProvisioner & {
   provision: ReturnType<typeof vi.fn>;
   createOperator: ReturnType<typeof vi.fn>;
+  resolveCrackstationOwner: ReturnType<typeof vi.fn>;
 } {
   return {
+    resolveCrackstationOwner: vi.fn(async () => "retained-worker"),
     provision: vi.fn(async (input) => {
       input.onOutput?.({ type: "stage", label: "Installing the Sliver server" });
       input.onOutput?.({ type: "stdout", chunk: new TextEncoder().encode("sliver-server active\n") });

@@ -189,8 +189,11 @@ export interface CloudDeploymentController {
   listSoftwareListeners(input: ListLocalRedirectorListenersInput): MaybePromise<OperationResult<readonly LocalRedirectorListenerOption[]>>;
   installLocalRedirector(input: InstallLocalRedirectorInput, onProgress?: (progress: SoftwareInstallProgress) => void): MaybePromise<OperationResult<LocalRedirectorRecord>>;
   removeLocalRedirector(input: RemoveLocalRedirectorInput): MaybePromise<OperationResult<SoftwareDeploymentState>>;
+  /** Main-process recovery only; no renderer IPC exposes this lookup or host argument. */
+  resolveCrackstationOwner?(input: { deploymentId: string; expectedRevision: number; hostUUID: string }): Promise<string | null>;
   generateOperatorConfig(
     input: CreateCloudOperatorConfigInput,
+    crackstationHostUUID?: string,
   ): MaybePromise<GenerateCloudOperatorConfigResult>;
   runLifecycleAction(input: CloudDeploymentActionInput): MaybePromise<OperationResult<CloudDeploymentRecord | CloudDependentDeploymentRecord>>;
   renameDeployment(input: RenameCloudDeploymentInput): MaybePromise<OperationResult<CloudDeploymentRecord>>;

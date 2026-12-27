@@ -83,6 +83,66 @@ beforeEach(() => {
 afterEach(() => unregisterIpcHandlers());
 
 describe("trusted Electron IPC boundary", () => {
+  it("opens chat with the trusted sender identity and an exact connection binding", async () => {
+    const open = vi.fn(async () => ({ ok: true as const }));
+    registerIpcHandlers(registryMock(), vi.fn(), RENDERER_URL,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, { open });
+    const { event } = invokeEvent(RENDERER_URL, 77);
+    const input = { connectionEpoch: 12, connectionIncarnation: 2 };
+    const handler = electronMocks.handlers.get(IPC.openChatWindow)!;
+    await expect(handler(event, input)).resolves.toEqual({ ok: true });
+    expect(open).toHaveBeenCalledExactlyOnceWith({ contentsId: 77, rendererProcessId: event.senderFrame!.processId, rendererFrameToken: event.senderFrame!.frameToken }, input);
+    for (const invalid of [undefined, { ...input, connectionEpoch: 0 }, { ...input, contentsId: 8 }, { ...input, rendererUrl: "https://example.invalid" }]) {
+      expect(() => handler(event, invalid)).toThrow(/chat input/i);
+    }
+    expect(() => handler(invokeEvent("https://example.invalid", 77).event, input)).toThrow(/untrusted renderer/i);
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("validates chat targets and connection identities before dispatch to a trusted window", async () => {
+    const chatSend = vi.fn(async () => ({ ok: false as const, error: "test failure" }));
+    registerIpcHandlers(registryMock({ chatSend }), vi.fn(), RENDERER_URL);
+    const { event } = invokeEvent(RENDERER_URL, 77);
+    const input = { connectionEpoch: 2, connectionIncarnation: 3, target: { operatorName: "Alice" }, body: "Hello" };
+    const handler = electronMocks.handlers.get(IPC.chatSend)!;
+    await handler(event, input);
+    expect(chatSend).toHaveBeenCalledExactlyOnceWith(77, input);
+    for (const invalid of [undefined, { ...input, body: " " }, { ...input, actorName: "other" }, { ...input, target: { channelId: "11111111-1111-1111-1111-111111111111", operatorName: "Alice" } }, { ...input, connectionEpoch: 0 }]) {
+      expect(() => handler(event, invalid)).toThrow(/chat input/i);
+    }
+    expect(() => handler(event, input, {})).toThrow(/chat input/i);
+    expect(() => handler(invokeEvent("https://example.invalid", 77).event, input)).toThrow(/untrusted renderer/i);
+    expect(chatSend).toHaveBeenCalledOnce();
+  });
+
+  it("dispatches only validated IRC capabilities and rejects forged identity or arbitrary actions", async () => {
+    const registry = registryMock();
+    registerIpcHandlers(registry, vi.fn(), RENDERER_URL);
+    const { event } = invokeEvent(RENDERER_URL, 77);
+    const identity = { connectionEpoch: 2, connectionIncarnation: 3 };
+    const channelId = "11111111-1111-1111-1111-111111111111";
+    const cases = [
+      { method: "chatUpdateChannel" as const, input: { ...identity, channelId, changes: { topic: "", private: false, memberLimit: 0 } }, invalid: { ...identity, channelId, changes: { private: "false" } } },
+      { method: "chatPartChannel" as const, input: { ...identity, channelId, reason: "Done" }, invalid: { ...identity, channelId, reason: "x".repeat(513) } },
+      { method: "chatMember" as const, input: { ...identity, channelId, action: "role", operatorName: "Alice Exact", role: 3 }, invalid: { ...identity, channelId, action: "rpc", operatorName: "Alice" } },
+      { method: "chatListBans" as const, input: { ...identity, channelId }, invalid: { ...identity, channelId: "invalid" } },
+      { method: "chatGetPresence" as const, input: { ...identity, operatorName: "Alice Exact" }, invalid: { ...identity, operatorName: "a\0b" } },
+      { method: "chatSetAway" as const, input: { ...identity, message: "" }, invalid: { ...identity, message: "x\ntext" } },
+      { method: "chatSearch" as const, input: { ...identity, query: "literal text", beforeId: "9007199254740993", limit: 50 }, invalid: { ...identity, query: "test", beforeId: 9007199254740993 } },
+    ];
+    for (const { method, input, invalid } of cases) {
+      const handler = electronMocks.handlers.get(IPC[method])!;
+      await handler(event, input);
+      expect(registry[method]).toHaveBeenCalledExactlyOnceWith(77, input);
+      for (const rejected of [invalid, { ...input, connectionEpoch: 0 }, { ...input, actorNameOverride: "other" }]) expect(() => handler(event, rejected)).toThrow(/chat input/i);
+      expect(() => handler(event, input, {})).toThrow(/chat input/i);
+      expect(() => handler(invokeEvent("https://example.invalid", 77).event, input)).toThrow(/untrusted renderer/i);
+      expect(registry[method]).toHaveBeenCalledOnce();
+    }
+  });
+
+
   it("rejects armory windows at every operator invoke channel", () => {
     registerIpcHandlers(registryMock(), vi.fn(), RENDERER_URL);
     const { event } = invokeEvent("sliver://app/index.html?surface=armory", 77);
@@ -2296,6 +2356,22 @@ function registryMock(overrides: Partial<IpcConnectionRegistry> = {}): IpcConnec
     error: "not implemented",
   });
   return {
+    chatOpen: vi.fn(unavailable),
+    chatListChannels: vi.fn(unavailable),
+    chatListDMs: vi.fn(unavailable),
+    chatGetChannel: vi.fn(unavailable),
+    chatJoinChannel: vi.fn(unavailable),
+    chatCreateChannel: vi.fn(unavailable),
+    chatUpdateChannel: vi.fn(unavailable),
+    chatPartChannel: vi.fn(unavailable),
+    chatMember: vi.fn(unavailable),
+    chatListBans: vi.fn(unavailable),
+    chatGetPresence: vi.fn(unavailable),
+    chatSetAway: vi.fn(unavailable),
+    chatSearch: vi.fn(unavailable),
+    chatHistory: vi.fn(unavailable),
+    chatSend: vi.fn(unavailable),
+    chatMarkRead: vi.fn(unavailable),
     chooseAndConnect: vi.fn(unavailable),
     importConfig: vi.fn(unavailable),
     listSavedConfigs: vi.fn(unavailable),

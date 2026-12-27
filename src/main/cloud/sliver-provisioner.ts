@@ -3,6 +3,8 @@ import { isIP } from "node:net";
 
 import { Client, type ClientChannel, type ConnectConfig, type SFTPWrapper, type Stats } from "ssh2";
 
+import { buildCrackstationOwnerLookupCommand, parseCrackstationOwnerLookupOutput, CRACKSTATION_OWNER_LOOKUP_OUTPUT_LIMIT } from "../crackstation-owner-lookup.js";
+
 const DEFAULT_MULTIPLAYER_PORT = 31_337;
 const DEFAULT_CONNECT_ATTEMPTS = 3;
 const DEFAULT_CONNECT_TIMEOUT_MS = 20_000;
@@ -93,6 +95,8 @@ export interface CreateSliverOperatorInput {
   readonly permissions: SliverOperatorPermission;
   /** Main-process duplicate-name check that must complete before mutation. */
   readonly assertOperatorNameAvailable: () => Promise<void>;
+  /** Main-only recovery: DB ownership must match before reissuing a restricted profile. */
+  readonly crackstationHostUUID?: string;
   /** Operator creation is allowed only through an already-pinned SSH target. */
   readonly ssh: SliverProvisionSshTarget & { readonly hostKeySha256: string };
 }
@@ -279,6 +283,35 @@ export class SliverProvisioner {
     this.operatorConfigLimitBytes = boundedInteger(options.operatorConfigLimitBytes ?? DEFAULT_CONFIG_LIMIT_BYTES, 64, 16 * 1024 * 1024, "operator config limit");
   }
 
+  async resolveCrackstationOwner(input: {
+    deploymentId: string; hostUUID: string; ssh: CreateSliverOperatorInput["ssh"];
+  }): Promise<string | null> {
+    if (input.ssh.hostKeySha256 === undefined) invalidInput("A pinned SSH host-key fingerprint is required");
+    const normalized = normalizeInput({ ...input, operatorEndpointHost: input.ssh.host });
+    const paths = deploymentPaths(normalized.deploymentId);
+    // Validate before opening SSH.
+    buildCrackstationOwnerLookupCommand(paths.serverRoot, input.hostUUID);
+    const connected = await this.connect(normalized.ssh);
+    try {
+      return await this.readCrackstationOwner(connected.client, normalized.ssh.username, paths.serverRoot, input.hostUUID);
+    } finally { connected.client.end(); }
+  }
+
+  private async readCrackstationOwner(client: Client, username: string, serverRoot: string, hostUUID: string): Promise<string | null> {
+    const result = await executeRemoteCommand(client,
+      privileged(username, ["sh", "-c", buildCrackstationOwnerLookupCommand(serverRoot, hostUUID)]), {
+        label: "reading the persisted crackstation identity",
+        timeoutMs: this.commandTimeoutMs,
+        outputLimitBytes: CRACKSTATION_OWNER_LOOKUP_OUTPUT_LIMIT,
+        streamStdout: false,
+      }).catch(() => {
+        throw new SliverProvisionError("remote-command-failed",
+          "Could not read the existing crackstation owner over SSH; automatic recovery requires a readable SQLite server database and python3 or sqlite3 on the server");
+      });
+    try { return parseCrackstationOwnerLookupOutput(result.stdout); }
+    finally { result.stdout.fill(0); }
+  }
+
   async createOperator(input: CreateSliverOperatorInput): Promise<SliverOperatorConfigResult> {
     if (typeof input.operatorName !== "string") invalidInput("An operator name is required");
     if (input.ssh.hostKeySha256 === undefined) {
@@ -353,7 +386,16 @@ export class SliverProvisioner {
         // This main-process check is deliberately the final read-only step.
         // A resumable marker bypasses it, while a fresh creation must prove the
         // requested name is absent immediately before reserving the mutation.
-        await normalized.assertOperatorNameAvailable();
+        if (normalized.crackstationHostUUID !== undefined) {
+          const owner = await this.readCrackstationOwner(connected.client, normalized.ssh.username,
+            paths.serverRoot, normalized.crackstationHostUUID);
+          if (owner !== null && owner !== normalized.operatorName) {
+            throw new SliverProvisionError("invalid-input", "The crackstation owner changed before profile recovery");
+          }
+          if (owner === null) await normalized.assertOperatorNameAvailable();
+        } else {
+          await normalized.assertOperatorNameAvailable();
+        }
         // The reservation command itself can complete remotely even when the
         // SSH response is lost, so every outcome from this point requires
         // explicit reconciliation before another creation attempt.
@@ -2101,6 +2143,7 @@ interface NormalizedInput {
 }
 
 interface NormalizedOperatorInput extends NormalizedInput {
+  readonly crackstationHostUUID?: string;
   readonly permissions: SliverOperatorPermission;
   readonly assertOperatorNameAvailable: () => Promise<void>;
 }
@@ -2127,8 +2170,13 @@ function normalizeOperatorInput(input: CreateSliverOperatorInput): NormalizedOpe
     input.permissions !== "builder" &&
     input.permissions !== "crackstation"
   ) invalidInput("The operator permissions are invalid");
+  if (input.crackstationHostUUID !== undefined) {
+    if (input.permissions !== "crackstation") invalidInput("Host identity recovery requires crackstation permissions");
+    buildCrackstationOwnerLookupCommand(deploymentPaths(normalized.deploymentId).serverRoot, input.crackstationHostUUID);
+  }
   return {
     ...normalized,
+    ...(input.crackstationHostUUID === undefined ? {} : { crackstationHostUUID: input.crackstationHostUUID }),
     permissions: input.permissions,
     assertOperatorNameAvailable: input.assertOperatorNameAvailable,
   };

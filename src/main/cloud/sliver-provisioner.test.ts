@@ -17,6 +17,7 @@ import {
   type SliverProvisionOutputEvent,
 } from "./sliver-provisioner.js";
 
+const crackstationHostUUID = "12345678-1234-1234-1234-123456789abc";
 const deploymentId = "8e577480-5dc2-4dde-aa58-23c8f1770627";
 const deploymentRoot = `/var/lib/sliver-gui/${deploymentId}`;
 const binaryPath = `/opt/sliver-gui/${deploymentId}/sliver-server`;
@@ -1044,6 +1045,51 @@ describe("SliverProvisioner", () => {
     expect([...ssh.files.keys()].some((path) => path.includes(".operator.cfg"))).toBe(false);
   });
 
+  it("reads offline crackstation ownership through pinned privileged SSH without creating an operator", async () => {
+    const ssh = new FakeSshHost();
+    const provisioner = new SliverProvisioner({ createSshClient: () => ssh.asClient(), wait: async () => undefined });
+    expect(await provisioner.resolveCrackstationOwner({ deploymentId, hostUUID: crackstationHostUUID,
+      ssh: createOperatorInput().ssh })).toBe("secondoperator");
+    expect(ssh.commands).toHaveLength(1);
+    expect(ssh.commands[0]).toContain("'sudo' '-n' 'sh' '-c'");
+    expect(ssh.commands[0]).toContain(`${deploymentRoot}/server`);
+    expect(ssh.commands[0]).toContain(crackstationHostUUID);
+    expect(ssh.ended).toBe(true);
+  });
+
+  it("reports safe database recovery prerequisites and preserves pinned-host failures", async () => {
+    const ssh = new FakeSshHost();
+    ssh.ownerLookupExitCode = 1;
+    const provisioner = new SliverProvisioner({ createSshClient: () => ssh.asClient(), wait: async () => undefined });
+    const input = { deploymentId, hostUUID: crackstationHostUUID, ssh: createOperatorInput().ssh };
+    const failed = provisioner.resolveCrackstationOwner(input);
+    await expect(failed).rejects.toThrow("requires a readable SQLite server database and python3 or sqlite3");
+    await expect(failed).rejects.not.toThrow("private database details");
+    const untrusted = provisioner.resolveCrackstationOwner({ ...input,
+      ssh: { ...input.ssh, hostKeySha256: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } });
+    await expect(untrusted).rejects.toMatchObject({ code: "host-key-mismatch" });
+    await expect(untrusted).rejects.not.toThrow("requires a readable SQLite");
+  });
+
+  it("reissues a restricted profile only after verifying the host's existing owner", async () => {
+    const ssh = new FakeSshHost();
+    const assertOperatorNameAvailable = vi.fn(async () => { throw new Error("operator exists"); });
+    const provisioner = new SliverProvisioner({ createSshClient: () => ssh.asClient(), wait: async () => undefined });
+    const result = await provisioner.createOperator({ ...createOperatorInput(), permissions: "crackstation",
+      crackstationHostUUID, assertOperatorNameAvailable });
+    expect(assertOperatorNameAvailable).not.toHaveBeenCalled();
+    expect(ssh.commands.some((command) => command.includes("'--permissions' 'crackstation'"))).toBe(true);
+    result.operatorConfig.fill(0);
+
+    const other = new FakeSshHost();
+    other.crackstationOwner = "another-owner";
+    const refused = new SliverProvisioner({ createSshClient: () => other.asClient(), wait: async () => undefined });
+    await expect(refused.createOperator({ ...createOperatorInput(), permissions: "crackstation", crackstationHostUUID,
+      assertOperatorNameAvailable })).rejects.toThrow("owner changed");
+    expect(other.commands.some((command) => command.includes("'operator'"))).toBe(false);
+    await expect(refused.createOperator({ ...createOperatorInput(), crackstationHostUUID })).rejects.toThrow("crackstation permissions");
+  });
+
   it("creates an additional operator once and resumes a matching recovery after a crash", async () => {
     const ssh = new FakeSshHost({ operatorStdout: "operator output must stay private\n" });
     const provisioner = new SliverProvisioner({
@@ -1594,6 +1640,8 @@ interface FakeSshHostOptions {
 }
 
 class FakeSshHost extends EventEmitter {
+  crackstationOwner: string | null = "secondoperator";
+  ownerLookupExitCode = 0;
   readonly files = new Map<string, FakeRemoteFile>();
   readonly directories = new Set<string>();
   readonly commands: string[] = [];
@@ -1764,6 +1812,9 @@ class FakeSshHost extends EventEmitter {
   private run(command: string): { readonly stdout: Buffer; readonly stderr: Buffer; readonly exitCode: number } {
     const args = quotedArguments(command);
     const stdout = (value = "") => ({ stdout: Buffer.from(value), stderr: Buffer.alloc(0), exitCode: 0 });
+    if (command.includes(crackstationHostUUID)) return this.ownerLookupExitCode === 0
+      ? stdout(JSON.stringify({ operatorName: this.crackstationOwner }))
+      : { stdout: Buffer.alloc(0), stderr: Buffer.from("private database details"), exitCode: this.ownerLookupExitCode };
     if (args[0] === "uname" && args[1] === "-s") return stdout(this.unameOutput);
     if (args[0] === "uname" && args[1] === "-m") return stdout(this.architecture);
     if (args[0] === "cat" && args[1] === "/proc/meminfo") {

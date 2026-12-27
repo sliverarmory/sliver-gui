@@ -18,6 +18,8 @@ interface FakeSshState {
   profile: Buffer;
   profileMode?: number;
   rejectHostKey?: boolean;
+  ownerOutput?: string;
+  ownerExitCode?: number;
 }
 
 class FakeChannel extends EventEmitter {
@@ -44,8 +46,10 @@ class FakeClient extends EventEmitter {
     const channel = new FakeChannel();
     callback(undefined, channel);
     queueMicrotask(() => {
+      if (command.includes("12345678-1234-1234-1234-123456789abc")) channel.emit("data", Buffer.from(this.state.ownerOutput ?? ""));
       if (command.includes("mktemp")) channel.emit("data", Buffer.from(`${TEMP_DIRECTORY}\n`));
-      channel.emit("exit", 0);
+      if (this.state.ownerExitCode) channel.stderr.emit("data", Buffer.from("private database details"));
+      channel.emit("exit", command.includes("12345678-1234-1234-1234-123456789abc") ? this.state.ownerExitCode ?? 0 : 0);
       channel.emit("close");
     });
   }
@@ -132,6 +136,41 @@ describe("LocalRemoteProfileProvider", () => {
     expect((copiedKey as Buffer).every((byte) => byte === 0)).toBe(true);
     profile.fill(0);
     state.profile.fill(0);
+  });
+
+  it("reads the exact persisted host owner through the configured pinned SSH connection", async () => {
+    const state: FakeSshState = { commands: [], connections: [], profile: Buffer.alloc(0),
+      ownerOutput: JSON.stringify({ operatorName: "sliverguicrackstation_old" }) };
+    const key = (await generateEd25519SshKeyPair()).privateKey;
+    const provider = new LocalRemoteProfileProvider({ createSshClient: () => new FakeClient(state) as unknown as Client });
+    await provider.configure(TARGET_DIGEST, settings(key));
+    const hostUUID = "12345678-1234-1234-1234-123456789abc";
+    expect(await provider.resolveCrackstationOwner(target(), hostUUID)).toBe("sliverguicrackstation_old");
+    expect(state.commands.at(-1)).toContain(hostUUID);
+    expect(state.commands.at(-1)).not.toContain("'operator'");
+    await expect(provider.resolveCrackstationOwner({ ...target(), targetDigest: "b".repeat(64) }, hostUUID))
+      .rejects.toThrow("no longer bound");
+    state.ownerOutput = JSON.stringify({ operatorName: null });
+    expect(await provider.resolveCrackstationOwner(target(), hostUUID)).toBeNull();
+    state.ownerOutput = "private malformed output";
+    await expect(provider.resolveCrackstationOwner(target(), hostUUID)).rejects.not.toThrow("private malformed output");
+    provider.dispose();
+  });
+
+  it("explains SSH recovery prerequisites without exposing command errors or hiding host-key failures", async () => {
+    const state: FakeSshState = { commands: [], connections: [], profile: Buffer.alloc(0), ownerExitCode: 1 };
+    const key = (await generateEd25519SshKeyPair()).privateKey;
+    const provider = new LocalRemoteProfileProvider({ createSshClient: () => new FakeClient(state) as unknown as Client });
+    await provider.configure(TARGET_DIGEST, settings(key));
+    const hostUUID = "12345678-1234-1234-1234-123456789abc";
+    const failed = provider.resolveCrackstationOwner(target(), hostUUID);
+    await expect(failed).rejects.toThrow("requires a readable SQLite server database and python3 or sqlite3");
+    await expect(failed).rejects.not.toThrow("private database details");
+    state.rejectHostKey = true;
+    const untrusted = provider.resolveCrackstationOwner(target(), hostUUID);
+    await expect(untrusted).rejects.toThrow("SSH host key does not match");
+    await expect(untrusted).rejects.not.toThrow("requires a readable SQLite");
+    provider.dispose();
   });
 
   it("rejects a mismatched pinned host key without activating the setup", async () => {

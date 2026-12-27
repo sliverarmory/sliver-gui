@@ -1,4 +1,11 @@
 import type {
+  ChatChannel, ChatChannelInput, ChatChannelsPage, ChatConnectionInput, ChatCreateChannelInput,
+  ChatDMsPage, ChatEvent, ChatHistory, ChatHistoryInput, ChatMarkReadInput, ChatOpenState, ChatPageInput,
+  ChatReadState, ChatSendInput,
+  ChatAwayInput, ChatBans, ChatMemberInput, ChatPartChannelInput, ChatPresence, ChatPresenceInput,
+  ChatSearchInput, ChatSearchResults, ChatUpdateChannelInput,
+} from "./chat-contracts.js";
+import type {
   BeaconTaskDetail,
   BeaconTaskResponse,
   BeaconTaskPage,
@@ -142,6 +149,22 @@ import type {
 } from "./website-contracts.js";
 
 export const IPC_INVOKE = {
+  chatOpen: "sliver:chat:open",
+  chatListChannels: "sliver:chat:list-channels",
+  chatListDMs: "sliver:chat:list-dms",
+  chatGetChannel: "sliver:chat:get-channel",
+  chatJoinChannel: "sliver:chat:join-channel",
+  chatCreateChannel: "sliver:chat:create-channel",
+  chatUpdateChannel: "sliver:chat:update-channel",
+  chatPartChannel: "sliver:chat:part-channel",
+  chatMember: "sliver:chat:member",
+  chatListBans: "sliver:chat:list-bans",
+  chatGetPresence: "sliver:chat:get-presence",
+  chatSetAway: "sliver:chat:set-away",
+  chatSearch: "sliver:chat:search",
+  chatHistory: "sliver:chat:history",
+  chatSend: "sliver:chat:send",
+  chatMarkRead: "sliver:chat:mark-read",
   chooseConfig: "sliver:connection:choose-config",
   importConfig: "sliver:connection:import-config",
   listSavedConfigs: "sliver:connection:list-saved-configs",
@@ -152,6 +175,7 @@ export const IPC_INVOKE = {
   refresh: "sliver:snapshot:refresh",
   listLocalNetworkInterfaces: "sliver:network-interfaces:list-local",
   openWindow: "sliver:window:open",
+  openChatWindow: "sliver:window:open-chat",
   openCloudDeploymentWindow: "sliver:window:open-cloud-deployment",
   openLocalDeploymentWindow: "sliver:window:open-local-deployment",
   openRdpWindow: "sliver:window:open-rdp",
@@ -318,7 +342,7 @@ export const IPC = {
 export type IpcInvokeChannel = (typeof IPC_INVOKE)[keyof typeof IPC_INVOKE];
 
 export const DEFAULT_C2_SCHEME = "mtls" as const;
-export const SLIVER_PROTOCOL_BASELINE_COMMIT = "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d" as const;
+export const SLIVER_PROTOCOL_BASELINE_COMMIT = "47e6ecd02efacb94ed57606ffaf96c2eb63ea191" as const;
 export const SLIVER_PROTOCOL_COMPATIBILITY = {
   major: 1,
   minor: 7,
@@ -597,6 +621,8 @@ export interface RecentEventSummary {
 }
 
 export interface SliverSnapshot {
+  /** Invalidates chat reads after server chat events without exposing raw event payloads. */
+  chatRevision?: number;
   websitePreview: WebsiteRenderedPreview | null;
   /** Passive server-reported service inventory for infrastructure views. */
   infrastructureServices?: import("./topology-contracts.js").InfrastructureServicesSnapshot;
@@ -904,6 +930,7 @@ export type IpcInvokeContract = CompleteIpcInvokeContract<{
     args: [];
     result: OperationResult<LocalNetworkInterfaceInventory>;
   };
+  [IPC.openChatWindow]: { args: [input: ChatConnectionInput]; result: OperationResult; };
   [IPC.openWindow]: {
     args: [input: OpenWindowInput];
     result: OperationResult;
@@ -1060,6 +1087,22 @@ export type IpcInvokeContract = CompleteIpcInvokeContract<{
     args: [profileName: string];
     result: OperationResult;
   };
+  [IPC.chatOpen]: { args: [input: ChatConnectionInput]; result: OperationResult<ChatOpenState>; };
+  [IPC.chatListChannels]: { args: [input: ChatPageInput]; result: OperationResult<ChatChannelsPage>; };
+  [IPC.chatListDMs]: { args: [input: ChatPageInput]; result: OperationResult<ChatDMsPage>; };
+  [IPC.chatGetChannel]: { args: [input: ChatChannelInput]; result: OperationResult<ChatChannel>; };
+  [IPC.chatJoinChannel]: { args: [input: ChatChannelInput]; result: OperationResult<ChatChannel>; };
+  [IPC.chatCreateChannel]: { args: [input: ChatCreateChannelInput]; result: OperationResult<ChatChannel>; };
+  [IPC.chatUpdateChannel]: { args: [input: ChatUpdateChannelInput]; result: OperationResult<ChatChannel>; };
+  [IPC.chatPartChannel]: { args: [input: ChatPartChannelInput]; result: OperationResult<null>; };
+  [IPC.chatMember]: { args: [input: ChatMemberInput]; result: OperationResult<null>; };
+  [IPC.chatListBans]: { args: [input: ChatChannelInput]; result: OperationResult<ChatBans>; };
+  [IPC.chatGetPresence]: { args: [input: ChatPresenceInput]; result: OperationResult<ChatPresence>; };
+  [IPC.chatSetAway]: { args: [input: ChatAwayInput]; result: OperationResult<ChatPresence>; };
+  [IPC.chatSearch]: { args: [input: ChatSearchInput]; result: OperationResult<ChatSearchResults>; };
+  [IPC.chatHistory]: { args: [input: ChatHistoryInput]; result: OperationResult<ChatHistory>; };
+  [IPC.chatSend]: { args: [input: ChatSendInput]; result: OperationResult<ChatEvent>; };
+  [IPC.chatMarkRead]: { args: [input: ChatMarkReadInput]; result: OperationResult<ChatReadState>; };
   [IPC.listLoot]: {
     args: [input: ListLootInput];
     result: OperationResult<LootCatalogPage>;

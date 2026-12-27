@@ -1,3 +1,4 @@
+import { ChatWindowApp } from "./ChatWindowApp";
 import { ArmoryWindowApp } from "./ArmoryWindowApp";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -34,6 +35,7 @@ if (!root) throw new Error("Renderer root element was not found");
 const surface = new URLSearchParams(window.location.search).get("surface");
 
 function RendererSurface(): React.JSX.Element {
+  if (surface === "chat") return <ChatWindowApp />;
   if (surface === "console") return <ConsoleWindowApp />;
   if (surface === "managed-shells") return <SessionShellWindowApp />;
   if (surface === "session-panel") return <SessionPanelWindowApp />;

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 
 import type { SliverDesktopAPI } from "../shared/contracts.js";
+import { focusOwnedWindow } from "./native-window-focus.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
@@ -44,6 +45,21 @@ test("keyboard shortcuts can be searched, recorded, persisted and reset without 
     await page.emulateMedia({ reducedMotion: "reduce" });
     const windowId = await (await application.browserWindow(page)).evaluate((window) => window.id);
     await openSettings(page);
+    await focusOwnedWindow(application, windowId);
+    // Exercise native focus recovery instead of relying on Playwright's DOM
+    // focus or on macOS activating this disposable application at launch.
+    const hidden = await application.evaluate(async ({ BrowserWindow }, id) => {
+      const window = BrowserWindow.fromId(id);
+      if (!window) throw new Error("Owned shortcut window is unavailable");
+      window.hide();
+      const deadline = Date.now() + 5_000;
+      while ((window.isVisible() || window.isFocused()) && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      return { visible: window.isVisible(), focused: window.isFocused() };
+    }, windowId);
+    assert.deepEqual(hidden, { visible: false, focused: false });
+    await focusOwnedWindow(application, windowId);
     await page.getByRole("radiogroup", { name: "Color theme" }).getByRole("radio", { name: "Dark", exact: true }).click();
     await page.locator("html.dark").waitFor();
     await page.waitForFunction(async () => (await (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver.getApplicationSettings()).theme === "dark");
@@ -64,14 +80,14 @@ test("keyboard shortcuts can be searched, recorded, persisted and reset without 
 
     // The real recorder must suppress native menu accelerators long enough to
     // report the conflict, without accidentally creating another workspace.
-    await focusWindow(application, windowId);
+    await focusOwnedWindow(application, windowId);
     await recordShortcut(page, "Open command palette");
     await sendNativeChord(application, windowId, "N");
     await shortcutSettings.getByRole("alert").filter({ hasText: "already assigned to New window" }).waitFor();
     await assertStableWindowCount(application, 1);
     await page.keyboard.press("Escape");
 
-    await focusWindow(application, windowId);
+    await focusOwnedWindow(application, windowId);
     await recordShortcut(page, "New window");
     await sendNativeChord(application, windowId, "O", true);
     await waitForNewWindowShortcut(page, "mod+shift+o");
@@ -103,7 +119,7 @@ test("keyboard shortcuts can be searched, recorded, persisted and reset without 
     await extraWindow.close();
     await assertStableWindowCount(application, 1);
 
-    await focusWindow(application, windowId);
+    await focusOwnedWindow(application, windowId);
     await page.getByRole("button", { name: "Reset all to defaults", exact: true }).click();
     await waitForNewWindowShortcut(page, undefined);
     assert.equal(await newWindowAccelerator(application), "CmdOrCtrl+N");
@@ -123,7 +139,7 @@ test("keyboard shortcuts can be searched, recorded, persisted and reset without 
     await assertStableWindowCount(application, 2);
     await defaultWindow.close();
     await assertStableWindowCount(application, 1);
-    await focusWindow(application, windowId);
+    await focusOwnedWindow(application, windowId);
 
     await application.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.setSize(1440, 1020), windowId);
     await page.screenshot({ path: join(artifacts, "keyboard-shortcuts-desktop.png"), animations: "disabled" });
@@ -292,24 +308,8 @@ async function waitForNewWindowShortcut(page: Page, shortcut: string | undefined
   }, shortcut);
 }
 
-async function focusWindow(application: ElectronApplication, id: number): Promise<void> {
-  await application.evaluate(({ app, BrowserWindow }, windowId) => {
-    const window = BrowserWindow.fromId(windowId);
-    app.focus({ steal: true });
-    window?.show();
-    window?.focus();
-    window?.webContents.focus();
-  }, id);
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
-    if (await application.evaluate(({ BrowserWindow }, windowId) => BrowserWindow.fromId(windowId)?.isFocused(), id)) return;
-    await delay(25);
-  }
-  throw new Error("Owned shortcut window did not receive native focus");
-}
-
 async function sendNativeChord(application: ElectronApplication, id: number, key: string, shift = false): Promise<void> {
-  await focusWindow(application, id);
+  await focusOwnedWindow(application, id);
   await application.evaluate(({ BrowserWindow }, input) => {
     const window = BrowserWindow.fromId(input.id);
     if (!window) throw new Error("Owned shortcut window is unavailable");

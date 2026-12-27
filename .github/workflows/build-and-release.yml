@@ -242,7 +242,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: BishopFox/sliver
-          ref: dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d
+          ref: 47e6ecd02efacb94ed57606ffaf96c2eb63ea191
           path: sliver
           persist-credentials: false
 

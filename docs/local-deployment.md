@@ -89,6 +89,30 @@ with fixed, typed bridges. Local lifecycle operations and SSH setup pass
 through validated main process IPC; only the trusted manager window can call
 them.
 
+Crackstation identities are retained separately from deployment records, keyed
+by the server CA and this machine's host UUID. Removing and reinstalling a
+crackstation reuses its restricted identity and credentials, including after
+restarting the GUI or changing the server's endpoint or operator login.
+Removing a deployment deletes its service, binary, and deployment profile;
+it preserves the private identity under `crackstation-identities/` so the
+server's existing host ownership remains valid. Only one managed crackstation
+deployment may exist for the same host and server.
+
+For an older installation whose local identity was already deleted, an ownership
+rejection triggers one recovery attempt through the configured, pinned SSH
+connection (or directly for a managed local server). The manager reads the
+owner of this exact host UUID, retrieves or reissues a restricted profile under
+that name, and retries registration. It does not clear ownership, revoke the
+previous identity, or delete tasks and benchmarks. This recovery supports
+Sliver's default SQLite database and requires `python3` or `sqlite3` on the
+server; other database backends report a recovery error. Normal reinstall with
+a retained identity does not require database inspection.
+
+New registration failures are read from the worker's private log during
+startup. Known terminal errors, including an ownership rejection or a worker
+already running on the host, are shown immediately instead of waiting for the
+registration timeout. Earlier log entries are ignored when restarting.
+
 ## Verification
 
 `npm run typecheck`, `npm test`, and `npm run build` check the contracts, UI,

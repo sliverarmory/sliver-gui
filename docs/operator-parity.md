@@ -1,6 +1,6 @@
 # Operator parity report
 
-Baseline: `dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d` (tree `ae27435269c1bbfdf5b43a5a274c5c58c328ca26`)
+Baseline: `47e6ecd02efacb94ed57606ffaf96c2eb63ea191` (tree `424c3d84c5654d4a1d70990fe5cc082723dc9419`)
 
 This report merges deterministic command discovery with reviewed product annotations. Third-party alias and extension names are audited dynamically and are not static requirements. `parity-contract:*`, `scope-denial:*`, and `upstream-regression:*` values are stable test contract IDs; their presence assigns coverage and does not claim the test has passed.
 
@@ -140,6 +140,7 @@ Representative alias `parity-alias` and extension `parity-extension` registered 
 | `implant.wg-socks.stop` | planned | M5 | session, beacon | windows, linux, darwin | networking | parity-contract:implant.wg-socks.stop |
 | `implant.whoami` | in-progress | M2 | session, beacon | windows, linux, darwin | target-workbench | parity-contract:implant.whoami |
 | `root.armory` | planned | M8 | not-applicable | operator-host | armory | parity-contract:root.armory |
+| `root.chat` | in-progress | chat | not-applicable | operator-host | chat | parity-contract:root.chat, chat |
 | `root.console` | complete | M0 | not-applicable | operator-host | connection | parity-contract:root.console |
 | `root.default-console` | complete | M0 | not-applicable | operator-host | connection | parity-contract:root.default-console |
 | `root.implant` | operator-out-of-scope | none | not-applicable | operator-host | none | scope-denial:root.implant |
@@ -179,6 +180,7 @@ Representative alias `parity-alias` and extension `parity-extension` registered 
 | `server.canaries` | planned | M7 | not-applicable | not-applicable | payloads | parity-contract:server.canaries |
 | `server.certificates` | operator-out-of-scope | none | not-applicable | not-applicable | none | scope-denial:server.certificates |
 | `server.certificates.authorities` | operator-out-of-scope | none | not-applicable | not-applicable | none | scope-denial:server.certificates.authorities |
+| `server.chat` | in-progress | chat | not-applicable | not-applicable | chat | parity-contract:server.chat, chat |
 | `server.clean` | operator-out-of-scope | none | not-applicable | not-applicable | none | scope-denial:server.clean |
 | `server.crack` | in-progress | M6 | not-applicable | not-applicable | operator-data | parity-contract:server.crack |
 | `server.crack.benchmarks` | in-progress | M6 | not-applicable | not-applicable | operator-data | parity-contract:server.crack.benchmarks |

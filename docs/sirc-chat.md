@@ -1,0 +1,229 @@
+# sIRC chat
+
+Open **Data → Chat** from a connected workspace and press **sIRC**. The button
+is available in both Classic HeroUI and Eva. It opens a dedicated native
+window with a traditional chat layout: menus, toolbar, server tree,
+conversation switchbar, transcript, nickname list, composer, and status bar.
+The window uses the application's HeroUI components, fixed menus, Font Awesome
+icons, and its own CSS.
+
+sIRC is a from-scratch chat client for Sliver. Authentication and chat
+operations use the connected Sliver server through the pinned
+`sliver-script@2.0.0-rc.8` client. Operator names come from authenticated server
+identity; they are not editable nicknames.
+
+## Reference and implementation choices
+
+The interface draws on mIRC as a research reference for familiar chat
+interaction patterns. It does not embed or bundle mIRC code, prose,
+screenshots, icons, or other assets. The supported behavior below is defined
+by this implementation and the Sliver chat API.
+
+- mIRC combines group channels, private conversations, and configurable
+  appearance. These informed the separate channel/query views and local
+  display preferences. [About mIRC](https://www.mirc.com/about.html).
+- Its basic command reference informed the vocabulary for joining, leaving,
+  messaging, channel modes, moderation, and away status. Sliver operations and
+  permissions determine what each supported command can do here.
+  [Basic IRC commands](https://www.mirc.com/help/html/basic_irc_commands.html).
+- Command-history navigation and nickname completion follow the familiar
+  keyboard patterns described in the official help. This client implements
+  the explicit subset listed below.
+  [Key combinations](https://www.mirc.com/help/html/key_combinations.html).
+- Contextual actions on transcripts and nickname lists follow the popup-menu
+  model. This implementation uses fixed typed actions and does not interpret
+  popup scripts or aliases. [Popups](https://www.mirc.com/help/html/popups.html).
+
+## Connection and window lifetime
+
+There is one dedicated chat window per pooled backend connection. Repeated
+launches from a workspace sharing that connection focus the existing window.
+A workspace on a different backend connection opens its own chat window.
+
+At creation, main validates the requesting window and frame, checks its
+connection epoch and incarnation, and synchronously inherits the exact
+connection. The chat window then owns an independent registry reference and
+snapshot. A subsequent source-workspace disconnect, close, or switch to
+another configuration does not change the chat window's connection.
+
+Closing the native window or running `/quit` releases only that window's
+reference. Other workspaces remain connected. If it was the final owner,
+normal pool cleanup disconnects the client. There is no reconnect-to-another-
+server command inside the chat window. If the chat window itself becomes
+disconnected, its transcript and drafts are removed; open sIRC from a connected
+Chat workspace to obtain a new bound window. Ordinary transport reconnecting
+states retain the existing window and recover history through its connection.
+
+The renderer URL contains only `?surface=chat`. The existing sandbox, context
+isolation, CSP, and typed preload remain in place. Credentials and network
+operations stay in Electron main. Chat IPC uses the invoking window's trusted
+identity and explicit connection epoch/incarnation. Registry checks reject
+stale operations and results after the window is disconnected or rebound.
+
+## Conversations, display, and drafts
+
+The tree and switchbar navigate joined channels and direct conversations.
+The channel list also shows accessible channels that have not been joined.
+Joining an unknown valid channel name creates a channel if the server permits
+it; explicit creation reports an existing channel instead of silently joining
+it. Private-channel creation is available from the join dialog or `/create`.
+
+Channel properties expose topic, privacy, invitation requirements, moderation,
+topic permissions, and member limit. The nickname list shows member roles and
+provides query, presence, and moderation actions. Permissions are enforced by
+the server even when the UI enables or disables a control.
+
+Drafts are scoped to each conversation and separately to the status, list,
+and search composers. A failed command or send retains its input. A completed
+operation does not erase later edits or a draft in another conversation. Once
+the server acknowledges a message, a follow-up refresh failure is reported as
+a refresh problem rather than an unsent message. Drafts, command history,
+favorites, and locally cleared transcripts live in the window's memory.
+
+**Close conversation** and `/close` hide the selected conversation from both
+the tree and switchbar; they do not leave its server channel. A newer server
+event for that conversation makes it visible again. You can also reopen it
+from the channel list, with `/join`, or with `/query` for a direct conversation.
+**Leave channel** and `/part` change server membership.
+`/clear` hides the current local transcript through its current event position;
+it does not delete messages or change other clients. Reopening the native
+window can load that server history again.
+
+Options control the tree, nickname list, timestamps, nickname colors, dark
+background, and font size. Appearance preferences are stored locally and
+restored when the window reopens. Font size ranges from 11 to 22 pixels.
+Resize handles adjust the tree and nickname panes. Nickname colors are stable
+for each exact operator name. Favorites provide local shortcuts to channels.
+
+Older history is loaded with server cursors. Incoming history and send
+acknowledgments are deduplicated by their decimal event IDs; live refresh
+follows all forward pages after the last synchronized event. Read state
+advances only for a visible, focused conversation at the bottom, with no
+covering dialog. The local clear operation does not delete server history.
+
+## Supported commands
+
+Commands are case-insensitive; operator names retain their exact case.
+Quote operator names containing spaces, for example
+`/msg "Alice Smith" Hello`. Channel names start with `#`, use letters,
+digits, underscores or hyphens, and are normalized to lowercase. An omitted
+`[#channel]` means the selected channel. This parser dispatches a fixed set of
+operations; it does not evaluate scripts or execute shell commands.
+
+| Input | Behavior |
+| --- | --- |
+| Plain text, `/say text` | Send a normal message to the selected conversation. |
+| `//text` | Send `/text` literally rather than treating it as a command. |
+| `/msg destination text` | Send to an exact operator name or a known `#channel`. |
+| `/notice destination text` | Send a notice through the server's message-kind field. |
+| `/me text`, `/action text` | Send an action to the selected conversation. |
+| `/query operator` | Open a direct conversation. |
+| `/join #channel` | Open or join a visible channel; create if the name is unknown and allowed. |
+| `/create #channel [private]` | Create a new public or private channel. |
+| `/part [#channel] [reason]` | Leave the channel on the server. |
+| `/list` | Refresh and display accessible channels; filter names and topics in the list UI. |
+| `/names [#channel]` | Retrieve channel members and display role prefixes. |
+| `/topic [#channel] [text]` | Show the topic or change it; `:` clears the topic. |
+| `/mode [#channel] [flags] [value]` | Display or update supported channel/member modes, detailed below. |
+| `/invite operator [#channel]` | Invite the operator. |
+| `/kick [#channel] operator [reason]` | Remove the operator from the channel. |
+| `/ban [#channel] operator [reason]` | Ban an exact operator identity. |
+| `/unban [#channel] operator` | Remove that operator's ban. |
+| `/bans [#channel]` | Retrieve the ban list, including actor and reason. |
+| `/op operator [#channel]`, `/deop operator [#channel]` | Set operator or ordinary-member role. |
+| `/voice operator [#channel]`, `/devoice operator [#channel]` | Set voice or ordinary-member role. |
+| `/owner operator [#channel]` | Request an ownership transfer. |
+| `/who` | Display operators from the connection snapshot. |
+| `/whois operator` | Retrieve online/offline and away information. |
+| `/away [message]` | Set an away message; omit the message to clear it. |
+| `/lastlog text` | Search the selected conversation's server messages. |
+| `/search text` | Search all conversations accessible to the authenticated operator. |
+| `/refresh` | Refresh the catalog and current history. |
+| `/clear` | Clear the local display only. |
+| `/close` | Close the current conversation view. |
+| `/quit` | Close this native chat window. |
+| `/help` | Open the built-in command reference. |
+
+Search passes query text to the server API and displays paginated results
+with deduplicated boundaries. The UI does not evaluate regular expressions
+or scripts.
+The UI exposes conversation/global text search; actor and timestamp filters
+supported by the typed API are not separate UI controls.
+
+Supported channel modes are `i` (invite only), `m` (moderated), `p` (private),
+`s` (an alias for Sliver's same private flag), `t` (restricted topic), and `l`
+(member limit). Use `+l 1` through `+l 1000`; `-l` resets to unlimited. There is
+no separate IRC secret-channel flag behind `s`.
+
+Member modes are `+o`/`-o`, `+v`/`-v`, `+b`/`-b`, and `+q` for ownership
+transfer. `+b` with no operator displays bans. Apply one member mode at a time,
+separately from channel settings. `-o` and `-v` assign ordinary-member role;
+Sliver roles are not independent IRC privilege bits. Role prefixes are `~`
+(owner), `@` (operator), and `+` (voice).
+
+## Keyboard behavior
+
+| Shortcut | Action |
+| --- | --- |
+| Enter / Shift+Enter | Submit / add a newline. |
+| Up / Down in the composer | Recall successful commands or messages and restore the unfinished input. Up starts recall at the start of the input; otherwise normal cursor movement remains available. |
+| Tab / Shift+Tab on a name prefix | Complete a matching operator name, choosing the first/last match. Quoted names are inserted when needed in command arguments. |
+| Ctrl+Tab / Ctrl+Shift+Tab, or Cmd equivalents | Select the next/previous conversation or status view. |
+| Ctrl+F or Cmd+F | Open message search. |
+| Alt+J / Alt+O | Open join / appearance options. |
+| F1 | Open command help. |
+
+Message bodies are limited to 4096 UTF-8 bytes. Length and structured-input
+validation also run in main; a client-side display limit does not grant server
+permissions. The supported shortcuts are the subset listed above.
+
+## Deliberate compatibility boundaries
+
+The Sliver API does not provide arbitrary IRC server connections, IRC nickname
+changes, DCC/CTCP chat or file transfers, scripting, aliases, identifiers,
+scripted popup definitions, or IRC host-mask bans. Unsupported commands are
+rejected and remain in the composer. There is no arbitrary script execution.
+Reactions, image attachments, and persistent local transcript logging are not
+implemented. Command output and protocol terms can remain English while
+window controls follow the application's seven supported languages.
+
+## Implementation map
+
+- `src/main/chat-windows.ts` manages launch authorization and window reuse;
+  `application.ts` installs the window into normal snapshot and cleanup paths.
+- `src/shared/chat-contracts.ts`, `src/shared/contracts.ts`, and `src/main/ipc.ts`
+  define and validate the narrow chat and launch calls.
+- `src/main/connection-registry.ts` invokes the reviewed client methods;
+  `chat-mapping.ts` maps protobuf responses into renderer DTOs.
+- `src/renderer/src/ChatWindowApp.tsx` observes its own snapshot and keys the
+  client by connection epoch/incarnation.
+- `pages/use-chat.ts` provides catalog, history, drafts, sending and read state;
+  `use-sirc-client.ts` adds commands, presence, search, local views and output.
+- `pages/sirc-commands.ts`, `sirc-format.ts`, `SircClient.tsx`, and `sirc.css`
+  implement parsing, text presentation, interactions and appearance.
+
+## Verification
+
+```sh
+npm run typecheck
+npx vitest run src/main/chat-windows.test.ts src/main/window-options.test.ts src/main/ipc.test.ts src/preload/index.test.ts src/shared/chat-contracts.test.ts src/renderer/src/pages/use-chat.test.tsx src/renderer/src/pages/use-sirc-client.test.tsx src/renderer/src/pages/sirc-commands.test.ts src/renderer/src/pages/sirc-format.test.ts src/renderer/src/i18n/all-feature-copy.test.ts
+npm run test:e2e:chat
+```
+
+These are verification entry points, not a statement that any particular
+checkout or platform has passed them. The suites cover distinct layers:
+
+| Suite | Boundary exercised |
+| --- | --- |
+| Window/options/IPC tests | Trusted source frames, malformed inputs, stale bindings, sandbox settings, connection inheritance, singleton/concurrent launches, and load/crash/close cleanup. |
+| Chat hooks, parser, formatting and catalog tests | Scoped drafts, failed and acknowledged sends, request ordering, forward/backward history, read visibility, command dispatch, mode values, literal text, exact names, and complete localization catalogs. |
+| `src/e2e/chat.e2e.ts` | Classic and Eva Chat pages through Electron, preload, typed IPC and the real connection registry, using a deterministic client fixture. |
+| `src/e2e/sirc-window.e2e.ts` | Launch from both themes, native sandbox/options, window reuse, history and live deduplication, sends/failures, commands/dialogs, moderation, presence/search, compact layout, close/reopen, independent connection lifetime, and stale calls after disconnect. |
+| `src/e2e/chat-client.e2e.ts` | The published `SliverClient` over real local mTLS gRPC and protobuf encoding, against a deterministic service fixture, including messages, roles, bans, presence, search and cursors beyond JavaScript's safe integer limit. |
+
+The Electron fixture does not run the deployed Sliver server. The mTLS test
+uses the real client transport, but its service behavior is still a fixture.
+Neither layer proves production authorization policy, database persistence,
+WireGuard behavior, or real IRC interoperability. Run disposable-server tests
+only with an explicitly configured environment. Screenshots and failure
+snapshots are written to `artifacts/chat/` and remain generated artifacts.

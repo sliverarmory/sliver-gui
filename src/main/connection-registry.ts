@@ -1,3 +1,10 @@
+import type {
+  ChatChannel, ChatChannelInput, ChatChannelsPage, ChatConnectionInput, ChatCreateChannelInput, ChatDMsPage,
+  ChatEvent, ChatHistory, ChatHistoryInput, ChatMarkReadInput, ChatOpenState, ChatPageInput, ChatReadState, ChatSendInput,
+  ChatAwayInput, ChatBans, ChatMemberInput, ChatPartChannelInput, ChatPresence, ChatPresenceInput,
+  ChatSearchInput, ChatSearchResults, ChatUpdateChannelInput,
+} from "../shared/chat-contracts.js";
+import { chatChannel, chatEvent, chatPresence, chatReadState } from "./chat-mapping.js";
 import type { RdpSocks5Proxy, RdpSocks5Session } from "../shared/rdp-contracts.js";
 import { rdpString } from "../shared/rdp-validation.js";
 import type { RdpSocksProxyLease } from "./rdp-socks-transport.js";
@@ -7987,6 +7994,116 @@ export class ConnectionRegistry {
     });
   }
 
+  private async withChatPool<T>(contentsId: number, input: ChatConnectionInput, operation: (pool: BackendPool) => Promise<T>): Promise<OperationResultWithValue<T>> {
+    return this.withPool(contentsId, async pool => {
+      if (pool.epoch !== input.connectionEpoch || this.requireWindow(contentsId).connectionAttempt !== input.connectionIncarnation) {
+        throw new Error("The chat connection changed; refresh before trying again");
+      }
+      return operation(pool);
+    });
+  }
+
+  async chatOpen(contentsId: number, input: ChatConnectionInput): Promise<OperationResult<ChatOpenState>> {
+    return this.withChatPool(contentsId, input, async pool => {
+      const [state, presence] = await Promise.all([pool.client.chatOpen(), pool.client.chatGetPresence("")]);
+      return { operatorName: presence.OperatorName, ...(state.DefaultChannel ? { defaultChannel: chatChannel(state.DefaultChannel) } : {}), notice: state.Notice };
+    });
+  }
+
+  async chatListChannels(contentsId: number, input: ChatPageInput): Promise<OperationResult<ChatChannelsPage>> {
+    return this.withChatPool(contentsId, input, async pool => {
+      const page = await pool.client.chatListChannels(input);
+      return { channels: page.Channels.map(chatChannel), nextName: page.NextName };
+    });
+  }
+
+  async chatListDMs(contentsId: number, input: ChatPageInput): Promise<OperationResult<ChatDMsPage>> {
+    return this.withChatPool(contentsId, input, async pool => {
+      const page = await pool.client.chatListDMs(input);
+      return { conversations: page.Conversations.map(item => ({ operatorName: item.OperatorName, lastEventId: item.LastEventID, ...(item.ReadState ? { readState: chatReadState(item.ReadState) } : {}) })), nextName: page.NextName };
+    });
+  }
+
+  async chatGetChannel(contentsId: number, input: ChatChannelInput): Promise<OperationResult<ChatChannel>> {
+    return this.withChatPool(contentsId, input, async pool => chatChannel(await pool.client.chatGetChannel(input.channelId)));
+  }
+
+  async chatJoinChannel(contentsId: number, input: ChatChannelInput): Promise<OperationResult<ChatChannel>> {
+    return this.withChatPool(contentsId, input, async pool => chatChannel(await pool.client.chatJoinChannel(input.channelId)));
+  }
+
+  async chatCreateChannel(contentsId: number, input: ChatCreateChannelInput): Promise<OperationResult<ChatChannel>> {
+    return this.withChatPool(contentsId, input, async pool => chatChannel(await pool.client.chatCreateChannel(input.name, input)));
+  }
+
+  async chatHistory(contentsId: number, input: ChatHistoryInput): Promise<OperationResult<ChatHistory>> {
+    return this.withChatPool(contentsId, input, async pool => {
+      const history = await pool.client.chatGetHistory(input.target, input);
+      return { events: history.Events.map(chatEvent), hasMore: history.HasMore, ...(history.ReadState ? { readState: chatReadState(history.ReadState) } : {}) };
+    });
+  }
+
+  async chatSend(contentsId: number, input: ChatSendInput): Promise<OperationResult<ChatEvent>> {
+    return this.withChatPool(contentsId, input, async pool => chatEvent(await (input.kind === undefined
+      ? pool.client.chatSendMessage(input.target, input.body)
+      : pool.client.chatSendMessage(input.target, input.body, input.kind))));
+  }
+
+  async chatMarkRead(contentsId: number, input: ChatMarkReadInput): Promise<OperationResult<ChatReadState>> {
+    return this.withChatPool(contentsId, input, async pool => chatReadState(await pool.client.chatMarkRead(input.target, input.throughId)));
+  }
+
+  async chatUpdateChannel(contentsId: number, input: ChatUpdateChannelInput): Promise<OperationResult<ChatChannel>> {
+    return this.withChatPool(contentsId, input, async pool => chatChannel(await pool.client.chatUpdateChannel(input.channelId, input.changes)));
+  }
+
+  async chatPartChannel(contentsId: number, input: ChatPartChannelInput): Promise<OperationResult<null>> {
+    return this.withChatPool(contentsId, input, async pool => {
+      await pool.client.chatPartChannel(input.channelId, input.reason ?? "");
+      return null;
+    });
+  }
+
+  async chatMember(contentsId: number, input: ChatMemberInput): Promise<OperationResult<null>> {
+    return this.withChatPool(contentsId, input, async pool => {
+      const { channelId, operatorName, action, reason = "" } = input;
+      switch (action) {
+        case "invite": await pool.client.chatInvite(channelId, operatorName, reason); break;
+        case "kick": await pool.client.chatKick(channelId, operatorName, reason); break;
+        case "ban": await pool.client.chatBan(channelId, operatorName, reason); break;
+        case "unban": await pool.client.chatUnban(channelId, operatorName, reason); break;
+        case "role": {
+          if (input.role === undefined) throw new Error("A member role is required");
+          await pool.client.chatSetMemberRole(channelId, operatorName, input.role, reason);
+          break;
+        }
+      }
+      return null;
+    });
+  }
+
+  async chatListBans(contentsId: number, input: ChatChannelInput): Promise<OperationResult<ChatBans>> {
+    return this.withChatPool(contentsId, input, async pool => {
+      const response = await pool.client.chatListBans(input.channelId);
+      return { bans: response.Bans.map(ban => ({ operatorName: ban.OperatorName, actorName: ban.ActorName, reason: ban.Reason, createdAt: ban.CreatedAt })) };
+    });
+  }
+
+  async chatGetPresence(contentsId: number, input: ChatPresenceInput): Promise<OperationResult<ChatPresence>> {
+    return this.withChatPool(contentsId, input, async pool => chatPresence(await pool.client.chatGetPresence(input.operatorName ?? "")));
+  }
+
+  async chatSetAway(contentsId: number, input: ChatAwayInput): Promise<OperationResult<ChatPresence>> {
+    return this.withChatPool(contentsId, input, async pool => chatPresence(await pool.client.chatSetAway(input.message)));
+  }
+
+  async chatSearch(contentsId: number, input: ChatSearchInput): Promise<OperationResult<ChatSearchResults>> {
+    return this.withChatPool(contentsId, input, async pool => {
+      const result = await pool.client.chatSearch(input.query, input);
+      return { events: result.Events.map(chatEvent), hasMore: result.HasMore, nextBeforeId: result.NextBeforeID };
+    });
+  }
+
   async listLoot(contentsId: number, input: ListLootInput): Promise<OperationResult<LootCatalogPage>> {
     return this.withPool(contentsId, async (pool, assertBinding) => {
       const loot = await pool.client.lootAll();
@@ -9954,7 +10071,11 @@ class BackendPool {
         next: (event) => {
           if (this.recentEventDeduplicator.shouldRecord(event)) {
             this.recentEvents = [summarizeEvent(event), ...this.recentEvents].slice(0, MAX_RECENT_EVENTS);
-            this.snapshot = { ...this.snapshot, recentEvents: this.recentEvents };
+            this.snapshot = {
+              ...this.snapshot,
+              recentEvents: this.recentEvents,
+              ...(event.EventType === "operator-chat" ? { chatRevision: (this.snapshot.chatRevision ?? 0) + 1 } : {}),
+            };
             this.onSnapshot(this.snapshot);
           }
           const domains = invalidatedDomainsForEvent(event.EventType);
@@ -10798,6 +10919,9 @@ export function summarizeEvent(event: clientpb.Event): RecentEventSummary {
       break;
     case "profile":
       message = "Implant profile inventory changed";
+      break;
+    case "operator-chat":
+      message = "Chat activity changed";
       break;
     case "website":
       message = "Website inventory changed";

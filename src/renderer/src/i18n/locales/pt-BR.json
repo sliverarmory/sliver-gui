@@ -201,6 +201,13 @@
     "websites": { "label": "Sites", "description": "Gerencie sites hospedados e seu conteúdo." },
     "sessions": { "label": "Sessões", "description": "Explore sessões interativas." },
     "beacons": { "label": "Beacons", "description": "Explore beacons assíncronos." },
+    "chat": {
+      "label": "Chat",
+      "description": "Canais e mensagens diretas",
+      "keywords": [
+        "chat"
+      ]
+    },
     "loot": { "label": "Arquivos coletados", "description": "Explore arquivos coletados." },
     "credentials": { "label": "Credenciais", "description": "Explore credenciais coletadas." }
   },

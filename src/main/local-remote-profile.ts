@@ -9,6 +9,8 @@ import type {
   RemoteWorkerProfileTarget,
 } from "./local-deployment-service.js";
 
+import { buildCrackstationOwnerLookupCommand, parseCrackstationOwnerLookupOutput, CRACKSTATION_OWNER_LOOKUP_OUTPUT_LIMIT } from "./crackstation-owner-lookup.js";
+
 const PROFILE_LIMIT = 4 * 1024 * 1024;
 const SSH_CONNECT_TIMEOUT_MS = 15_000;
 const SSH_COMMAND_TIMEOUT_MS = 90_000;
@@ -84,6 +86,26 @@ export class LocalRemoteProfileProvider implements RemoteWorkerProfileProvider {
 
   async availability(target: RemoteWorkerProfileTarget): Promise<boolean> {
     return !!this.#settings && this.#settings.targetDigest === target.targetDigest;
+  }
+
+  async resolveCrackstationOwner(target: RemoteWorkerProfileTarget, hostUUID: string): Promise<string | null> {
+    const configured = this.#settings;
+    if (!configured || configured.targetDigest !== target.targetDigest) {
+      throw new Error("SSH setup is no longer bound to the current server");
+    }
+    const settings = cloneSettings(configured);
+    let client: Client | undefined;
+    try {
+      const lookup = buildCrackstationOwnerLookupCommand(settings.serverRootDirectory, hostUUID);
+      client = await connect(this.#createSshClient(), settings);
+      const output = await remoteCommand(client, lookup, CRACKSTATION_OWNER_LOOKUP_OUTPUT_LIMIT, SSH_COMMAND_TIMEOUT_MS)
+        .catch(() => { throw new Error("Could not read the existing crackstation owner over SSH; automatic recovery requires a readable SQLite server database and python3 or sqlite3 on the server"); });
+      try { return parseCrackstationOwnerLookupOutput(output); }
+      finally { output.fill(0); }
+    } finally {
+      client?.end();
+      wipeSettings(settings);
+    }
   }
 
   async create(input: RemoteWorkerProfileInput): Promise<Buffer> {

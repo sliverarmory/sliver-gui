@@ -37,6 +37,10 @@ import { CrackstationReleaseDownloader, SliverReleaseDownloader } from "./sliver
 import { LocalDeploymentStore, type StoredLocalDeploymentRecord } from "./local-deployment-store.js";
 import { assertPrivateMode, readBoundedRegularFile, writePrivateFileExclusiveAtomic, writePrivateFileAtomic } from "./secure-file.js";
 import { TEXT_EDITOR_MAX_BYTES } from "../shared/text-editor-contracts.js";
+import { LocalCrackstationIdentityStore, crackstationServerIdentity } from "./local-crackstation-identity.js";
+import { resolveLocalCrackstationHostUUID } from "./local-crackstation-host.js";
+import { lookupLocalCrackstationOwner } from "./crackstation-owner-lookup.js";
+import { createLocalWorkerRegistrationMonitor } from "./local-worker-registration.js";
 
 const execFileAsync = promisify(execFile);
 const PROFILE_LIMIT = 4 * 1024 * 1024;
@@ -101,12 +105,14 @@ export interface RemoteWorkerProfileTarget {
 export interface RemoteWorkerProfileInput extends RemoteWorkerProfileTarget {
   readonly operatorName: string;
   readonly permission: "builder" | "crackstation";
+  readonly crackstationHostUUID?: string;
 }
 
 /** The provider creates a restricted operator on the current remote server over SSH. */
 export interface RemoteWorkerProfileProvider {
   availability(target: RemoteWorkerProfileTarget): Promise<boolean>;
   create(input: RemoteWorkerProfileInput): Promise<Buffer>;
+  resolveCrackstationOwner?(target: RemoteWorkerProfileTarget, hostUUID: string): Promise<string | null>;
 }
 
 export interface LocalDeploymentServiceOptions {
@@ -122,7 +128,9 @@ export interface LocalDeploymentServiceOptions {
   readonly runLocalOperator?: (input: LocalOperatorInput) => Promise<Buffer>;
   readonly probeServer?: (profile: Buffer) => Promise<void>;
   readonly probeWorker?: (profile: Buffer, kind: "builder" | "crackstation", name: string,
-    isRunning?: () => Promise<boolean>) => Promise<void>;
+    isRunning?: () => Promise<boolean>, registrationFailure?: () => Promise<string | null>) => Promise<void>;
+  readonly getCrackstationHostUUID?: () => Promise<string>;
+  readonly resolveLocalCrackstationOwner?: (root: string, hostUUID: string) => Promise<string | null>;
   readonly idFactory?: () => string;
   readonly now?: () => number;
   readonly platform?: NodeJS.Platform;
@@ -384,10 +392,14 @@ export class LocalDeploymentService {
       if (this.#shuttingDown) return { ok: false, error: "Local deployment manager is shutting down" };
       const record = this.#recordForAction(value);
       if (!record.ok) return record;
+      let current = record.value;
       try {
         await this.#verifyInstallation(record.value);
-        await this.#options.processManager.start(this.#processSpec(record.value));
         const paths = deploymentPaths(this.#store.rootDirectory, record.value);
+        const monitor = record.value.kind === "server" ? null : await createLocalWorkerRegistrationMonitor({
+          kind: record.value.kind, deploymentDirectory: paths.base, workerRootDirectory: paths.workerRoot,
+        });
+        await this.#options.processManager.start(this.#processSpec(record.value));
         const loaded = await readBoundedRegularFile(paths.profile, {
           label: "Local deployment profile", maxBytes: PROFILE_LIMIT, requirePrivateMode: true,
         });
@@ -395,15 +407,35 @@ export class LocalDeploymentService {
           if (record.value.kind === "server") {
             await (this.#options.probeServer ?? probeServer)(loaded.data);
           } else {
-            await (this.#options.probeWorker ?? probeWorker)(loaded.data, record.value.kind,
-              workerProcessName(record.value), async () => (await this.#options.processManager.inspect(record.value.id)).running);
+            try {
+              await (this.#options.probeWorker ?? probeWorker)(loaded.data, record.value.kind,
+                workerProcessName(record.value), async () => (await this.#options.processManager.inspect(record.value.id)).running,
+                monitor?.checkFailure);
+            } catch (error) {
+              if (record.value.kind !== "crackstation" || !isCrackstationOwnerMismatch(error)) throw error;
+              const target = await this.#inspectTarget();
+              try {
+                if (target.summary.status !== "connected" || crackstationServerIdentity(parseConfig(loaded.data).ca_certificate) !==
+                  crackstationServerIdentity(parseConfig(target.configBytes).ca_certificate)) throw error;
+                const binding: TargetBinding = { token: "", contentsId: this.#targetSourceContentsId!,
+                  digest: target.digest, endpoint: target.endpoint, port: target.port, name: target.summary.name,
+                  source: target.summary.source, serverId: target.serverId, managedCloudServer: target.managedCloudServer,
+                  expiresAt: 0 };
+                current = await this.#recoverCrackstationProfile(current, binding, target.configBytes, error);
+                const recoveredMonitor = await createLocalWorkerRegistrationMonitor({ kind: "crackstation",
+                  deploymentDirectory: paths.base, workerRootDirectory: paths.workerRoot });
+                await this.#options.processManager.start(this.#processSpec(current));
+                await (this.#options.probeWorker ?? probeWorker)(target.configBytes, "crackstation", workerProcessName(current),
+                  async () => (await this.#options.processManager.inspect(current.id)).running, recoveredMonitor.checkFailure);
+              } finally { target.configBytes.fill(0); }
+            }
           }
         } finally { loaded.data.fill(0); }
-        const next = await this.#replace({ ...record.value, status: "running", lastError: null });
+        const next = await this.#replace({ ...current, status: "running", lastError: null });
         return { ok: true, value: publicRecord(next) };
       } catch (error) {
         await this.#options.processManager.stop(record.value.id).catch(() => undefined);
-        await this.#replace({ ...record.value, status: "stopped",
+        await this.#replace({ ...current, status: "stopped",
           lastError: displayError(error, "Local deployment could not be started") }).catch(() => undefined);
         return { ok: false, error: displayError(error, "Local deployment could not be started") };
       }
@@ -432,6 +464,7 @@ export class LocalDeploymentService {
         return { ok: false, error: "Remove local workers before removing their server" };
       }
       try {
+        await this.#retainCrackstationIdentity(record.value);
         await this.#options.processManager.remove(record.value.id);
         await this.#removeOwnedFiles(record.value);
         await this.#store.remove(record.value.id, this.#store.getState().revision);
@@ -519,6 +552,7 @@ export class LocalDeploymentService {
       };
       try {
         const asset = requireReleaseTarget(record.kind, this.#options);
+        if (record.kind === "crackstation") await this.#assertNoDuplicateCrackstation(target.configBytes);
         await this.#store.create(record, input.expectedRevision);
         this.#attachInstallDeployment(input.requestId, id);
         this.#emitChanged();
@@ -532,24 +566,55 @@ export class LocalDeploymentService {
         this.#setInstallStage(input.requestId, "verifying", 70, "Verifying the worker binary.");
         const binarySha256 = await fileDigest(paths.binary, "Local worker binary", 1024 * 1024 * 1024);
         record = await this.#replace({ ...record, version: staged.version, binarySha256 });
-        const operatorName = operatorNameFor(id, record.kind);
+        const hostUUID = record.kind === "crackstation"
+          ? await (this.#options.getCrackstationHostUUID ?? resolveLocalCrackstationHostUUID)() : undefined;
+        const identities = hostUUID ? new LocalCrackstationIdentityStore(this.#store.rootDirectory,
+          parseConfig(target.configBytes).ca_certificate, hostUUID) : null;
+        const retained = await identities?.read();
+        let operatorName = retained?.operatorName ?? identities?.defaultOperatorName() ?? operatorNameFor(id, record.kind);
         this.#setInstallStage(input.requestId, "profile", 80,
           `Provisioning a restricted ${record.kind} profile on the current server.`);
-        const profile = await this.#generateWorkerProfile(record, binding, paths.profile, operatorName);
+        let profile = retained?.profile ?? null;
+        if (profile) {
+          // The CA binds the credential to its server, independently of endpoint or GUI login changes.
+          const config = parseConfig(profile);
+          profile.fill(0);
+          profile = Buffer.from(JSON.stringify({ ...config, lhost: binding.endpoint, lport: binding.port }));
+        } else {
+          await identities?.save(operatorName, null);
+          profile = await this.#generateWorkerProfile(record, binding, paths.profile, operatorName);
+        }
         try {
           assertProfile(profile, operatorName, binding.endpoint, binding.port);
-          if (parseConfig(profile).ca_certificate !== parseConfig(target.configBytes).ca_certificate) {
+          if (crackstationServerIdentity(parseConfig(profile).ca_certificate) !==
+            crackstationServerIdentity(parseConfig(target.configBytes).ca_certificate)) {
             throw new Error("The generated worker profile belongs to a different Sliver server");
           }
+          await identities?.save(operatorName, profile);
           await writePrivateFileAtomic(paths.profile, profile);
           record = await this.#replace({ ...record, profileSha256: digest(profile) });
         } finally { profile.fill(0); }
         this.#setInstallStage(input.requestId, "starting", 88, `Starting the local ${record.kind}.`);
+        let monitor = await createLocalWorkerRegistrationMonitor({ kind: input.kind,
+          deploymentDirectory: paths.base, workerRootDirectory: paths.workerRoot });
         await this.#options.processManager.start(this.#processSpec(record));
         this.#setInstallStage(input.requestId, "connecting", 95,
           `Checking ${record.kind} registration with the current server.`);
-        await (this.#options.probeWorker ?? probeWorker)(target.configBytes, input.kind,
-          workerProcessName(record), async () => (await this.#options.processManager.inspect(record.id)).running);
+        const probe = () => (this.#options.probeWorker ?? probeWorker)(target.configBytes, input.kind,
+          workerProcessName(record), async () => (await this.#options.processManager.inspect(record.id)).running,
+          monitor.checkFailure);
+        try {
+          await probe();
+        } catch (error) {
+          if (!identities || !hostUUID || !isCrackstationOwnerMismatch(error)) throw error;
+          this.#setInstallStage(input.requestId, "connecting", 95,
+            "Recovering the existing crackstation identity from the current server.");
+          record = await this.#recoverCrackstationProfile(record, binding, target.configBytes, error);
+          monitor = await createLocalWorkerRegistrationMonitor({ kind: input.kind,
+            deploymentDirectory: paths.base, workerRootDirectory: paths.workerRoot });
+          await this.#options.processManager.start(this.#processSpec(record));
+          await probe();
+        }
         record = await this.#replace({ ...record, status: "running", lastError: null });
         return { ok: true, value: publicRecord(record) };
       } catch (error) {
@@ -563,7 +628,8 @@ export class LocalDeploymentService {
     } finally { target.configBytes.fill(0); }
   }
 
-  async #generateWorkerProfile(record: StoredLocalDeploymentRecord, binding: TargetBinding, outputPath: string, operatorName: string): Promise<Buffer> {
+  async #generateWorkerProfile(record: StoredLocalDeploymentRecord, binding: TargetBinding, outputPath: string,
+    operatorName: string, crackstationHostUUID?: string): Promise<Buffer> {
     if (binding.serverId) {
       const server = this.#store.getState().records.find(({ id }) => id === binding.serverId);
       if (!server || server.kind !== "server" || server.status !== "running" || !server.multiplayerPort) {
@@ -582,7 +648,86 @@ export class LocalDeploymentService {
       throw new Error("SSH access is required to create a restricted worker profile on the current server");
     }
     return provider.create({ ...remoteTargetFromBinding(binding), operatorName,
-      permission: record.kind === "builder" ? "builder" : "crackstation" });
+      permission: record.kind === "builder" ? "builder" : "crackstation",
+      ...(crackstationHostUUID ? { crackstationHostUUID } : {}) });
+  }
+
+  async #resolveCrackstationOwner(binding: TargetBinding, hostUUID: string): Promise<string | null> {
+    if (binding.serverId) {
+      const server = this.#store.getState().records.find(({ id }) => id === binding.serverId);
+      if (!server || server.kind !== "server" || server.status !== "running") throw new Error("The local managed server is not running");
+      return (this.#options.resolveLocalCrackstationOwner ?? lookupLocalCrackstationOwner)(
+        deploymentPaths(this.#store.rootDirectory, server).serverRoot, hostUUID);
+    }
+    const provider = this.#options.remoteProfileProvider;
+    if (!provider?.resolveCrackstationOwner || !await provider.availability(remoteTargetFromBinding(binding))) {
+      throw new Error("Crackstation registration failed: crackstation host is owned by another client identity; SSH access is required to recover it");
+    }
+    return provider.resolveCrackstationOwner(remoteTargetFromBinding(binding), hostUUID);
+  }
+
+  async #recoverCrackstationProfile(record: StoredLocalDeploymentRecord, binding: TargetBinding,
+    observerProfile: Buffer, registrationError: Error): Promise<StoredLocalDeploymentRecord> {
+    try {
+      await this.#options.processManager.stop(record.id);
+      const hostUUID = await (this.#options.getCrackstationHostUUID ?? resolveLocalCrackstationHostUUID)();
+      const owner = await this.#resolveCrackstationOwner(binding, hostUUID);
+      if (!owner) throw registrationError;
+      const paths = deploymentPaths(this.#store.rootDirectory, record);
+      // The operator CLI refuses an existing output file. Keep the current
+      // verified profile intact until the fresh export has passed validation.
+      const recoveryPath = join(paths.base, `.profile-recovery-${randomUUID()}.cfg`);
+      let recovered: Buffer | undefined;
+      try {
+        recovered = await this.#generateWorkerProfile(record, binding, recoveryPath, owner, hostUUID);
+        assertProfile(recovered, owner, binding.endpoint, binding.port);
+        const ca = parseConfig(observerProfile).ca_certificate;
+        if (crackstationServerIdentity(parseConfig(recovered).ca_certificate) !== crackstationServerIdentity(ca)) {
+          throw new Error("The recovered worker profile belongs to a different Sliver server");
+        }
+        await new LocalCrackstationIdentityStore(this.#store.rootDirectory, ca, hostUUID).save(owner, recovered);
+        await writePrivateFileAtomic(paths.profile, recovered);
+        return await this.#replace({ ...record, profileSha256: digest(recovered) });
+      } finally {
+        recovered?.fill(0);
+        await removeUnverifiedProfile(recoveryPath);
+      }
+    } catch (error) {
+      if (error === registrationError) throw error;
+      throw new Error(`${registrationError.message}. Identity recovery failed: ${displayError(error, "Unable to recover the existing server identity")}`);
+    }
+  }
+
+  async #retainCrackstationIdentity(record: StoredLocalDeploymentRecord): Promise<void> {
+    if (record.kind !== "crackstation" || !record.profileSha256) return;
+    const loaded = await readBoundedRegularFile(deploymentPaths(this.#store.rootDirectory, record).profile, {
+      label: "Local crackstation profile", maxBytes: PROFILE_LIMIT, requirePrivateMode: true,
+    });
+    try {
+      if (digest(loaded.data) !== record.profileSha256) throw new Error("Local deployment files changed after installation");
+      const config = parseConfig(loaded.data);
+      const hostUUID = await (this.#options.getCrackstationHostUUID ?? resolveLocalCrackstationHostUUID)();
+      const identities = new LocalCrackstationIdentityStore(this.#store.rootDirectory, config.ca_certificate, hostUUID);
+      const retained = await identities.read();
+      try {
+        if (!retained || retained.operatorName === config.operator) await identities.save(config.operator, loaded.data);
+      } finally { retained?.profile?.fill(0); }
+    } finally { loaded.data.fill(0); }
+  }
+
+  async #assertNoDuplicateCrackstation(target: Buffer): Promise<void> {
+    const server = crackstationServerIdentity(parseConfig(target).ca_certificate);
+    for (const candidate of this.#store.getState().records) {
+      if (candidate.kind !== "crackstation" || !candidate.profileSha256) continue;
+      const loaded = await readBoundedRegularFile(deploymentPaths(this.#store.rootDirectory, candidate).profile, {
+        label: "Local crackstation profile", maxBytes: PROFILE_LIMIT, requirePrivateMode: true,
+      });
+      try {
+        if (crackstationServerIdentity(parseConfig(loaded.data).ca_certificate) === server) {
+          throw new Error("A crackstation deployment already exists for this host and server; start or remove it before creating another");
+        }
+      } finally { loaded.data.fill(0); }
+    }
   }
 
   #processSpec(record: StoredLocalDeploymentRecord): LocalDeploymentProcessSpec {
@@ -910,6 +1055,10 @@ function hostPlatform(value: NodeJS.Platform): LocalDeploymentHostOs {
   return value === "darwin" || value === "linux" || value === "win32" ? value : "other";
 }
 
+function isCrackstationOwnerMismatch(error: unknown): error is Error {
+  return error instanceof Error && error.message.includes("crackstation host is owned by another client identity");
+}
+
 function operatorNameFor(id: string, kind: LocalDeploymentKind): string {
   const prefix = kind === "server" ? "local" : kind === "builder" ? "builder" : "crackstation";
   return `slivergui${prefix}${id.replaceAll("-", "")}`;
@@ -997,7 +1146,7 @@ function canConnectTcp(host: string, port: number): Promise<boolean> {
 }
 
 async function probeWorker(profile: Buffer, kind: "builder" | "crackstation", name: string,
-  isRunning?: () => Promise<boolean>): Promise<void> {
+  isRunning?: () => Promise<boolean>, registrationFailure?: () => Promise<string | null>): Promise<void> {
   const client = new SliverClient(parseConfig(profile));
   try {
     await client.connect();
@@ -1005,6 +1154,8 @@ async function probeWorker(profile: Buffer, kind: "builder" | "crackstation", na
       ? CRACKSTATION_REGISTRATION_TIMEOUT_MS : BUILDER_REGISTRATION_TIMEOUT_MS);
     let consecutiveInactive = 0;
     while (Date.now() < deadline) {
+      const failure = await registrationFailure?.();
+      if (failure) throw new Error(failure);
       if (kind === "builder") {
         const builders = await client.rpc.builders({}, { signal: AbortSignal.timeout(5_000) });
         if (builders.Builders.some((builder) => builder.Name === name)) return;

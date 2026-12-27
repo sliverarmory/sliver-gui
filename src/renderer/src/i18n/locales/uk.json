@@ -318,6 +318,13 @@
       "label": "Агенти Beacon",
       "description": "Перегляньте асинхронні агенти Sliver."
     },
+    "chat": {
+      "label": "Чат",
+      "description": "Канали та особисті повідомлення",
+      "keywords": [
+        "chat"
+      ]
+    },
     "loot": {
       "label": "Зібрані файли",
       "description": "Перегляньте зібрані файли."

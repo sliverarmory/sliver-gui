@@ -2,25 +2,30 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { appendFile, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
-import type { SliverClientConfig } from "sliver-script";
+import { parseConfig, type SliverClientConfig } from "sliver-script";
 
 import type { SliverReleaseTarget } from "../shared/release-contracts.js";
 import type { SliverReleaseCatalog } from "./sliver-release-download.js";
 import { LocalDeploymentProcessManager } from "./local-deployment-process.js";
+import { LocalCrackstationIdentityStore } from "./local-crackstation-identity.js";
+import { resolveLocalCrackstationHostUUID } from "./local-crackstation-host.js";
 import {
   LocalDeploymentService,
   type LocalDeploymentActiveConfig,
   type LocalDeploymentProcessSpec,
   type LocalOperatorInput,
+  type LocalDeploymentServiceOptions,
+  type RemoteWorkerProfileInput,
 } from "./local-deployment-service.js";
 
 const dirs: string[] = [];
+const HOST_UUID = "12345678-1234-1234-1234-123456789abc";
 const SERVER_ASSET: SliverReleaseCatalog["assets"][number] = {
   artifact: "server", os: "darwin", arch: "arm64", fileName: "sliver-server_darwin-arm64",
   size: 20, downloadUrl: "https://example.invalid/server", sha256: null,
@@ -36,6 +41,113 @@ afterEach(async () => {
 });
 
 describe("LocalDeploymentService", () => {
+  it("preserves the crackstation credential across removal, app restart, and recreation", async () => {
+    const fixture = await createFixture({ remoteAvailable: true, enforceOwnership: true });
+    fixture.activeConfig = { configName: "Remote", configBytes: profile("operator", "remote.example", 31337) };
+    const first = await installCrackstation(fixture);
+    if (!first.ok) throw new Error(first.error);
+    const oldProfilePath = join(fixture.started[0]!.cwd, "profile.cfg");
+    const original = parseConfig(await readFile(oldProfilePath));
+    const snapshot = await fixture.service.getSnapshot();
+    if (!snapshot.ok) throw new Error(snapshot.error);
+    expect(await fixture.service.remove({ id: first.value.id, expectedRevision: snapshot.value.revision })).toMatchObject({ ok: true });
+    await expect(readFile(oldProfilePath)).rejects.toMatchObject({ code: "ENOENT" });
+    await fixture.reloadService();
+    // Different GUI login and endpoint still refer to the same CA and worker host.
+    fixture.activeConfig = { configName: "Renamed", configBytes: profile("another-operator", "new-endpoint.example", 31338) };
+    const second = await installCrackstation(fixture);
+    if (!second.ok) throw new Error(second.error);
+    expect(second.value.id).not.toBe(first.value.id);
+    const recreated = parseConfig(await readFile(join(fixture.started.at(-1)!.cwd, "profile.cfg")));
+    expect(recreated).toMatchObject({ ...original, lhost: "new-endpoint.example", lport: 31338 });
+    expect(fixture.remoteCalls).toHaveLength(1);
+    expect(fixture.ownerLookups).toHaveLength(0);
+    expect(fixture.serverOwner).toBe(original.operator);
+    const directory = join(fixture.root, "deployments", "crackstation-identities");
+    expect(await readdir(directory)).toHaveLength(1);
+    if (process.platform !== "win32") {
+      expect((await stat(directory)).mode & 0o777).toBe(0o700);
+      expect((await stat(join(directory, (await readdir(directory))[0]!))).mode & 0o777).toBe(0o600);
+    }
+    expect(JSON.stringify(await fixture.service.getSnapshot())).not.toContain("CLIENT-PRIVATE-KEY");
+  });
+
+  it("recovers a removed legacy owner's identity through SSH and retains it for the next install", async () => {
+    const fixture = await createFixture({ remoteAvailable: true, enforceOwnership: true });
+    fixture.serverOwner = "sliverguicrackstation7ca1a8b4f1214cddbb342f3830462962";
+    fixture.activeConfig = { configName: "Remote", configBytes: profile("operator", "remote.example", 31337) };
+    const result = await installCrackstation(fixture);
+    expect(result).toMatchObject({ ok: true, value: { status: "running" } });
+    if (!result.ok) throw new Error(result.error);
+    expect(fixture.ownerLookups).toEqual([HOST_UUID]);
+    expect(fixture.remoteCalls).toHaveLength(2);
+    expect(fixture.remoteCalls[1]).toMatchObject({ operatorName: fixture.serverOwner,
+      permission: "crackstation", crackstationHostUUID: HOST_UUID });
+    expect(fixture.started).toHaveLength(2);
+    expect(fixture.stopped).toEqual([result.value.id]);
+    const installed = parseConfig(await readFile(join(fixture.started[1]!.cwd, "profile.cfg")));
+    expect(installed.operator).toBe(fixture.serverOwner);
+    const snapshot = await fixture.service.getSnapshot();
+    if (!snapshot.ok) throw new Error(snapshot.error);
+    await fixture.service.remove({ id: result.value.id, expectedRevision: snapshot.value.revision });
+    expect(await installCrackstation(fixture)).toMatchObject({ ok: true });
+    expect(fixture.remoteCalls).toHaveLength(2);
+  });
+
+  it("reports the actual registration rejection and stops the worker when recovery finds no owner", async () => {
+    const fixture = await createFixture({ remoteAvailable: true, enforceOwnership: true, missingOwner: true });
+    fixture.serverOwner = "old-owner";
+    fixture.activeConfig = { configName: "Remote", configBytes: profile("operator", "remote.example", 31337) };
+    const result = await installCrackstation(fixture);
+    expect(result).toEqual({ ok: false,
+      error: "Crackstation registration failed: PermissionDenied: crackstation host is owned by another client identity" });
+    expect(fixture.started).toHaveLength(1);
+    const snapshot = await fixture.service.getSnapshot();
+    expect(snapshot).toMatchObject({ ok: true, value: { records: [{ status: "failed",
+      lastError: "Crackstation registration failed: PermissionDenied: crackstation host is owned by another client identity" }] } });
+  });
+
+  it("recovers an existing failed deployment when Start is retried with SSH available", async () => {
+    const fixture = await createFixture({ remoteAvailable: true, enforceOwnership: true, missingOwner: true });
+    fixture.serverOwner = "legacy.station";
+    fixture.activeConfig = { configName: "Remote", configBytes: profile("operator", "remote.example", 31337) };
+    expect(await installCrackstation(fixture)).toMatchObject({ ok: false });
+    fixture.missingOwner = false;
+    const snapshot = await fixture.service.getSnapshot();
+    if (!snapshot.ok) throw new Error(snapshot.error);
+    const result = await fixture.service.start({ id: snapshot.value.records[0]!.id, expectedRevision: snapshot.value.revision });
+    expect(result).toMatchObject({ ok: true, value: { status: "running" } });
+    expect(parseConfig(await readFile(join(fixture.started.at(-1)!.cwd, "profile.cfg"))).operator).toBe("legacy.station");
+  });
+
+  it("recovers a managed local server's owner using a fresh operator export path", async () => {
+    const fixture = await createFixture({ enforceOwnership: true });
+    const server = await fixture.service.create({ kind: "server", requestId: randomUUID(), expectedRevision: 0,
+      name: "Local", multiplayerPort: 34567, mode: "app" });
+    if (!server.ok) throw new Error(server.error);
+    fixture.activeConfig = { configName: "Local", configBytes: await readFile(join(fixture.root, "configs", `local-server-${server.value.id}.cfg`)) };
+    fixture.serverOwner = "legacy-local-owner";
+    const result = await installCrackstation(fixture);
+    if (!result.ok) throw new Error(result.error);
+    expect(fixture.operatorCalls).toHaveLength(3);
+    expect(fixture.operatorCalls[2]!.operatorName).toBe("legacy-local-owner");
+    expect(fixture.operatorCalls[2]!.outputPath).not.toBe(fixture.operatorCalls[1]!.outputPath);
+    await expect(readFile(fixture.operatorCalls[2]!.outputPath)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(parseConfig(await readFile(join(fixture.started.at(-1)!.cwd, "profile.cfg"))).operator).toBe("legacy-local-owner");
+  });
+
+  it("rejects duplicate crackstations but scopes retained identities to the server CA", async () => {
+    const fixture = await createFixture({ remoteAvailable: true });
+    fixture.activeConfig = { configName: "Remote", configBytes: profile("operator", "remote.example", 31337) };
+    expect(await installCrackstation(fixture)).toMatchObject({ ok: true });
+    expect(await installCrackstation(fixture)).toMatchObject({ ok: false, error: expect.stringContaining("already exists") });
+    expect(fixture.remoteCalls).toHaveLength(1);
+    fixture.activeConfig = { configName: "Different server", configBytes: profile("operator", "other.example", 31337, "OTHER-CA") };
+    fixture.remoteCa = "OTHER-CA";
+    expect(await installCrackstation(fixture)).toMatchObject({ ok: true });
+    expect(fixture.remoteCalls[1]!.operatorName).not.toBe(fixture.remoteCalls[0]!.operatorName);
+  });
+
   it("reads a bounded private tail of an existing managed server log", async () => {
     const fixture = await createFixture();
     const installed = await fixture.service.create({
@@ -232,6 +344,10 @@ describe("LocalDeploymentService", () => {
       expect(builder).toMatchObject({ ok: true, value: { status: "running" } });
       if (!builder.ok) throw new Error(builder.error);
       if (crackBinary) {
+        // Model a worker installed before stable identity retention was introduced.
+        const identity = new LocalCrackstationIdentityStore(join(root, "local"), parseConfig(saved).ca_certificate,
+          await resolveLocalCrackstationHostUUID());
+        await identity.save("legacy-local-crackstation", null);
         const crackPreflight = await service.preflight({ kind: "crackstation" });
         if (!crackPreflight.ok || !crackPreflight.value.targetToken) throw new Error("No crackstation target");
         snapshot = await service.getSnapshot();
@@ -249,6 +365,33 @@ describe("LocalDeploymentService", () => {
           expect(crackstation.error).toContain("hashcat device");
         } else {
           expect(crackstation.value.status).toBe("running");
+          const removeStation = async (id: string) => {
+            const state = await service.getSnapshot();
+            if (!state.ok) throw new Error(state.error);
+            const removed = await service.remove({ id, expectedRevision: state.value.revision });
+            if (!removed.ok) throw new Error(removed.error);
+          };
+          const recreate = async () => {
+            const preflight = await service.preflight({ kind: "crackstation" });
+            const state = await service.getSnapshot();
+            if (!state.ok || !preflight.ok || !preflight.value.targetToken) throw new Error("No reinstall target");
+            const result = await service.create({ kind: "crackstation", requestId: randomUUID(), name: "Reinstalled crackstation",
+              mode: "app", expectedRevision: state.value.revision, targetToken: preflight.value.targetToken });
+            if (!result.ok) throw new Error(`Crackstation reinstall failed: ${result.error}`);
+            return result.value;
+          };
+          await removeStation(crackstation.value.id);
+          // Old versions deleted local credentials. The server still owns this UUID.
+          await rm(join(root, "local", "crackstation-identities"), { recursive: true });
+          const recovered = await recreate();
+          const recoveredProfile = await readFile(join(root, "local", "deployments", recovered.id, "profile.cfg"));
+          expect(parseConfig(recoveredProfile).operator).toBe("legacy-local-crackstation");
+          await removeStation(recovered.id);
+          const retained = await recreate();
+          const retainedProfile = await readFile(join(root, "local", "deployments", retained.id, "profile.cfg"));
+          expect(parseConfig(retainedProfile)).toEqual(parseConfig(recoveredProfile));
+          recoveredProfile.fill(0);
+          retainedProfile.fill(0);
         }
       }
       snapshot = await service.getSnapshot();
@@ -472,18 +615,28 @@ describe("LocalDeploymentService", () => {
 
 async function createFixture(options: { remoteAvailable?: boolean; remoteCa?: string;
   stageGate?: Promise<void>; onStage?: () => void; platform?: NodeJS.Platform;
-  invalidServerProfile?: boolean } = {}) {
+  invalidServerProfile?: boolean; enforceOwnership?: boolean; missingOwner?: boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), "sliver-local-service-test-"));
   dirs.push(root);
   const started: LocalDeploymentProcessSpec[] = [];
   const operatorCalls: LocalOperatorInput[] = [];
+  const remoteCalls: RemoteWorkerProfileInput[] = [];
+  const ownerLookups: string[] = [];
+  const stopped: string[] = [];
   const fixture = {
     root,
     started,
     operatorCalls,
+    remoteCalls,
+    ownerLookups,
+    stopped,
+    serverOwner: null as string | null,
+    remoteCa: options.remoteCa,
+    missingOwner: options.missingOwner,
     activeConfig: null as LocalDeploymentActiveConfig | null,
     running: true,
     service: null as unknown as LocalDeploymentService,
+    reloadService: async () => {},
   };
   const catalog: SliverReleaseCatalog = { version: "v1.7.9", assets: [SERVER_ASSET] };
   const crackCatalog: SliverReleaseCatalog = { version: "v0.0.4", assets: [CRACK_ASSET] };
@@ -499,12 +652,23 @@ async function createFixture(options: { remoteAvailable?: boolean; remoteCa?: st
     return { version: target.artifact === "crackstation" ? "v0.0.4" : "v1.7.9",
       fileName: target.artifact, path: destination, size: 20 };
   };
-  fixture.service = await LocalDeploymentService.create({
+  const serviceOptions: LocalDeploymentServiceOptions = {
     rootDirectory: join(root, "deployments"),
     operatorConfigDirectory: join(root, "configs"),
     processManager: {
-      async start(spec) { started.push(spec); },
-      async stop() {},
+      async start(spec) {
+        started.push(spec);
+        if (options.enforceOwnership && spec.role === "crackstation") {
+          const operator = parseConfig(await readFile(join(spec.cwd, "profile.cfg"))).operator;
+          if (fixture.serverOwner && fixture.serverOwner !== operator) {
+            const workerRoot = join(spec.cwd, "worker-root");
+            await mkdir(workerRoot, { recursive: true, mode: 0o700 });
+            await appendFile(join(workerRoot, "crackstation.log"),
+              'level=INFO msg="Crackstation event stream closed" err="rpc error: code = PermissionDenied desc = crackstation host is owned by another client identity"\n', { mode: 0o600 });
+          } else fixture.serverOwner = operator;
+        }
+      },
+      async stop(id) { stopped.push(id); },
       async inspect() { return { running: fixture.running }; },
       async remove() {},
       async stopAppScoped() {},
@@ -517,8 +681,13 @@ async function createFixture(options: { remoteAvailable?: boolean; remoteCa?: st
     },
     ...(options.remoteAvailable ? { remoteProfileProvider: {
       async availability() { return true; },
-      async create(input: { operatorName: string; targetEndpoint: string; targetPort: number }) {
-        return profile(input.operatorName, input.targetEndpoint, input.targetPort, options.remoteCa);
+      async create(input) {
+        remoteCalls.push(input);
+        return profile(input.operatorName, input.targetEndpoint, input.targetPort, fixture.remoteCa);
+      },
+      async resolveCrackstationOwner(_target, hostUUID) {
+        ownerLookups.push(hostUUID);
+        return fixture.missingOwner ? null : fixture.serverOwner;
       },
     } } : {}),
     runLocalOperator: async (input) => {
@@ -527,16 +696,36 @@ async function createFixture(options: { remoteAvailable?: boolean; remoteCa?: st
         options.invalidServerProfile && input.permission === "all" ? "invalid.example" : input.endpointHost,
         input.port);
       await mkdir(dirname(input.outputPath), { recursive: true, mode: 0o700 });
-      await writeFile(input.outputPath, bytes, { mode: 0o600 });
+      await writeFile(input.outputPath, bytes, { mode: 0o600, flag: "wx" });
       return bytes;
     },
     probeServer: async () => undefined,
-    probeWorker: async () => undefined,
+    probeWorker: async (_profile, _kind, _name, _isRunning, failure) => {
+      const error = await failure?.();
+      if (error) throw new Error(error);
+    },
+    getCrackstationHostUUID: async () => HOST_UUID,
+    resolveLocalCrackstationOwner: async (_root, hostUUID) => {
+      ownerLookups.push(hostUUID);
+      return fixture.serverOwner;
+    },
     idFactory: randomUUID,
     platform: options.platform ?? "darwin",
     arch: "arm64",
-  });
+  };
+  fixture.reloadService = async () => { fixture.service = await LocalDeploymentService.create(serviceOptions); };
+  await fixture.reloadService();
   return fixture;
+}
+
+async function installCrackstation(fixture: Awaited<ReturnType<typeof createFixture>>) {
+  fixture.service.setTargetSource(17);
+  const preflight = await fixture.service.preflight({ kind: "crackstation" });
+  if (!preflight.ok || !preflight.value.targetToken) throw new Error("missing crackstation target token");
+  const snapshot = await fixture.service.getSnapshot();
+  if (!snapshot.ok) throw new Error(snapshot.error);
+  return fixture.service.create({ kind: "crackstation", requestId: randomUUID(),
+    expectedRevision: snapshot.value.revision, name: "Local station", mode: "app", targetToken: preflight.value.targetToken });
 }
 
 function profile(operator: string, lhost: string, lport: number, ca = "MANAGED-SLIVER-CA"): Buffer {

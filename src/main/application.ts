@@ -1,3 +1,4 @@
+import { ChatWindows } from "./chat-windows.js";
 import { GhosttyConfigStore } from "./ghostty-config.js";
 import { registerGhosttySettingsIpc } from "./ghostty-settings-ipc.js";
 import { ARMORY_IPC_EVENTS, type ArmoryTabId } from "../shared/armory-contracts.js";
@@ -200,6 +201,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 type NativeWindowSurface =
+  | "chat"
   | "armory"
   | "workspace"
   | "cloud-deployment"
@@ -405,6 +407,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
   const sshRendererUrl = rendererUrlForSurface(rendererUrl, "ssh");
   const textEditorRendererUrl = rendererUrlForSurface(rendererUrl, "text-editor");
   const rdpRendererUrl = rendererUrlForSurface(rendererUrl, "rdp");
+  const chatRendererUrl = rendererUrlForSurface(rendererUrl, "chat");
   const windows = new Set<BrowserWindow>();
   const nativeWindowSurfaces = new Map<BrowserWindow, NativeWindowSurface>();
   const windowsByContentsId = new Map<number, BrowserWindow>();
@@ -520,7 +523,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
 
   async function loadRenderer(
     window: BrowserWindow,
-    surface?: "armory" | "cloud-deployment" | "console" | "interaction" | "managed-shells" | "session-panel" | "network" | "ssh",
+    surface?: "chat" | "armory" | "cloud-deployment" | "console" | "interaction" | "managed-shells" | "session-panel" | "network" | "ssh",
   ): Promise<void> {
     const url = new URL(rendererUrl);
     if (surface) url.searchParams.set("surface", surface);
@@ -564,7 +567,9 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     hardenWindow(
       window,
       rendererUrl,
-      surface === "armory"
+      surface === "chat"
+        ? chatRendererUrl
+        : surface === "armory"
         ? armoryRendererUrl
         : surface === "cloud-deployment"
         ? cloudDeploymentRendererUrl
@@ -3159,6 +3164,9 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         remoteProfileProvider: {
           availability: async (target) => await cloudProfileProvider.availability(target) ||
             await localRemoteProfileProvider!.availability(target),
+          resolveCrackstationOwner: async (target, hostUUID) => await cloudProfileProvider.availability(target)
+            ? cloudProfileProvider.resolveCrackstationOwner(target, hostUUID)
+            : localRemoteProfileProvider!.resolveCrackstationOwner(target, hostUUID),
           create: async (input) => await cloudProfileProvider.availability(input)
             ? cloudProfileProvider.create(input) : localRemoteProfileProvider!.create(input),
         },
@@ -3360,6 +3368,20 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     },
     onChanged: applyNativeWindowTheme,
   });
+  const chatWindows = new ChatWindows({
+    rendererUrl, preloadPath,
+    snapshot: (contentsId) => registry.snapshot(contentsId),
+    resolveSource: (source) => {
+      const window = windowsByContentsId.get(source.contentsId);
+      if (!window || !sameWindowIdentity(source, identityForWindow(window)) ||
+          !["workspace", "chat"].includes(nativeWindowSurfaces.get(window) ?? "")) return undefined;
+      return window;
+    },
+    prepareWindow: (window, sourceContentsId) => trackWindow(window, sourceContentsId, undefined, undefined, undefined, "chat"),
+    isStopping: () => shutdown.isStopping,
+    isDark: () => nativeTheme.shouldUseDarkColors,
+    icon: () => applicationIcons.getIconPath(),
+  });
   registerIpcHandlers(
     registry,
     (inheritFromContentsId) => createWindow(inheritFromContentsId),
@@ -3446,6 +3468,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     },
     { open: openRdpWindowFromRenderer, openTarget: openTargetRdpWindow },
     { open: openLocalDeploymentWindowFromRenderer },
+    chatWindows,
   );
   registerCloudDeploymentIpcHandlers(
     cloudDeploymentController,
@@ -3643,6 +3666,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       unregisterArmoryIpcHandlers();
       unregisterSshIpcHandlers();
       textEditorWindows?.dispose();
+      chatWindows.dispose();
       await rdpWindows?.dispose();
       websitePreviewServer.dispose();
       unregisterIpcHandlers();
@@ -3694,7 +3718,7 @@ function readLinuxPackageType(): string | undefined {
 
 function rendererUrlForSurface(
   rendererUrl: string,
-  surface: "armory" | "cloud-deployment" | "console" | "interaction" | "managed-shells" | "session-panel" | "network" | "ssh" | "text-editor" | "rdp",
+  surface: "chat" | "armory" | "cloud-deployment" | "console" | "interaction" | "managed-shells" | "session-panel" | "network" | "ssh" | "text-editor" | "rdp",
 ): string {
   const url = new URL(rendererUrl);
   url.searchParams.set("surface", surface);

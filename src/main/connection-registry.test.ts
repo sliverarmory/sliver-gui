@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import type { MessagePortMain, WebContents } from "electron";
 import { BehaviorSubject, Subject } from "rxjs";
-import { clientpb, sliverpb, type LocalForwardState, type PortForward, type Socks5Proxy, type SliverEventStreamState } from "sliver-script";
+import { chatpb, clientpb, sliverpb, type LocalForwardState, type PortForward, type Socks5Proxy, type SliverEventStreamState } from "sliver-script";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cloneGenerateInput, defaultGenerateInput } from "../shared/generate-defaults.js";
@@ -131,6 +131,132 @@ function setupRegistryFixtures(): void {
     await rm(root, { recursive: true, force: true });
   });
 }
+
+describe("operator chat", () => {
+  setupRegistryFixtures();
+  const channelId = "11111111-1111-1111-1111-111111111111";
+  const target = { channelId };
+  const read = chatpb.ChatReadState.create({ ChannelID: channelId, LastReadID: "9007199254740993", UnreadCount: "3", LastEventID: "9007199254740995" });
+  const event = chatpb.ChatEvent.create({ ID: "9007199254740995", ChannelID: channelId, ActorName: "Alice", Body: "Hello\nworld", CreatedAt: "1798380000000" });
+  const channel = chatpb.ChatChannel.create({ ID: channelId, Name: "#default", Members: [{ OperatorName: "Alice", Role: 3, JoinedAt: "1798380000000" }], ReadState: read });
+  async function setupChat() {
+    const client = new FakeSliverClient();
+    const calls = {
+      chatOpen: vi.fn(async () => chatpb.ChatOpenState.create({ DefaultChannel: channel })),
+      chatGetPresence: vi.fn(async () => chatpb.ChatPresence.create({ OperatorName: "Alice  Exact", Online: true })),
+      chatListChannels: vi.fn(async () => chatpb.ChatChannels.create({ Channels: [channel], NextName: "#default" })),
+      chatListDMs: vi.fn(async () => chatpb.ChatDMs.create({ Conversations: [{ OperatorName: "Bob", LastEventID: "9007199254740995" }] })),
+      chatGetChannel: vi.fn(async () => channel), chatJoinChannel: vi.fn(async () => channel), chatCreateChannel: vi.fn(async () => channel),
+      chatGetHistory: vi.fn(async () => chatpb.ChatHistory.create({ Events: [event], HasMore: true, ReadState: read })),
+      chatSendMessage: vi.fn(async () => event), chatMarkRead: vi.fn(async () => read),
+      chatUpdateChannel: vi.fn(async () => channel), chatPartChannel: vi.fn(async () => {}),
+      chatInvite: vi.fn(async () => {}), chatKick: vi.fn(async () => {}), chatBan: vi.fn(async () => {}), chatUnban: vi.fn(async () => {}), chatSetMemberRole: vi.fn(async () => {}),
+      chatListBans: vi.fn(async () => chatpb.ChatBans.create({ Bans: [{ OperatorName: "Bob Exact", ActorName: "Alice", Reason: "Reason", CreatedAt: "1798380000000" }] })),
+      chatSetAway: vi.fn(async () => chatpb.ChatPresence.create({ OperatorName: "Alice  Exact", Online: true, AwayMessage: "Lunch" })),
+      chatSearch: vi.fn(async () => chatpb.ChatSearchResults.create({ Events: [event], HasMore: true, NextBeforeID: "9007199254740995" })),
+    };
+    Object.assign(client.adapter, calls);
+    const registry = createRegistry(() => client.adapter);
+    registry.registerWindow(1);
+    await connectSaved(registry, 1);
+    const connection = registry.snapshot(1).connection;
+    const identity = { connectionEpoch: connection.epoch!, connectionIncarnation: connection.incarnation! };
+    return { registry, client, calls, identity };
+  }
+
+  it("uses the actual chat client surface and preserves 64-bit IDs", async () => {
+    const { registry, calls, identity } = await setupChat();
+    await expect(registry.chatOpen(1, identity)).resolves.toMatchObject({ ok: true, value: { operatorName: "Alice  Exact", defaultChannel: { id: channelId, members: [{ operatorName: "Alice", role: 3 }] } } });
+    expect(calls.chatGetPresence).toHaveBeenCalledExactlyOnceWith("");
+    await expect(registry.chatListChannels(1, { ...identity, afterName: "#before", limit: 50 })).resolves.toMatchObject({ ok: true, value: { nextName: "#default" } });
+    expect(calls.chatListChannels).toHaveBeenCalledWith(expect.objectContaining({ afterName: "#before", limit: 50 }));
+    await expect(registry.chatListDMs(1, identity)).resolves.toMatchObject({ ok: true, value: { conversations: [{ operatorName: "Bob", lastEventId: "9007199254740995" }] } });
+    await registry.chatGetChannel(1, { ...identity, channelId });
+    await registry.chatJoinChannel(1, { ...identity, channelId });
+    await registry.chatCreateChannel(1, { ...identity, name: "#test", private: true });
+    expect(calls.chatGetChannel).toHaveBeenCalledWith(channelId);
+    expect(calls.chatJoinChannel).toHaveBeenCalledWith(channelId);
+    expect(calls.chatCreateChannel).toHaveBeenCalledWith("#test", expect.objectContaining({ private: true }));
+    await expect(registry.chatHistory(1, { ...identity, target, beforeId: "9007199254740996" })).resolves.toMatchObject({
+      ok: true, value: { hasMore: true, events: [{ id: "9007199254740995", body: "Hello\nworld" }], readState: { lastReadId: "9007199254740993", unreadCount: "3" } },
+    });
+    await registry.chatSend(1, { ...identity, target: { operatorName: "Bob" }, body: "hello" });
+    expect(calls.chatSendMessage).toHaveBeenCalledExactlyOnceWith({ operatorName: "Bob" }, "hello");
+    await registry.chatMarkRead(1, { ...identity, target, throughId: "9007199254740995" });
+    expect(calls.chatMarkRead).toHaveBeenCalledExactlyOnceWith(target, "9007199254740995");
+  });
+
+  it("rejects stale connection actions before RPC and stale responses after switching", async () => {
+    const { registry, calls, identity } = await setupChat();
+    await expect(registry.chatSend(1, { ...identity, connectionEpoch: identity.connectionEpoch + 1, target, body: "stale" })).resolves.toMatchObject({ ok: false });
+    expect(calls.chatSendMessage).not.toHaveBeenCalled();
+    let resolveHistory!: (value: chatpb.ChatHistory) => void;
+    calls.chatGetHistory.mockImplementationOnce(() => new Promise(resolve => { resolveHistory = resolve; }));
+    const pending = registry.chatHistory(1, { ...identity, target });
+    await registry.disconnect(1);
+    await connectSaved(registry, 1);
+    resolveHistory(chatpb.ChatHistory.create({ Events: [event] }));
+    await expect(pending).resolves.toMatchObject({ ok: false, error: expect.stringMatching(/connection changed/i) });
+    await expect(registry.chatSend(1, { ...identity, target, body: "stale" })).resolves.toMatchObject({ ok: false });
+    expect(calls.chatSendMessage).not.toHaveBeenCalled();
+  });
+
+  it("routes IRC operations through exact client methods and preserves response metadata", async () => {
+    const { registry, calls, identity } = await setupChat();
+    const changes = { topic: "", private: false, moderated: true, memberLimit: 0 };
+    await expect(registry.chatUpdateChannel(1, { ...identity, channelId, changes })).resolves.toMatchObject({ ok: true, value: { id: channelId } });
+    expect(calls.chatUpdateChannel).toHaveBeenCalledExactlyOnceWith(channelId, changes);
+    await expect(registry.chatPartChannel(1, { ...identity, channelId, reason: "Done" })).resolves.toEqual({ ok: true, value: null });
+    expect(calls.chatPartChannel).toHaveBeenCalledExactlyOnceWith(channelId, "Done");
+    for (const action of ["invite", "kick", "ban", "unban", "role"] as const) {
+      await expect(registry.chatMember(1, { ...identity, channelId, action, operatorName: "Bob Exact", reason: "Reason", ...(action === "role" ? { role: 2 as const } : {}) })).resolves.toEqual({ ok: true, value: null });
+    }
+    for (const fn of [calls.chatInvite, calls.chatKick, calls.chatBan, calls.chatUnban]) expect(fn).toHaveBeenCalledExactlyOnceWith(channelId, "Bob Exact", "Reason");
+    expect(calls.chatSetMemberRole).toHaveBeenCalledExactlyOnceWith(channelId, "Bob Exact", 2, "Reason");
+    await expect(registry.chatListBans(1, { ...identity, channelId })).resolves.toEqual({ ok: true, value: { bans: [{ operatorName: "Bob Exact", actorName: "Alice", reason: "Reason", createdAt: "1798380000000" }] } });
+    await expect(registry.chatGetPresence(1, { ...identity, operatorName: "Alice  Exact" })).resolves.toEqual({ ok: true, value: { operatorName: "Alice  Exact", online: true, awayMessage: "" } });
+    expect(calls.chatGetPresence).toHaveBeenCalledExactlyOnceWith("Alice  Exact");
+    await expect(registry.chatSetAway(1, { ...identity, message: "Lunch" })).resolves.toEqual({ ok: true, value: { operatorName: "Alice  Exact", online: true, awayMessage: "Lunch" } });
+    expect(calls.chatSetAway).toHaveBeenCalledExactlyOnceWith("Lunch");
+    const search = { ...identity, query: "Hello", target, actorName: "Alice", beforeId: "9007199254740996", limit: 50 };
+    await expect(registry.chatSearch(1, search)).resolves.toMatchObject({ ok: true, value: { events: [{ id: "9007199254740995" }], hasMore: true, nextBeforeId: "9007199254740995" } });
+    expect(calls.chatSearch).toHaveBeenCalledExactlyOnceWith("Hello", search);
+    await registry.chatSend(1, { ...identity, target, body: "waves", kind: 2 });
+    expect(calls.chatSendMessage).toHaveBeenCalledExactlyOnceWith(target, "waves", 2);
+  });
+
+  it("binds expanded chat capabilities to the same connection and suppresses stale search responses", async () => {
+    const { registry, calls, identity } = await setupChat();
+    const stale = { ...identity, connectionIncarnation: identity.connectionIncarnation + 1, channelId };
+    const operations = [
+      registry.chatPartChannel(1, stale), registry.chatUpdateChannel(1, { ...stale, changes: { topic: "unsafe stale write" } }),
+      registry.chatMember(1, { ...stale, action: "kick", operatorName: "Bob" }), registry.chatListBans(1, stale),
+      registry.chatGetPresence(1, stale), registry.chatSetAway(1, { ...stale, message: "Away" }), registry.chatSearch(1, { ...stale, query: "test" }),
+    ];
+    for (const operation of operations) await expect(operation).resolves.toMatchObject({ ok: false });
+    for (const fn of [calls.chatPartChannel, calls.chatUpdateChannel, calls.chatKick, calls.chatListBans, calls.chatGetPresence, calls.chatSetAway, calls.chatSearch]) expect(fn).not.toHaveBeenCalled();
+    let finish!: (result: chatpb.ChatSearchResults) => void;
+    calls.chatSearch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = registry.chatSearch(1, { ...identity, query: "test" });
+    await registry.disconnect(1);
+    finish(chatpb.ChatSearchResults.create({ Events: [event] }));
+    await expect(pending).resolves.toMatchObject({ ok: false, error: expect.stringMatching(/connection changed/i) });
+  });
+
+  it("invalidates chat reads from messages and private read events without leaking body in snapshots", async () => {
+    const { registry, client } = await setupChat();
+    const revision = registry.snapshot(1).chatRevision ?? 0;
+    client.events.next(clientpb.Event.create({ EventType: "operator-chat", Chat: event }));
+    expect(registry.snapshot(1).chatRevision).toBe(revision + 1);
+    expect(JSON.stringify(registry.snapshot(1))).not.toContain("Hello");
+    client.events.next(clientpb.Event.create({ EventType: "operator-chat", Chat: event }));
+    expect(registry.snapshot(1).chatRevision).toBe(revision + 1);
+    client.events.next(clientpb.Event.create({ EventType: "operator-chat", Chat: { Type: chatpb.ChatEventType.CHAT_EVENT_TYPE_READ_STATE, ReadState: read } }));
+    expect(registry.snapshot(1).chatRevision).toBe(revision + 2);
+    await registry.disconnect(1);
+    expect(registry.snapshot(1).chatRevision).toBeUndefined();
+  });
+});
 
 describe("RDP managed SOCKS inventory", () => {
   setupRegistryFixtures();
@@ -1179,7 +1305,7 @@ describe(".NET assembly execution sources", () => {
     client.adapter.executeAssemblySession = vi.fn(async (
       ...[targetId, assembly, options, timeout]: Parameters<SliverClientAdapter["executeAssemblySession"]>
     ) => {
-      if (!options?.arguments || !options.processArgs || timeout === undefined) {
+      if (!options?.arguments || !options.processArgs || typeof timeout !== "number") {
         throw new Error("Expected assembly CLI arguments and timeout");
       }
       dispatches.push({

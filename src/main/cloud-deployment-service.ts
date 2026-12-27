@@ -279,6 +279,7 @@ export type CloudSshTerminalStarter = (
 export interface CloudSliverProvisioner {
   provision(input: ProvisionSliverServerInput): Promise<SliverProvisionResult>;
   createOperator(input: CreateSliverOperatorInput): Promise<SliverOperatorConfigResult>;
+  resolveCrackstationOwner?(input: { deploymentId: string; hostUUID: string; ssh: CreateSliverOperatorInput["ssh"] }): Promise<string | null>;
 }
 
 export interface CloudAwsProvider {
@@ -3137,12 +3138,30 @@ export class CloudDeploymentService {
     }
   }
 
+  /** Main-process only: recover the exact persisted owner through pinned SSH. */
+  async resolveCrackstationOwner(input: { deploymentId: string; expectedRevision: number; hostUUID: string }): Promise<string | null> {
+    this.#assertActive();
+    return this.#serializeDeployment(input.deploymentId, async () => {
+      const deployment = this.#requireDeploymentAtRevision(input.deploymentId, input.expectedRevision);
+      if (!hasStableRunningRuntime(deployment) || !this.#provisioner.resolveCrackstationOwner) {
+        throw new Error("Managed server SSH identity recovery is unavailable");
+      }
+      return this.#withSoftwareSsh(deployment, (ssh) => this.#provisioner.resolveCrackstationOwner!({
+        deploymentId: deployment.id, hostUUID: input.hostUUID, ssh,
+      }));
+    });
+  }
+
   async generateOperatorConfig(
     input: CreateCloudOperatorConfigInput,
+    crackstationHostUUID?: string,
   ): Promise<GenerateCloudOperatorConfigResult> {
     try {
       this.#assertActive();
       const parsed = parseCreateCloudOperatorConfigInput(input);
+      if (crackstationHostUUID !== undefined && parsed.permissions !== "crackstation") {
+        return operatorGenerationFailure("Host identity recovery requires crackstation permissions");
+      }
       return await this.#serializeDeployment(parsed.deploymentId, async () => {
         try {
           const deployment = this.#requireDeploymentAtRevision(
@@ -3182,6 +3201,7 @@ export class CloudDeploymentService {
                     operatorName: parsed.operatorName,
                     permissions: parsed.permissions,
                     assertOperatorNameAvailable,
+                    ...(crackstationHostUUID === undefined ? {} : { crackstationHostUUID }),
                     ssh: {
                       ...sshTerminalTarget(target, secret, hostKeySha256),
                       hostKeySha256,
@@ -3211,6 +3231,7 @@ export class CloudDeploymentService {
                     operatorName: parsed.operatorName,
                     permissions: parsed.permissions,
                     assertOperatorNameAvailable,
+                    ...(crackstationHostUUID === undefined ? {} : { crackstationHostUUID }),
                     ssh: {
                       ...sshTerminalTarget(target, secret, hostKeySha256),
                       hostKeySha256,

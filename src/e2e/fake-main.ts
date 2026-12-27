@@ -77,6 +77,7 @@ import {
 } from "./beacon-interact-fixture.js";
 import { createCloudDnsFixture } from "./cloud-dns-fixture.js";
 import { createWebsiteFixture } from "./website-fixture.js";
+import { createChatFixture, type ChatFixtureControl } from "./chat-fixture.js";
 import { createFakeLocalDeploymentFixture, type FakeLocalInstallControl } from "./local-deployment-fixture.js";
 
 interface FakeMainState {
@@ -224,6 +225,7 @@ declare global {
   var __SLIVER_GUI_E2E_LOCAL_INSTALL__: FakeLocalInstallControl | undefined;
   var __SLIVER_GUI_E2E_VERIFY_MINISIGN__: typeof verifySliverReleaseMinisign;
   var __SLIVER_GUI_PROTOCOL_E2E_HANDLER__: typeof createAppProtocolHandler;
+  var __SLIVER_GUI_CHAT_E2E_CONTROL__: ChatFixtureControl;
 }
 
 const repositoryRoot = requiredArgument("--repository-root=");
@@ -970,6 +972,10 @@ function localForwardState(
 
 function createFakeClient(config: SliverClientConfig, testState: FakeMainState): SliverClientAdapter {
   const eventSubject = new Subject<clientpb.Event>();
+  const chat = createChatFixture(config.operator,
+    (event) => eventSubject.next(clientpb.Event.create({ EventType: "operator-chat", Chat: event })),
+    (method) => testState.methods.push(method));
+  globalThis.__SLIVER_GUI_CHAT_E2E_CONTROL__ = chat.control;
   const eventStreamState = new BehaviorSubject<{
     status: "stopped" | "connecting" | "connected" | "retrying";
     attempt: number;
@@ -1346,6 +1352,7 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
 
   return {
     event$: eventSubject.asObservable(),
+    ...chat.client,
     eventStreamState$: eventStreamState.asObservable(),
     ...createWebsiteFixture(record, () => eventSubject.next(fakeEvent("website")), async () => {
       if (websiteWritesBeforeHold === undefined) return;
@@ -2610,7 +2617,7 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
         testState.processCalls.push({
           sessionId,
           options: { ...options, args: [...(options.args ?? [])], env: { ...options.env } },
-          timeoutSeconds,
+          timeoutSeconds: typeof timeoutSeconds === "number" ? timeoutSeconds : timeoutSeconds?.timeoutSeconds,
         });
         if (holdNextProcessResponse) {
           holdNextProcessResponse = false;
@@ -2778,7 +2785,7 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
         targetMode: "session", targetId: sessionId,
         assemblySha256: createHash("sha256").update(assembly).digest("hex"),
         options: { ...options, arguments: [...(options?.arguments ?? [])], processArgs: [...(options?.processArgs ?? [])] },
-        timeoutSeconds,
+        timeoutSeconds: typeof timeoutSeconds === "number" ? timeoutSeconds : timeoutSeconds?.timeoutSeconds,
       });
       return sliverpb.ExecuteAssembly.create({
         Output: Buffer.from("deterministic M4 assembly output\n", "utf8"),
@@ -2793,7 +2800,7 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
         targetMode: "beacon", targetId: beaconId,
         assemblySha256: createHash("sha256").update(assembly).digest("hex"),
         options: { ...options, arguments: [...(options?.arguments ?? [])], processArgs: [...(options?.processArgs ?? [])] },
-        timeoutSeconds,
+        timeoutSeconds: typeof timeoutSeconds === "number" ? timeoutSeconds : timeoutSeconds?.timeoutSeconds,
       });
       const completed = sliverpb.ExecuteAssembly.create({
         Output: Buffer.from("deterministic M4 assembly output\n", "utf8"),

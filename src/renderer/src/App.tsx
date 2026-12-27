@@ -15,6 +15,7 @@ import {
   faCamera,
   faCloudArrowUp,
   faComputer,
+  faComments,
   faDesktop,
   faEllipsisVertical,
   faGear,
@@ -62,6 +63,7 @@ import { BuildsPage } from "./pages/BuildsPage";
 import { GeneratePage } from "./pages/GeneratePage";
 import { LootPage } from "./pages/LootPage";
 import { CredentialsPage } from "./pages/CredentialsPage";
+import { ChatPage } from "./pages/ChatPage";
 import { OperationsWorkspacePage } from "./pages/OperationsWorkspacePage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -74,7 +76,7 @@ import { ApplicationLocaleProvider, useMessages } from "./i18n/ApplicationLocale
 import { formatMessage, messagesForLanguage } from "./i18n/messages";
 import { shellText, useShellText, type ShellCopyKey } from "./i18n/shell-copy";
 
-type ViewId = "overview" | "operations" | "sessions" | "beacons" | "generate" | "artifacts" | "websites" | "loot" | "credentials" | "settings";
+type ViewId = "overview" | "operations" | "sessions" | "beacons" | "generate" | "artifacts" | "websites" | "loot" | "credentials" | "chat" | "settings";
 
 interface BeaconWorkspaceRoute {
   target: TargetRef;
@@ -103,6 +105,7 @@ const interactNavItems = [
 ];
 
 const dataNavItems = [
+  { id: "chat" as const, icon: faComments },
   { id: "loot" as const, icon: faBoxOpen },
   { id: "credentials" as const, icon: faKey },
 ];
@@ -1014,6 +1017,7 @@ export function App() {
             />
           ) : connected ? (
             <>
+              {view === "chat" ? <ChatPage key={inventoryIdentity} snapshot={snapshot} /> : null}
               {view === "operations" || view === "websites" ? (
                 <OperationsWorkspacePage snapshot={snapshot} selectedTab={view} onTabChange={changeView} />
               ) : null}

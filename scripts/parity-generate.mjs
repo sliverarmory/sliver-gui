@@ -197,6 +197,8 @@ function rootModes() {
       "Print the local client version"),
     mode("root.console", ["console"], "console", "client/cli/console.go", 38,
       "Start the interactive console explicitly", ["rc", "config", "enable-wg", "disable-wg"], ["mtls", "wireguard"]),
+    mode("root.chat", ["chat"], "chat [#channel]", "client/cli/chat.go", 21,
+      "Connect to a server and open operator chat", ["config", "enable-wg", "disable-wg", "timeout"], ["mtls", "wireguard"]),
     mode("root.mcp", ["mcp"], "mcp", "client/cli/mcp.go", 35,
       "Start the client MCP stdio server", ["config", "enable-wg", "disable-wg"], ["mtls", "wireguard"]),
     mode("root.implant", ["implant"], "implant", "client/cli/implant.go", 33,

@@ -129,6 +129,23 @@ export function mainWindowOptions(
   };
 }
 
+/** A separate chat client bound to an inherited operator connection. */
+export function chatWindowOptions(
+  preload: string,
+  platform: NodeJS.Platform = process.platform,
+  icon?: string,
+  dark = true,
+): BrowserWindowConstructorOptions {
+  return {
+    width: 1160, height: 800, minWidth: 760, minHeight: 520,
+    show: false, title: "sIRC · Sliver Chat",
+    backgroundColor: nativeWindowBackgroundColor(dark),
+    ...(platform === "darwin" ? { titleBarStyle: "hiddenInset" as const } : {}),
+    ...(platform !== "darwin" && icon ? { icon } : {}),
+    webPreferences: secureWebPreferences(preload),
+  };
+}
+
 /**
  * A standalone native window for the Cloud Deployment workspace. The surface
  * is intentionally independent from an operator connection while its cloud

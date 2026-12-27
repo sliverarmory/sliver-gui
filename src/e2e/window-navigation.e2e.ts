@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 
+import { focusOwnedWindow } from "./native-window-focus.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
@@ -205,6 +206,8 @@ test("window navigation supports pointer, keyboard and palette actions without d
     await expectView(page, "Settings");
     assert.equal(await fontSize.evaluate((element) => element === element.ownerDocument.activeElement), true);
     await page.getByRole("tab", { name: "Keyboard Shortcuts", exact: true }).click();
+    const windowId = await (await application.browserWindow(page)).evaluate((window) => window.id);
+    await focusOwnedWindow(application, windowId);
     await page.getByRole("button", { name: "Change shortcut for Open command palette", exact: true }).click();
     const shortcutRecorder = page.getByRole("button", { name: "Cancel changing shortcut for Open command palette", exact: true });
     await shortcutRecorder.waitFor();

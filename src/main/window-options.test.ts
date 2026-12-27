@@ -8,6 +8,7 @@ import {
   CLOUD_DEPLOYMENT_SESSION_PARTITION,
   NETWORK_SESSION_PARTITION,
   cloudDeploymentWindowOptions,
+  chatWindowOptions,
   consoleWindowOptions,
   interactionWindowOptions,
   mainWindowOptions,
@@ -21,6 +22,17 @@ import {
   textEditorWindowOptions,
   windowsCaptionColor,
 } from "./window-options.js";
+
+describe("chat window", () => {
+  it.each(["darwin", "linux", "win32"] as const)("uses sandboxed preload and native controls on %s", platform => {
+    const options = chatWindowOptions("/preload.cjs", platform, "/icon.png", false);
+    expect(options).toMatchObject({ title: "sIRC · Sliver Chat", show: false, minWidth: 760, minHeight: 520,
+      backgroundColor: "#fafafa", webPreferences: { preload: "/preload.cjs", sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    expect(options).not.toHaveProperty("parent");
+    if (platform === "darwin") expect(options.titleBarStyle).toBe("hiddenInset");
+    else expect(options.icon).toBe("/icon.png");
+  });
+});
 
 describe("standalone text editor window", () => {
   it.each(["darwin", "linux", "win32"] as const)("retains a dedicated sandbox and native controls on %s", (platform) => {

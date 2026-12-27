@@ -318,6 +318,13 @@
       "label": "Beacons",
       "description": "Browse asynchronous beacons."
     },
+    "chat": {
+      "label": "Chat",
+      "description": "Channels and direct messages",
+      "keywords": [
+        "chat"
+      ]
+    },
     "loot": {
       "label": "Loot",
       "description": "Browse collected files."
