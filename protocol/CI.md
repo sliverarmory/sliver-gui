@@ -29,32 +29,8 @@ HeroUI Pro development dependency. Protobuf generation remains in upstream
 `sliver-script`; this job consumes and validates the published package and its
 locks without installing a second generator.
 
-```yaml
-protocol-parity:
-  name: Protocol and parity drift
-  runs-on: ubuntu-22.04
-  timeout-minutes: 30
-  steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-      with:
-        node-version: 24.0.0
-        cache: npm
-    - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-      with:
-        go-version: 1.27.5
-        cache: false
-    - name: Set up exact npm
-      run: npm install --global npm@11.19.0 --ignore-scripts
-    - name: Install exact production client dependency
-      run: npm ci --omit=dev --ignore-scripts
-    - name: Verify native console build and provenance helper
-      run: node --test scripts/buildSliverConsole.test.mjs scripts/prepareNodePtyRuntime.test.mjs
-    - name: Verify protocol, parity, and client package provenance
-      run: npm run protocol:check
-```
+See the maintained [`protocol-parity` job](../.github/workflows/build-and-release.yml)
+for the exact runtime versions, pinned actions, and validation commands.
 
 `protocol:check` first verifies the installed registry package against the root
 package lock and `sliver-script-provenance.json`. It validates the package's own

@@ -851,13 +851,7 @@
     padding-block: 0;
   }
 
-  .operations-workspace {
-    height: 100%;
-    min-height: 0;
-    gap: 0;
-    padding-top: 1rem;
-  }
-
+  .operations-workspace,
   .credentials-page {
     height: 100%;
     min-height: 0;
@@ -1177,24 +1171,24 @@
   padding-inline-start: 5.5rem;
 }
 
-.session-panel-window__body > :is(.session-files-browser, .session-registry-editor, [aria-label="Execution operations"], [aria-labelledby="session-panel-processes"], [aria-labelledby="session-panel-network"]) {
+.session-panel-window__body > :is(.session-files-browser, .session-registry-editor, .target-execution-workbench, [aria-labelledby="session-panel-processes"], [aria-labelledby="session-panel-network"]) {
   border: 0;
   border-radius: 0;
 }
 
-.session-panel-window__body > [aria-label="Execution operations"] {
+.session-panel-window__body > .target-execution-workbench {
   padding: 0;
 }
 
-.session-panel-window__body > [aria-label="Execution operations"] > div:first-of-type {
+.session-panel-window__body > .target-execution-workbench > div:first-of-type {
   padding: 0.75rem 1rem 0;
 }
 
-.session-panel-window__body > [aria-label="Execution operations"] > div:nth-of-type(2) {
+.session-panel-window__body > .target-execution-workbench > div:nth-of-type(2) {
   padding: 0 1rem 1rem;
 }
 
-.session-panel-window__body > [aria-label="Execution operations"] > [aria-label="Process execution history and output"] {
+.session-panel-window__body > .target-execution-workbench > .process-execution-workspace {
   margin-top: 0.75rem;
   border-inline: 0;
   border-bottom: 0;

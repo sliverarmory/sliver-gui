@@ -754,6 +754,42 @@ describe("Azure VM provider", () => {
     })).rejects.toThrow("Azure firewall priority");
   });
 
+  it.each(["172.16", "192.168"])("accepts canonical high-bit managed Azure networks: %s", async (prefix) => {
+    const fake = new FakeAzureClients();
+    await providerFor(fake).create({ ...managedCreateInput(), network: {
+      mode: "managed", virtualNetworkCidr: `${prefix}.0.0/16`, subnetCidr: `${prefix}.1.0/24`,
+    } });
+    expect(fake.virtualNetworks.get(vnetId)?.addressSpace?.addressPrefixes).toEqual([`${prefix}.0.0/16`]);
+    expect(fake.subnets.get(subnetId)?.addressPrefix).toBe(`${prefix}.1.0/24`);
+  });
+
+  it("rejects host bits in a high-bit managed Azure network before cloud mutations", async () => {
+    const fake = new FakeAzureClients();
+    await expect(providerFor(fake).create({ ...managedCreateInput(), network: {
+      mode: "managed", virtualNetworkCidr: "192.168.0.1/16", subnetCidr: "192.168.1.0/24",
+    } })).rejects.toThrow("canonical network address");
+    expect(fake.mutations).toEqual([]);
+  });
+
+  it("scopes Azure priority uniqueness to each direction for creates and updates", async () => {
+    const fake = new FakeAzureClients();
+    const provider = providerFor(fake);
+    const resource = await provider.create(managedCreateInput());
+    const inbound = customFirewallRule();
+    await provider.createFirewallRule(resource, inbound);
+    const outbound = { ...inbound, name: "outbound-dns", direction: "egress" as const };
+    await expect(provider.createFirewallRule(resource, outbound)).resolves.toMatchObject({ direction: "egress", priority: 300 });
+    await expect(provider.createFirewallRule(resource, { ...inbound, name: "duplicate-inbound" }))
+      .rejects.toThrow("already uses that priority");
+    await expect(provider.createFirewallRule(resource, { ...outbound, name: "duplicate-outbound" }))
+      .rejects.toThrow("already uses that priority");
+    await expect(provider.updateFirewallRule(resource, outbound.name, { ...outbound, direction: "ingress" }))
+      .rejects.toThrow("already uses that priority");
+    await provider.updateFirewallRule(resource, inbound.name, { ...inbound, priority: 350 });
+    await expect(provider.updateFirewallRule(resource, outbound.name, { ...outbound, priority: 350 }))
+      .resolves.toMatchObject({ direction: "egress", priority: 350 });
+  });
+
   it("lists, creates, updates, and deletes full Azure NSG rule specs", async () => {
     const fake = new FakeAzureClients();
     const provider = providerFor(fake);
@@ -1292,7 +1328,8 @@ class FakeAzureClients {
         if ([...this.securityRules.entries()].some(([existingId, rule]) => (
           existingId.toLowerCase().startsWith(prefix.toLowerCase()) &&
           existingId.toLowerCase() !== id.toLowerCase() &&
-          rule.priority === parameters.priority
+          rule.priority === parameters.priority &&
+          rule.direction === parameters.direction
         ))) {
           throw Object.assign(new Error("Azure firewall priorities must be unique."), {
             statusCode: 409,

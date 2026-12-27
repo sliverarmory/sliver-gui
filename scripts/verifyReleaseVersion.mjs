@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { argumentValue } from "./cliArguments.mjs";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tag = argumentValue("--tag") ?? process.env.GITHUB_REF_NAME;
@@ -37,12 +38,3 @@ console.log(
     ? `Validated stable release tag ${tag}`
     : `Validated release tag and package version ${tag}`,
 );
-
-function argumentValue(name) {
-  const indexes = process.argv.flatMap((argument, index) => argument === name ? [index] : []);
-  if (indexes.length > 1) throw new Error(`${name} may be specified only once`);
-  if (indexes.length === 0) return undefined;
-  const value = process.argv[indexes[0] + 1];
-  if (!value || value.startsWith("--")) throw new Error(`${name} requires a value`);
-  return value;
-}

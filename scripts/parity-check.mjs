@@ -68,12 +68,12 @@ for (const command of generated.commands) {
   assert(typeof annotation.notes === "string" && annotation.notes !== "", `${command.id}: missing review notes`);
   validateRestrictions(command.id, annotation.restrictionReview);
   validateRestrictionEvidence(command.id, annotation.restrictionEvidenceReview);
-  assert(stable(annotation.restrictionReview) === stable(command.restrictions),
+  assert(JSON.stringify(annotation.restrictionReview) === JSON.stringify(command.restrictions),
     `${command.id}: reviewed restrictions drifted from discovered restrictions`);
-  assert(stable(annotation.restrictionEvidenceReview) === stable(command.restrictionEvidence),
+  assert(JSON.stringify(annotation.restrictionEvidenceReview) === JSON.stringify(command.restrictionEvidence),
     `${command.id}: reviewed restriction evidence drifted from discovered evidence`);
   const optionNames = command.options.map((option) => option.name).sort();
-  assert(stable([...annotation.meaningfulOptions].sort()) === stable(optionNames),
+  assert(JSON.stringify([...annotation.meaningfulOptions].sort()) === JSON.stringify(optionNames),
     `${command.id}: meaningful option review does not cover every discovered option`);
   if (annotation.status === "operator-out-of-scope") {
     assert(annotation.operatorScope === false, `${command.id}: out-of-scope command cannot set operatorScope=true`);
@@ -81,7 +81,7 @@ for (const command of generated.commands) {
 }
 
 const dynamicIds = generated.dynamicAudit.addedNodes.map((command) => command.id).sort();
-assert(stable(dynamicIds) === stable(["implant.parity-alias", "implant.parity-extension"]),
+assert(JSON.stringify(dynamicIds) === JSON.stringify(["implant.parity-alias", "implant.parity-extension"]),
   `Dynamic audit was contaminated by unexpected nodes: ${dynamicIds.join(", ")}`);
 assert(!generatedIds.some((id) => id.includes("parity-alias") || id.includes("parity-extension")),
   "Third-party fixture names entered the static parity requirements");
@@ -144,10 +144,6 @@ function parseArguments(values) {
 
 function slug(value) {
   return value.toLowerCase().replace(/[^a-z0-9_-]+/gu, "-").replace(/^-+|-+$/gu, "");
-}
-
-function stable(value) {
-  return JSON.stringify(value);
 }
 
 function assert(condition, message) {

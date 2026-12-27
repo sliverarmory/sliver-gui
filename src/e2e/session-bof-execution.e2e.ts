@@ -5,9 +5,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
+import { _electron as electron, type ElectronApplication, type Locator } from "playwright-core";
 
 import { assertExecutionComposerScrollLayout, assertExecutionOutputLayout } from "./execution-layout-assertions.js";
+import { withIsolatedClipboard } from "./isolated-clipboard.js";
+import { openSession, selectInstalledBof } from "./workspace-controls.js";
+import { sendNativeContextMenu } from "./native-window-controls.js";
 
 test("session and beacon BOFs render Armory arguments, dispatch packed invocations, and capture output", { timeout: 120_000 }, async () => {
   const repositoryRoot = resolve(import.meta.dirname, "../../..");
@@ -98,8 +101,10 @@ test("session and beacon BOFs render Armory arguments, dispatch packed invocatio
     assert.equal(await history.getByRole("row").count(), 2);
     assert.equal(await workspace.getByRole("button", { name: "Save stdout" }).count(), 1);
     assert.equal(await workspace.getByRole("button", { name: "Add stdout to Loot" }).count(), 1);
-    await workspace.getByRole("button", { name: "Copy output" }).click();
-    await assertClipboard(application, "deterministic sa-dir stdout\n");
+    await withIsolatedClipboard(page, async (readText) => {
+      await workspace.getByRole("button", { name: "Copy output" }).click();
+      await assertClipboard(readText, "deterministic sa-dir stdout\n");
+    });
     await page.screenshot({ animations: "disabled", path: join(screenshotDirectory, "session-bof-dir-output.png") });
 
     await history.getByRole("row", { name: "New Execution", exact: true }).click();
@@ -112,8 +117,10 @@ test("session and beacon BOFs render Armory arguments, dispatch packed invocatio
     await assertOutput(workspace, "deterministic sa-nslookup stdout");
     await workspace.getByRole("radio", { name: "Stderr" }).click();
     await assertOutput(workspace, "deterministic sa-nslookup stderr");
-    await workspace.getByRole("button", { name: "Copy output" }).click();
-    await assertClipboard(application, "deterministic sa-nslookup stderr\n");
+    await withIsolatedClipboard(page, async (readText) => {
+      await workspace.getByRole("button", { name: "Copy output" }).click();
+      await assertClipboard(readText, "deterministic sa-nslookup stderr\n");
+    });
     assert.equal(await history.getByRole("row").count(), 3);
     await page.screenshot({ animations: "disabled", path: join(screenshotDirectory, "session-bof-nslookup-output.png") });
 
@@ -131,8 +138,10 @@ test("session and beacon BOFs render Armory arguments, dispatch packed invocatio
       return menu;
     };
     const copyMenu = await openOlderMenu();
-    await copyMenu.getByRole("menuitem", { name: "Copy output", exact: true }).click();
-    await assertClipboard(application, "deterministic sa-dir stdout\n");
+    await withIsolatedClipboard(page, async (readText) => {
+      await copyMenu.getByRole("menuitem", { name: "Copy output", exact: true }).click();
+      await assertClipboard(readText, "deterministic sa-dir stdout\n");
+    });
     await assertOutput(workspace, "deterministic sa-nslookup stderr");
     const lootMenu = await openOlderMenu();
     await lootMenu.getByRole("menuitem", { name: "Add stdout to Loot", exact: true }).click();
@@ -245,8 +254,10 @@ test("BOF history and output sync between the session and its execution pop-out"
     await firstInPopOut.waitFor();
     await firstInPopOut.click();
     await assertOutput(popOutWorkspace, "deterministic sa-dir stdout");
-    await popOutWorkspace.getByRole("button", { name: "Copy output", exact: true }).click();
-    await assertClipboard(fixture.application, "deterministic sa-dir stdout\n");
+    await withIsolatedClipboard(popOut, async (readText) => {
+      await popOutWorkspace.getByRole("button", { name: "Copy output", exact: true }).click();
+      await assertClipboard(readText, "deterministic sa-dir stdout\n");
+    });
     assert.equal(await popOutHistory.getByRole("row").count(), 2);
 
     await popOutHistory.getByRole("row", { name: "New Execution", exact: true }).click();
@@ -262,8 +273,10 @@ test("BOF history and output sync between the session and its execution pop-out"
     await secondInSource.waitFor();
     await secondInSource.click();
     await assertOutput(sourceWorkspace, "deterministic sa-nslookup stdout");
-    await sourceWorkspace.getByRole("button", { name: "Copy output", exact: true }).click();
-    await assertClipboard(fixture.application, "deterministic sa-nslookup stdout\n");
+    await withIsolatedClipboard(source, async (readText) => {
+      await sourceWorkspace.getByRole("button", { name: "Copy output", exact: true }).click();
+      await assertClipboard(readText, "deterministic sa-nslookup stdout\n");
+    });
     assert.equal(await sourceHistory.getByRole("row").count(), 3);
     assert.equal(await popOutHistory.getByRole("row").count(), 3);
     const calls = await fixture.application.evaluate(() => globalThis.__SLIVER_GUI_E2E_STATE__.bofCalls);
@@ -279,7 +292,9 @@ test("BOF history and output sync between the session and its execution pop-out"
 
     await popOutWorkspace.getByRole("button", { name: "Clear history", exact: true }).click();
     await sourceHistory.getByRole("row", { name: /sa-dir/u }).waitFor({ state: "detached" });
+    await popOutHistory.getByRole("row", { name: /sa-dir/u }).waitFor({ state: "detached" });
     await sourceWorkspace.getByRole("region", { name: "Execute an Armory BOF", exact: true }).waitFor();
+    await popOutWorkspace.getByRole("region", { name: "Execute an Armory BOF", exact: true }).waitFor();
     assert.equal(await sourceHistory.getByRole("row").count(), 1);
     assert.equal(await popOutHistory.getByRole("row").count(), 1);
     assert.deepEqual(rendererErrors, []);
@@ -322,8 +337,10 @@ test("an operator-selected BOF directory renders its manifest and dispatches its
     await form.getByRole("spinbutton", { name: /subdirs/u }).fill("7");
     await form.getByRole("button", { name: "Execute", exact: true }).click();
     await assertOutput(workspace, "deterministic sa-dir stdout");
-    await workspace.getByRole("button", { name: "Copy output", exact: true }).click();
-    await assertClipboard(fixture.application, "deterministic sa-dir stdout\n");
+    await withIsolatedClipboard(page, async (readText) => {
+      await workspace.getByRole("button", { name: "Copy output", exact: true }).click();
+      await assertClipboard(readText, "deterministic sa-dir stdout\n");
+    });
     assert.deepEqual(await fixture.application.evaluate(() => globalThis.__SLIVER_GUI_E2E_STATE__.bofCalls), [{
       targetMode: "session", targetId: "m1_session",
       objectSha256: sha256Of(marker), objectHex: Buffer.from(marker).toString("hex"),
@@ -414,13 +431,6 @@ test("Windows session BOFs dispatch a legacy installed COFF loader", { timeout: 
   }
 });
 
-async function selectInstalledBof(page: Page, form: Locator, commandName: string): Promise<void> {
-  await form.locator('[data-slot="autocomplete-trigger"]').click();
-  const search = page.getByRole("searchbox", { name: "Search BOFs", exact: true });
-  await search.fill(commandName);
-  await page.getByRole("option", { name: new RegExp(commandName, "u") }).click();
-}
-
 async function launchBofPopoutFixture(): Promise<{ application: ElectronApplication; temporaryRoot: string }> {
   const repositoryRoot = resolve(import.meta.dirname, "../../..");
   const temporaryRoot = await mkdtemp(join(tmpdir(), "sliver-gui-bof-popout-e2e-"));
@@ -465,20 +475,6 @@ async function launchBofPopoutFixture(): Promise<{ application: ElectronApplicat
   }
 }
 
-async function openSession(application: ElectronApplication): Promise<Page> {
-  const page = await application.firstWindow();
-  page.setDefaultTimeout(20_000);
-  const savedConfigurations = page.getByRole("dialog", { name: "Saved configurations" });
-  await savedConfigurations.waitFor();
-  await savedConfigurations.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
-  await page.locator('[aria-label="Sessions"]:visible').click();
-  await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Interact with m1-session", exact: true }).click();
-  await page.getByRole("heading", { name: "m1-session", exact: true }).waitFor();
-  return page;
-}
-
 async function assertOutput(workspace: Locator, text: string): Promise<void> {
   const transcript = workspace.getByLabel("Execution output transcript");
   try {
@@ -490,36 +486,11 @@ async function assertOutput(workspace: Locator, text: string): Promise<void> {
   await workspace.locator('[aria-label="Execution output terminal"] canvas').waitFor();
 }
 
-async function sendNativeContextMenu(
-  application: ElectronApplication,
-  page: Page,
-  point: { readonly x: number; readonly y: number },
-): Promise<void> {
-  const sent = await application.evaluate(({ app, BrowserWindow }, input) => {
-    const window = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL() === input.url);
-    if (!window) return false;
-    app.focus({ steal: true });
-    window.show();
-    window.focus();
-    window.webContents.focus();
-    const event = {
-      x: Math.max(0, Math.round(input.x)),
-      y: Math.max(0, Math.round(input.y)),
-      button: "right" as const,
-      clickCount: 1,
-    };
-    window.webContents.sendInputEvent({ type: "mouseDown", ...event });
-    window.webContents.sendInputEvent({ type: "mouseUp", ...event });
-    return true;
-  }, { ...point, url: page.url() });
-  assert.equal(sent, true, `expected a native Electron window for ${page.url()}`);
-}
-
-async function assertClipboard(application: ElectronApplication, expected: string): Promise<void> {
+async function assertClipboard(readText: () => Promise<string>, expected: string): Promise<void> {
   const deadline = Date.now() + 3_000;
   let actual = "";
   do {
-    actual = await application.evaluate(({ clipboard }) => clipboard.readText());
+    actual = await readText();
     if (actual === expected) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   } while (Date.now() < deadline);

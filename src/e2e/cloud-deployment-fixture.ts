@@ -59,8 +59,8 @@ export const E2E_AWS_DEPLOYMENT: AwsCloudDeploymentRecord = {
     multiplayerPort: 31_337,
     volumeSizeGiB: 20,
     useElasticIp: true,
-    sshCidrs: ["198.51.100.77/32"],
-    operatorCidrs: ["198.51.100.77/32"],
+    sshCidrs: ["198.51.100.8/32"],
+    operatorCidrs: ["198.51.100.8/32"],
   },
   runtime: {
     instanceId: "i-0123456789abcdef0",
@@ -120,6 +120,17 @@ export const E2E_AWS_FIREWALL: AwsFirewallSnapshot = {
       peerType: "ipv4",
       peer: "0.0.0.0/0",
       description: "E2E public HTTP",
+    },
+    {
+      id: "sgr-33333333333333333",
+      managed: false,
+      direction: "ingress",
+      protocol: "tcp",
+      fromPort: 80,
+      toPort: 80,
+      peerType: "ipv4",
+      peer: "198.51.100.77/32",
+      description: "E2E current-IP HTTP only",
     },
     {
       id: "sgr-1234567890abcdef0",

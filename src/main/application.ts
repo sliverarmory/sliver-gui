@@ -1302,7 +1302,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         window.webContents.isDestroyed() ||
         nativeWindowSurfaces.get(window) !== "ssh" ||
         !sameWindowIdentity(owner, identityForWindow(window)) ||
-        !isSshSurfaceUrl(window.webContents.getURL(), rendererUrl)
+        !isSurfaceUrl(window.webContents.getURL(), rendererUrl, "ssh")
       ) return { ok: false as const, error: "This window is not authorized to host SSH sessions" };
 
       const result = await sshSessions.claim(owner);
@@ -1314,7 +1314,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         window.webContents.isDestroyed() ||
         nativeWindowSurfaces.get(window) !== "ssh" ||
         !sameWindowIdentity(owner, identityForWindow(window)) ||
-        !isSshSurfaceUrl(window.webContents.getURL(), rendererUrl)
+        !isSurfaceUrl(window.webContents.getURL(), rendererUrl, "ssh")
       ) {
         await sshSessions.detach(owner, "renderer-gone");
         return { ok: false as const, error: "The SSH window closed while sessions were attaching" };
@@ -1333,7 +1333,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       nativeWindowSurfaces.get(window) === "ssh" &&
       sshWindowClaimedBy !== undefined &&
       sameWindowIdentity(sshWindowClaimedBy, identityForWindow(window)) &&
-      isSshSurfaceUrl(window.webContents.getURL(), rendererUrl);
+      isSurfaceUrl(window.webContents.getURL(), rendererUrl, "ssh");
   }
 
   function detachSshWindow(
@@ -1551,7 +1551,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       !record || record.window.isDestroyed() ||
       nativeWindowSurfaces.get(record.window) !== "session-panel" ||
       !sameWindowIdentity(destination, identityForWindow(record.window)) ||
-      !isSessionPanelSurfaceUrl(record.window.webContents.getURL(), rendererUrl)
+      !isSurfaceUrl(record.window.webContents.getURL(), rendererUrl, "session-panel")
     ) return { ok: false, error: "This window is not authorized to host a session panel" };
     if (record.claimedBy && !sameWindowIdentity(record.claimedBy, destination)) {
       return { ok: false, error: "The session panel authority belongs to another renderer frame" };
@@ -1567,7 +1567,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       sessionPanelWindowsByContentsId.get(destination.contentsId) !== record ||
       record.window.isDestroyed() ||
       !sameWindowIdentity(destination, identityForWindow(record.window)) ||
-      !isSessionPanelSurfaceUrl(record.window.webContents.getURL(), rendererUrl)
+      !isSurfaceUrl(record.window.webContents.getURL(), rendererUrl, "session-panel")
     ) return { ok: false, error: "The session panel changed while its authority was being claimed" };
     if (!selected.ok || !selected.value) return selected;
     const active = selected.value.targetContext.activeTarget;
@@ -1609,7 +1609,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
           interactionWindowsByContentsId.get(destination.contentsId),
           generation,
         ) ||
-        !isInteractionSurfaceUrl(record.window.webContents.getURL(), rendererUrl)
+        !isSurfaceUrl(record.window.webContents.getURL(), rendererUrl, "interaction")
       ) {
         return { ok: false, error: "The interaction window changed before its authority could be claimed" };
       }
@@ -1682,7 +1682,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
           interactionWindowsByContentsId.get(destination.contentsId),
           generation,
         ) ||
-        !isInteractionSurfaceUrl(record.window.webContents.getURL(), rendererUrl)
+        !isSurfaceUrl(record.window.webContents.getURL(), rendererUrl, "interaction")
       ) {
         return { ok: false, error: "The interaction window changed before the target could be selected" };
       }
@@ -2059,7 +2059,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       record.window.isDestroyed() ||
       record.finalizing ||
       !sameWindowIdentity(destination, identityForWindow(record.window)) ||
-      !isConsoleSurfaceUrl(record.window.webContents.getURL(), rendererUrl)
+      !isSurfaceUrl(record.window.webContents.getURL(), rendererUrl, "console")
     ) {
       return { ok: false, error: "This window is not authorized to host a Sliver console" };
     }
@@ -2275,7 +2275,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       record.claimedBy &&
       sameWindowIdentity(record.claimedBy, destination) &&
       sameWindowIdentity(destination, identityForWindow(record.window)) &&
-      isConsoleSurfaceUrl(record.window.webContents.getURL(), rendererUrl)
+      isSurfaceUrl(record.window.webContents.getURL(), rendererUrl, "console")
       ? record
       : undefined;
   }
@@ -2506,7 +2506,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
     return record &&
       !record.finalizing &&
       record.window === focused &&
-      isConsoleSurfaceUrl(focused.webContents.getURL(), rendererUrl)
+      isSurfaceUrl(focused.webContents.getURL(), rendererUrl, "console")
       ? record
       : undefined;
   }
@@ -2541,7 +2541,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
       !record.claimedBy ||
       !sameWindowIdentity(record.claimedBy, identityForWindow(record.window))
     ) return false;
-    return isConsoleSurfaceUrl(record.window.webContents.getURL(), rendererUrl);
+    return isSurfaceUrl(record.window.webContents.getURL(), rendererUrl, "console");
   }
 
   function sendConsoleMenuEvent(record: ConsoleWindowRecord, channel: string): void {
@@ -3424,7 +3424,7 @@ export async function startApplication(options: StartApplicationOptions = {}): P
         const panel = sessionPanelWindowsByContentsId.get(source.id);
         const claimedFilesPanel = owner && panel && panel.window === owner && panel.panel === "files" &&
           panel.claimedBy && sameWindowIdentity(panel.claimedBy, identityForWindow(owner)) &&
-          isSessionPanelSurfaceUrl(owner.webContents.getURL(), rendererUrl);
+          isSurfaceUrl(owner.webContents.getURL(), rendererUrl, "session-panel");
         if (!owner || owner.webContents !== source || owner.isDestroyed() ||
           (nativeWindowSurfaces.get(owner) !== "workspace" && !claimedFilesPanel) || !textEditorWindows) {
           throw new Error("This window cannot open a remote text editor");
@@ -3771,44 +3771,15 @@ function resetInteractionWindowClaim(record: InteractionWindowRecord): void {
   delete record.claimedBy;
 }
 
-function isInteractionSurfaceUrl(candidateUrl: string, rendererUrl: string): boolean {
+function isSurfaceUrl(
+  candidateUrl: string,
+  rendererUrl: string,
+  surface: "interaction" | "session-panel" | "console" | "ssh",
+): boolean {
   try {
     const candidate = new URL(candidateUrl);
     return isTrustedRendererUrl(candidate.href, rendererUrl) &&
-      candidate.search === "?surface=interaction" &&
-      candidate.hash === "";
-  } catch {
-    return false;
-  }
-}
-
-function isSessionPanelSurfaceUrl(candidateUrl: string, rendererUrl: string): boolean {
-  try {
-    const candidate = new URL(candidateUrl);
-    return isTrustedRendererUrl(candidate.href, rendererUrl) &&
-      candidate.search === "?surface=session-panel" &&
-      candidate.hash === "";
-  } catch {
-    return false;
-  }
-}
-
-function isConsoleSurfaceUrl(candidateUrl: string, rendererUrl: string): boolean {
-  try {
-    const candidate = new URL(candidateUrl);
-    return isTrustedRendererUrl(candidate.href, rendererUrl) &&
-      candidate.search === "?surface=console" &&
-      candidate.hash === "";
-  } catch {
-    return false;
-  }
-}
-
-function isSshSurfaceUrl(candidateUrl: string, rendererUrl: string): boolean {
-  try {
-    const candidate = new URL(candidateUrl);
-    return isTrustedRendererUrl(candidate.href, rendererUrl) &&
-      candidate.search === "?surface=ssh" &&
+      candidate.search === `?surface=${surface}` &&
       candidate.hash === "";
   } catch {
     return false;

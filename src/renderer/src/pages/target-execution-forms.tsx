@@ -415,8 +415,8 @@ function ActionFields({
             </div>
           ) : (
             <>
-              <HiddenValue name="useToken" value="false" />
-              <HiddenValue name="hideWindow" value="false" />
+              <input name="useToken" type="hidden" value="false" />
+              <input name="hideWindow" type="hidden" value="false" />
             </>
           )}
         </>
@@ -468,8 +468,8 @@ function ActionFields({
             </>
           ) : (
             <>
-              <HiddenValue name="amsiBypass" value="false" />
-              <HiddenValue name="etwBypass" value="false" />
+              <input name="amsiBypass" type="hidden" value="false" />
+              <input name="etwBypass" type="hidden" value="false" />
             </>
           )}
           <TextInput label={t("AppDomain")} maxLength={EXECUTION_LIMITS.string} name="appDomain" placeholder={t("Generated when omitted")} />
@@ -994,10 +994,6 @@ function ChoiceInput({
       </Select>
     </>
   );
-}
-
-function HiddenValue({ name, value }: { name: string; value: string }): React.JSX.Element {
-  return <input name={name} type="hidden" value={value} />;
 }
 
 function buildExecutionDraft(

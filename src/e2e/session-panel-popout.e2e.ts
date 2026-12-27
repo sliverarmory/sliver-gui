@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
 
 import type { SessionPanelWindowKind, SliverDesktopAPI } from "../shared/contracts.js";
+import { openSession } from "./workspace-controls.js";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
 
@@ -181,7 +182,9 @@ test("Execution history and captured output sync between the session and its pop
 
     await popOutOutput.getByRole("button", { name: "Clear history", exact: true }).click();
     await sourceHistory.getByRole("row", { name: /\/usr\/bin\/printf first-run/u }).waitFor({ state: "detached" });
+    await popOutHistory.getByRole("row", { name: /\/usr\/bin\/printf first-run/u }).waitFor({ state: "detached" });
     await sourceForm.waitFor();
+    await popOutForm.waitFor();
     assert.equal(await sourceHistory.getByRole("row").count(), 1);
     assert.equal(await popOutHistory.getByRole("row").count(), 1);
     assert.deepEqual(errors, []);
@@ -190,6 +193,91 @@ test("Execution history and captured output sync between the session and its pop
     await rm(fixture.temporaryRoot, { recursive: true, force: true });
   }
 });
+
+test("German standalone Execution preserves full-width workbench and Process workspace styling", {
+  timeout: 120_000,
+}, async () => {
+  const fixture = await launchFixture([]);
+  try {
+    const source = await openSession(fixture.application);
+    await source.getByRole("tab", { name: "Execution", exact: true }).click();
+    const [popOut] = await Promise.all([
+      fixture.application.waitForEvent("window", { timeout: 15_000 }),
+      source.getByRole("button", { name: "Pop out execution", exact: true }).click(),
+    ]);
+    popOut.setDefaultTimeout(20_000);
+    await popOut.getByRole("main", { name: "Standalone Execution window", exact: true }).waitFor();
+    const englishWorkbench = popOut.getByRole("region", { name: "Execution operations", exact: true });
+    const englishProcess = popOut.getByRole("region", { name: "Process execution history and output", exact: true });
+    await englishProcess.waitFor();
+    const englishStyles = await Promise.all([
+      executionBoxStyles(englishWorkbench), executionBoxStyles(englishProcess),
+    ]);
+
+    const saved = await source.evaluate(async () => {
+      const api = (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver;
+      const { v: _version, revision, systemLanguage: _systemLanguage, ...settings } = await api.getApplicationSettings();
+      return api.updateApplicationSettings({ expectedRevision: revision, settings: { ...settings, language: "de" } });
+    });
+    assert.equal(saved.ok, true, saved.error ?? "the German language setting must save");
+    await source.locator('html[lang="de"]').waitFor();
+    await popOut.locator('html[lang="de"]').waitFor();
+    await popOut.getByRole("main", { name: "Separates Fenster „Ausführung“", exact: true }).waitFor();
+    const workbench = popOut.getByRole("region", { name: "Ausführungsvorgänge", exact: true });
+    const process = popOut.getByRole("region", { name: "Prozessausführungsverlauf und -ausgabe", exact: true });
+    await process.getByRole("region", { name: "Unterprozess ausführen", exact: true }).waitFor();
+    const [workbenchStyle, processStyle] = await Promise.all([
+      executionBoxStyles(workbench), executionBoxStyles(process),
+    ]);
+    assert.deepEqual([workbenchStyle, processStyle], englishStyles,
+      "translated accessible labels must not change standalone Execution CSS");
+    assert.deepEqual(workbenchStyle, {
+      borderTop: "0px", borderRight: "0px", borderBottom: "0px", borderLeft: "0px",
+      borderRadius: "0px", paddingTop: "0px", paddingRight: "0px", paddingBottom: "0px", paddingLeft: "0px",
+      marginTop: "0px",
+    }, "the standalone workbench must have no inset padding or rounded outer border");
+    assert.equal(processStyle.borderTop, "1px", "Process history retains its top separator");
+    assert.equal(processStyle.borderRight, "0px");
+    assert.equal(processStyle.borderBottom, "0px");
+    assert.equal(processStyle.borderLeft, "0px");
+    assert.equal(processStyle.borderRadius, "0px");
+    assert.equal(processStyle.marginTop, "12px", "the Process workspace uses the standalone 0.75rem gap");
+
+    const embeddedStyle = await executionBoxStyles(source.getByRole("region", { name: "Ausführungsvorgänge", exact: true }));
+    assert.ok(Number.parseFloat(embeddedStyle.paddingLeft) > 0,
+      "the embedded workbench must retain its inset while the standalone window fills its width");
+    const artifactDirectory = join(repositoryRoot, "artifacts/e2e");
+    await mkdir(artifactDirectory, { recursive: true });
+    await popOut.screenshot({ path: join(artifactDirectory, "execution-layout-de.png"), animations: "disabled" });
+  } finally {
+    await fixture.application.close().catch(() => undefined);
+    await rm(fixture.temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+async function executionBoxStyles(region: ReturnType<Page["getByRole"]>): Promise<{
+  borderTop: string; borderRight: string; borderBottom: string; borderLeft: string;
+  borderRadius: string; paddingTop: string; paddingRight: string; paddingBottom: string; paddingLeft: string;
+  marginTop: string;
+}> {
+  return region.evaluate((element) => {
+    const style = (globalThis as unknown as {
+      getComputedStyle: (target: unknown) => { getPropertyValue: (name: string) => string };
+    }).getComputedStyle(element);
+    return {
+      borderTop: style.getPropertyValue("border-top-width"),
+      borderRight: style.getPropertyValue("border-right-width"),
+      borderBottom: style.getPropertyValue("border-bottom-width"),
+      borderLeft: style.getPropertyValue("border-left-width"),
+      borderRadius: style.getPropertyValue("border-radius"),
+      paddingTop: style.getPropertyValue("padding-top"),
+      paddingRight: style.getPropertyValue("padding-right"),
+      paddingBottom: style.getPropertyValue("padding-bottom"),
+      paddingLeft: style.getPropertyValue("padding-left"),
+      marginTop: style.getPropertyValue("margin-top"),
+    };
+  });
+}
 
 test("Registry pop-out is rejected for a non-Windows session", { timeout: 120_000 }, async () => {
   const fixture = await launchFixture([]);
@@ -244,20 +332,6 @@ async function launchFixture(flags: readonly string[]): Promise<{
     await rm(temporaryRoot, { recursive: true, force: true });
     throw error;
   }
-}
-
-async function openSession(application: ElectronApplication): Promise<Page> {
-  const page = await application.firstWindow();
-  page.setDefaultTimeout(20_000);
-  const savedConfigurations = page.getByRole("dialog", { name: "Saved configurations" });
-  await savedConfigurations.waitFor();
-  await savedConfigurations.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
-  await page.locator('[aria-label="Sessions"]:visible').click();
-  await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Interact with m1-session", exact: true }).click();
-  await page.getByRole("heading", { name: "m1-session", exact: true }).waitFor();
-  return page;
 }
 
 async function snapshot(page: Page): Promise<Awaited<ReturnType<SliverDesktopAPI["getSnapshot"]>>> {

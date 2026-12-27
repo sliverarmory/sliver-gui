@@ -359,16 +359,13 @@ export function parseStreamClientFrame(value: unknown): StreamClientFrame {
     }
     case "data": {
       requireExactKeys(record, ["v", "type", "streamId", "sequence", "data"], undefined, "stream data frame");
-      if (!(record["data"] instanceof ArrayBuffer)) invalid("stream data must be an ArrayBuffer");
-      if (record["data"].byteLength < 1 || record["data"].byteLength > STREAM_MAX_FRAME_BYTES) {
-        invalid(`stream data must contain 1-${STREAM_MAX_FRAME_BYTES} bytes`);
-      }
+      const data = requireBoundedArrayBuffer(record["data"], "stream data");
       return Object.freeze({
         v: STREAM_PROTOCOL_VERSION,
         type,
         streamId,
         sequence: requireInteger(record["sequence"], "stream data sequence", 0, Number.MAX_SAFE_INTEGER),
-        data: record["data"],
+        data,
       });
     }
     case "credit": {

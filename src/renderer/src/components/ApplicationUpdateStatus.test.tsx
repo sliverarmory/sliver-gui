@@ -1,9 +1,9 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "@heroui/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { deferred } from "../../../tests/renderer-test-helpers";
+import { deferred, useRendererTestEnvironment } from "../../../tests/renderer-test-helpers";
 
 import type { ApplicationUpdateState } from "../../../shared/application-update-contracts";
 import type { SliverDesktopAPI } from "../../../shared/contracts";
@@ -16,22 +16,7 @@ import type { ApplicationLanguage } from "../../../shared/application-settings-c
 let updateListener: ((state: ApplicationUpdateState) => void) | undefined;
 const unsubscribe = vi.fn();
 
-beforeAll(() => {
-  vi.stubGlobal("ResizeObserver", class {
-    observe(): void {}
-    unobserve(): void {}
-    disconnect(): void {}
-  });
-  Object.defineProperty(Element.prototype, "getAnimations", {
-    configurable: true,
-    value: () => [],
-  });
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(Element.prototype, "getAnimations");
-});
+useRendererTestEnvironment();
 
 beforeEach(() => {
   updateListener = undefined;

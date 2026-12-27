@@ -362,23 +362,13 @@ export function SessionNetworkPanel({
   const [isLoadingMoreInterfaces, setIsLoadingMoreInterfaces] = useState(false);
   const [isLoadingMoreConnections, setIsLoadingMoreConnections] = useState(false);
   const [isRefreshingConnections, setIsRefreshingConnections] = useState(false);
-  const [isPoppingOut, setIsPoppingOut] = useState(false);
   const interfaceRequestSequence = useRef(0);
   const connectionRequestSequence = useRef(0);
   const connectionRequestPending = useRef(false);
   const isCurrent = useLatestIdentity(routeKey);
-  const popOut = useCallback(async () => {
-    if (!onPopOutPanel) return;
-    const expected = routeKey;
-    setIsPoppingOut(true);
-    try {
-      await onPopOutPanel("network");
-    } catch (error) {
-      if (isCurrent(expected)) toast.danger(text("popOutNetworkFailed"), { description: errorMessage(error) });
-    } finally {
-      if (isCurrent(expected)) setIsPoppingOut(false);
-    }
-  }, [isCurrent, onPopOutPanel, routeKey, text]);
+  const { isPoppingOut, popOut } = usePanelPopOut(
+    routeKey, isCurrent, onPopOutPanel, "network", "popOutNetworkFailed", text,
+  );
   const isRefreshIntervalValid = Number.isInteger(refreshIntervalSeconds) &&
     refreshIntervalSeconds >= 1 && refreshIntervalSeconds <= 3_600;
 
@@ -730,7 +720,6 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
   const [isFolderDialogOpen, setIsFolderDialogOpen] = useState(false);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [isPoppingOut, setIsPoppingOut] = useState(false);
   const [droppedUpload, setDroppedUpload] = useState<PendingDroppedUpload>();
   const [droppedUploadRemotePath, setDroppedUploadRemotePath] = useState("");
   const [droppedUploadIsIOC, setDroppedUploadIsIOC] = useState(false);
@@ -742,20 +731,9 @@ export function SessionFilesPanel({ route, session, onPopOutPanel }: SessionWork
   const navigationRequestSequence = useRef(0);
   const fileActionsLocked = useRef(true);
   const isCurrent = useLatestIdentity(routeKey);
-  const popOut = useCallback(async () => {
-    if (!onPopOutPanel) return;
-    const expected = routeKey;
-    setIsPoppingOut(true);
-    try {
-      await onPopOutPanel("files");
-    } catch (error) {
-      if (isCurrent(expected)) {
-        toast.danger(text("popOutFileBrowserFailed"), { description: errorMessage(error) });
-      }
-    } finally {
-      if (isCurrent(expected)) setIsPoppingOut(false);
-    }
-  }, [isCurrent, onPopOutPanel, routeKey, text]);
+  const { isPoppingOut, popOut } = usePanelPopOut(
+    routeKey, isCurrent, onPopOutPanel, "files", "popOutFileBrowserFailed", text,
+  );
   const destructive = useDestructiveAction(routeKey, () => {
     setInspector(undefined);
     setDestructiveRefreshToken((current) => current + 1);
@@ -2243,6 +2221,7 @@ function SessionFileInspector({
 
   const stageAndReview = useCallback(async () => {
     if (!file || viewState.status !== "ready" || !fileViewIsEditable(viewState.value)) return;
+    if (!isHexFileView(viewState.value)) return;
     const expected = routeKey;
     const expectedIntent = activeIntentRef.current;
     const expectedSha256 = viewState.value.sha256;
@@ -2250,26 +2229,14 @@ function SessionFileInspector({
     const sequence = ++actionRequestSequence.current;
     setBusyAction("save");
     try {
-      if (isHexFileView(viewState.value)) {
-        const staged = await runWorkbench({ operationId: "session.filesystem.stage-hex", hex: editDraft });
-        if (!isCurrent(expected) || sequence !== actionRequestSequence.current || expectedIntent !== activeIntentRef.current) return;
-        await destructive.prepare({
-          actionId: "session.filesystem.patch-hex",
-          patchHandle: staged.artifact.handle,
-          remotePath: file.path,
-          expectedSha256,
-        });
-      } else {
-        const staged = await runWorkbench({ operationId: "session.filesystem.stage-text", content: editDraft, encoding: "utf-8" });
-        if (!isCurrent(expected) || sequence !== actionRequestSequence.current || expectedIntent !== activeIntentRef.current) return;
-        await destructive.prepare({
-          actionId: "session.filesystem.edit-text-overwrite",
-          contentHandle: staged.artifact.handle,
-          remotePath: file.path,
-          encoding: "utf-8",
-          expectedSha256,
-        });
-      }
+      const staged = await runWorkbench({ operationId: "session.filesystem.stage-hex", hex: editDraft });
+      if (!isCurrent(expected) || sequence !== actionRequestSequence.current || expectedIntent !== activeIntentRef.current) return;
+      await destructive.prepare({
+        actionId: "session.filesystem.patch-hex",
+        patchHandle: staged.artifact.handle,
+        remotePath: file.path,
+        expectedSha256,
+      });
     } catch (error) {
       if (isCurrent(expected) && sequence === actionRequestSequence.current && expectedIntent === activeIntentRef.current) {
         toast.danger(text("stageFileFailed"), { description: errorMessage(error) });
@@ -2564,23 +2531,13 @@ export function SessionProcessesPanel({ route, session, processNavigation, onPop
   const [busyProcess, setBusyProcess] = useState<number>();
   const [readingServiceName, setReadingServiceName] = useState<string>();
   const [startingServiceName, setStartingServiceName] = useState<string>();
-  const [isPoppingOut, setIsPoppingOut] = useState(false);
   const processRequestSequence = useRef(0);
   const serviceRequestSequence = useRef(0);
   const serviceDetailRequestSequence = useRef(0);
   const isCurrent = useLatestIdentity(routeKey);
-  const popOut = useCallback(async () => {
-    if (!onPopOutPanel) return;
-    const expected = routeKey;
-    setIsPoppingOut(true);
-    try {
-      await onPopOutPanel("processes");
-    } catch (error) {
-      if (isCurrent(expected)) toast.danger(text("popOutProcessesFailed"), { description: errorMessage(error) });
-    } finally {
-      if (isCurrent(expected)) setIsPoppingOut(false);
-    }
-  }, [isCurrent, onPopOutPanel, routeKey, text]);
+  const { isPoppingOut, popOut } = usePanelPopOut(
+    routeKey, isCurrent, onPopOutPanel, "processes", "popOutProcessesFailed", text,
+  );
 
   const loadProcesses = useCallback(async (cursor?: string, requestedQuery = debouncedQuery) => {
     const expected = routeKey;
@@ -3309,7 +3266,6 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
   const [selectedValue, setSelectedValue] = useState<SessionRegistryReadResult>();
   const [readingValueKey, setReadingValueKey] = useState<string>();
   const [isSavingHive, setIsSavingHive] = useState(false);
-  const [isPoppingOut, setIsPoppingOut] = useState(false);
   const [isLoadingMoreSubkeys, setIsLoadingMoreSubkeys] = useState(false);
   const [isLoadingMoreValues, setIsLoadingMoreValues] = useState(false);
   const [editor, setEditor] = useState<{
@@ -3332,20 +3288,9 @@ export function SessionRegistryPanel({ route, session, onPopOutPanel }: SessionW
   const continuationRequests = useRef(new Set<string>());
   const mutationLocation = useRef({ hive: "HKCU" as SessionRegistryHive, path: "" });
   const isCurrent = useLatestIdentity(routeKey);
-  const popOut = useCallback(async () => {
-    if (!onPopOutPanel) return;
-    const expected = routeKey;
-    setIsPoppingOut(true);
-    try {
-      await onPopOutPanel("registry");
-    } catch (error) {
-      if (isCurrent(expected)) {
-        toast.danger(text("popOutRegistryFailed"), { description: errorMessage(error) });
-      }
-    } finally {
-      if (isCurrent(expected)) setIsPoppingOut(false);
-    }
-  }, [isCurrent, onPopOutPanel, routeKey, text]);
+  const { isPoppingOut, popOut } = usePanelPopOut(
+    routeKey, isCurrent, onPopOutPanel, "registry", "popOutRegistryFailed", text,
+  );
 
   const load = useCallback(async (nextHive: SessionRegistryHive, nextPath: string) => {
     if (platform !== "windows") return;
@@ -4582,6 +4527,30 @@ function notifyWorkbenchFailure(failedTitle: string, unknownTitle: string, error
   }
 }
 
+function usePanelPopOut(
+  routeKey: string,
+  isCurrent: (expected: string) => boolean,
+  onPopOutPanel: SessionWorkspacePanelContext["onPopOutPanel"],
+  panel: "network" | "files" | "processes" | "registry",
+  failureKey: SessionWorkbenchCopyKey,
+  text: ReturnType<typeof useWorkbenchText>["text"],
+): { isPoppingOut: boolean; popOut: () => Promise<void> } {
+  const [isPoppingOut, setIsPoppingOut] = useState(false);
+  const popOut = useCallback(async () => {
+    if (!onPopOutPanel) return;
+    const expected = routeKey;
+    setIsPoppingOut(true);
+    try {
+      await onPopOutPanel(panel);
+    } catch (error) {
+      if (isCurrent(expected)) toast.danger(text(failureKey), { description: errorMessage(error) });
+    } finally {
+      if (isCurrent(expected)) setIsPoppingOut(false);
+    }
+  }, [failureKey, isCurrent, onPopOutPanel, panel, routeKey, text]);
+  return { isPoppingOut, popOut };
+}
+
 function useLatestIdentity(identity: string): (expected: string) => boolean {
   const identityRef = useRef(identity);
   identityRef.current = identity;
@@ -4789,11 +4758,7 @@ function registryWriteValueDraftError(type: SessionRegistryWriteValue["type"], d
   if (type === "dword" && (!/^\d+$/u.test(draft) || Number(draft) > 0xffff_ffff)) return text("registryDwordInvalid");
   if (type === "qword") {
     if (!/^\d{1,20}$/u.test(draft)) return text("registryQwordInvalid");
-    try {
-      if (BigInt(draft) > 0xffff_ffff_ffff_ffffn) return text("registryQwordInvalid");
-    } catch {
-      return text("registryQwordInvalid");
-    }
+    if (BigInt(draft) > 0xffff_ffff_ffff_ffffn) return text("registryQwordInvalid");
   }
   return undefined;
 }

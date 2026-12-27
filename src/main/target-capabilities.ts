@@ -172,19 +172,9 @@ function unavailableReason(
 }
 
 function targetLivenessReason(target: TargetSummary): TargetCapabilityReason | undefined {
-  if (target.mode === "session") {
-    return target.liveness === "dead"
-      ? reason("target-dead", "The session is no longer active.")
-      : undefined;
-  }
-  switch (target.checkinStatus) {
-    case "on-time":
-      return undefined;
-    case "overdue":
-      return reason("target-overdue", "The beacon is overdue and may not receive this action.");
-    case "unknown":
-      return reason("target-state-unknown", "The beacon check-in state is unknown.");
-  }
+  return target.mode === "session" && target.liveness === "dead"
+    ? reason("target-dead", "The session is no longer active.")
+    : undefined;
 }
 
 function supportsLiveTargetActions(target: TargetSummary): boolean {

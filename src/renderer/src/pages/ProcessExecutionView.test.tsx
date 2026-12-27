@@ -81,6 +81,19 @@ describe("Process execution actions", () => {
     expect(screen.getByRole("heading", { name: "Executar subprocesso" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Conteúdo da execução de processos" })).toBeInTheDocument();
   });
+  it.each([
+    ["failed", "Failed"], ["partial", "Partial"], ["canceled", "Canceled"], ["target-disappeared", "Target disappeared"],
+  ] as const)("labels %s process history accurately", (state, label) => {
+    renderView([{ ...completed, state }], completed.id);
+    expect(screen.getByRole("row", { name: "/bin/echo hello" })).toHaveTextContent(label);
+  });
+
+  it("keeps stable layout hooks when process history labels are translated", () => {
+    renderView([], null, "de");
+    expect(screen.getByRole("region", { name: "Prozessausführungsverlauf und -ausgabe" }))
+      .toHaveClass("process-execution-workspace");
+  });
+
   it("prepares an execution from the composer action", async () => {
     const user = userEvent.setup();
     const { onPrepare } = renderView();

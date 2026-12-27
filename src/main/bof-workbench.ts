@@ -5,6 +5,7 @@ import { sliverpb } from "sliver-script";
 
 import type { BofArgumentDefinition, BofCatalog, BofCommand, BofExecutionOutput } from "../shared/bof-contracts.js";
 import type { TargetRef, TargetSummary } from "../shared/target-contracts.js";
+import { normalizeArmoryArchitecture } from "./armory-architecture.js";
 import { armoryRecord, armoryText, parseArmoryManifest, safeArmoryName, safeArmoryPath } from "./armory-archive.js";
 import { MAX_ARMORY_MANIFEST_BYTES } from "./armory-signature.js";
 import { readBoundedRegularFile } from "./secure-file.js";
@@ -38,15 +39,6 @@ async function realDirectory(path: string): Promise<void> {
 
 function isFileSystemError(error: unknown): boolean {
   return !!error && typeof error === "object" && "code" in error && typeof error.code === "string";
-}
-
-function architecture(value: string): string {
-  switch (value.trim().toLowerCase()) {
-    case "x64": case "x86_64": return "amd64";
-    case "x86": case "i386": case "i686": return "386";
-    case "aarch64": return "arm64";
-    default: return value.trim().toLowerCase();
-  }
 }
 
 function manifestArguments(value: unknown): BofArgumentDefinition[] {
@@ -113,7 +105,7 @@ async function readBofPackage(
       if (!Array.isArray(files)) throw new Error("BOF manifest has no files");
       const selected = files.map(armoryRecord).find((file) =>
         armoryText(file["os"]).toLowerCase() === target.os.trim().toLowerCase() &&
-        architecture(armoryText(file["arch"])) === architecture(target.arch));
+        normalizeArmoryArchitecture(armoryText(file["arch"])) === normalizeArmoryArchitecture(target.arch));
       const objectPath = selected ? safeArmoryPath(armoryText(selected["path"], true), true) : undefined;
       const isObject = objectPath !== undefined && /\.(?:o|obj)$/iu.test(objectPath);
       if (!isObject && !files.some((file) => /\.(?:o|obj)$/iu.test(armoryText(armoryRecord(file)["path"])))) continue;

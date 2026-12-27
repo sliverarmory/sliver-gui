@@ -185,8 +185,8 @@ export class SshTerminalRuntime {
     let client: Client | undefined;
     try {
       const limits = normalizeLimits(options.limits);
-      const columns = validateDimension(options.columns ?? DEFAULT_COLUMNS, "columns");
-      const rows = validateDimension(options.rows ?? DEFAULT_ROWS, "rows");
+      const columns = boundedInteger(options.columns ?? DEFAULT_COLUMNS, 1, 2_000);
+      const rows = boundedInteger(options.rows ?? DEFAULT_ROWS, 1, 2_000);
       const normalized = normalizeTarget(options.ssh, credentialBuffers);
       client = (options.createSshClient ?? (() => new Client()))();
       return await startClient(client, normalized, columns, rows, limits, (channel, hostKeySha256) => {
@@ -742,29 +742,16 @@ function validDnsName(value: string): boolean {
 
 function normalizeLimits(overrides: Partial<SshTerminalRuntimeLimits> | undefined): SshTerminalRuntimeLimits {
   const limits = { ...DEFAULT_SSH_TERMINAL_LIMITS, ...overrides };
-  validatePositiveLimit(limits.maxInputBytes, 1, 1024 * 1024);
-  validatePositiveLimit(limits.maxPendingInputBytes, limits.maxInputBytes, 4 * 1024 * 1024);
-  validatePositiveLimit(limits.maxOutputChunkBytes, 1_024, DEFAULT_SSH_TERMINAL_LIMITS.maxOutputChunkBytes);
-  validatePositiveLimit(limits.maxPendingOutputBytes, limits.maxOutputChunkBytes, 4 * 1024 * 1024);
-  validatePositiveLimit(limits.maxScrollbackBytes, limits.maxOutputChunkBytes, 16 * 1024 * 1024);
-  validatePositiveLimit(limits.maxSubscribers, 1, 64);
-  validatePositiveLimit(limits.connectTimeoutMilliseconds, 1, 5 * 60_000);
-  validatePositiveLimit(limits.shellTimeoutMilliseconds, 1, 60_000);
-  validatePositiveLimit(limits.closeTimeoutMilliseconds, 1, 30_000);
+  boundedInteger(limits.maxInputBytes, 1, 1024 * 1024);
+  boundedInteger(limits.maxPendingInputBytes, limits.maxInputBytes, 4 * 1024 * 1024);
+  boundedInteger(limits.maxOutputChunkBytes, 1_024, DEFAULT_SSH_TERMINAL_LIMITS.maxOutputChunkBytes);
+  boundedInteger(limits.maxPendingOutputBytes, limits.maxOutputChunkBytes, 4 * 1024 * 1024);
+  boundedInteger(limits.maxScrollbackBytes, limits.maxOutputChunkBytes, 16 * 1024 * 1024);
+  boundedInteger(limits.maxSubscribers, 1, 64);
+  boundedInteger(limits.connectTimeoutMilliseconds, 1, 5 * 60_000);
+  boundedInteger(limits.shellTimeoutMilliseconds, 1, 60_000);
+  boundedInteger(limits.closeTimeoutMilliseconds, 1, 30_000);
   return limits;
-}
-
-function validatePositiveLimit(value: number, minimum: number, maximum: number): void {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
-    throw new SshTerminalStartError("invalid-input");
-  }
-}
-
-function validateDimension(value: number, _label: string): number {
-  if (!Number.isSafeInteger(value) || value < 1 || value > 2_000) {
-    throw new SshTerminalStartError("invalid-input");
-  }
-  return value;
 }
 
 function validateRuntimeDimension(value: number): number {

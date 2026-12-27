@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { deferred } from "../../../tests/renderer-test-helpers";
 import { DEFAULT_APPLICATION_SETTINGS_STATE, resolveApplicationLanguage } from "../../../shared/application-settings-contracts";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
 import { KeyboardShortcutsSettings, type KeyboardShortcutsSettingsProps } from "./KeyboardShortcutsSettings";
@@ -95,7 +96,7 @@ describe("KeyboardShortcutsSettings", () => {
 
   it("waits for native shortcut suppression before recording and restores it after a successful change", async () => {
     const user = userEvent.setup();
-    const pending = deferred();
+    const pending = deferred<void>();
     setKeyboardShortcutRecording.mockImplementationOnce(() => pending.promise);
     const { onShortcutChange } = renderShortcuts();
     await user.click(changeButton());
@@ -210,7 +211,7 @@ describe("KeyboardShortcutsSettings", () => {
 
   it("does not activate a delayed recording request after focus has moved away", async () => {
     const user = userEvent.setup();
-    const pending = deferred();
+    const pending = deferred<void>();
     setKeyboardShortcutRecording.mockImplementationOnce(() => pending.promise);
     renderShortcuts();
     await user.click(changeButton());
@@ -257,10 +258,4 @@ function renderShortcuts(overrides: Partial<KeyboardShortcutsSettingsProps> = {}
     ),
     ...props,
   };
-}
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((complete) => { resolve = complete; });
-  return { promise, resolve };
 }

@@ -10,6 +10,7 @@ import { _electron as electron, type ElectronApplication, type Locator, type Pag
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import type { TextEditorAPI } from "../shared/text-editor-contracts.js";
 import { attachCleanupFailure, cleanupOwnedApplication } from "./packaged-application-update-support.js";
+import { surfacePage, invokeMenu, waitFor } from "./native-window-controls.js";
 
 const CLEANUP_TIMEOUT_MS = 5_000;
 
@@ -235,10 +236,13 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     assert.equal(configDocument.value.readOnly, false);
     await editor.locator(".monaco-editor").waitFor();
     const updatedServerConfig = "logs:\n  level: 5\n";
-    await application.evaluate(({ clipboard }, text) => clipboard.writeText(text), updatedServerConfig);
     await editor.getByRole("textbox", { name: "Document text" }).focus();
     await editor.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
-    await editor.keyboard.press(process.platform === "darwin" ? "Meta+V" : "Control+V");
+    // Replace the level digit without invoking Monaco's multiline autoindent.
+    await editor.keyboard.press("ArrowRight");
+    await editor.keyboard.press("ArrowLeft");
+    await editor.keyboard.press("Backspace");
+    await editor.keyboard.insertText("5");
     await editor.getByText("Unsaved changes", { exact: true }).waitFor();
     await editor.getByRole("button", { name: "Save", exact: true }).click();
     await editor.getByText("Saved", { exact: true }).waitFor();
@@ -439,43 +443,10 @@ async function setApplicationTheme(page: Page, theme: "light" | "dark"): Promise
   await page.locator(`html.${theme}`).waitFor();
 }
 
-async function surfacePage(application: ElectronApplication, surface: string): Promise<Page> {
-  let page: Page | undefined;
-  await waitFor(async () => {
-    page = application.windows().find((candidate) => !candidate.isClosed() &&
-      candidate.url() === `sliver://app/index.html?surface=${surface}`);
-    return Boolean(page);
-  }, `${surface} window opens`);
-  return page!;
-}
-
 async function deploymentWindowState(application: ElectronApplication): Promise<{ ids: number[]; title: string | undefined }> {
   return application.evaluate(({ BrowserWindow }) => {
     const windows = BrowserWindow.getAllWindows().filter((candidate) =>
       candidate.webContents.getURL() === "sliver://app/index.html?surface=cloud-deployment");
     return { ids: windows.map((window) => window.id), title: windows[0]?.getTitle() };
   });
-}
-
-async function invokeMenu(application: ElectronApplication, page: Page, itemId: string): Promise<void> {
-  await waitFor(() => application.evaluate(({ BrowserWindow, Menu }, input) => {
-    const focused = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL() === input.url);
-    if (!focused) return false;
-    focused.show();
-    focused.focus();
-    focused.webContents.focus();
-    const item = Menu.getApplicationMenu()?.getMenuItemById(input.itemId);
-    if (!item?.enabled || typeof item.click !== "function") return false;
-    Reflect.apply(item.click, item, [item, focused, {}]);
-    return true;
-  }, { itemId, url: page.url() }), `${itemId} menu is available`);
-}
-
-async function waitFor(predicate: () => Promise<boolean>, description: string): Promise<void> {
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
-    if (await predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  assert.fail(`Timed out: ${description}`);
 }

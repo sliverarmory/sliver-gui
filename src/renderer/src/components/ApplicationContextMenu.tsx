@@ -515,11 +515,7 @@ function resolveScope(
   target: EventTarget | null,
   scopes: ReadonlyMap<string, ApplicationContextMenuScopeOptions>,
 ): ApplicationContextMenuScopeOptions | undefined {
-  const element = target instanceof Element
-    ? target
-    : target instanceof Node
-      ? target.parentElement
-      : null;
+  const element = eventTargetElement(target);
   const scopeElement = element?.closest<HTMLElement>(`[${SCOPE_ATTRIBUTE}]`);
   const scopeId = scopeElement?.getAttribute(SCOPE_ATTRIBUTE);
   return scopeId ? scopes.get(scopeId) : undefined;

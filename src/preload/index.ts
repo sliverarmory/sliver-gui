@@ -245,27 +245,9 @@ const api: SliverDesktopAPI = {
     ipcRenderer.on(IPC.operationChanged, handler);
     return () => ipcRenderer.removeListener(IPC.operationChanged, handler);
   },
-  onProcessExecutionHistoryChanged: (listener) => {
-    const handler = (_event: Electron.IpcRendererEvent, target: TargetRef, revision: number) => {
-      if (Number.isSafeInteger(revision) && revision >= 0) listener(target, revision);
-    };
-    ipcRenderer.on(IPC.processExecutionHistoryChanged, handler);
-    return () => ipcRenderer.removeListener(IPC.processExecutionHistoryChanged, handler);
-  },
-  onDotNetExecutionHistoryChanged: (listener) => {
-    const handler = (_event: Electron.IpcRendererEvent, target: TargetRef, revision: number): void => {
-      if (Number.isSafeInteger(revision) && revision >= 0) listener(target, revision);
-    };
-    ipcRenderer.on(IPC.dotNetExecutionHistoryChanged, handler);
-    return () => ipcRenderer.removeListener(IPC.dotNetExecutionHistoryChanged, handler);
-  },
-  onBofExecutionHistoryChanged: (listener) => {
-    const handler = (_event: Electron.IpcRendererEvent, target: TargetRef, revision: number): void => {
-      if (Number.isSafeInteger(revision) && revision >= 0) listener(target, revision);
-    };
-    ipcRenderer.on(IPC.bofExecutionHistoryChanged, handler);
-    return () => ipcRenderer.removeListener(IPC.bofExecutionHistoryChanged, handler);
-  },
+  onProcessExecutionHistoryChanged: (listener) => onHistoryChanged(IPC.processExecutionHistoryChanged, listener),
+  onDotNetExecutionHistoryChanged: (listener) => onHistoryChanged(IPC.dotNetExecutionHistoryChanged, listener),
+  onBofExecutionHistoryChanged: (listener) => onHistoryChanged(IPC.bofExecutionHistoryChanged, listener),
   onBeaconTasksInvalidated: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, target: TargetRef) => listener(target);
     ipcRenderer.on(IPC.beaconTasksInvalidated, handler);
@@ -522,6 +504,14 @@ function contextMenuPolicyOf(node: object): unknown {
 function onFixedEvent(channel: string, listener: () => void): () => void {
   const handler = (_event: Electron.IpcRendererEvent, ...payload: unknown[]): void => {
     if (payload.length === 0) listener();
+  };
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+function onHistoryChanged(channel: string, listener: (target: TargetRef, revision: number) => void): () => void {
+  const handler = (_event: Electron.IpcRendererEvent, target: TargetRef, revision: number): void => {
+    if (Number.isSafeInteger(revision) && revision >= 0) listener(target, revision);
   };
   ipcRenderer.on(channel, handler);
   return () => ipcRenderer.removeListener(channel, handler);

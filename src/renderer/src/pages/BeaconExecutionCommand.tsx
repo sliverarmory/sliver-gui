@@ -156,6 +156,9 @@ export function BeaconExecutionCommand({
     prepareSequence.current += 1;
     preparingRef.current = false;
     setIsPreparing(false);
+    readSequence.current += 1;
+    readingRef.current = false;
+    setIsReading(false);
     clearPlan();
     if (changedSelection) {
       executingRef.current = false;
@@ -212,8 +215,10 @@ export function BeaconExecutionCommand({
     } catch (failure) {
       if (mounted.current && sequence === readSequence.current && requestIdentity === identityRef.current) setError(errorMessage(failure, copy.couldNotQueue));
     } finally {
-      readingRef.current = false;
-      if (mounted.current && sequence === readSequence.current && requestIdentity === identityRef.current) setIsReading(false);
+      if (mounted.current && sequence === readSequence.current && requestIdentity === identityRef.current) {
+        readingRef.current = false;
+        setIsReading(false);
+      }
     }
   }, [capability?.available, catalogIsCurrent, exactIdentity, copy]);
 

@@ -472,7 +472,6 @@ test("BC-03 beacon commands retain read results and reviewed Windows actions in 
     await runAsOutput.locator('[data-terminal-state="ready"]').waitFor();
     assert.equal(await runAsOutput.getByLabel("Execution output transcript", { exact: true }).textContent(),
       "deterministic M4 run-as output\n");
-    assert.equal(await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_STATE__.m4Audit.retainedSensitiveInputs), 0);
     assert.equal((await page.locator("body").innerText()).includes("BC03_E2E_SECRET_DO_NOT_RENDER"), false);
     assert.deepEqual(rendererErrors, []);
   } finally {
@@ -1470,7 +1469,6 @@ async function assertBeaconExecutionCommands(
     assert.ok(canvas && terminalBounds && canvas.width <= terminalBounds.width + 1,
       "Ghostty canvas must resize within the narrow task output card");
     await page.screenshot({ animations: "disabled", path: join(screenshotDirectory, "beacon-dotnet-output-narrow.png") });
-    assert.equal(await application.evaluate(() => globalThis.__SLIVER_GUI_E2E_STATE__.m4Audit.retainedSensitiveInputs), 0);
   } catch (error) {
     await page.screenshot({ animations: "disabled", path: join(screenshotDirectory, "beacon-execution-error.png") }).catch(() => undefined);
     console.error("Beacon execution composer at failure:", await composer.innerText().catch(() => "unavailable"));

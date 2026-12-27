@@ -291,17 +291,9 @@ func normalizeSymbol(symbol string) string {
 }
 
 func copyMap(input map[string]string) map[string]string {
-	if len(input) == 0 {
-		return map[string]string{}
-	}
-	keys := make([]string, 0, len(input))
-	for key := range input {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
 	result := make(map[string]string, len(input))
-	for _, key := range keys {
-		result[key] = input[key]
+	for key, value := range input {
+		result[key] = value
 	}
 	return result
 }

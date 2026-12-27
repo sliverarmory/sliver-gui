@@ -25,7 +25,6 @@ import {
 import type { OperationResult } from "../../shared/contracts";
 import { DEFAULT_APPLICATION_SETTINGS_STATE } from "../../shared/application-settings-contracts";
 import {
-  type ConsoleTabCloseResult,
   type ConsoleTabLaunchContext,
   type ConsoleWindowLaunchContext,
 } from "../../shared/console-contracts";
@@ -62,17 +61,6 @@ interface ReadyConsoleTab {
   readonly exitMessage: string | undefined;
   readonly terminalError: string | undefined;
   readonly actionError: string | undefined;
-}
-
-interface ConsoleWindowAPI {
-  claimConsoleWindow(): Promise<OperationResult<ConsoleWindowLaunchContext>>;
-  createConsoleTab(): Promise<OperationResult<ConsoleTabLaunchContext>>;
-  closeConsoleTab(tabId: string): Promise<OperationResult<ConsoleTabCloseResult>>;
-  getTerminalRuntime(): Promise<OperationResult<TerminalRuntimeAsset>>;
-  onConsoleNewTabRequested(listener: () => void): () => void;
-  onConsoleCloseTabRequested(listener: () => void): () => void;
-  onConsoleSelectTabRequested(listener: (index: number) => void): () => void;
-  onConsoleSettingsRequested(listener: () => void): () => void;
 }
 
 let pendingConsoleLaunchContext: Promise<OperationResult<ConsoleWindowLaunchContext>> | undefined;
@@ -167,7 +155,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
     creatingTabRef.current = true;
     setIsCreatingTab(true);
     setActionError(undefined);
-    const api = consoleWindowApi();
+    const api = window.sliver;
     let tabContext: ConsoleTabLaunchContext | undefined;
     try {
       const result = await api.createConsoleTab();
@@ -200,7 +188,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
     setActionError(undefined);
     updateTab(tab.context.tabId, { actionError: undefined });
     try {
-      const result = await consoleWindowApi().closeConsoleTab(tab.context.tabId);
+      const result = await window.sliver.closeConsoleTab(tab.context.tabId);
       if (!result.ok) throw new Error(result.error ?? copyRef.current.closeTabFailed);
       tab.transport.close();
       const remaining = tabsRef.current.filter(({ context: tabContext }) =>
@@ -272,7 +260,7 @@ export function ConsoleWindowApp(): React.JSX.Element {
   }, [setActiveTabId]);
 
   useEffect(() => {
-    const api = consoleWindowApi();
+    const api = window.sliver;
     const unsubscribers = [
       api.onConsoleNewTabRequested(() => void createTab()),
       api.onConsoleCloseTabRequested(() => void closeActiveTab()),
@@ -594,12 +582,8 @@ function consoleTabState(tab: ReadyConsoleTab): "connected" | "exited" {
   return tab.exitMessage || tab.terminalError ? "exited" : "connected";
 }
 
-function consoleWindowApi(): ConsoleWindowAPI {
-  return window.sliver as unknown as ConsoleWindowAPI;
-}
-
 function claimConsoleLaunchContext(): Promise<OperationResult<ConsoleWindowLaunchContext>> {
-  pendingConsoleLaunchContext ??= consoleWindowApi().claimConsoleWindow();
+  pendingConsoleLaunchContext ??= window.sliver.claimConsoleWindow();
   return pendingConsoleLaunchContext;
 }
 
@@ -618,7 +602,7 @@ async function openConsoleTab(context: ConsoleTabLaunchContext): Promise<ReadyCo
 async function loadConsoleTerminalRuntime(unavailableMessage: string): Promise<TerminalRuntimeAsset> {
   if (cachedConsoleTerminalRuntime) return cachedConsoleTerminalRuntime;
   if (pendingConsoleTerminalRuntime) return pendingConsoleTerminalRuntime;
-  const request = consoleWindowApi().getTerminalRuntime()
+  const request = window.sliver.getTerminalRuntime()
     .then((result) => {
       if (!result.ok || !result.value) {
         throw new Error(result.error ?? unavailableMessage);

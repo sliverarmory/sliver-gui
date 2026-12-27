@@ -227,6 +227,25 @@ describe("AWS ALB redirector provider", () => {
     expect(await provider(fake).refresh(persisted)).toEqual({ dnsName, canonicalHostedZoneId, targetHealth: "healthy" });
   });
 
+  it("forwards cancellation through every ALB refresh request", async () => {
+    const fake = new FakeAws();
+    const resource = await provider(fake).create(baseInput);
+    const controller = new AbortController();
+    const signals: AbortSignal[] = [];
+    const send = fake.elb.send;
+    fake.elb.send = async (command, options) => {
+      if (options?.abortSignal) signals.push(options.abortSignal);
+      return send(command, options);
+    };
+    await provider(fake).refresh(resource, controller.signal);
+    expect(signals).toHaveLength(4);
+    expect(signals.every((signal) => !signal.aborted)).toBe(true);
+    controller.abort();
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    await expect(provider(fake).refresh(resource, controller.signal)).rejects.toThrow();
+    expect(signals).toHaveLength(4);
+  });
+
   it("accepts two existing public subnets and removes only its owned resources", async () => {
     const fake = new FakeAws();
     fake.subnets.set(otherSubnetId, { SubnetId: otherSubnetId, VpcId: vpcId, AvailabilityZone: "us-west-2b", CidrBlock: "10.77.2.0/24", AvailableIpAddressCount: 251, State: "available" });

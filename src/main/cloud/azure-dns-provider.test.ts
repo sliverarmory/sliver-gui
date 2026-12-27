@@ -134,7 +134,6 @@ describe("Azure DNS provider", () => {
     const f = fixture();
     const raw: RecordSet = { ...entry, type: `Microsoft.Network/dnsZones/${entry.type}`, id: `${zoneId}/${entry.type}/${entry.name}`, ttl: 300, etag: '"provider-version"' };
     f.client.recordSets.listAllByDnsZone.mockImplementation(() => pages([raw]));
-    f.client.recordSets.get.mockResolvedValue(raw);
     const record = await listed(f);
     expect(record.editable).toBe(false);
     expect(record.readOnlyReason).toBeTruthy();
@@ -149,7 +148,6 @@ describe("Azure DNS provider", () => {
       txtRecords: [{ value: ["first", "second"] }, { value: [""] }], metadata: { owner: "dns-team" },
     };
     f.client.recordSets.listAllByDnsZone.mockImplementation(() => pages([raw]));
-    f.client.recordSets.get.mockResolvedValue(raw);
     const record = await listed(f);
     expect(record).toMatchObject({ editable: true, values: ['"first" "second"', '""'] });
     await f.provider.updateRecord(zoneId, record.id, record.version, { name: "notes", type: "TXT", ttl: 600, values: record.values });

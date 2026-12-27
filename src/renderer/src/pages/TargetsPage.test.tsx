@@ -26,6 +26,7 @@ import { TargetsPage } from "./TargetsPage";
 import { formatTimestamp } from "./target-page-model";
 import * as targetPageModel from "./target-page-model";
 import { ApplicationLocaleProvider } from "../i18n/ApplicationLocaleProvider";
+import { beaconInteractionCopy } from "../i18n/beacon-interaction-copy";
 import { renderWithApplicationContextMenu as render } from "../application-context-menu-test-utils";
 
 vi.mock("../components/ExecutionOutputTerminal", () => ({
@@ -2973,6 +2974,41 @@ describe("TargetsPage", () => {
     await waitFor(() => expect(screen.getByRole("article", { name: `Task output ${first.taskId}` })).toHaveFocus());
     expect(await screen.findByText("/srv/first-output")).toBeInTheDocument();
     expect(getBeaconTask).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["en", "de"] as const)("reveals selected output below the sticky beacon header in %s", async (language) => {
+    const user = userEvent.setup();
+    const task = beaconTaskDetail();
+    installAPI({
+      getBeaconTask: vi.fn().mockResolvedValue({ ok: true, value: task }),
+      listBeaconTasks: vi.fn().mockResolvedValue({ ok: true, value: { items: [task], page: { limit: 100, total: 1, truncated: false } } }),
+    });
+    const copy = beaconInteractionCopy[language];
+    const view = render(<div className="app-content"><ApplicationLocaleProvider language={language}>
+      <TargetsPage expectedTarget={beaconRef} mode="beacon" presentation="dedicated" snapshot={targetSnapshot("beacon")} onSnapshot={vi.fn()} />
+    </ApplicationLocaleProvider></div>);
+    const scrollport = view.container.querySelector<HTMLElement>(".app-content");
+    if (!scrollport) throw new Error("Missing interaction scrollport");
+    scrollport.scrollTop = 200;
+    const originalBounds = HTMLElement.prototype.getBoundingClientRect;
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this === scrollport) return { top: 0, bottom: 600 } as DOMRect;
+      if (this.classList.contains("beacon-workspace__summary")) return { top: 0, bottom: 160 } as DOMRect;
+      const offset = scrollport.scrollTop - 200;
+      if (this.getAttribute("aria-label") === copy["Beacon task outputs"]) return { top: 80 - offset, bottom: 400 - offset } as DOMRect;
+      if (this.dataset["taskId"] === task.taskId) return { top: 100 - offset, bottom: 200 - offset } as DOMRect;
+      return originalBounds.call(this);
+    });
+    try {
+      await user.click(screen.getByRole("tab", { name: copy["Task queue"] }));
+      await user.click(await screen.findByRole("row", { name: /task-output-1/iu }));
+      await waitFor(() => expect(scrollport.scrollTop).toBe(124));
+      const entry = view.container.querySelector<HTMLElement>(`article[data-task-id="${task.taskId}"]`);
+      expect(entry).toHaveFocus();
+      expect(entry?.getBoundingClientRect().top).toBe(176);
+    } finally {
+      bounds.mockRestore();
+    }
   });
 
   it("keeps a selected older output in view when a preceding row expands", async () => {

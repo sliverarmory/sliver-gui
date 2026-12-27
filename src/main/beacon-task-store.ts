@@ -92,7 +92,6 @@ interface InternalTask {
 }
 
 interface TaskCatalog {
-  revision: number;
   total: number;
   truncated: boolean;
   items: InternalTask[];
@@ -334,9 +333,6 @@ export class BeaconTaskStore {
     }
     const operationId = attribution.operationId ?? EXTERNAL_OPERATION_BY_DESCRIPTION.get(task.description);
     if (!task.resultAvailable) {
-      if (task.state === "completed" && operationId && BC08_OPERATION_IDS.has(operationId)) {
-        return detailError(base, operationId, "decode-uncertain", "The completed Registry or service task has no result available");
-      }
       return base;
     }
     if (!operationId) return this.historicalDetail(task, base);
@@ -711,7 +707,6 @@ export class BeaconTaskStore {
         const items = catalog.items.map((candidate) => candidate.taskId === normalized.taskId ? normalized : candidate);
         this.catalogs.set(task.beaconId, {
           ...catalog,
-          revision: catalog.revision + 1,
           items,
           byId: new Map(items.map((candidate) => [candidate.taskId, candidate])),
         });
@@ -852,14 +847,10 @@ export class BeaconTaskStore {
           byId.set(normalized.taskId, normalized);
         }
         const all = [...byId.values()].sort((left, right) => compareTasks(left, right, state.pinnedTaskIds));
-        const previous = this.catalogs.get(beaconId);
         const items = all.slice(0, MAX_TASKS);
         const total = all.length;
         const truncated = all.length > items.length;
         this.catalogs.set(beaconId, {
-          revision: previous && sameTaskCatalog(previous, items, total, truncated)
-            ? previous.revision
-            : (previous?.revision ?? 0) + 1,
           total,
           truncated,
           items,
@@ -905,9 +896,6 @@ export class BeaconTaskStore {
         throw new Error("The bounded beacon task catalog is full of inventories required for active reconciliation");
       }
       this.catalogs.delete(oldest);
-      for (const [token, snapshot] of this.cursorSnapshots) {
-        if (snapshot.beaconId === oldest) this.cursorSnapshots.delete(token);
-      }
     }
   }
 
@@ -1261,14 +1249,8 @@ function decodeDisposition(
     case "beacon.service.start":
     case "beacon.service.stop":
       return decodeBc08Disposition(operationId, response);
-    case "target.rename":
-      return {
-        kind: "structured-detail" as const,
-        title: "Target renamed",
-        fields: [{ label: "Result", value: "Inventory refresh required" }],
-        truncated: false,
-      };
   }
+  throw new Error("Unsupported beacon task operation");
 }
 
 function decodeBc08Disposition(
@@ -1583,31 +1565,6 @@ function compareTasks(left: InternalTask, right: InternalTask, pinnedTaskIds: Re
   return pinPriority || statePriority
     || (right.createdAt ?? "").localeCompare(left.createdAt ?? "")
     || left.taskId.localeCompare(right.taskId);
-}
-
-function sameTaskCatalog(
-  previous: TaskCatalog,
-  items: readonly InternalTask[],
-  total: number,
-  truncated: boolean,
-): boolean {
-  return previous.total === total &&
-    previous.truncated === truncated &&
-    previous.items.length === items.length &&
-    previous.items.every((item, index) => sameInternalTask(item, items[index]));
-}
-
-function sameInternalTask(left: InternalTask, right: InternalTask | undefined): boolean {
-  if (!right) return false;
-  return left.taskId === right.taskId &&
-    left.beaconId === right.beaconId &&
-    left.state === right.state &&
-    left.serverState === right.serverState &&
-    left.description === right.description &&
-    left.createdAt === right.createdAt &&
-    left.sentAt === right.sentAt &&
-    left.completedAt === right.completedAt &&
-    left.resultAvailable === right.resultAvailable;
 }
 
 function activeTaskPriority(task: InternalTask): number {
