@@ -1113,7 +1113,13 @@ describe(".NET assembly execution sources", () => {
       }],
     });
 
-    const dispatches: Array<{ targetId: string; bytes: Buffer; args: string[]; processArgs: string[]; timeout: number }> = [];
+    const dispatches: Array<{
+      targetId: string;
+      bytes: Buffer;
+      args: string[];
+      processArgs: string[];
+      timeout: NonNullable<Parameters<SliverClientAdapter["executeAssemblySession"]>[3]>;
+    }> = [];
     client.adapter.executeAssemblySession = vi.fn(async (
       ...[targetId, assembly, options, timeout]: Parameters<SliverClientAdapter["executeAssemblySession"]>
     ) => {

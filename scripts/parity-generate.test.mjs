@@ -57,7 +57,13 @@ for (const failure of ["none", "clone", "dump", "check"]) {
       if (failure === "none") {
         const { stdout } = await execution;
         assert.match(stdout, /static command nodes; dynamic fixture audit passed/u);
-        assert.equal(JSON.parse(await readFile(join(root, "docs/operator-parity.generated.json"), "utf8")).commands.length, 7);
+        const generated = JSON.parse(await readFile(join(root, "docs/operator-parity.generated.json"), "utf8"));
+        assert.equal(generated.commands.length, 8);
+        const chat = generated.commands.find((entry) => entry.id === "root.chat");
+        assert.equal(chat.source.file, "client/cli/chat.go");
+        assert.equal(chat.source.line, 21);
+        assert.deepEqual(chat.options.map((entry) => entry.name), ["timeout", "config", "enable-wg", "disable-wg"]);
+        assert.deepEqual(chat.restrictions.transports, ["mtls", "wireguard"]);
       } else {
         await assert.rejects(execution, failure === "check" ? /generated parity inventory drifted/u : new RegExp(`fixture ${failure} failure`, "u"));
       }

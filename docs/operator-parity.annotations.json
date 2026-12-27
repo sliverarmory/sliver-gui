@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "baselineCommit": "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
-  "reviewVersion": 8,
+  "baselineCommit": "47e6ecd02efacb94ed57606ffaf96c2eb63ea191",
+  "reviewVersion": 9,
   "reviewPolicy": "Every generated reachable node has an explicit product classification. Regeneration never edits this file.",
   "scopeDecisions": [
     {
@@ -5274,6 +5274,48 @@
       "notes": "The pinned client adds offline armory entry mode. Its local alias and extension workflows share the server.armory product surface and remain subject to those rows; unattended flags and native-console certification are not claimed complete."
     },
     {
+      "id": "root.chat",
+      "operatorScope": true,
+      "status": "deferred",
+      "milestone": "M9",
+      "restrictionReview": {
+        "targetModes": [
+          "not-applicable"
+        ],
+        "targetOperatingSystems": [
+          "operator-host"
+        ],
+        "transports": [
+          "mtls",
+          "wireguard"
+        ]
+      },
+      "restrictionEvidenceReview": {
+        "targetModes": "separately-audited-root-mode",
+        "targetOperatingSystems": "separately-audited-root-mode",
+        "transports": "separately-audited-root-mode"
+      },
+      "meaningfulModes": [
+        "not-applicable"
+      ],
+      "meaningfulOptions": [
+        "timeout",
+        "config",
+        "enable-wg",
+        "disable-wg"
+      ],
+      "dependencies": [
+        "compatible-server",
+        "operator-config",
+        "server-chat"
+      ],
+      "guiSurface": "long-tail",
+      "testIds": [
+        "parity-contract:root.chat"
+      ],
+      "notes": "Standalone operator chat shares the server chat workflow; GUI chat implementation and certification remain deferred. The terminal entry mode does not expose a new GUI RPC surface."
+    },
+    {
       "id": "root.console",
       "operatorScope": true,
       "status": "complete",
@@ -6685,6 +6727,43 @@
         "scope-denial:server.certificates.authorities"
       ],
       "notes": "Administrative security inventory or bulk destructive cleanup is excluded by the operator scope contract."
+    },
+    {
+      "id": "server.chat",
+      "operatorScope": true,
+      "status": "deferred",
+      "milestone": "M9",
+      "restrictionReview": {
+        "targetModes": [
+          "not-applicable"
+        ],
+        "targetOperatingSystems": [
+          "not-applicable"
+        ],
+        "transports": [
+          "any"
+        ]
+      },
+      "restrictionEvidenceReview": {
+        "targetModes": "server-command-tree-not-target-bound",
+        "targetOperatingSystems": "server-command-tree-not-target-bound",
+        "transports": "server-command-tree-visible-unless-console-hidden"
+      },
+      "meaningfulModes": [
+        "not-applicable"
+      ],
+      "meaningfulOptions": [
+        "timeout"
+      ],
+      "dependencies": [
+        "compatible-server",
+        "operator-chat-contracts"
+      ],
+      "guiSurface": "long-tail",
+      "testIds": [
+        "parity-contract:server.chat"
+      ],
+      "notes": "Operator chat is a newly registered operator-facing workflow in this baseline. GUI chat implementation, typed IPC contracts, and platform and real-server certification remain deferred; the dependency update alone does not claim delivery."
     },
     {
       "id": "server.clean",

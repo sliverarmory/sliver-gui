@@ -2608,7 +2608,7 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
         testState.processCalls.push({
           sessionId,
           options: { ...options, args: [...(options.args ?? [])], env: { ...options.env } },
-          timeoutSeconds,
+          timeoutSeconds: typeof timeoutSeconds === "object" ? timeoutSeconds.timeoutSeconds ?? 60 : timeoutSeconds,
         });
         if (holdNextProcessResponse) {
           holdNextProcessResponse = false;
@@ -2776,7 +2776,7 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
         targetMode: "session", targetId: sessionId,
         assemblySha256: createHash("sha256").update(assembly).digest("hex"),
         options: { ...options, arguments: [...(options?.arguments ?? [])], processArgs: [...(options?.processArgs ?? [])] },
-        timeoutSeconds,
+        timeoutSeconds: typeof timeoutSeconds === "object" ? timeoutSeconds.timeoutSeconds ?? 60 : timeoutSeconds,
       });
       return sliverpb.ExecuteAssembly.create({
         Output: Buffer.from("deterministic M4 assembly output\n", "utf8"),
@@ -2791,7 +2791,7 @@ function createFakeClient(config: SliverClientConfig, testState: FakeMainState):
         targetMode: "beacon", targetId: beaconId,
         assemblySha256: createHash("sha256").update(assembly).digest("hex"),
         options: { ...options, arguments: [...(options?.arguments ?? [])], processArgs: [...(options?.processArgs ?? [])] },
-        timeoutSeconds,
+        timeoutSeconds: typeof timeoutSeconds === "object" ? timeoutSeconds.timeoutSeconds ?? 60 : timeoutSeconds,
       });
       const completed = sliverpb.ExecuteAssembly.create({
         Output: Buffer.from("deterministic M4 assembly output\n", "utf8"),
