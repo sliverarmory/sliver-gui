@@ -330,6 +330,31 @@ describe("LocalDeploymentService", () => {
     expect(state).not.toContain("CLIENT-PRIVATE-KEY");
   });
 
+  it("bounds abandoned target bindings and frees their capacity when they expire", async () => {
+    let now = 1_000;
+    const fixture = await createFixture({ remoteAvailable: true, now: () => now });
+    fixture.service.setTargetSource(17);
+    fixture.activeConfig = { configName: "Remote", configBytes: profile("original", "remote.example", 31337) };
+    const tokens: string[] = [];
+    for (let index = 0; index < 64; index += 1) {
+      const preflight = await fixture.service.preflight({ kind: "builder" });
+      if (!preflight.ok || !preflight.value.targetToken) throw new Error("missing target token");
+      tokens.push(preflight.value.targetToken);
+    }
+    expect(await fixture.service.preflight({ kind: "builder" })).toMatchObject({
+      ok: true, value: { eligible: false, reason: "Too many local deployment targets are awaiting confirmation; wait for them to expire" },
+    });
+    now += 5 * 60 * 1000;
+    expect(await fixture.service.preflight({ kind: "builder" })).toMatchObject({
+      ok: true, value: { eligible: true, targetToken: expect.any(String) },
+    });
+    expect(await fixture.service.create({ kind: "builder", requestId: randomUUID(), expectedRevision: 0,
+      name: "Expired", targetToken: tokens[0]!, mode: "app" })).toMatchObject({
+      ok: false, error: expect.stringContaining("expired"),
+    });
+    expect(fixture.started).toHaveLength(0);
+  });
+
   it("rejects changed target bindings and requires SSH for unmanaged remote workers", async () => {
     const fixture = await createFixture();
     fixture.service.setTargetSource(17);
@@ -472,7 +497,7 @@ describe("LocalDeploymentService", () => {
 
 async function createFixture(options: { remoteAvailable?: boolean; remoteCa?: string;
   stageGate?: Promise<void>; onStage?: () => void; platform?: NodeJS.Platform;
-  invalidServerProfile?: boolean } = {}) {
+  invalidServerProfile?: boolean; now?: () => number } = {}) {
   const root = await mkdtemp(join(tmpdir(), "sliver-local-service-test-"));
   dirs.push(root);
   const started: LocalDeploymentProcessSpec[] = [];
@@ -533,6 +558,7 @@ async function createFixture(options: { remoteAvailable?: boolean; remoteCa?: st
     probeServer: async () => undefined,
     probeWorker: async () => undefined,
     idFactory: randomUUID,
+    ...(options.now ? { now: options.now } : {}),
     platform: options.platform ?? "darwin",
     arch: "arm64",
   });

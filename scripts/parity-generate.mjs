@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,52 +25,56 @@ const source = resolve(arguments_.source);
 await verifySource(source);
 verifyGoToolchain();
 const workspace = await mkdtemp(join(tmpdir(), "sliver-parity-generate-"));
-const stagedSource = join(workspace, "sliver");
-stageSource(source, stagedSource);
-await mkdir(join(stagedSource, "tools/parity-dump"), { recursive: true });
-await copyFile(join(repositoryRoot, "tools/parity-dump/main.go"), join(stagedSource, "tools/parity-dump/main.go"));
+try {
+  const stagedSource = join(workspace, "sliver");
+  stageSource(source, stagedSource);
+  await mkdir(join(stagedSource, "tools/parity-dump"), { recursive: true });
+  await copyFile(join(repositoryRoot, "tools/parity-dump/main.go"), join(stagedSource, "tools/parity-dump/main.go"));
 
-const cleanRoot = join(workspace, "client-clean");
-const dynamicRoot = join(workspace, "client-dynamic");
-await mkdir(cleanRoot, { recursive: true });
-await createDynamicFixtures(dynamicRoot);
+  const cleanRoot = join(workspace, "client-clean");
+  const dynamicRoot = join(workspace, "client-dynamic");
+  await mkdir(cleanRoot, { recursive: true });
+  await createDynamicFixtures(dynamicRoot);
 
-const cleanDump = runDump(stagedSource, cleanRoot, join(workspace, "go-cache"));
-const dynamicDump = runDump(stagedSource, dynamicRoot, join(workspace, "go-cache"));
-const generated = buildGenerated(cleanDump, dynamicDump);
-const generatedText = stableJSON(generated);
+  const cleanDump = runDump(stagedSource, cleanRoot, join(workspace, "go-cache"));
+  const dynamicDump = runDump(stagedSource, dynamicRoot, join(workspace, "go-cache"));
+  const generated = buildGenerated(cleanDump, dynamicDump);
+  const generatedText = stableJSON(generated);
 
-let annotations;
-if (arguments_.bootstrapAnnotations) {
-  if (existsSync(annotationsPath) && !arguments_.force) {
-    throw new Error(`Refusing to replace reviewed annotations without --force: ${annotationsPath}`);
-  }
-  annotations = bootstrapAnnotations(generated.commands);
-} else if (existsSync(annotationsPath)) {
-  annotations = JSON.parse(await readFile(annotationsPath, "utf8"));
-} else {
-  throw new Error("Reviewed annotations are missing; use --bootstrap-annotations for the initial review file");
-}
-
-const reportText = renderReport(generated, annotations);
-
-if (arguments_.check) {
-  await assertSame(generatedPath, generatedText, "generated parity inventory");
-  await assertSame(reportPath, reportText, "human parity report");
-} else {
-  await mkdir(dirname(generatedPath), { recursive: true });
-  await writeFile(generatedPath, generatedText, "utf8");
+  let annotations;
   if (arguments_.bootstrapAnnotations) {
-    await writeFile(annotationsPath, stableJSON(annotations), "utf8");
+    if (existsSync(annotationsPath) && !arguments_.force) {
+      throw new Error(`Refusing to replace reviewed annotations without --force: ${annotationsPath}`);
+    }
+    annotations = bootstrapAnnotations(generated.commands);
+  } else if (existsSync(annotationsPath)) {
+    annotations = JSON.parse(await readFile(annotationsPath, "utf8"));
+  } else {
+    throw new Error("Reviewed annotations are missing; use --bootstrap-annotations for the initial review file");
   }
-  await writeFile(reportPath, reportText, "utf8");
-}
 
-if (arguments_.compare) {
-  const previous = JSON.parse(await readFile(resolve(arguments_.compare), "utf8"));
-  console.log(JSON.stringify(compareInventories(previous, generated), null, 2));
-} else {
-  console.log(`${generated.commands.length} static command nodes; dynamic fixture audit passed`);
+  const reportText = renderReport(generated, annotations);
+
+  if (arguments_.check) {
+    await assertSame(generatedPath, generatedText, "generated parity inventory");
+    await assertSame(reportPath, reportText, "human parity report");
+  } else {
+    await mkdir(dirname(generatedPath), { recursive: true });
+    await writeFile(generatedPath, generatedText, "utf8");
+    if (arguments_.bootstrapAnnotations) {
+      await writeFile(annotationsPath, stableJSON(annotations), "utf8");
+    }
+    await writeFile(reportPath, reportText, "utf8");
+  }
+
+  if (arguments_.compare) {
+    const previous = JSON.parse(await readFile(resolve(arguments_.compare), "utf8"));
+    console.log(JSON.stringify(compareInventories(previous, generated), null, 2));
+  } else {
+    console.log(`${generated.commands.length} static command nodes; dynamic fixture audit passed`);
+  }
+} finally {
+  await rm(workspace, { recursive: true, force: true });
 }
 
 function buildGenerated(cleanDump, dynamicDump) {

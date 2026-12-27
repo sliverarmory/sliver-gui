@@ -232,6 +232,30 @@ describe("LocalDeploymentProcessManager", () => {
     await manager.remove(deployment.id);
   });
 
+  it.skipIf(process.platform === "win32")("reports systemd inspection failures without treating an unavailable bus as a stopped job", async () => {
+    const home = join(workspace, "home"), fake = linuxRunner(home), deployment = spec();
+    let failure: Error | undefined;
+    const manager = new LocalDeploymentProcessManager({
+      rootDirectory: workspace, homeDirectory: home, platform: "linux",
+      runCommand: async (file, args) => {
+        if (args[1] === "show" && failure) throw failure;
+        return fake.run(file, args);
+      },
+    });
+    await manager.start(deployment);
+    failure = new Error("Failed to connect to bus");
+    expect(await manager.inspect(deployment.id)).toEqual({ running: false, error: "Unable to inspect the local deployment process" });
+    await expect(manager.stop(deployment.id)).rejects.toThrow("Failed to connect to bus");
+    expect(fake.calls.some((call) => call.args[1] === "stop")).toBe(false);
+    failure = Object.assign(new Error("Unit could not be found"), {
+      code: 1, stdout: "LoadState=not-found\nActiveState=inactive\nMainPID=0\nFragmentPath=\n",
+    });
+    expect(await manager.inspect(deployment.id)).toEqual({ running: false });
+    failure = undefined;
+    expect(await manager.inspect(deployment.id)).toEqual({ running: true, pid: 12_345 });
+    await manager.remove(deployment.id);
+  });
+
   it("reports Windows as unsupported without invoking native tools", async () => {
     const calls: Call[] = [];
     const manager = new LocalDeploymentProcessManager({

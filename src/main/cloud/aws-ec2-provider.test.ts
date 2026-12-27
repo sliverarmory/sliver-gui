@@ -854,6 +854,24 @@ describe("AWS EC2 managed deployment creation", () => {
     expect(client.commandNames()).toEqual([]);
   });
 
+  it.each(["172.16", "192.168"])("accepts canonical high-bit managed AWS networks: %s", async (prefix) => {
+    const client = createClient(managedNetworkCreateResponses());
+    await providerFor(client).create(createInput({
+      network: { mode: "managed", vpcCidrBlock: `${prefix}.0.0/16`, subnetCidrBlock: `${prefix}.1.0/24` },
+      allocateElasticIp: false,
+    }));
+    expect(client.input("CreateVpcCommand")).toMatchObject({ CidrBlock: `${prefix}.0.0/16` });
+    expect(client.input("CreateSubnetCommand")).toMatchObject({ CidrBlock: `${prefix}.1.0/24` });
+  });
+
+  it("rejects host bits in a high-bit managed AWS network before cloud calls", async () => {
+    const client = createClient();
+    await expect(providerFor(client).create(createInput({
+      network: { mode: "managed", vpcCidrBlock: "192.168.0.1/16", subnetCidrBlock: "192.168.1.0/24" },
+    }))).rejects.toThrow("canonical network address");
+    expect(client.commandNames()).toEqual([]);
+  });
+
   it("creates, tags, and journals a managed public VPC before launching the instance", async () => {
     const client = createClient(managedNetworkCreateResponses());
     const waiters = waiterSpies();

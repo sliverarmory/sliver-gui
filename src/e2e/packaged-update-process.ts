@@ -153,19 +153,29 @@ export function createPackagedUpdateProcessController(dependencies: ProcessDepen
     installRoot: string,
     options: ApplicationProcessInventoryOptions,
   ): Promise<ProcessRecord[]> {
-    const result = await runCommand("/bin/ps", ["-axo", "pid=,ppid=,command="]);
+    const [result, commands] = await Promise.all([
+      runCommand("/bin/ps", ["-axww", "-o", "pid=,ppid=,comm="]),
+      runCommand("/bin/ps", ["-axww", "-o", "pid=,ppid=,command="]),
+    ]);
+    const commandLines = new Map(commands.stdout.split(/\r?\n/u).flatMap((line) => {
+      const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/u.exec(line);
+      return match?.[1] && match[2] && match[3] ? [[`${match[1]}:${match[2]}`, match[3]] as const] : [];
+    }));
     const candidates = result.stdout.split(/\r?\n/u).flatMap((line): ApplicationProcessCandidate[] => {
       const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/u.exec(line);
       if (!match?.[1] || !match[2] || !match[3]) return [];
       const pid = Number(match[1]);
       const parentPid = Number(match[2]);
       if (!Number.isSafeInteger(pid) || !Number.isSafeInteger(parentPid)) return [];
-      const commandLine = match[3];
-      const target = executablePath ?? installRoot;
-      const directlyOwned = commandLine.includes(target);
+      const processExecutable = match[3];
+      const commandLine = commandLines.get(`${pid}:${parentPid}`);
+      if (!commandLine) return [];
+      const directlyOwned = isAbsolute(processExecutable) && isPathInside(processExecutable, installRoot) &&
+        (!executablePath || samePath(processExecutable, executablePath));
       return [{
         pid,
         parentPid,
+        executablePath: processExecutable,
         commandLine,
         directlyOwned,
         helper: isApplicationHelperCommand(commandLine),
@@ -207,25 +217,14 @@ export function createPackagedUpdateProcessController(dependencies: ProcessDepen
     return /(?:--type=|Helper|crashpad_handler)/u.test(commandLine);
   }
 
-  function absoluteCommandArgumentPath(argument: string): string | undefined {
-    if (isAbsolute(argument)) return argument;
-    const separatorIndex = argument.indexOf("=");
-    if (separatorIndex < 0) return undefined;
-    const value = argument.slice(separatorIndex + 1);
-    return isAbsolute(value) ? value : undefined;
-  }
-
   function directlyOwnedLinuxCommand(
     arguments_: readonly string[],
     executablePath: string | undefined,
     installRoot: string,
   ): string | undefined {
-    for (const argument of arguments_) {
-      const path = absoluteCommandArgumentPath(argument);
-      if (!path || !isPathInside(path, installRoot)) continue;
-      if (!executablePath || samePath(path, executablePath)) return path;
-    }
-    return undefined;
+    const path = arguments_[0];
+    if (!path || !isAbsolute(path) || !isPathInside(path, installRoot)) return undefined;
+    return !executablePath || samePath(path, executablePath) ? path : undefined;
   }
 
   function linuxParentPid(status: string): number | undefined {

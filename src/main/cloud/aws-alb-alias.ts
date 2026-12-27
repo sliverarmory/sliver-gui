@@ -72,16 +72,16 @@ export class AwsAlbAliasProvider {
     return true;
   }
 
-  async matches(input: AwsAlbAliasInput): Promise<boolean> {
-    const expected = await this.#record(input);
-    const existing = await this.#existing(input.hostedZoneId, expected.Name!);
+  async matches(input: AwsAlbAliasInput, signal?: AbortSignal): Promise<boolean> {
+    const expected = await this.#record(input, signal);
+    const existing = await this.#existing(input.hostedZoneId, expected.Name!, signal);
     return existing.length === 1 && aliasEquals(existing[0]!, expected);
   }
 
-  async #record(input: AwsAlbAliasInput): Promise<ResourceRecordSet> {
+  async #record(input: AwsAlbAliasInput, signal?: AbortSignal): Promise<ResourceRecordSet> {
     const zoneId = normalizeZoneId(input.hostedZoneId);
     const zoneResponse = await this.#send<{ HostedZone?: { Id?: string; Name?: string; Config?: { PrivateZone?: boolean } } }>(
-      new GetHostedZoneCommand({ Id: zoneId }),
+      new GetHostedZoneCommand({ Id: zoneId }), signal,
     );
     const zone = zoneResponse.HostedZone;
     if (!zone?.Id || normalizeZoneId(zone.Id) !== zoneId || !zone.Name || zone.Config?.PrivateZone) {
@@ -103,10 +103,10 @@ export class AwsAlbAliasProvider {
     };
   }
 
-  async #existing(hostedZoneId: string, name: string): Promise<ResourceRecordSet[]> {
+  async #existing(hostedZoneId: string, name: string, signal?: AbortSignal): Promise<ResourceRecordSet[]> {
     const zoneId = normalizeZoneId(hostedZoneId);
     const response = await this.#send<{ ResourceRecordSets?: ResourceRecordSet[]; IsTruncated?: boolean; NextRecordName?: string }>(
-      new ListResourceRecordSetsCommand({ HostedZoneId: zoneId, StartRecordName: name, MaxItems: 100 }),
+      new ListResourceRecordSetsCommand({ HostedZoneId: zoneId, StartRecordName: name, MaxItems: 100 }), signal,
     );
     const sameName = (response.ResourceRecordSets ?? []).filter((record) => record.Name?.toLowerCase() === name.toLowerCase());
     if (response.IsTruncated && response.NextRecordName?.toLowerCase() === name.toLowerCase()) {
@@ -132,8 +132,10 @@ export class AwsAlbAliasProvider {
     throw new Error("The Route 53 alias change is still pending. Refresh before retrying.");
   }
 
-  async #send<T>(command: unknown): Promise<T> {
-    return this.#client.send(command, { abortSignal: AbortSignal.timeout(60_000) }) as Promise<T>;
+  async #send<T>(command: unknown, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(60_000);
+    return this.#client.send(command, { abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout }) as Promise<T>;
   }
 }
 

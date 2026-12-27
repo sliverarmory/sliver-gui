@@ -4089,7 +4089,7 @@ function AwsInstanceDetails({
     firewall &&
     currentEgressCidr &&
     currentEgressAddress &&
-    !awsFirewallHasSpecificIngressRangeFor(firewall.rules, currentEgressAddress),
+    !managedAccessIncludesAddress(deployment.spec, currentEgressAddress),
   );
   const columns = awsFirewallColumns({
     language,
@@ -4566,7 +4566,7 @@ function AzureInstanceDetails({
     firewall &&
     currentEgressCidr &&
     currentEgressAddress &&
-    !azureFirewallHasSpecificIngressRangeFor(firewall.rules, currentEgressAddress),
+    !managedAccessIncludesAddress(deployment.spec, currentEgressAddress),
   );
   const columns = azureFirewallColumns({
     language,
@@ -5262,29 +5262,13 @@ function azureFirewallRuleAccent(
   );
 }
 
-function awsFirewallHasSpecificIngressRangeFor(
-  rules: readonly AwsFirewallRule[],
+function managedAccessIncludesAddress(
+  access: { readonly sshCidrs: readonly string[]; readonly operatorCidrs: readonly string[] },
   currentEgressAddress: string,
 ): boolean {
-  return rules.some((rule) => (
-    rule.direction === "ingress" &&
-    rule.peerType === "ipv4" &&
-    !isAnyIpv4Cidr(rule.peer) &&
-    ipv4CidrContainsAddress(rule.peer, currentEgressAddress)
-  ));
-}
-
-function azureFirewallHasSpecificIngressRangeFor(
-  rules: readonly AzureFirewallRule[],
-  currentEgressAddress: string,
-): boolean {
-  return rules.some((rule) => (
-    rule.direction === "ingress" &&
-    rule.access === "allow" &&
-    rule.sourceAddressPrefixes.some((cidr) => (
-      !isAnyIpv4Cidr(cidr) && ipv4RangeContainsAddress(cidr, currentEgressAddress)
-    ))
-  ));
+  return [access.sshCidrs, access.operatorCidrs].every((cidrs) => cidrs.some((cidr) => (
+    !isAnyIpv4Cidr(cidr) && ipv4CidrContainsAddress(cidr, currentEgressAddress)
+  )));
 }
 
 function appendUniqueCidr(cidrs: readonly string[], cidr: string): readonly string[] {
@@ -8299,7 +8283,7 @@ function parseManagedIpv4Cidr(value: string): ManagedIpv4Cidr | null {
     0,
   );
   const mask = (0xffff_ffff << (32 - prefix)) >>> 0;
-  return (address & mask) === address ? { address, prefix } : null;
+  return ((address & mask) >>> 0) === address ? { address, prefix } : null;
 }
 
 function managedIpv4CidrContains(parent: ManagedIpv4Cidr, child: ManagedIpv4Cidr): boolean {

@@ -2894,6 +2894,31 @@ describe("CloudDeploymentWindowApp", () => {
     expect(screen.queryByRole("button", { name: /Machine Image/i })).not.toBeInTheDocument();
   });
 
+  it.each(["172.16", "192.168"])("accepts canonical high-bit managed CIDRs in the AWS form: %s", async (prefix) => {
+    currentSnapshot = { ...emptySnapshot, credentials: [awsCredential] };
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+    await user.click(await screen.findByRole("button", { name: "New Deployment" }));
+    await user.type(screen.getByRole("textbox", { name: "Deployment Name" }), "high-bit-network");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: /VPC/i }));
+    await user.click(screen.getByRole("option", { name: /^Create a new VPC/u }));
+    const vpc = screen.getByRole("textbox", { name: "VPC CIDR" });
+    const subnet = screen.getByRole("textbox", { name: "Subnet CIDR" });
+    await user.clear(vpc);
+    await user.type(vpc, `${prefix}.0.0/16`);
+    await user.clear(subnet);
+    await user.type(subnet, `${prefix}.1.0/24`);
+    await user.clear(subnet);
+    await user.type(subnet, `${prefix}.1.1/24`);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Enter canonical IPv4 network CIDRs between /16 and /28 for the managed VPC and subnet.")).toBeInTheDocument();
+    await user.clear(subnet);
+    await user.type(subnet, `${prefix}.1.0/24`);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("textbox", { name: "SSH Source CIDRs" })).toBeInTheDocument();
+  });
+
   it("supports managed networking and disables AWS key pairs that do not match the credential", async () => {
     currentSnapshot = { ...emptySnapshot, state: { ...emptySnapshot.state, revision: 4 }, credentials: [awsCredential] };
     const user = userEvent.setup();
@@ -4375,7 +4400,7 @@ describe("CloudDeploymentWindowApp", () => {
     expect(currentIpRow.querySelector('[data-firewall-rule-accent="success"]')).toBeInTheDocument();
     expectFirewallRuleCells(currentIpRow);
     expect(within(currentIpRow).getByText("Current IP")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Allow current IP/u })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Allow current IP/u })).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: /Outbound/u }));
     const outboundGrid = await screen.findByRole("grid", { name: "Outbound firewall rules" });
@@ -4416,7 +4441,7 @@ describe("CloudDeploymentWindowApp", () => {
     expect(api.createFirewallRule).not.toHaveBeenCalled();
   });
 
-  it("offers the current-IP action when an unrelated public HTTP rule is present", async () => {
+  it.each(["0.0.0.0/0", "198.51.100.77/32"])("offers the current-IP action with unrelated AWS HTTP coverage %s", async (httpCidr) => {
     detectCurrentEgressIpv4.mockResolvedValueOnce({
       ok: true,
       value: { address: "198.51.100.77", cidr: "198.51.100.77/32" },
@@ -4434,7 +4459,7 @@ describe("CloudDeploymentWindowApp", () => {
           fromPort: 80,
           toPort: 80,
           peerType: "ipv4",
-          peer: "0.0.0.0/0",
+          peer: httpCidr,
           description: "Public HTTP",
         },
         {
@@ -4458,13 +4483,13 @@ describe("CloudDeploymentWindowApp", () => {
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     const publicHttpRow = within(inboundGrid).getByText("sgr-33333333333333333").closest('[role="row"]');
     if (!(publicHttpRow instanceof HTMLElement)) throw new Error("Expected public HTTP firewall row");
-    expect(publicHttpRow.querySelector('[data-firewall-rule-accent="danger"]')).toBeInTheDocument();
+    expect(publicHttpRow.querySelector(`[data-firewall-rule-accent="${httpCidr === "0.0.0.0/0" ? "danger" : "success"}"]`)).toBeInTheDocument();
     expect(await screen.findByRole("button", {
       name: "Allow current IP 198.51.100.77/32",
     })).toBeInTheDocument();
   });
 
-  it("offers the Azure current-IP action when only a public IPv4 source contains it", async () => {
+  it.each(["0.0.0.0/0", "198.51.100.77/32"])("offers the current-IP action with unrelated Azure HTTP coverage %s", async (httpCidr) => {
     detectCurrentEgressIpv4.mockResolvedValueOnce({
       ok: true,
       value: { address: "198.51.100.77", cidr: "198.51.100.77/32" },
@@ -4483,7 +4508,7 @@ describe("CloudDeploymentWindowApp", () => {
           id: `${runningAzureDeployment.runtime.networkSecurityGroupId}/securityRules/allow-public-http`,
           name: "allow-public-http",
           priority: 1_250,
-          sourceAddressPrefixes: ["0.0.0.0/0"],
+          sourceAddressPrefixes: [httpCidr],
           destinationPortRanges: ["80"],
         },
       ],
@@ -4496,10 +4521,35 @@ describe("CloudDeploymentWindowApp", () => {
     const inboundGrid = await screen.findByRole("grid", { name: "Inbound firewall rules" });
     const publicHttpRow = within(inboundGrid).getByText("allow-public-http").closest('[role="row"]');
     if (!(publicHttpRow instanceof HTMLElement)) throw new Error("Expected Azure public HTTP firewall row");
-    expect(publicHttpRow.querySelector('[data-firewall-rule-accent="danger"]')).toBeInTheDocument();
+    expect(publicHttpRow.querySelector(`[data-firewall-rule-accent="${httpCidr === "0.0.0.0/0" ? "danger" : "success"}"]`)).toBeInTheDocument();
     expect(await screen.findByRole("button", {
       name: "Allow current IP 198.51.100.77/32",
     })).toBeInTheDocument();
+  });
+
+  it.each(["aws", "azure"] as const)("hides the %s current-IP action only when both managed access ranges cover it", async (provider) => {
+    detectCurrentEgressIpv4.mockResolvedValueOnce({
+      ok: true, value: { address: "203.0.113.8", cidr: "203.0.113.8/32" },
+    });
+    const deployment = provider === "aws" ? runningDeployment : runningAzureDeployment;
+    currentSnapshot = { ...emptySnapshot, credentials: [provider === "aws" ? awsCredential : azureCredential],
+      state: { v: 2, dependentDeployments: [], revision: 9, deployments: [deployment] } };
+    currentFirewallSnapshot = provider === "aws" ? firewallSnapshot : azureFirewallSnapshot;
+    const user = userEvent.setup();
+    renderCloudDeploymentApp();
+    await user.click(await screen.findByRole("button", { name: `Details for ${deployment.name}` }));
+    await user.click(screen.getByRole("tab", { name: "Firewall" }));
+    await screen.findByRole("grid", { name: "Inbound firewall rules" });
+    expect(screen.queryByRole("button", { name: /Allow current IP/u })).not.toBeInTheDocument();
+    await act(async () => {
+      currentSnapshot = { ...currentSnapshot, state: { ...currentSnapshot.state,
+        revision: 10, deployments: [deployment.provider === "aws"
+          ? { ...deployment, spec: { ...deployment.spec, operatorCidrs: ["198.51.100.1/32"] } }
+          : { ...deployment, spec: { ...deployment.spec, operatorCidrs: ["198.51.100.1/32"] } }],
+      } };
+      changedListener?.("snapshot");
+    });
+    expect(await screen.findByRole("button", { name: "Allow current IP 203.0.113.8/32" })).toBeInTheDocument();
   });
 
   it("keeps the current-IP action usable when the managed firewall update fails", async () => {
@@ -4606,7 +4656,7 @@ describe("CloudDeploymentWindowApp", () => {
     expect(publicRow.querySelector('[data-firewall-rule-accent="success"]')).not.toBeInTheDocument();
     expect(within(publicRow).getByText("Any IPv4")).toBeInTheDocument();
     expect(within(publicRow).queryByText("Current IP")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Allow current IP/u })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Allow current IP/u })).toBeInTheDocument();
   });
 
   it("opens rule editing from accessible row actions without bubbling nested delete actions", async () => {

@@ -8,6 +8,8 @@ import { readBoundedRegularFile, writePrivateFileAtomic } from "./secure-file.js
 interface SavedProfile extends RdpSaveProfileInput { id: string; encryptedCredential?: string }
 interface SessionSecret { identity: string; bytes: Buffer }
 const MAX_PROFILES = 100;
+const MAX_SETTINGS_BYTES = 1024 * 1024;
+const MAX_ENCRYPTED_CREDENTIAL_LENGTH = 32768;
 export function rdpEndpoint(options: Pick<RdpConnectionOptions, "host" | "port" | "networking">): string {
   const endpoint = `${options.host.toLowerCase()}:${options.port}`;
   return options.networking ? `${endpoint}|${rdpNetworkingKey(options.networking)}` : endpoint;
@@ -30,7 +32,7 @@ export class RdpStore {
 
   async load(): Promise<void> {
     let data: Buffer;
-    try { data = (await readBoundedRegularFile(this.path, { label: "RDP settings", maxBytes: 1024 * 1024, requirePrivateMode: true })).data; }
+    try { data = (await readBoundedRegularFile(this.path, { label: "RDP settings", maxBytes: MAX_SETTINGS_BYTES, requirePrivateMode: true })).data; }
     catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw new Error("RDP settings could not be loaded safely"); }
     try {
       const profiles = new Map<string, SavedProfile>();
@@ -41,7 +43,7 @@ export class RdpStore {
         const record = rdpRecord(raw), profile = parseRdpProfile(raw), id = rdpString(profile.id, 80);
         if (profile.signInMode === "remote-screen" && record["encryptedCredential"] !== undefined) throw new Error("Remote-screen profiles cannot contain credentials");
         if (profiles.has(id)) throw new Error("Duplicate RDP profile");
-        profiles.set(id, { ...profile, id, ...(record["encryptedCredential"] === undefined ? {} : { encryptedCredential: rdpString(record["encryptedCredential"], 32768) }) });
+        profiles.set(id, { ...profile, id, ...(record["encryptedCredential"] === undefined ? {} : { encryptedCredential: rdpString(record["encryptedCredential"], MAX_ENCRYPTED_CREDENTIAL_LENGTH) }) });
       }
       for (const raw of saved["pins"]) {
         const record = rdpRecord(raw), endpoint = rdpString(record["endpoint"], 2048), fingerprint = rdpString(record["fingerprint"], 64);
@@ -135,7 +137,10 @@ export class RdpStore {
       if (profile) delete profile.encryptedCredential;
       if (persistence === "secure" && profile) {
         const encrypted = this.storage.encryptString(JSON.stringify({ identity, password: secret }));
-        try { profile.encryptedCredential = encrypted.toString("base64"); } finally { encrypted.fill(0); }
+        try {
+          profile.encryptedCredential = encrypted.toString("base64");
+          if (profile.encryptedCredential.length > MAX_ENCRYPTED_CREDENTIAL_LENGTH) throw new Error("Saved RDP credential size limit reached");
+        } finally { encrypted.fill(0); }
       }
       if (profile) {
         const profiles = new Map(this.#profiles); profiles.set(key, profile);
@@ -187,7 +192,10 @@ export class RdpStore {
   }
   async #write(profiles: ReadonlyMap<string, SavedProfile>, pins: ReadonlyMap<string, string>): Promise<void> {
     const data = Buffer.from(JSON.stringify({ version: 1, profiles: [...profiles.values()], pins: [...pins].map(([endpoint, fingerprint]) => ({ endpoint, fingerprint })) }), "utf8");
-    try { await writePrivateFileAtomic(this.path, data); }
+    try {
+      if (data.length > MAX_SETTINGS_BYTES) throw new Error("RDP settings size limit reached");
+      await writePrivateFileAtomic(this.path, data);
+    }
     finally { data.fill(0); }
   }
   #previewPath(id: string): string { return `${this.path}.preview-${createHash("sha256").update(id).digest("hex")}.json`; }

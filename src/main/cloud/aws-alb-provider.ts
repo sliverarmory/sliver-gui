@@ -468,14 +468,14 @@ export class AwsAlbRedirectorProvider {
     if (subnetExists) await this.ec2Send(new DeleteSubnetCommand({ SubnetId: spec.additionalSubnetId! }));
   }
 
-  async refresh(resource: AwsAlbRedirectorDestroyResource): Promise<{ readonly dnsName: string; readonly canonicalHostedZoneId: string; readonly targetHealth: string }> {
+  async refresh(resource: AwsAlbRedirectorDestroyResource, signal?: AbortSignal): Promise<{ readonly dnsName: string; readonly canonicalHostedZoneId: string; readonly targetHealth: string }> {
     const spec = validateDestroyResource(resource, this.region);
     if (!spec.loadBalancerArn || !spec.targetGroupArn) throw new AwsAlbProviderError("The ALB redirector resource is incomplete.");
-    await this.assertOwnedElb(spec.loadBalancerArn, spec.guid);
-    await this.assertOwnedElb(spec.targetGroupArn, spec.guid);
+    await this.assertOwnedElb(spec.loadBalancerArn, spec.guid, signal);
+    await this.assertOwnedElb(spec.targetGroupArn, spec.guid, signal);
     const [lbResult, targetResult] = await Promise.all([
-      this.elbSend<{ LoadBalancers?: { DNSName?: string; CanonicalHostedZoneId?: string; VpcId?: string }[] }>(new DescribeLoadBalancersCommand({ LoadBalancerArns: [spec.loadBalancerArn] })),
-      this.elbSend<{ TargetHealthDescriptions?: { Target?: { Id?: string }; TargetHealth?: { State?: string } }[] }>(new DescribeTargetHealthCommand({ TargetGroupArn: spec.targetGroupArn, Targets: [{ Id: spec.serverInstanceId, Port: spec.backendPort }] })),
+      this.elbSend<{ LoadBalancers?: { DNSName?: string; CanonicalHostedZoneId?: string; VpcId?: string }[] }>(new DescribeLoadBalancersCommand({ LoadBalancerArns: [spec.loadBalancerArn] }), signal),
+      this.elbSend<{ TargetHealthDescriptions?: { Target?: { Id?: string }; TargetHealth?: { State?: string } }[] }>(new DescribeTargetHealthCommand({ TargetGroupArn: spec.targetGroupArn, Targets: [{ Id: spec.serverInstanceId, Port: spec.backendPort }] }), signal),
     ]);
     const lb = lbResult.LoadBalancers?.[0];
     if (lb?.VpcId !== spec.vpcId) throw new AwsAlbProviderError("The ALB VPC changed unexpectedly.");
@@ -555,8 +555,8 @@ export class AwsAlbRedirectorProvider {
     }
   }
 
-  private async assertOwnedElb(arn: string, guid: string): Promise<void> {
-    const result = await this.elbSend<{ TagDescriptions?: { ResourceArn?: string; Tags?: TagLike[] }[] }>(new DescribeTagsCommand({ ResourceArns: [arn] }));
+  private async assertOwnedElb(arn: string, guid: string, signal?: AbortSignal): Promise<void> {
+    const result = await this.elbSend<{ TagDescriptions?: { ResourceArn?: string; Tags?: TagLike[] }[] }>(new DescribeTagsCommand({ ResourceArns: [arn] }), signal);
     if (result.TagDescriptions?.[0]?.ResourceArn !== arn || !hasTags(result.TagDescriptions[0].Tags, guid, true)) {
       throw new AwsAlbProviderError("Refusing to modify an ALB resource whose Sliver GUI ownership tags do not match.");
     }
@@ -619,8 +619,10 @@ export class AwsAlbRedirectorProvider {
     return this.ec2.send(command, { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }) as Promise<T>;
   }
 
-  private async elbSend<T = unknown>(command: unknown): Promise<T> {
-    return this.elb.send(command, { abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }) as Promise<T>;
+  private async elbSend<T = unknown>(command: unknown, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    return this.elb.send(command, { abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout }) as Promise<T>;
   }
 
   private async maybeEc2Send<T>(command: unknown, ...notFoundNames: readonly string[]): Promise<T | null> {

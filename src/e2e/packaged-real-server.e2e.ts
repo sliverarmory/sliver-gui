@@ -27,6 +27,8 @@ import {
   type SliverSnapshot,
 } from "../shared/contracts.js";
 
+import { openJobsPage } from "./workspace-controls.js";
+
 const OPTED_IN =
   Boolean(process.env["SLIVER_GUI_E2E_CONFIG"]) &&
   Boolean(process.env["SLIVER_GUI_E2E_LISTENER_PORT"]);
@@ -125,7 +127,7 @@ test(
       await savedConfigsDialog.waitFor({ state: "hidden" });
 
       try {
-        await page.getByRole("heading", { name: "Jobs & listeners" }).waitFor({ timeout: 30_000 });
+        await openJobsPage(page);
       } catch (error) {
         const body = await page.locator("body").innerText();
         throw new Error(`Packaged app did not connect to the real server. ${redact(body, sensitiveValues(config, sourceConfigPath, copiedConfigPath, temporaryRoot))}`, {

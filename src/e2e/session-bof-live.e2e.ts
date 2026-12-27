@@ -15,6 +15,8 @@ import { artifactFormatFromProto, buildImplantConfig } from "../main/implant-con
 import type { BofCommand } from "../shared/bof-contracts.js";
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import { cloneGenerateInput, defaultGenerateInput } from "../shared/generate-defaults.js";
+import { withIsolatedClipboard } from "./isolated-clipboard.js";
+import { selectInstalledBof } from "./workspace-controls.js";
 
 const ENABLED = process.env["SLIVER_GUI_BOF_LIVE_E2E"] === "1";
 const execFileAsync = promisify(execFile);
@@ -166,8 +168,10 @@ test("production GUI executes two installed BOFs on a test-owned loopback Sliver
     await form.getByRole("button", { name: "Execute", exact: true }).click();
     const dirOutput = await waitForTranscript(workspace, marker, 90_000);
     assert.match(dirOutput, /Contents of/u);
-    await workspace.getByRole("button", { name: "Copy output" }).click();
-    assert.ok((await application.evaluate(({ clipboard }) => clipboard.readText())).includes(marker));
+    await withIsolatedClipboard(page, async (readText) => {
+      await workspace.getByRole("button", { name: "Copy output" }).click();
+      assert.ok((await readText()).includes(marker));
+    });
 
     await history.getByRole("row", { name: "New Execution", exact: true }).click();
     await selectInstalledBof(page, form, "sa-nslookup");
@@ -175,8 +179,10 @@ test("production GUI executes two installed BOFs on a test-owned loopback Sliver
     await form.getByRole("button", { name: "Execute", exact: true }).click();
     const dnsOutput = await waitForTranscript(workspace, "DNS results for localhost", 90_000);
     assert.match(dnsOutput, /127\.0\.0\.1/u);
-    await workspace.getByRole("button", { name: "Copy output" }).click();
-    assert.ok((await application.evaluate(({ clipboard }) => clipboard.readText())).includes("DNS results for localhost"));
+    await withIsolatedClipboard(page, async (readText) => {
+      await workspace.getByRole("button", { name: "Copy output" }).click();
+      assert.ok((await readText()).includes("DNS results for localhost"));
+    });
     assert.equal(await history.getByRole("row").count(), 3, "both real BOF runs must be retained in history");
     assert.deepEqual(pageErrors, []);
   } catch (error) {
@@ -208,13 +214,6 @@ test("production GUI executes two installed BOFs on a test-owned loopback Sliver
     );
   }
 });
-
-async function selectInstalledBof(page: Page, form: Locator, commandName: string): Promise<void> {
-  await form.locator('[data-slot="autocomplete-trigger"]').click();
-  const search = page.getByRole("searchbox", { name: "Search installed BOFs", exact: true });
-  await search.fill(commandName);
-  await page.getByRole("option", { name: new RegExp(commandName, "u") }).click();
-}
 
 function isolatedEnvironment(home: string, serverRoot: string): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name, value]) =>

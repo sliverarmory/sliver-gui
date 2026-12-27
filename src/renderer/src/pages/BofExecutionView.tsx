@@ -112,6 +112,7 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     setArgumentValues([]);
     setFormError(undefined);
     fileSequence.current += 1;
+    setChoosingFileIndex(undefined);
     directorySequence.current += 1;
     setIsChoosingDirectory(false);
   }, [identityKey]);
@@ -141,6 +142,7 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
             : copy.selectedBofArgumentsChanged;
         setFormError(`${reason} ${copy.selectBofAgain}`);
         fileSequence.current += 1;
+        setChoosingFileIndex(undefined);
       }
       setCatalogState({ status: "ready", value: response.value });
     } catch (error) {
@@ -192,6 +194,8 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
   }, [composerOnly, identityKey, targetKey, copy]);
 
   useEffect(() => {
+    setIsExecuting(false);
+    setChoosingFileIndex(undefined);
     void loadCatalog(true);
     void loadHistory();
     const unsubscribe = composerOnly ? () => undefined : window.sliver.onBofExecutionHistoryChanged((changedTarget) => {
@@ -240,6 +244,7 @@ export function BofExecutionView({ composerOnly = false, formId = FORM_ID, onCom
     setArgumentValues(next?.arguments.map((argument) => argument.default === undefined ? undefined : String(argument.default)) ?? []);
     setFormError(undefined);
     fileSequence.current += 1;
+    setChoosingFileIndex(undefined);
   };
 
   const chooseDirectory = async (): Promise<void> => {
@@ -841,6 +846,7 @@ function historyStatusIcon(record: BofExecutionRecord): { icon: IconDefinition; 
 }
 
 function stateLabel(record: BofExecutionRecord, copy: (typeof executionViewCopy)["en"]): string {
+  if (record.state === "failed") return copy.failed;
   if (record.state === "request-failed") return copy.requestFailed;
   if (record.state === "outcome-unknown") return copy.outcomeUnknown;
   if (record.state === "running") return copy.running;

@@ -235,10 +235,13 @@ test("Deploy menu and saved configurations switch managers in one isolated windo
     assert.equal(configDocument.value.readOnly, false);
     await editor.locator(".monaco-editor").waitFor();
     const updatedServerConfig = "logs:\n  level: 5\n";
-    await application.evaluate(({ clipboard }, text) => clipboard.writeText(text), updatedServerConfig);
     await editor.getByRole("textbox", { name: "Document text" }).focus();
     await editor.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
-    await editor.keyboard.press(process.platform === "darwin" ? "Meta+V" : "Control+V");
+    // Replace the level digit without invoking Monaco's multiline autoindent.
+    await editor.keyboard.press("ArrowRight");
+    await editor.keyboard.press("ArrowLeft");
+    await editor.keyboard.press("Backspace");
+    await editor.keyboard.insertText("5");
     await editor.getByText("Unsaved changes", { exact: true }).waitFor();
     await editor.getByRole("button", { name: "Save", exact: true }).click();
     await editor.getByText("Saved", { exact: true }).waitFor();

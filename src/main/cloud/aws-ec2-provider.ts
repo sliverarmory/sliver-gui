@@ -2195,7 +2195,7 @@ function validateManagedIpv4Cidr(value: string, label: string): string {
     throw new AwsEc2ProviderError(`The managed ${label} CIDR is invalid.`);
   }
   const mask = (0xffff_ffff << (32 - prefix)) >>> 0;
-  if ((numeric & mask) !== numeric) {
+  if (((numeric & mask) >>> 0) !== numeric) {
     throw new AwsEc2ProviderError(`The managed ${label} CIDR must use its canonical network address.`);
   }
   return value;

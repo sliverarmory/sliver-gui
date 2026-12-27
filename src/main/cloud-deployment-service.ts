@@ -402,11 +402,11 @@ export interface CloudAzureBrowserLogin {
 
 type AzureAccessToken = NonNullable<Awaited<ReturnType<TokenCredential["getToken"]>>>;
 
-interface DeploymentRefreshRead {
+interface DeploymentRefreshRead<T = CloudDeploymentRecord> {
   readonly credentialId: string;
   readonly generation: number;
   readonly controller: AbortController;
-  readonly promise: Promise<CloudDeploymentRecord | null>;
+  readonly promise: Promise<T | null>;
 }
 
 interface StagedAzureLogin {
@@ -586,6 +586,7 @@ export class CloudDeploymentService {
   readonly #deploymentRefreshTimeoutMs: number;
   readonly #refreshErrors = new Map<string, string>();
   readonly #refreshReads = new Map<string, DeploymentRefreshRead>();
+  readonly #dependentRefreshReads = new Map<string, DeploymentRefreshRead<CloudDependentDeploymentRecord>>();
   readonly #credentialRefreshGenerations = new Map<string, number>();
   readonly #deploymentRefreshGenerations = new Map<string, number>();
   readonly #busyDeployments = new Map<string, number>();
@@ -1496,7 +1497,7 @@ export class CloudDeploymentService {
     // The vault's snapshot guard still prevents those old requests from saving.
     this.#awsRefreshes.delete(credentialId);
     this.#azureRefreshes.delete(credentialId);
-    for (const read of this.#refreshReads.values()) {
+    for (const read of [...this.#refreshReads.values(), ...this.#dependentRefreshReads.values()]) {
       if (read.credentialId === credentialId) read.controller.abort();
     }
     try {
@@ -1569,66 +1570,71 @@ export class CloudDeploymentService {
       (this.#deploymentRefreshGenerations.get(record.id) ?? 0) === deploymentGeneration &&
       JSON.stringify(this.#store.getState().dependentDeployments.find(({ id }) => id === record.id)) === fingerprint;
     try {
-      const observed = await this.#vault.withCredential(record.credentialId, "aws", async (secret) => {
-        const connection = await this.#awsConnection(record.spec.region, secret, record.credentialId);
-        if (record.kind === "crackstation") {
-          let resource: AwsEc2DeploymentResource;
-          try { resource = crackstationResourceFromRecord(record); } catch { return null; }
-          const provider = this.#awsProviderFactory(connection);
-          const signal = AbortSignal.any([this.#authLifetime.signal, AbortSignal.timeout(this.#deploymentRefreshTimeoutMs)]);
-          const refreshed = await provider.refresh(resource, signal);
-          if (refreshed.guid !== record.id || refreshed.instanceId !== resource.instanceId ||
-            refreshed.region !== record.spec.region) throw new Error("AWS returned a different Crackstation identity");
-          const phase = refreshed.state === "stopped" ? "stopped" : record.status === "failed" ? "failed" : "ready";
-          const applied = applyCrackstationResource(record, refreshed, phase);
-          return { ...applied,
-            status: record.status === "failed" ? "failed" : refreshed.state === "stopped" ? "stopped" : "running",
-            lastError: record.status === "failed" ? record.lastError : null,
-          } as AwsCrackstationDeploymentRecord;
-        }
-        if (!record.runtime.loadBalancerArn || !record.runtime.targetGroupArn) return null;
-        const server = this.#requireDeployment(record.serverDeploymentId);
-        const serverVpcId = server.provider === "aws" ? server.runtime.vpcId ?? server.spec.vpcId : null;
-        if (server.provider !== "aws" || !server.runtime.instanceId || !serverVpcId ||
-          serverVpcId !== record.spec.vpcId || server.runtime.securityGroupIds.length !== 1) {
-          throw new Error("The ALB parent server identity changed");
-        }
-        const asset = (type: CloudManagedAsset["resourceType"]) =>
-          record.managedAssets.find((item) => item.resourceType === type)?.resourceId;
-        const additionalSubnetId = asset("ec2-subnet");
-        const associationId = asset("ec2-route-table-association");
-        const resource: AwsAlbRedirectorDestroyResource = {
-          guid: record.id, name: record.name, region: record.spec.region,
-          serverGuid: server.id, serverInstanceId: server.runtime.instanceId,
-          serverSecurityGroupId: server.runtime.securityGroupIds[0]!, vpcId: record.spec.vpcId,
-          subnetIds: additionalSubnetId ? [...record.spec.subnetIds, additionalSubnetId] : [...record.spec.subnetIds],
-          ...(record.spec.additionalSubnet ? { additionalRouteTableId: record.spec.additionalSubnet.routeTableId } : {}),
-          ...(additionalSubnetId ? { additionalSubnetId } : {}),
-          ...(associationId ? { additionalRouteTableAssociationId: associationId } : {}),
-          ...(record.runtime.securityGroupId ? { securityGroupId: record.runtime.securityGroupId } : {}),
-          ...(record.runtime.serverIngressRuleId ? { serverIngressRuleId: record.runtime.serverIngressRuleId } : {}),
-          loadBalancerArn: record.runtime.loadBalancerArn, targetGroupArn: record.runtime.targetGroupArn,
-          ...(record.runtime.listenerArn ? { listenerArn: record.runtime.listenerArn } : {}),
-          certificateArn: record.spec.certificateArn, backendPort: record.spec.backendPort,
-          healthCheckPath: "/", healthCheckSuccessCodes: "404",
-        };
-        const alb = this.#awsAlbProviderFactory(connection);
-        const alias = this.#awsAlbAliasFactory(connection);
-        try {
-          const refreshed = await alb.refresh(resource);
-          if (record.runtime.aliasRecordOwned && !await alias.matches({
-            hostedZoneId: record.spec.hostedZoneId, domain: record.spec.domain,
-            loadBalancerDnsName: refreshed.dnsName, loadBalancerHostedZoneId: refreshed.canonicalHostedZoneId,
-          })) throw new Error("The managed Route 53 ALB alias no longer matches its expected target");
-          return { ...record, runtime: { ...record.runtime,
-            dnsName: refreshed.dnsName, canonicalHostedZoneId: refreshed.canonicalHostedZoneId,
-            targetHealth: refreshed.targetHealth,
-          } } as AwsAlbRedirectorDeploymentRecord;
-        } finally {
-          alias.dispose();
-          alb.dispose();
-        }
-      });
+      const observed = await this.#refreshRead(this.#dependentRefreshReads, record, generation, (signal) =>
+        this.#vault.withCredential(record.credentialId, "aws", async (secret) => {
+          signal.throwIfAborted();
+          const connection = await this.#awsConnection(record.spec.region, secret, record.credentialId);
+          signal.throwIfAborted();
+          if (record.kind === "crackstation") {
+            let resource: AwsEc2DeploymentResource;
+            try { resource = crackstationResourceFromRecord(record); } catch { return null; }
+            const provider = this.#awsProviderFactory(connection);
+            const refreshed = await provider.refresh(resource, signal);
+            signal.throwIfAborted();
+            if (refreshed.guid !== record.id || refreshed.instanceId !== resource.instanceId ||
+              refreshed.region !== record.spec.region) throw new Error("AWS returned a different Crackstation identity");
+            const phase = refreshed.state === "stopped" ? "stopped" : record.status === "failed" ? "failed" : "ready";
+            const applied = applyCrackstationResource(record, refreshed, phase);
+            return { ...applied,
+              status: record.status === "failed" ? "failed" : refreshed.state === "stopped" ? "stopped" : "running",
+              lastError: record.status === "failed" ? record.lastError : null,
+            } as AwsCrackstationDeploymentRecord;
+          }
+          if (!record.runtime.loadBalancerArn || !record.runtime.targetGroupArn) return null;
+          const server = this.#requireDeployment(record.serverDeploymentId);
+          const serverVpcId = server.provider === "aws" ? server.runtime.vpcId ?? server.spec.vpcId : null;
+          if (server.provider !== "aws" || !server.runtime.instanceId || !serverVpcId ||
+            serverVpcId !== record.spec.vpcId || server.runtime.securityGroupIds.length !== 1) {
+            throw new Error("The ALB parent server identity changed");
+          }
+          const asset = (type: CloudManagedAsset["resourceType"]) =>
+            record.managedAssets.find((item) => item.resourceType === type)?.resourceId;
+          const additionalSubnetId = asset("ec2-subnet");
+          const associationId = asset("ec2-route-table-association");
+          const resource: AwsAlbRedirectorDestroyResource = {
+            guid: record.id, name: record.name, region: record.spec.region,
+            serverGuid: server.id, serverInstanceId: server.runtime.instanceId,
+            serverSecurityGroupId: server.runtime.securityGroupIds[0]!, vpcId: record.spec.vpcId,
+            subnetIds: additionalSubnetId ? [...record.spec.subnetIds, additionalSubnetId] : [...record.spec.subnetIds],
+            ...(record.spec.additionalSubnet ? { additionalRouteTableId: record.spec.additionalSubnet.routeTableId } : {}),
+            ...(additionalSubnetId ? { additionalSubnetId } : {}),
+            ...(associationId ? { additionalRouteTableAssociationId: associationId } : {}),
+            ...(record.runtime.securityGroupId ? { securityGroupId: record.runtime.securityGroupId } : {}),
+            ...(record.runtime.serverIngressRuleId ? { serverIngressRuleId: record.runtime.serverIngressRuleId } : {}),
+            loadBalancerArn: record.runtime.loadBalancerArn, targetGroupArn: record.runtime.targetGroupArn,
+            ...(record.runtime.listenerArn ? { listenerArn: record.runtime.listenerArn } : {}),
+            certificateArn: record.spec.certificateArn, backendPort: record.spec.backendPort,
+            healthCheckPath: "/", healthCheckSuccessCodes: "404",
+          };
+          const alb = this.#awsAlbProviderFactory(connection);
+          const alias = this.#awsAlbAliasFactory(connection);
+          try {
+            const refreshed = await alb.refresh(resource, signal);
+            signal.throwIfAborted();
+            if (record.runtime.aliasRecordOwned && !await alias.matches({
+              hostedZoneId: record.spec.hostedZoneId, domain: record.spec.domain,
+              loadBalancerDnsName: refreshed.dnsName, loadBalancerHostedZoneId: refreshed.canonicalHostedZoneId,
+            }, signal)) throw new Error("The managed Route 53 ALB alias no longer matches its expected target");
+            signal.throwIfAborted();
+            return { ...record, runtime: { ...record.runtime,
+              dnsName: refreshed.dnsName, canonicalHostedZoneId: refreshed.canonicalHostedZoneId,
+              targetHealth: refreshed.targetHealth,
+            } } as AwsAlbRedirectorDeploymentRecord;
+          } finally {
+            alias.dispose();
+            alb.dispose();
+          }
+        }));
       if (!observed || !canApply()) return;
       await this.#serializeStateMutation(async () => {
         if (!canApply()) return;
@@ -1664,35 +1670,8 @@ export class CloudDeploymentService {
         JSON.stringify(current) === fingerprint;
     };
     try {
-      let read = this.#refreshReads.get(record.id);
-      if (read && read.generation !== generation) {
-        read.controller.abort();
-        // Aborted SDK requests settle promptly; retain the gate if an adapter does not.
-        try {
-          await this.#awaitRefreshRead(read);
-        } catch {
-          // Superseded credentials are never reused.
-        }
-        read = this.#refreshReads.get(record.id);
-        if (read) {
-          throw new Error("The previous cloud status request is still ending. Try refreshing again.");
-        }
-      }
-      if (!read) {
-        if (this.#refreshReads.size >= DEPLOYMENT_REFRESH_CONCURRENCY) {
-          throw new Error("Cloud status refresh is busy. Try refreshing again.");
-        }
-        const controller = new AbortController();
-        const signal = AbortSignal.any([controller.signal, this.#authLifetime.signal]);
-        const promise = this.#readDeploymentStatus(record, signal);
-        read = { credentialId: record.credentialId, generation, controller, promise };
-        this.#refreshReads.set(record.id, read);
-        const observed = read;
-        void promise.finally(() => {
-          if (this.#refreshReads.get(record.id) === observed) this.#refreshReads.delete(record.id);
-        }).catch(() => undefined);
-      }
-      const refreshed = await this.#awaitRefreshRead(read);
+      const refreshed = await this.#refreshRead(this.#refreshReads, record, generation,
+        (signal) => this.#readDeploymentStatus(record, signal));
       if (!refreshed || !canApply()) return;
       await this.#serializeStateMutation(async () => {
         if (!canApply()) return;
@@ -1723,7 +1702,44 @@ export class CloudDeploymentService {
     }
   }
 
-  async #awaitRefreshRead(read: DeploymentRefreshRead): Promise<CloudDeploymentRecord | null> {
+  async #refreshRead<T>(
+    reads: Map<string, DeploymentRefreshRead<T>>,
+    record: { readonly id: string; readonly credentialId: string },
+    generation: number,
+    readStatus: (signal: AbortSignal) => Promise<T | null>,
+  ): Promise<T | null> {
+    let read = reads.get(record.id);
+    if (read && read.generation !== generation) {
+      read.controller.abort();
+      // Aborted SDK requests settle promptly; retain the gate if an adapter does not.
+      try {
+        await this.#awaitRefreshRead(read);
+      } catch {
+        // Superseded credentials are never reused.
+      }
+      read = reads.get(record.id);
+      if (read) {
+        throw new Error("The previous cloud status request is still ending. Try refreshing again.");
+      }
+    }
+    if (!read) {
+      if (this.#refreshReads.size + this.#dependentRefreshReads.size >= DEPLOYMENT_REFRESH_CONCURRENCY) {
+        throw new Error("Cloud status refresh is busy. Try refreshing again.");
+      }
+      const controller = new AbortController();
+      const signal = AbortSignal.any([controller.signal, this.#authLifetime.signal]);
+      const promise = readStatus(signal);
+      read = { credentialId: record.credentialId, generation, controller, promise };
+      reads.set(record.id, read);
+      const observed = read;
+      void promise.finally(() => {
+        if (reads.get(record.id) === observed) reads.delete(record.id);
+      }).catch(() => undefined);
+    }
+    return this.#awaitRefreshRead(read);
+  }
+
+  async #awaitRefreshRead<T>(read: DeploymentRefreshRead<T>): Promise<T | null> {
     let timer: NodeJS.Timeout | undefined;
     let onAbort: (() => void) | undefined;
     const bounded = new Promise<never>((_resolve, reject) => {
@@ -3579,7 +3595,7 @@ export class CloudDeploymentService {
     this.#authLifetime.abort();
     this.#awsRefreshRetryAfter.clear();
     this.#awsLogins.clear();
-    for (const read of this.#refreshReads.values()) read.controller.abort();
+    for (const read of [...this.#refreshReads.values(), ...this.#dependentRefreshReads.values()]) read.controller.abort();
     this.#pendingRefreshCredentials.clear();
     this.#pendingRefreshAll = false;
     for (const token of this.#stagedAzureLogins.keys()) this.#discardAzureLogin(token);
@@ -4729,6 +4745,7 @@ export class CloudDeploymentService {
     this.#busyDeployments.set(deploymentId, (this.#busyDeployments.get(deploymentId) ?? 0) + 1);
     this.#deploymentRefreshGenerations.set(deploymentId, (this.#deploymentRefreshGenerations.get(deploymentId) ?? 0) + 1);
     this.#refreshReads.get(deploymentId)?.controller.abort();
+    this.#dependentRefreshReads.get(deploymentId)?.controller.abort();
     const run = async () => {
       try { return await operation(); }
       finally {
@@ -6278,6 +6295,22 @@ async function recoverInterruptedTransitions(store: CloudDeploymentStore): Promi
   for (const deployment of interrupted) {
     const action = deployment.status === "deleting" ? "termination" : "provisioning";
     const result = await store.update({
+      expectedRevision: store.getState().revision,
+      deployment: {
+        ...deployment,
+        status: "failed",
+        phase: "failed",
+        lastError: `The ${action} operation was interrupted when the application closed. Review the managed assets before retrying termination.`,
+      },
+    });
+    if (!result.ok) throw new Error(result.error);
+  }
+  const interruptedDependents = store.getState().dependentDeployments.filter(
+    ({ status }) => status === "provisioning" || status === "deleting",
+  );
+  for (const deployment of interruptedDependents) {
+    const action = deployment.status === "deleting" ? "termination" : "provisioning";
+    const result = await store.updateDependent({
       expectedRevision: store.getState().revision,
       deployment: {
         ...deployment,

@@ -403,6 +403,7 @@ interface WindowContext {
   sessionWorkbenchAdmissions: Map<string, "standard" | "artifact">;
   sessionShellPrepareAdmissions: Set<string>;
   executionPlans: Map<string, InternalExecutionPlan>;
+  executionPlanReservations: Set<string>;
   executionPlanTimers: Map<string, NodeJS.Timeout>;
   executionAdmissions: Set<string>;
   executionResults: Map<string, InternalExecutionResult>;
@@ -921,6 +922,7 @@ export class ConnectionRegistry {
       sessionWorkbenchAdmissions: new Map(),
       sessionShellPrepareAdmissions: new Set(),
       executionPlans: new Map(),
+      executionPlanReservations: new Set(),
       executionPlanTimers: new Map(),
       executionAdmissions: new Set(),
       executionResults: new Map(),
@@ -3625,9 +3627,10 @@ export class ConnectionRegistry {
           if (!profile.Config) throw new Error("The selected DLL profile has no implant configuration");
         }
         this.pruneExecutionPlans(context);
-        if (context.executionPlans.size >= MAX_WINDOW_EXECUTION_PLANS) {
+        if (context.executionPlans.size + context.executionPlanReservations.size >= MAX_WINDOW_EXECUTION_PLANS) {
           throw new Error("Too many execution reviews are already awaiting confirmation");
         }
+        context.executionPlanReservations.add(admissionId);
         const owner = requireOwnerWindow(sender);
         for (const requested of executionArtifactSelections(input.draft)) {
           if (owner.isDestroyed()) throw new Error("The application window is no longer available");
@@ -3777,6 +3780,7 @@ export class ConnectionRegistry {
             ? { assemblySourceKind: input.assemblySource?.kind ?? "file" }
             : {}),
         };
+        context.executionPlanReservations.delete(admissionId);
         context.executionPlans.set(token, plan);
         const timer = setTimeout(() => {
           const currentContext = this.windows.get(sender.id);
@@ -3796,6 +3800,7 @@ export class ConnectionRegistry {
           try { this.executionArtifacts.remove(artifact.scope, artifact.handle); } catch { /* already revoked */ }
         }
       }
+      admittedContext?.executionPlanReservations.delete(admissionId);
       admittedContext?.executionAdmissions.delete(admissionId);
       this.executionGlobalAdmissions.delete(admissionId);
     }

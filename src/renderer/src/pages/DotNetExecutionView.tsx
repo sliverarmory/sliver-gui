@@ -869,6 +869,10 @@ function historyStatusIcon(record: DotNetExecutionRecord): { icon: IconDefinitio
 }
 
 function stateLabel(record: DotNetExecutionRecord, copy: (typeof executionViewCopy)["en"]): string {
+  if (record.state === "failed") return copy.failed;
+  if (record.state === "partial") return copy.partial;
+  if (record.state === "canceled") return copy.canceled;
+  if (record.state === "target-disappeared") return copy.targetDisappeared;
   if (record.state === "request-failed") return copy.requestFailed;
   if (record.state === "outcome-unknown") return copy.outcomeUnknown;
   if (record.state === "running") return copy.running;

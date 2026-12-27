@@ -289,6 +289,16 @@ function processRecord(
 }
 
 describe("TargetExecutionWorkbench", () => {
+  it.each(["en", "de", "pt-BR"] as const)("keeps stable execution layout hooks in %s", async (language) => {
+    installAPI(catalog([capability("execution.process")]));
+    render(<ApplicationLocaleProvider language={language}>
+      <TargetExecutionWorkbench expectedTarget={targetRef} targetIdentity="translated-session" presentation="dedicated" />
+    </ApplicationLocaleProvider>);
+    const workspace = await screen.findByRole("region", { name: executionText(language, "Execution operations") });
+    expect(workspace).toHaveClass("target-execution-workbench");
+    expect(workspace.querySelector(".process-execution-workspace")).not.toBeNull();
+  });
+
   it("switches German and Brazilian Portuguese without reloading the target catalog", async () => {
     expect(executionText("de", "Execution workbench")).not.toBe("Execution workbench");
     expect(executionText("pt-BR", "Execution workbench")).not.toBe("Execution workbench");

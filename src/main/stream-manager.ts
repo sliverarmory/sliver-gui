@@ -1574,10 +1574,18 @@ export class StreamManager {
 
   private async runEndpointAction(action: (signal: AbortSignal) => Promise<void>): Promise<void> {
     const controller = new AbortController();
-    const timer = managedTimeout(() => controller.abort(new Error("Stream endpoint action timed out")),
-      this.limits.writeTimeoutMilliseconds);
+    let timer: Timer | undefined;
     try {
-      await boundedWait(action(controller.signal), this.limits.writeTimeoutMilliseconds);
+      await Promise.race([
+        new Promise<never>((_resolve, reject) => {
+          timer = managedTimeout(() => {
+            const error = new Error("Stream endpoint action timed out");
+            reject(error);
+            controller.abort(error);
+          }, this.limits.writeTimeoutMilliseconds);
+        }),
+        action(controller.signal),
+      ]);
     } finally {
       clearManagedTimer(timer);
     }
