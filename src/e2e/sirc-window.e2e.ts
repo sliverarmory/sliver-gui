@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { _electron as electron, type ElectronApplication, type Page } from "playwright-core";
+import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import type { ChatFixtureControl } from "./chat-fixture.js";
 import { CHAT_GENERAL_ID, CHAT_LOUNGE_ID } from "./chat-fixture.js";
@@ -49,6 +49,8 @@ for (const style of ["classic", "eva"] as const) {
       await workspace.getByRole("heading", { name: "Overview", exact: true }).waitFor();
       await workspace.getByRole("row", { name: "Chat", exact: true }).click();
       await workspace.getByRole("heading", { name: "Chat", exact: true }).waitFor();
+      const workspaceDialogBefore = await workspaceDialogAppearance(workspace, style);
+      const workspaceMenuBefore = await workspaceContextAppearance(workspace, style);
       await workspace.getByRole("button", { name: "sIRC", exact: true }).click();
       let chat = await chatPage(application);
       await chat.emulateMedia({ reducedMotion: "reduce" });
@@ -70,6 +72,7 @@ for (const style of ["classic", "eva"] as const) {
       const transcript = chat.getByRole("log", { name: "Chat transcript", exact: true });
       await transcript.getByText("Latest channel message", { exact: true }).waitFor();
       await verifyToolsMenu(chat, style, "light", artifacts);
+      await verifyDialogs(chat, style, "light", artifacts);
       assert.equal(await transcript.getByText("Earlier channel message", { exact: true }).count(), 0);
       await chat.getByRole("button", { name: "Load older messages", exact: true }).click();
       await transcript.getByText("Earlier channel message", { exact: true }).waitFor();
@@ -106,12 +109,7 @@ for (const style of ["classic", "eva"] as const) {
       await application.evaluate(() => (globalThis as unknown as { __SLIVER_GUI_CHAT_E2E_CONTROL__: ChatFixtureControl }).__SLIVER_GUI_CHAT_E2E_CONTROL__.incoming("Live sIRC update", undefined, true));
       await transcript.getByText("Live sIRC update", { exact: true }).waitFor();
       assert.equal(await transcript.getByText("Live sIRC update", { exact: true }).count(), 1);
-      const nicklist = chat.getByRole("complementary", { name: "Nickname list", exact: true });
-      await nicklist.getByRole("button", { name: "~chat-fixture", exact: true }).click();
-      await nicklist.getByRole("button", { name: "alice", exact: true }).click({ button: "right" });
-      const contextMenu = chat.getByRole("menu", { name: "Application context menu", exact: true });
-      await contextMenu.getByRole("menuitem", { name: "Whois", exact: true }).click();
-      await transcript.getByText(/\* alice is online/u).waitFor();
+      await verifyContextMenus(chat, style, "light", artifacts);
       await command(chat, "/notice alice Window notice");
       const notice = await fixtureHistory(application, { operatorName: "alice" });
       assert.equal(notice.at(-1)?.Body, "Window notice");
@@ -191,10 +189,17 @@ for (const style of ["classic", "eva"] as const) {
       await native.evaluate(window => window.setSize(1280, 900));
       await chat.getByRole("button", { name: "Options", exact: true }).click();
       await options.getByRole("checkbox", { name: "Dark background", exact: true }).check();
+      await verifyDialogAppearance(options, "dark");
+      assert.equal(await options.isVisible(), true, "changing the palette must update the open Options dialog");
       await options.getByRole("button", { name: "Done", exact: true }).click();
       assert.equal(await chat.locator(".sirc-client").getAttribute("data-dark"), "true");
       await verifyToolsMenu(chat, style, "dark", artifacts);
       await chat.screenshot({ path: join(artifacts, style + "-sirc-dark.png"), animations: "disabled" });
+      await verifyDialogs(chat, style, "dark", artifacts);
+      await verifyContextMenus(chat, style, "dark", artifacts);
+      assert.deepEqual(await workspaceDialogAppearance(workspace, style), workspaceDialogBefore, "sIRC dialogs must not change workspace modal appearance");
+      assert.deepEqual(await workspaceContextAppearance(workspace, style), workspaceMenuBefore, "sIRC context menus must not change workspace menu appearance");
+      await chat.bringToFront();
 
       const closed = chat.waitForEvent("close");
       await chat.getByRole("textbox", { name: "Message or command", exact: true }).fill("/quit");
@@ -261,6 +266,239 @@ async function fixtureHistory(application: ElectronApplication, target: { channe
   return application.evaluate((_electron, target) => (globalThis as unknown as { __SLIVER_GUI_CHAT_E2E_CONTROL__: ChatFixtureControl }).__SLIVER_GUI_CHAT_E2E_CONTROL__.history(target), target);
 }
 
+async function workspaceContextAppearance(page: Page, shell: "classic" | "eva") {
+  const input = page.getByRole("searchbox", { name: "Search conversations", exact: true });
+  await input.fill("Workspace menu fixture");
+  await input.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Application context menu", exact: true });
+  await menu.waitFor();
+  await page.keyboard.press("Home");
+  const appearance = await menu.evaluate(menu => {
+    const view = menu.ownerDocument.defaultView!;
+    const popup = menu.closest(".context-menu__popover")!;
+    const item = menu.querySelector('[role="menuitem"]')!;
+    const surface = view.getComputedStyle(popup);
+    const text = view.getComputedStyle(item);
+    return { sirc: popup.classList.contains("sirc-context-menu"), token: surface.getPropertyValue("--sirc-face").trim(),
+      background: surface.backgroundColor, radius: surface.borderRadius, font: text.fontFamily, fontSize: text.fontSize };
+  });
+  assert.equal(appearance.sirc, false);
+  assert.equal(appearance.token, "");
+  assert.doesNotMatch(appearance.font, /^Tahoma(?:,|$)/u);
+  if (shell === "eva") assert.match(appearance.font, /Eva Barlow Condensed/u);
+  else assert.ok(parseFloat(appearance.radius) > 2, "Classic retains its rounded context menu");
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await input.fill("");
+  return appearance;
+}
+
+async function verifyContextMenus(page: Page, shell: "classic" | "eva", palette: "light" | "dark", artifacts: string): Promise<void> {
+  const menu = page.getByRole("menu", { name: "Application context menu", exact: true });
+  const transcript = page.getByRole("log", { name: "Chat transcript", exact: true });
+  await transcript.click({ button: "right", position: { x: 200, y: 100 } });
+  await menu.waitFor();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await menu.getByRole("menuitem", { name: "Search messages", exact: true }).evaluate(item => item === item.ownerDocument.activeElement), true);
+  await verifyMenuAppearance(menu, palette);
+  await page.screenshot({ path: join(artifacts, `${shell}-sirc-context-${palette}.png`), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+
+  const nicklist = page.getByRole("complementary", { name: "Nickname list", exact: true });
+  await nicklist.getByRole("button", { name: "~chat-fixture", exact: true }).click();
+  const previousWhois = await transcript.getByText(/\* alice is online/u).count();
+  await nicklist.getByRole("button", { name: /^[+@~]?alice$/u }).click({ button: "right" });
+  await menu.waitFor();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  await verifyMenuAppearance(menu, palette);
+  await menu.getByRole("menuitem", { name: "Whois", exact: true }).press("Enter");
+  await menu.waitFor({ state: "hidden" });
+  await waitUntil(async () => await transcript.getByText(/\* alice is online/u).count() === previousWhois + 1, "right-click actions must use the clicked nickname");
+
+  for (const inDialog of [false, true]) {
+    if (inDialog) await page.getByRole("button", { name: "New query", exact: true }).click();
+    const input = inDialog ? page.getByRole("dialog", { name: "New query", exact: true }).getByRole("textbox", { name: "Operator name", exact: true }) : page.getByRole("textbox", { name: "Message or command", exact: true });
+    const original = await input.inputValue();
+    const value = "Native sIRC edit selection";
+    await input.fill(value);
+    await input.click({ button: "right", position: { x: 24, y: 8 } });
+    await menu.waitFor();
+    await page.keyboard.press("Home");
+    await verifyMenuAppearance(menu, palette);
+    await menu.getByRole("menuitem", { name: "Select All", exact: true }).click();
+    await menu.waitFor({ state: "hidden" });
+    await waitUntil(() => input.evaluate(input => input.selectionStart === 0 && input.selectionEnd === input.value.length && input.ownerDocument.activeElement === input), "Select All must select the original edit field");
+    await input.click({ button: "right", position: { x: 24, y: 8 } });
+    assert.notEqual(await menu.getByRole("menuitem", { name: "Copy", exact: true }).getAttribute("aria-disabled"), "true");
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await input.fill(original);
+    if (inDialog) {
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog", { name: "New query", exact: true }).waitFor({ state: "hidden" });
+    }
+  }
+}
+
+async function waitUntil(condition: () => Promise<boolean>, message: string): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    if (await condition()) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.fail(message);
+}
+
+async function workspaceDialogAppearance(page: Page, shell: "classic" | "eva") {
+  await page.getByRole("button", { name: "New message", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New message", exact: true });
+  await dialog.getByRole("textbox", { name: "Operator name", exact: true }).fill("alice");
+  await page.mouse.move(1, 1);
+  await settleDialog(dialog);
+  const appearance = await dialog.evaluate(dialog => {
+    const view = dialog.ownerDocument.defaultView!;
+    return {
+      sirc: !!dialog.closest(".sirc-modal"),
+      sircToken: view.getComputedStyle(dialog).getPropertyValue("--sirc-face").trim(),
+      styles: [dialog, dialog.querySelector(".modal__heading")!, dialog.querySelector("input")!, ...dialog.querySelectorAll(".modal__footer button")].map(element => {
+        const style = view.getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color, font: style.fontFamily, fontSize: style.fontSize,
+          border: style.borderColor, radius: style.borderRadius, transform: style.textTransform };
+      }),
+    };
+  });
+  assert.equal(appearance.sirc, false);
+  assert.equal(appearance.sircToken, "");
+  assert.doesNotMatch(appearance.styles[1]!.font, /^Tahoma(?:,|$)/u, "workspace dialogs must retain their application typography");
+  if (shell === "eva") {
+    assert.equal(appearance.styles[0]!.background, "rgb(11, 6, 7)");
+    assert.equal(appearance.styles[0]!.border, "rgb(240, 135, 36)");
+    assert.match(appearance.styles[1]!.font, /Eva Barlow Condensed/u);
+  } else {
+    assert.ok(parseFloat(appearance.styles[0]!.radius) > 3, "Classic workspace dialogs retain their rounded surface");
+  }
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  return appearance;
+}
+
+async function settleDialog(dialog: Locator): Promise<void> {
+  await dialog.waitFor();
+  await dialog.evaluate(async dialog => {
+    const overlay = dialog.closest(".modal__backdrop") ?? dialog;
+    await Promise.all(overlay.getAnimations({ subtree: true }).map((animation: { finished: Promise<unknown> }) => animation.finished.catch(() => undefined)));
+  });
+}
+
+async function verifyDialogs(page: Page, shell: "classic" | "eva", palette: "light" | "dark", artifacts: string): Promise<void> {
+  for (const title of ["Join channel", "Search messages", "Set away message", "Options", "Channel properties", "Command reference", "About"]) {
+    if (title === "About") {
+      await page.getByRole("button", { name: "Help", exact: true }).focus();
+      await page.getByRole("button", { name: "Help", exact: true }).press("ArrowDown");
+      await page.getByRole("menu", { name: "Help", exact: true }).getByRole("menuitem", { name: title, exact: true }).click();
+    } else if (title === "Channel properties") {
+      await page.getByTitle(title, { exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: title, exact: true }).click();
+    }
+    const dialog = page.getByRole("dialog", { name: title, exact: true });
+    await page.mouse.move(1, 1);
+    await verifyDialogAppearance(dialog, palette);
+    if (title === "Command reference") await page.screenshot({ path: join(artifacts, `${shell}-sirc-help-${palette}.png`), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  }
+  const trigger = page.getByRole("button", { name: "New query", exact: true });
+  await trigger.click();
+  const query = page.getByRole("dialog", { name: "New query", exact: true });
+  const operator = query.getByRole("textbox", { name: "Operator name", exact: true });
+  await operator.fill("alice");
+  await page.mouse.move(1, 1);
+  await verifyDialogAppearance(query, palette);
+  await page.screenshot({ path: join(artifacts, `${shell}-sirc-query-${palette}.png`), animations: "disabled" });
+  for (const key of ["Shift+Tab", "Tab", "Tab", "Tab", "Tab", "Tab"]) {
+    await page.keyboard.press(key);
+    assert.equal(await query.evaluate(dialog => dialog.contains(dialog.ownerDocument.activeElement)), true, "Tab and Shift+Tab must remain inside the dialog");
+  }
+  await page.keyboard.press("Escape");
+  await query.waitFor({ state: "hidden" });
+  await trigger.waitFor({ state: "visible" });
+  await page.waitForFunction(() => {
+    const document = (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null } | null } }).document;
+    return document.activeElement?.getAttribute("aria-label") === "New query";
+  });
+  await trigger.click();
+  await operator.fill("alice");
+  await operator.press("Enter");
+  await query.waitFor({ state: "hidden" });
+  await page.getByRole("tab", { name: /^alice(?: \(\d+\))?$/u }).waitFor();
+  await page.getByRole("log", { name: "Chat transcript", exact: true }).getByText("Private hello from alice", { exact: true }).waitFor();
+  await command(page, "/join #general");
+}
+
+async function verifyDialogAppearance(dialog: Locator, palette: "light" | "dark"): Promise<void> {
+  await settleDialog(dialog);
+  const appearance = await dialog.evaluate(dialog => {
+    const view = dialog.ownerDocument.defaultView!;
+    const styles = (element: typeof dialog) => {
+      const style = view.getComputedStyle(element);
+      return { background: style.backgroundColor, color: style.color, font: style.fontFamily,
+        fontSize: style.fontSize, fontWeight: style.fontWeight, textTransform: style.textTransform,
+        borderWidth: style.borderTopWidth, borderColor: style.borderTopColor, radius: style.borderTopLeftRadius,
+        height: element.getBoundingClientRect().height, backdropFilter: style.backdropFilter,
+        disabled: element.matches(':disabled, [aria-disabled="true"], [data-disabled="true"]') };
+    };
+    const overlay = dialog.closest(".sirc-modal")!;
+    const bounds = dialog.getBoundingClientRect();
+    return { dark: overlay.getAttribute("data-dark"), surface: styles(dialog), backdrop: styles(overlay),
+      header: styles(dialog.querySelector(".modal__header")!), heading: styles(dialog.querySelector(".modal__heading")!),
+      scrollbar: view.getComputedStyle(dialog.querySelector(".modal__body")!).scrollbarColor,
+      fields: [...dialog.querySelectorAll('input:not([type="checkbox"]):not([type="range"])')].map(styles),
+      buttons: [...dialog.querySelectorAll(".modal__footer button")].map(styles),
+      withinViewport: bounds.left >= 0 && bounds.top >= 0 && bounds.right <= view.innerWidth && bounds.bottom <= view.innerHeight,
+    };
+  });
+  const ink = palette === "light" ? "rgb(22, 22, 22)" : "rgb(232, 232, 232)";
+  const face = palette === "light" ? "rgb(239, 239, 239)" : "rgb(37, 39, 43)";
+  assert.equal(appearance.dark, String(palette === "dark"));
+  assert.equal(appearance.surface.background, face);
+  assert.equal(appearance.surface.color, ink);
+  assert.equal(appearance.surface.borderWidth, "1px");
+  assert.equal(appearance.surface.borderColor, palette === "light" ? "rgb(162, 162, 162)" : "rgb(85, 85, 85)");
+  assert.ok(parseFloat(appearance.surface.radius) <= 3);
+  assert.match(appearance.surface.font, /^Tahoma(?:,|$)/u);
+  assert.equal(appearance.heading.fontSize, "13px");
+  assert.equal(appearance.heading.fontWeight, "700");
+  assert.equal(appearance.heading.color, ink);
+  assert.match(appearance.heading.font, /^Tahoma(?:,|$)/u);
+  assert.equal(appearance.heading.textTransform, "none");
+  assert.equal(appearance.header.background, palette === "light" ? "rgb(225, 232, 240)" : "rgb(48, 58, 71)");
+  assert.equal(appearance.backdrop.backdropFilter, "none");
+  assert.equal(appearance.backdrop.background, palette === "light" ? "rgba(0, 0, 0, 0.22)" : "rgba(0, 0, 0, 0.4)");
+  if (appearance.scrollbar) assert.equal(appearance.scrollbar, `${palette === "light" ? "rgb(162, 162, 162)" : "rgb(85, 85, 85)"} rgba(0, 0, 0, 0)`);
+  assert.equal(appearance.withinViewport, true, "dialog must fit inside its window");
+  for (const field of appearance.fields) {
+    assert.equal(field.background, palette === "light" ? "rgb(255, 255, 255)" : "rgb(22, 24, 27)");
+    assert.equal(field.color, ink);
+    assert.match(field.font, /^Tahoma(?:,|$)/u);
+    assert.ok(parseFloat(field.fontSize) >= 12 && parseFloat(field.fontSize) <= 13);
+    assert.ok(field.height >= 25 && field.height <= 32, `compact field height: ${field.height}`);
+    assert.ok(parseFloat(field.radius) <= 2);
+  }
+  for (const button of appearance.buttons) {
+    assert.equal(button.background, face);
+    assert.equal(button.color, button.disabled ? (palette === "light" ? "rgb(102, 102, 102)" : "rgb(170, 170, 170)") : ink);
+    assert.match(button.font, /^Tahoma(?:,|$)/u);
+    assert.equal(button.fontSize, "12px");
+    assert.equal(button.textTransform, "none");
+    assert.ok(button.height >= 25 && button.height <= 32, `compact button height: ${button.height}`);
+    assert.ok(parseFloat(button.radius) <= 2);
+  }
+}
+
 async function verifyToolsMenu(page: Page, shell: "classic" | "eva", palette: "light" | "dark", artifacts: string): Promise<void> {
   const trigger = page.getByRole("button", { name: "Tools", exact: true });
   await trigger.focus();
@@ -275,21 +513,41 @@ async function verifyToolsMenu(page: Page, shell: "classic" | "eva", palette: "l
     const document = (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document;
     return document.activeElement?.textContent?.trim() === "Search messages";
   });
+  await verifyMenuAppearance(menu, palette);
+  await page.screenshot({ path: join(artifacts, `${shell}-sirc-tools-${palette}.png`), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => {
+    const document = (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document;
+    return document.activeElement?.textContent?.trim() === "Tools";
+  });
+  await trigger.click();
+  await menu.getByRole("menuitem", { name: "Options", exact: true }).click();
+  const options = page.getByRole("dialog", { name: "Options", exact: true });
+  await options.waitFor();
+  await options.getByRole("button", { name: "Done", exact: true }).click();
+  await options.waitFor({ state: "hidden" });
+  assert.equal(await search.count(), 0);
+}
+
+async function verifyMenuAppearance(menu: Locator, palette: "light" | "dark"): Promise<void> {
   await menu.evaluate(async menu => {
-    const popup = menu.closest(".sirc-popup") ?? menu;
+    const popup = menu.closest(".dropdown__popover, .context-menu__popover") ?? menu;
     await Promise.all(popup.getAnimations({ subtree: true }).map((animation: { finished: Promise<unknown> }) => animation.finished.catch(() => undefined)));
   });
   const appearance = await menu.evaluate(menu => {
     const view = menu.ownerDocument.defaultView!;
-    const popup = menu.closest(".sirc-popup")!;
+    const popup = menu.closest(".dropdown__popover, .context-menu__popover")!;
     const items = [...menu.querySelectorAll('[role="menuitem"]')];
-    const label = items[0]!.querySelector('[data-slot="label"], .label') ?? items[0]!;
+    const unselected = items.find(item => item !== menu.ownerDocument.activeElement && !item.matches('[data-disabled="true"], [aria-disabled="true"]'))!;
+    const label = unselected.querySelector('[data-slot="label"], .label') ?? unselected;
     const focused = items.find(item => item === menu.ownerDocument.activeElement)!;
     const surface = view.getComputedStyle(popup);
     const text = view.getComputedStyle(label);
     const selected = view.getComputedStyle(focused);
     const selectedLabel = view.getComputedStyle(focused.querySelector('[data-slot="label"], .label') ?? focused);
     return {
+      dark: popup.getAttribute("data-dark"),
       fontSize: text.fontSize, fontFamily: text.fontFamily, fontWeight: text.fontWeight,
       textTransform: text.textTransform, letterSpacing: text.letterSpacing, lineHeight: text.lineHeight, labelColor: text.color,
       popupBackground: surface.backgroundColor, popupColor: surface.color,
@@ -301,8 +559,8 @@ async function verifyToolsMenu(page: Page, shell: "classic" | "eva", palette: "l
       selectedOutline: selected.outlineStyle, selectedOutlineWidth: selected.outlineWidth, selectedOutlineColor: selected.outlineColor,
     };
   });
-  await page.screenshot({ path: join(artifacts, `${shell}-sirc-tools-${palette}.png`), animations: "disabled" });
-  assert.equal(appearance.fontSize, "12px", `${shell}/${palette} dropdown label typography: ${JSON.stringify(appearance)}`);
+  assert.equal(appearance.dark, String(palette === "dark"));
+  assert.equal(appearance.fontSize, "12px", `${palette} menu label typography: ${JSON.stringify(appearance)}`);
   assert.match(appearance.fontFamily, /^Tahoma(?:,|$)/u);
   assert.equal(appearance.fontWeight, "400");
   assert.equal(appearance.textTransform, "none");
@@ -322,17 +580,4 @@ async function verifyToolsMenu(page: Page, shell: "classic" | "eva", palette: "l
   assert.equal(appearance.selectedOutline, "dotted");
   assert.equal(appearance.selectedOutlineWidth, "1px");
   assert.equal(appearance.selectedOutlineColor, palette === "light" ? "rgb(23, 61, 159)" : "rgb(154, 186, 255)");
-  await page.keyboard.press("Escape");
-  await menu.waitFor({ state: "hidden" });
-  await page.waitForFunction(() => {
-    const document = (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document;
-    return document.activeElement?.textContent?.trim() === "Tools";
-  });
-  await trigger.click();
-  await menu.getByRole("menuitem", { name: "Options", exact: true }).click();
-  const options = page.getByRole("dialog", { name: "Options", exact: true });
-  await options.waitFor();
-  await options.getByRole("button", { name: "Done", exact: true }).click();
-  await options.waitFor({ state: "hidden" });
-  assert.equal(await search.count(), 0);
 }

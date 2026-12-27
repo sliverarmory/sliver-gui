@@ -1,0 +1,137 @@
+/* Only sIRC portals opt in. Keep the host application's modal theme intact. */
+.sirc-modal.modal__backdrop {
+  --foreground: var(--sirc-ink);
+  --muted: var(--sirc-muted);
+  --focus: var(--sirc-link);
+  --field-background: var(--sirc-paper);
+  --field-foreground: var(--sirc-ink);
+  --field-placeholder: var(--sirc-muted);
+  --field-border: var(--sirc-border);
+  --field-border-hover: var(--sirc-border);
+  --field-border-focus: var(--sirc-link);
+  --field-focus: var(--sirc-paper);
+  --color-field: var(--sirc-paper);
+  --color-field-hover: var(--sirc-paper);
+  --color-field-foreground: var(--sirc-ink);
+  --color-field-placeholder: var(--sirc-muted);
+  --color-focus: var(--sirc-link);
+  --scrollbar-thumb: var(--sirc-border);
+  --scrollbar-track: transparent;
+  --scrollbar-color: var(--sirc-border) transparent;
+  background: rgb(0 0 0 / 22%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--sirc-ink);
+  font: 400 12px/1.4 Tahoma, "Segoe UI", Arial, sans-serif;
+  letter-spacing: normal;
+}
+.sirc-modal.modal__backdrop[data-dark="true"] { background: rgb(0 0 0 / 40%); }
+.sirc-modal .sirc-modal-container { width: 100%; padding: 16px; }
+.sirc-modal .sirc-dialog.modal__dialog {
+  width: 100%; max-width: 420px; max-height: calc(100dvh - 32px);
+  padding: 0; gap: 0;
+  border: 1px solid var(--sirc-border); border-radius: 3px;
+  background: var(--sirc-face); color: var(--sirc-ink);
+  box-shadow: 2px 4px 16px rgb(0 0 0 / 28%);
+  font: inherit; letter-spacing: normal;
+}
+.sirc-modal .sirc-dialog[data-wide="true"] { max-width: 640px; }
+.sirc-modal .sirc-dialog .modal__header {
+  flex-shrink: 0; margin: 0; padding: 8px 12px; gap: 0;
+  background: var(--sirc-title); color: var(--sirc-ink);
+  border-bottom: 1px solid var(--sirc-border);
+}
+.sirc-modal .sirc-dialog .modal__heading {
+  margin: 0; color: var(--sirc-ink);
+  font: 700 13px/1.4 Tahoma, "Segoe UI", Arial, sans-serif;
+  letter-spacing: normal; text-transform: none;
+}
+.sirc-modal .sirc-dialog .modal__body {
+  display: flex; flex-direction: column; gap: 12px;
+  margin: 0; padding: 16px; min-height: 0;
+  overflow-y: auto; overflow-wrap: anywhere;
+  color: var(--sirc-ink); font: inherit;
+}
+.sirc-modal .sirc-dialog .modal__footer {
+  flex-shrink: 0; margin: 0; padding: 10px 12px; gap: 8px;
+  border-top: 1px solid var(--sirc-border);
+  background: var(--sirc-face);
+}
+.sirc-modal .sirc-dialog .textfield { gap: 5px; color: var(--sirc-ink); font: inherit; }
+.sirc-modal .sirc-dialog .label {
+  color: var(--sirc-ink); font: inherit; letter-spacing: normal; text-transform: none;
+}
+.sirc-modal .sirc-dialog :is(.input, .textarea, .sirc-number input) {
+  --input-bg: var(--sirc-paper);
+  --input-bg-hover: var(--sirc-paper);
+  --input-bg-focus: var(--sirc-paper);
+  --textarea-bg: var(--sirc-paper);
+  border: 1px solid var(--sirc-border); border-radius: 0;
+  color: var(--sirc-ink); background: var(--sirc-paper); caret-color: var(--sirc-ink);
+  padding: 5px 7px; min-height: 29px;
+  box-shadow: inset 1px 1px 1px rgb(0 0 0 / 10%);
+  font: 400 13px/1.4 Tahoma, "Segoe UI", Arial, sans-serif;
+  letter-spacing: normal; transition: none;
+}
+.sirc-modal .sirc-dialog .input { height: 29px; }
+.sirc-modal .sirc-dialog .textarea { min-height: 76px; }
+.sirc-modal .sirc-dialog :is(input, textarea)::placeholder { color: var(--sirc-muted); opacity: 1; }
+.sirc-modal .sirc-dialog :is(.input, .textarea, .sirc-number input):is(:focus, [data-focused="true"]) {
+  border-color: var(--sirc-link); background: var(--sirc-paper);
+  box-shadow: none; outline: 1px solid var(--sirc-link); outline-offset: 1px;
+}
+.sirc-modal .sirc-dialog :is(button, input, textarea):is(:focus-visible, [data-focus-visible="true"]) {
+  outline: 1px dotted var(--sirc-link); outline-offset: 2px;
+}
+.sirc-modal .sirc-dialog .button.sirc-small {
+  min-width: 72px; min-height: 28px; height: auto; padding: 4px 12px;
+  border: 1px solid var(--sirc-border); border-radius: 2px;
+  color: var(--sirc-ink); background: var(--sirc-face);
+  box-shadow: inset 1px 1px var(--sirc-light);
+  font: 400 12px/1.4 Tahoma, "Segoe UI", Arial, sans-serif;
+  letter-spacing: normal; text-transform: none; transition: none;
+  cursor: var(--cursor-interactive, pointer); filter: none; scale: none;
+}
+.sirc-modal .sirc-dialog .button.sirc-small[data-default-action="true"] { border-color: var(--sirc-link); }
+.sirc-modal .sirc-dialog .button.sirc-small:is(:hover, [data-hovered="true"]):not(:disabled, [data-disabled="true"], [aria-disabled="true"], [data-pending="true"]) {
+  background: var(--sirc-selection); color: var(--sirc-selection-ink); border-color: var(--sirc-link);
+}
+.sirc-modal .sirc-dialog .button.sirc-small:is(:active, [data-pressed="true"]):not(:disabled, [data-disabled="true"], [aria-disabled="true"], [data-pending="true"]) {
+  background: var(--sirc-selection); box-shadow: inset 1px 1px 2px rgb(0 0 0 / 25%); scale: none;
+}
+.sirc-modal .sirc-dialog .button.sirc-small:is(:focus-visible, [data-focus-visible="true"]) {
+  outline: 1px dotted var(--sirc-link); outline-offset: -4px;
+}
+.sirc-modal .sirc-dialog :is(.button.sirc-small, .input, .textarea, .sirc-number input):is(:disabled, [data-disabled="true"], [aria-disabled="true"]) {
+  color: var(--sirc-muted); background: var(--sirc-face); border-color: var(--sirc-border);
+  opacity: 1; box-shadow: none; cursor: default;
+}
+.sirc-modal .sirc-dialog .button.sirc-small[data-pending="true"] { cursor: progress; }
+.sirc-modal .sirc-dialog fieldset { min-width: 0; border: 1px solid var(--sirc-border); padding: 8px 12px 12px; }
+.sirc-modal .sirc-dialog legend { padding: 0 5px; color: var(--sirc-ink); font: inherit; }
+.sirc-modal .sirc-dialog .sirc-checkbox {
+  display: flex; align-items: center; gap: 8px; padding: 4px 0;
+  color: var(--sirc-ink); font: inherit; cursor: var(--cursor-interactive, pointer);
+}
+.sirc-modal .sirc-dialog .sirc-checkbox input {
+  width: 14px; height: 14px; flex-shrink: 0; appearance: auto; accent-color: var(--sirc-link);
+}
+.sirc-modal .sirc-dialog .sirc-checkbox:has(input:disabled) { color: var(--sirc-muted); cursor: default; }
+.sirc-modal .sirc-dialog .sirc-number { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 9px; }
+.sirc-modal .sirc-dialog .sirc-number input { width: 90px; }
+.sirc-modal .sirc-dialog .sirc-range { display: flex; align-items: center; gap: 10px; padding-top: 12px; }
+.sirc-modal .sirc-dialog .sirc-range input { flex: 1; min-width: 0; appearance: auto; accent-color: var(--sirc-link); }
+.sirc-modal .sirc-dialog .sirc-range output { font-variant-numeric: tabular-nums; }
+.sirc-modal .sirc-dialog .sirc-dialog-note { color: var(--sirc-muted); font-size: 11px; }
+.sirc-modal .sirc-dialog .sirc-error-line { color: var(--sirc-error); }
+.sirc-modal .sirc-dialog .sirc-help-commands {
+  display: flex; flex-direction: column; gap: 7px; padding: 10px;
+  background: var(--sirc-paper); color: var(--sirc-ink); border: 1px solid var(--sirc-border);
+  overflow-wrap: anywhere; font: 12px/1.5 "Courier New", Consolas, monospace;
+}
+.sirc-modal .sirc-dialog .sirc-about-title {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 4px;
+  color: var(--sirc-ink); font: 700 18px/1.4 Tahoma, "Segoe UI", Arial, sans-serif;
+}
+.sirc-modal .sirc-dialog .sirc-about-title svg { color: var(--sirc-link); }
+.sirc-modal .sirc-dialog .sirc-member-management > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

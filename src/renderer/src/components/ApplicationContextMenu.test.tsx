@@ -157,6 +157,79 @@ describe("ApplicationContextMenu", () => {
     expect(contextMenu.api.executeAction).not.toHaveBeenCalled();
   });
 
+  it("inherits sIRC appearance through nested action scopes without changing their actions", async () => {
+    const user = userEvent.setup();
+    const contextMenu = mockContextMenuAPI();
+    const copyTargetId = vi.fn();
+    const copyContainerId = vi.fn();
+    render(
+      <ApplicationContextMenu api={contextMenu.api}>
+        <div data-application-context-menu-appearance="sirc-light">
+          <ScopedContainer onCopyContainerId={copyContainerId}>
+            <ScopedTarget onCopyTargetId={copyTargetId} />
+          </ScopedContainer>
+        </div>
+      </ApplicationContextMenu>,
+    );
+
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Scoped target" }));
+    contextMenu.emit(request(REQUEST_ID_ONE, nativeEditItems()));
+    const menu = await screen.findByRole("menu", { name: "Application context menu" });
+    const popover = menu.closest('[data-slot="context-menu-popover"]');
+    expect(popover).toHaveClass("sirc-context-menu");
+    expect(popover).toHaveAttribute("data-dark", "false");
+    expect(within(menu).queryByRole("menuitem", { name: "Copy container ID" })).not.toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Undo" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(within(menu).getByRole("menuitem", { name: "Copy target ID" }));
+    await waitFor(() => expect(copyTargetId).toHaveBeenCalledOnce());
+    expect(copyContainerId).not.toHaveBeenCalled();
+    expect(contextMenu.api.executeAction).not.toHaveBeenCalled();
+  });
+
+  it("uses the current target's nearest appearance and clears stale styling for unmarked or invalid targets", async () => {
+    const contextMenu = mockContextMenuAPI();
+    render(
+      <ApplicationContextMenu api={contextMenu.api}>
+        <div data-application-context-menu-appearance="sirc-light">
+          <button type="button">Light target</button>
+          <div data-application-context-menu-appearance="sirc-dark">
+            <button type="button">Dark target</button>
+          </div>
+        </div>
+        <button type="button">Unmarked target</button>
+        <div data-application-context-menu-appearance="dark">
+          <button type="button">Invalid target</button>
+        </div>
+      </ApplicationContextMenu>,
+    );
+    const cases = [
+      [screen.getByRole("button", { name: "Light target" }), "false"],
+      [screen.getByRole("button", { name: "Dark target" }), "true"],
+      [screen.getByRole("button", { name: "Unmarked target" }), undefined],
+      [screen.getByRole("button", { name: "Invalid target" }), undefined],
+      [screen.getByRole("button", { name: "Light target" }), "false"],
+    ] as const;
+    for (const [index, [target, dark]] of cases.entries()) {
+      const requestId = `10000000-0000-4000-8000-00000000000${index + 1}`;
+      fireEvent.contextMenu(target);
+      contextMenu.emit(request(requestId, nativeEditItems()));
+      await waitFor(() => expect(contextMenu.api.setOpen).toHaveBeenCalledWith({ requestId, open: true }));
+      const menu = await screen.findByRole("menu", { name: "Application context menu" });
+      const popover = menu.closest('[data-slot="context-menu-popover"]');
+      expect(popover).not.toBeNull();
+      if (dark === undefined) {
+        expect(popover).not.toHaveClass("sirc-context-menu");
+        expect(popover).not.toHaveAttribute("data-dark");
+      } else {
+        expect(popover).toHaveClass("sirc-context-menu");
+        expect(popover).toHaveAttribute("data-dark", dark);
+      }
+      expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeInTheDocument();
+    }
+    expect(contextMenu.api.executeAction).not.toHaveBeenCalled();
+  });
+
   it.each(["View details", "Start"])(
     "separates scoped action groups and dispatches %s without changing native action boundaries",
     async (selectedAction) => {

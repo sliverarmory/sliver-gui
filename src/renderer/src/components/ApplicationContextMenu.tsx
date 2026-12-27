@@ -44,6 +44,9 @@ import { shellText } from "../i18n/shell-copy";
 
 const SCOPE_ATTRIBUTE = "data-application-context-menu-scope" as const;
 const POLICY_ATTRIBUTE = "data-application-context-menu-policy" as const;
+const APPEARANCE_ATTRIBUTE = "data-application-context-menu-appearance" as const;
+
+type ApplicationContextMenuAppearance = "sirc-light" | "sirc-dark";
 
 export type ApplicationContextMenuBuiltInPolicy = "all" | "inspect-only";
 
@@ -168,6 +171,7 @@ interface FocusSnapshot {
 }
 
 interface MenuSession {
+  readonly appearance: ApplicationContextMenuAppearance | undefined;
   readonly capture: CapturedInteraction;
   readonly nativeItems: readonly ApplicationContextMenuItem[];
   readonly request: ApplicationContextMenuRequest;
@@ -239,6 +243,7 @@ export function ApplicationContextMenu({
       pendingFrame = requestAnimationFrame(() => {
         const capture = capturedInteractionRef.current;
         const scope = resolveScope(capture.target, scopesRef.current);
+        const appearance = resolveAppearance(capture.target);
         const policy = resolveBuiltInPolicy(capture.target) ?? scope?.builtInPolicy ?? "all";
         const nativeItems = filterNativeItems(request.items, policy);
         const commitSession = (): void => {
@@ -246,6 +251,7 @@ export function ApplicationContextMenu({
           // A second native request replaces an open menu atomically with current data.
           if (isOpenRef.current) setOpen(false);
           setSession({
+            appearance,
             capture,
             nativeItems,
             request,
@@ -364,6 +370,10 @@ export function ApplicationContextMenu({
             <span ref={triggerTargetRef} className="block size-px" />
           </ContextMenu.Trigger>
           <ContextMenu.Popover
+            {...(session?.appearance ? {
+              className: "sirc-popup sirc-context-menu",
+              "data-dark": session.appearance === "sirc-dark",
+            } : {})}
             shouldSkipAnimation={pendingExecutionRef.current !== undefined}
           >
             <ContextMenu.Menu
@@ -529,6 +539,14 @@ function resolveBuiltInPolicy(
     ?.closest<HTMLElement>(`[${POLICY_ATTRIBUTE}]`)
     ?.getAttribute(POLICY_ATTRIBUTE);
   return policy === "all" || policy === "inspect-only" ? policy : undefined;
+}
+
+/** Appearance is inherited independently of the nearest action or policy scope. */
+function resolveAppearance(target: EventTarget | null): ApplicationContextMenuAppearance | undefined {
+  const appearance = eventTargetElement(target)
+    ?.closest<HTMLElement>(`[${APPEARANCE_ATTRIBUTE}]`)
+    ?.getAttribute(APPEARANCE_ATTRIBUTE);
+  return appearance === "sirc-light" || appearance === "sirc-dark" ? appearance : undefined;
 }
 
 function eventTargetElement(target: EventTarget | null): Element | null {

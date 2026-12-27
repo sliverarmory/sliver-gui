@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Button, Dropdown, Input, Label, Modal, TextArea, TextField, Toolbar, Tooltip } from "@heroui/react";
+import { Button, Dropdown, Input, Label, TextArea, TextField, Toolbar, Tooltip } from "@heroui/react";
 import { Resizable } from "@heroui-pro/react/resizable";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faAddressBook, faArrowDown, faBars, faComments, faGear, faHashtag, faList, faMagnifyingGlass, faMoon, faPlug, faQuestion, faRotate, faServer, faStar, faUser, faUsers, faXmark } from "@fortawesome/free-solid-svg-icons";
@@ -14,6 +14,7 @@ import { conversationKey } from "./chat-state";
 import { chatValue } from "./use-chat";
 import { channelModes, rolePrefix, useSircClient, type SircDialog } from "./use-sirc-client";
 import { completeNickname, eventText, sircTimeline, nickColor } from "./sirc-format";
+import { SircModal } from "./SircModal";
 
 type MenuItem = { label: string; action: () => void; disabled?: boolean; checked?: boolean };
 type Preferences = { treebar: boolean; nicklist: boolean; timestamps: boolean; colors: boolean; dark: boolean; fontSize: number };
@@ -160,7 +161,8 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
   ] });
   const channelRows = chat.channels.filter(channel => (channel.name + " " + channel.topic).toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
 
-  return <SircMenuAppearance value={preferences.dark}><div className="sirc-client" data-dark={preferences.dark} data-font-size={preferences.fontSize} onKeyDown={event => {
+  return <SircMenuAppearance value={preferences.dark}><div className="sirc-client" data-dark={preferences.dark} data-font-size={preferences.fontSize}
+    data-application-context-menu-appearance={preferences.dark ? "sirc-dark" : "sirc-light"} onKeyDown={event => {
     if (client.dialog) return;
     if ((event.ctrlKey || event.metaKey) && event.key === "Tab") { event.preventDefault(); switchWindow(event.shiftKey ? -1 : 1); }
     else if (event.key === "F1") { event.preventDefault(); openDialog("help"); }
@@ -362,13 +364,11 @@ function SircDialogView({ client, preferences, setPreferences }: { client: Retur
     {dialog === "away" && <p>{copy.awayHint}</p>}
   </>;
   const informational = dialog === "options" || dialog === "help" || dialog === "about";
-  return <Modal isOpen onOpenChange={open => { if (!open && !client.working) client.setDialog(undefined); }}>
-    <Modal.Backdrop><Modal.Container size={dialog === "help" ? "lg" : "md"}><Modal.Dialog className="sirc-dialog">
-      <Modal.Header><Modal.Heading>{title}</Modal.Heading></Modal.Header>
-      <Modal.Body>{chat.error && <p role="alert" className="sirc-error-line">{chat.error}</p>}{content}</Modal.Body>
-      <Modal.Footer><Button className="sirc-small" isDisabled={client.working} onPress={() => client.setDialog(undefined)}>{informational ? copy.done : copy.cancel}</Button>
-        {!informational && <Button className="sirc-small" isPending={client.working} isDisabled={dialog !== "away" && dialog !== "channel" && (!value.trim() || value === "#")} onPress={() => void submit()}>{dialog === "join" ? copy.join : dialog === "query" ? copy.open : dialog === "search" ? copy.search : copy.save}</Button>}
-      </Modal.Footer>
-    </Modal.Dialog></Modal.Container></Modal.Backdrop>
-  </Modal>;
+  return <SircModal title={title} dark={preferences.dark} isBusy={client.working} wide={dialog === "help"}
+    onClose={() => client.setDialog(undefined)} footer={<>
+      <Button className="sirc-small" variant="secondary" isDisabled={client.working} onPress={() => client.setDialog(undefined)}>{informational ? copy.done : copy.cancel}</Button>
+      {!informational && <Button className="sirc-small" data-default-action="true" isPending={client.working} isDisabled={dialog !== "away" && dialog !== "channel" && (!value.trim() || value === "#")} onPress={() => void submit()}>{dialog === "join" ? copy.join : dialog === "query" ? copy.open : dialog === "search" ? copy.search : copy.save}</Button>}
+    </>}>
+    {chat.error && <p role="alert" className="sirc-error-line">{chat.error}</p>}{content}
+  </SircModal>;
 }
