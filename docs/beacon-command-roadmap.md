@@ -2,7 +2,7 @@
 
 - Date: 2026-09-28
 - Scope: the interactive beacon view and the asynchronous task/output path behind it.
-- Protocol baseline: `dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d`.
+- Protocol baseline: `47e6ecd02efacb94ed57606ffaf96c2eb63ea191`.
 
 This is a hand-maintained delivery tracker for the [beacon-visible command inventory](operator-parity.md). The parity report is generated from pinned upstream discovery and reviewed annotations; its `in-progress` labels and test IDs do not prove that a command works in the beacon UI. The [M2 session verification](m2-session-verification.md) explicitly deferred beacon execution, and the [M4 verification](m4-verification.md) records its own delivery and acceptance limits. This roadmap does not change either milestone's acceptance status.
 

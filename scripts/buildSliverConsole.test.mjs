@@ -131,7 +131,7 @@ test("requires exact module, VCS, target, and build settings", async (context) =
   const sourceManifest = {
     source: {
       commandPackage: "github.com/bishopfox/sliver/client",
-      commit: "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d",
+      commit: "47e6ecd02efacb94ed57606ffaf96c2eb63ea191",
       module: "github.com/bishopfox/sliver",
     },
     build: { tags: ["go_sqlite", "client"] },
@@ -404,7 +404,7 @@ test("emits a digest-bound native artifact and build record", async () => {
   await writeFile(join(repositoryDirectory, overlayReplacementPath), overlayReplacement);
   await writeFile(join(repositoryDirectory, "package.json"), '{"version":"0.1.0"}\n');
 
-  const pinnedCommit = "dbcae12bef4b3c2612d23c73e3cedb2b0e27c74d";
+  const pinnedCommit = "47e6ecd02efacb94ed57606ffaf96c2eb63ea191";
   const pinnedTree = "430f88ba6707f253c628022e201084657ac5a3c2";
   const goEnvironments = [];
   const goOverlays = [];

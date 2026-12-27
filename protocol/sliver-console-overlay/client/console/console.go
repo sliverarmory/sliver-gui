@@ -1156,6 +1156,7 @@ func (s *ActiveTarget) Set(session *clientpb.Session, beacon *clientpb.Beacon) {
 	if session == nil && beacon == nil {
 		s.session = nil
 		s.beacon = nil
+		s.syncActiveSession(nil)
 		for _, observer := range s.observers {
 			observer(s.session, s.beacon)
 		}
@@ -1176,12 +1177,14 @@ func (s *ActiveTarget) Set(session *clientpb.Session, beacon *clientpb.Beacon) {
 	if session != nil {
 		s.session = session
 		s.beacon = nil
+		s.syncActiveSession(session)
 		for _, observer := range s.observers {
 			observer(s.session, s.beacon)
 		}
 	} else if beacon != nil {
 		s.beacon = beacon
 		s.session = nil
+		s.syncActiveSession(nil)
 		for _, observer := range s.observers {
 			observer(s.session, s.beacon)
 		}
@@ -1203,6 +1206,7 @@ func (s *ActiveTarget) Background() {
 
 	s.session = nil
 	s.beacon = nil
+	s.syncActiveSession(nil)
 	for _, observer := range s.observers {
 		observer(nil, nil)
 	}
@@ -1211,6 +1215,22 @@ func (s *ActiveTarget) Background() {
 	if !s.con.IsCLI && s.con.App.ActiveMenu().Name() == consts.ImplantMenu {
 		s.con.App.SwitchMenu(consts.ServerMenu)
 	}
+}
+
+func (s *ActiveTarget) syncActiveSession(session *clientpb.Session) {
+	if s.con == nil || s.con.Rpc == nil || s.con.IsCLI {
+		return
+	}
+	sessionID := ""
+	if session != nil {
+		sessionID = session.ID
+	}
+	rpcClient := s.con.Rpc
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_, _ = rpcClient.SetActiveSession(ctx, &clientpb.SetActiveSessionReq{SessionID: sessionID})
+	}()
 }
 
 // GetHostUUID - Get the Host's UUID (ID in the database)

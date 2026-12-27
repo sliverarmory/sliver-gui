@@ -191,10 +191,12 @@ function rootModes() {
     gateFingerprint: digest({ ...anyRestriction, transports }),
   });
   return [
-    mode("root.default-console", ["default-console"], "sliver-client", "client/cli/cli.go", 99,
+    mode("root.default-console", ["default-console"], "sliver-client", "client/cli/cli.go", 100,
       "Start the interactive console when no subcommand is supplied", ["rc", "config", "enable-wg", "disable-wg"], ["mtls", "wireguard"]),
     mode("root.armory", ["armory"], "armory", "client/cli/armory.go", 28,
       "Manage local aliases and extensions without a server connection", ["insecure", "proxy", "ignore-cache", "timeout"]),
+    mode("root.chat", ["chat"], "chat [#channel]", "client/cli/chat.go", 21,
+      "Connect to a server and open operator chat", ["timeout", "config", "enable-wg", "disable-wg"], ["mtls", "wireguard"]),
     mode("root.import", ["import"], "import", "client/cli/import.go", 30,
       "Import an operator configuration", ["path"]),
     mode("root.version", ["version"], "version", "client/cli/version.go", 28,
@@ -266,6 +268,8 @@ function classify(command) {
   if (id === "root.import" || id === "root.version") {
     return decision(true, "in-progress", "M0", "connection", "Current M0 local-client workflow requires final lifecycle or compatibility coverage.");
   }
+  if (id === "root.chat") return decision(true, "deferred", "M9", "long-tail",
+    "Standalone operator chat shares the server chat workflow; GUI chat implementation and certification remain deferred.");
   if (id === "root.mcp") return decision(true, "planned", "M8", "integrations", "Client MCP parity is planned as a policy-gated integration.");
 
   const m1OperationOverrides = new Map([
