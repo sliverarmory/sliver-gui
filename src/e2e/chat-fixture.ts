@@ -79,6 +79,13 @@ export function createChatFixture(operator: string, emit: (event: chatpb.ChatEve
         emit(event);
         if (duplicate) emit(event);
       },
+      incomingHistory(target: ChatTarget, count: number) {
+        // One notification for a backlog spanning more than a single history page.
+        for (let index = 1; index <= count; index++) {
+          const event = store(target, "Missed message " + index, "alice");
+          if (index === count) emit(event);
+        }
+      },
       failNextSend() { failedSend = true; },
       history(target: ChatTarget) { return events(target).map(event => chatpb.ChatEvent.create(event)); },
     },

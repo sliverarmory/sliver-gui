@@ -135,3 +135,13 @@
 }
 .sirc-modal .sirc-dialog .sirc-about-title .sirc-logo { width: 44px; height: 44px; }
 .sirc-modal .sirc-dialog .sirc-member-management > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sirc-modal .sirc-range select {
+  appearance: auto; min-width: 0; flex: 1; padding: 3px 5px; border: 1px solid var(--sirc-border);
+  background: var(--sirc-paper); font: inherit;
+}
+.sirc-modal .sirc-favorites {
+  display: flex; flex-direction: column; overflow-y: auto; max-height: 240px;
+  background: var(--sirc-paper); border: 1px solid var(--sirc-border); padding: 3px;
+}
+.sirc-modal .sirc-favorites button { text-align: left; padding: 3px 6px; }
+.sirc-modal .sirc-favorites button:is(:hover, :focus-visible) { background: var(--sirc-selection); color: var(--sirc-selection-ink); }

@@ -21,9 +21,11 @@ function Folder({ label, count, children }: { label: string; count: number; chil
   </li>;
 }
 
-export function SircTree({ client, serverName, onChoose }: {
+export function SircTree({ client, serverName, onChoose, activeKey, onStatus }: {
   client: Client;
   serverName: string;
+  activeKey: string | undefined;
+  onStatus: () => void;
   onChoose: Client["choose"];
 }) {
   const copy = useLocalizedCopy(sircCopy);
@@ -34,7 +36,7 @@ export function SircTree({ client, serverName, onChoose }: {
 
   function conversation(item: Client["windows"][number]) {
     const key = conversationKey(item.target);
-    const active = client.view === "chat" && client.chat.key === key;
+    const active = activeKey === key;
     const unread = BigInt(item.unread) > 0n;
     const channelId = item.target.channelId;
     const icon = channelId ? client.favorites.includes(channelId) ? "favorite" : "channel" : "user";
@@ -54,8 +56,8 @@ export function SircTree({ client, serverName, onChoose }: {
         onClick={() => setExpanded(value => !value)}>
         <span className="sirc-tree-box" aria-hidden="true" />
       </button>
-      <button type="button" className="sirc-tree-server" data-active={client.view === "status"}
-        aria-current={client.view === "status"} onClick={() => client.setView("status")}>
+      <button type="button" className="sirc-tree-server" data-active={activeKey === "status"}
+        aria-current={activeKey === "status"} onClick={onStatus}>
         <SircIcon name="server" />
         <strong className="sirc-tree-label" title={serverName}>{serverName}</strong>
       </button>
@@ -64,8 +66,8 @@ export function SircTree({ client, serverName, onChoose }: {
       <Folder label={copy.channels} count={channels.length}>{channels.map(conversation)}</Folder>
       <Folder label={copy.queries} count={queries.length}>{queries.map(conversation)}</Folder>
       <li>
-        <button type="button" className="sirc-tree-list" data-active={client.view === "list"}
-          aria-current={client.view === "list"} onClick={() => void client.execute("/list")}>
+        <button type="button" className="sirc-tree-list" data-active={activeKey === "list"}
+          aria-current={activeKey === "list"} onClick={() => void client.execute("/list")}>
           <SircIcon name="channels" />
           <span className="sirc-tree-label" title={copy.channelList}>{copy.channelList}</span>
         </button>

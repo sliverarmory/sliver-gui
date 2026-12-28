@@ -1,0 +1,32 @@
+.sirc-desktop {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background: light-dark(#808080, #101114);
+}
+.sirc-child-window { position: absolute; overflow: hidden; container-type: size; }
+.sirc-child-window[data-maximized="true"] { inset: 0; }
+.sirc-child-window[data-active="false"] .sirc-channel-title {
+  color: light-dark(#fff, #d1d5db);
+  background: linear-gradient(to right, light-dark(#606060, #343639), light-dark(#737373, #46494f));
+}
+.sirc-child-window[data-maximized="false"] .sirc-channel-title {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.sirc-child-window[data-maximized="false"] .sirc-inputbar textarea { padding-right: 14px; }
+.sirc-window-grip {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 13px;
+  height: 13px;
+  background: repeating-linear-gradient(135deg, transparent 0 2px, var(--sirc-shadow) 2px 3px, var(--sirc-light) 3px 4px);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.sirc-window-grip:focus-visible { clip-path: none; outline: 1px dotted var(--sirc-link); }

@@ -7,6 +7,7 @@ import { _electron as electron, type ElectronApplication, type Locator, type Pag
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import type { ChatFixtureControl } from "./chat-fixture.js";
 import { CHAT_GENERAL_ID, CHAT_LOUNGE_ID } from "./chat-fixture.js";
+import { verifyDesktopInteractions } from "./sirc-desktop-checks.js";
 import { cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
@@ -143,6 +144,16 @@ for (const style of ["classic", "eva"] as const) {
       await transcript.getByText("Private hello from alice", { exact: true }).waitFor();
       await verifyShortTranscript(transcript);
       await verifyTreeNavigation(chat, composer);
+      await verifyDesktopInteractions(chat, application, style, artifacts);
+      await command(chat, "/query alina");
+      await chat.locator("textarea:focus").waitFor();
+      await chat.keyboard.type("ali");
+      for (const [key, expected] of [["Tab", "alice: "], ["Tab", "alina: "], ["Shift+Tab", "alice: "]] as const) {
+        await composer.press(key);
+        assert.equal(await composer.inputValue(), expected);
+      }
+      await command(chat, "/close");
+      await command(chat, "/query alice");
       assert.equal(await transcript.getByText("Live sIRC update", { exact: true }).count(), 0);
       await command(chat, "Window private reply");
       await transcript.getByText("Window private reply", { exact: true }).waitFor();
@@ -747,8 +758,14 @@ async function verifyDialogs(page: Page, shell: "classic" | "eva", palette: "lig
   await operator.fill("alice");
   await operator.press("Enter");
   await query.waitFor({ state: "hidden" });
-  await page.getByRole("tab", { name: /^alice(?: \(\d+\))?$/u }).waitFor();
-  await page.getByRole("log", { name: "Chat transcript", exact: true }).getByText("Private hello from alice", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: /^alice(?: \(\d+\))?$/u, selected: true }).waitFor();
+  const transcript = page.getByRole("log", { name: "Chat transcript", exact: true });
+  const original = transcript.getByText("Private hello from alice", { exact: true });
+  const older = transcript.getByRole("button", { name: "Load older messages" });
+  // The second run follows the multi-page unread-marker exercise.
+  await original.or(older).first().waitFor();
+  if (!await original.isVisible()) await older.click();
+  await original.waitFor();
   await command(page, "/join #general");
 }
 

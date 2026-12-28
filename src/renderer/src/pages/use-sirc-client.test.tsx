@@ -58,6 +58,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); Reflect.deleteProperty(window, "sliver"); });
 
 describe("sIRC command controller", () => {
+  it("clears only status output when a channel is open beside Status", async () => {
+    const api = installAPI();
+    api.chatHistory.mockResolvedValue(ok({ events: [event()], hasMore: false }));
+    const { result } = await mountedClient();
+    act(() => result.current.setView("status"));
+    await act(async () => { await result.current.execute("/clear"); });
+    expect(result.current.statusLines).toHaveLength(0);
+    expect(result.current.events).toEqual([event()]);
+  });
+
   it("dispatches notices, actions, and exact-name DMs while clearing only successful submitted drafts", async () => {
     const api = installAPI();
     const { result } = await mountedClient();

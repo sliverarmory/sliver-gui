@@ -83,8 +83,9 @@ topic permissions, and member limit. The nickname list shows member roles and
 provides query, presence, and moderation actions. Permissions are enforced by
 the server even when the UI enables or disables a control.
 
-Press **Enter** to send and **Shift+Enter** for a newline. The input expands
-up to five lines and then scrolls. An oversized draft displays a warning.
+Press **Enter** to send and **Shift+Enter** for a newline. Automatic input
+height expands to fit up to five lines and then scrolls. An oversized draft
+displays a warning.
 Drafts are scoped to each conversation and separately to the status, list,
 and search composers. A failed command or send retains its input. A completed
 operation does not erase later edits or a draft in another conversation. Once
@@ -101,17 +102,48 @@ from the channel list, with `/join`, or with `/query` for a direct conversation.
 it does not delete messages or change other clients. Reopening the native
 window can load that server history again.
 
-Options control the tree, nickname list, timestamps, nickname colors, dark
-background, and font size. Timestamps and colored nicknames start off.
+## Windows and appearance
+
+sIRC starts with one maximized conversation. **Window → Tile horizontally**,
+**Tile vertically**, and **Cascade** arrange the open views inside the same
+native chat window. Click a pane to activate it. Drag a caption to move it
+and the lower-right corner to resize. With the corner focused, arrow keys
+resize the pane and Shift+arrows move it. Double-click a blank part of the
+caption to maximize or restore.
+
+Minimizing keeps a conversation in the switchbar. Select its tab to bring it
+back. After **Minimize all**, choosing a layout brings all views back.
+Inactive panes show a recent history page without advancing read receipts.
+Each conversation keeps its own draft. Only the active pane accepts edits.
+
+**Options** controls the tree, nickname list, timestamps, nickname colors,
+dark background, automatic copying, font, spacing, and input height.
+Timestamps and colored nicknames start off.
 Saved preferences take precedence when the window reopens. When enabled,
 nickname colors match across the transcript, search results, and nickname list.
 
+**Window → Window settings** changes the active view's font, size, line
+spacing, timestamps, or input height. Choose single, double, or automatic
+height. **Use global settings** removes those overrides. Global settings
+persist locally. Individual overrides and window positions last for the
+current chat window so names and conversation identifiers stay out of storage.
+
 Short conversations sit just above the input. Messages, search results, the
-nickname list, and the input use Fixedsys, with Fixedsys Excelsior bundled
+nickname list, and the input default to Fixedsys, with Fixedsys Excelsior bundled
 for systems without it. Messages and nicknames use one row per line at the
 selected size, from 11 to 22 pixels. The default is 16 pixels for the classic
 8×16 character grid. Resize handles adjust the tree and nickname panes.
 Favorites provide local shortcuts to channels.
+
+**Copy on selection** is on by default. Selecting transcript or search-result
+text with the primary mouse button copies plain text on release. Disable
+the option to use manual copying. The edit line always uses manual copying.
+
+**Tools → Colors** sets separate switchbar colors for events, messages,
+and highlights. Direct messages and mentions of your name are highlights.
+The unread divider marks where missed messages begin. Press **Ctrl+L** to
+find it, including across older history pages. A shared read count may
+change in another window while the local marker remains available.
 
 Older history is loaded with server cursors. Incoming history and send
 acknowledgments are deduplicated by their decimal event IDs; live refresh
@@ -185,10 +217,13 @@ Sliver roles are not independent IRC privilege bits. Role prefixes are `~`
 | --- | --- |
 | Enter / Shift+Enter | Submit / add a newline. |
 | Up / Down in the composer | Recall successful commands or messages and restore the unfinished input. Up starts recall at the start of the input; otherwise normal cursor movement remains available. |
-| Tab / Shift+Tab on a name prefix | Complete a matching operator name, choosing the first/last match. Quoted names are inserted when needed in command arguments. |
-| Ctrl+Tab / Ctrl+Shift+Tab, or Cmd equivalents | Select the next/previous conversation or status view. |
+| Tab / Shift+Tab on a name prefix | Cycle forward or backward through matching names. Command arguments are quoted when needed. |
+| Ctrl+Tab / Ctrl+Shift+Tab, or Cmd equivalents | Select the next or previous switchbar window. |
+| Alt+1 through Alt+9 | Select a window in switchbar order. The server is first. |
+| Ctrl+L or Cmd+L | Scroll to the unread marker. |
+| Ctrl+F4 | Close the active conversation or utility view. |
 | Ctrl+F or Cmd+F | Open message search. |
-| Alt+J / Alt+O | Open join / appearance options. |
+| Alt+J / Alt+K / Alt+L / Alt+O | Open Favorites, Colors, the channel list, or Options. |
 | F1 | Open command help. |
 
 Message bodies are limited to 4096 UTF-8 bytes. Length and structured-input
@@ -217,13 +252,17 @@ window controls follow the application's seven supported languages.
   client by connection epoch/incarnation.
 - `pages/use-chat.ts` provides catalog, history, drafts, sending and read state;
   `use-sirc-client.ts` adds commands, presence, search, local views and output.
-- `pages/sirc-commands.ts`, `sirc-format.ts`, `SircClient.tsx`, and `sirc.css`
-  implement parsing, text presentation, interactions and appearance.
+- `pages/SircClient.tsx` coordinates `SircDesktop.tsx`, `SircPane.tsx`,
+  `SircEditLine.tsx`, and `SircDialogView.tsx`. The activity, preview, and
+  transcript hooks manage local unread boundaries and inactive views.
+- `pages/sirc-commands.ts`, `sirc-format.ts`, `sirc-appearance.ts`, and
+  `sirc.css` handle parsing, text presentation, and appearance.
 
 ## Verification
 
 ```sh
 npm run typecheck
+npx vitest run src/renderer/src/pages/SircDesktop.test.tsx src/renderer/src/pages/SircEditLine.test.tsx src/renderer/src/pages/use-sirc-activity.test.tsx
 npx vitest run src/main/chat-windows.test.ts src/main/window-options.test.ts src/main/ipc.test.ts src/preload/index.test.ts src/shared/chat-contracts.test.ts src/renderer/src/pages/use-chat.test.tsx src/renderer/src/pages/use-sirc-client.test.tsx src/renderer/src/pages/sirc-commands.test.ts src/renderer/src/pages/sirc-format.test.ts src/renderer/src/i18n/all-feature-copy.test.ts
 npm run test:e2e:chat
 ```
@@ -237,6 +276,7 @@ checkout or platform has passed them. The suites cover distinct layers:
 | Chat hooks, parser, formatting and catalog tests | Scoped drafts, failed and acknowledged sends, request ordering, forward/backward history, read visibility, command dispatch, mode values, literal text, exact names, and complete localization catalogs. |
 | `src/e2e/chat.e2e.ts` | Classic and Eva Chat pages through Electron, preload, typed IPC and the real connection registry, using a deterministic client fixture. |
 | `src/e2e/sirc-window.e2e.ts` | Launch from both themes, native sandbox/options, window reuse, history and live deduplication, sends/failures, commands/dialogs, moderation, presence/search, compact layout, tree and switchbar navigation, multiline input, close/reopen, independent connection lifetime, and stale calls after disconnect. |
+| `src/e2e/sirc-desktop-checks.ts` | Mouse selection with an intercepted clipboard write, keyboard shortcuts, activity and paged unread markers, multiple live panes, scoped settings, tiling, cascading, movement, resizing, and minimizing. |
 | `src/e2e/chat-client.e2e.ts` | The published `SliverClient` over real local mTLS gRPC and protobuf encoding, against a deterministic service fixture, including messages, roles, bans, presence, search and cursors beyond JavaScript's safe integer limit. |
 
 The Electron fixture does not run the deployed Sliver server. The mTLS test

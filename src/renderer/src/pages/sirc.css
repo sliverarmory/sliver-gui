@@ -15,7 +15,6 @@
   color-scheme:light;
 }
 .sirc-client {
-  --sirc-font-size:16px;
   --sirc-chrome:light-dark(#e5e4df, #2d3035);
   --sirc-shadow:light-dark(#808080, #101114);
   --sirc-edge:light-dark(#404040, #08090a);
@@ -26,17 +25,14 @@
   font:12px Tahoma,"Segoe UI",Arial,sans-serif; line-height:1.4;
 }
 .sirc-client[data-dark="true"], .sirc-popup[data-dark="true"], .sirc-modal[data-dark="true"], .sirc-tooltip[data-dark="true"] { --sirc-face:#25272b; --sirc-paper:#16181b; --sirc-ink:#e8e8e8; --sirc-muted:#aaa; --sirc-border:#555; --sirc-light:#444; --sirc-selection:#284568; --sirc-selection-ink:#fff; --sirc-title:#303a47; --sirc-system:#85c89b; --sirc-link:#9abaff; --sirc-error:#ff929a; color-scheme:dark; }
-.sirc-client[data-font-size="11"] { --sirc-font-size:11px; }
-.sirc-client[data-font-size="12"] { --sirc-font-size:12px; }
-.sirc-client[data-font-size="13"] { --sirc-font-size:13px; }
-.sirc-client[data-font-size="14"] { --sirc-font-size:14px; }
-.sirc-client[data-font-size="15"] { --sirc-font-size:15px; }
-.sirc-client[data-font-size="17"] { --sirc-font-size:17px; }
-.sirc-client[data-font-size="18"] { --sirc-font-size:18px; }
-.sirc-client[data-font-size="19"] { --sirc-font-size:19px; }
-.sirc-client[data-font-size="20"] { --sirc-font-size:20px; }
-.sirc-client[data-font-size="21"] { --sirc-font-size:21px; }
-.sirc-client[data-font-size="22"] { --sirc-font-size:22px; }
+.sirc-conversation {
+  --sirc-font-size:attr(data-font-size px, 16px);
+  --sirc-spacing:attr(data-spacing px, 0px);
+  --sirc-font:"Fixedsys", "Courier New", Consolas, monospace;
+}
+.sirc-conversation[data-font="Courier New"] { --sirc-font:"Courier New", monospace; }
+.sirc-conversation[data-font="Consolas"] { --sirc-font:Consolas, "SFMono-Regular", "Liberation Mono", monospace; }
+.sirc-conversation[data-font="monospace"] { --sirc-font:monospace; }
 .sirc-client button { cursor:var(--cursor-interactive,pointer); }
 .sirc-client button:focus-visible, .sirc-client textarea:focus-visible, .sirc-client input:focus-visible { outline:2px solid var(--sirc-link); outline-offset:-2px; }
 /* On macOS the menu shares the draggable strip with the native window controls. */
@@ -76,7 +72,13 @@
 .sirc-switchbar button:is([aria-selected="true"], :active) {
   background:light-dark(#d3d2ce, #202226); box-shadow:var(--sirc-inset); font-weight:700;
 }
-.sirc-switchbar button:is([data-unread="true"], [data-warning="true"]) { color:var(--sirc-error); }
+.sirc-switchbar button[data-minimized="true"] { font-style:italic; }
+.sirc-switchbar button[data-activity="mention"] { font-weight:700; }
+:is(.sirc-switchbar, .sirc-dialog) [data-color="red"], .sirc-switchbar button[data-warning="true"] { color:var(--sirc-error); }
+:is(.sirc-switchbar, .sirc-dialog) [data-color="blue"] { color:var(--sirc-link); }
+:is(.sirc-switchbar, .sirc-dialog) [data-color="green"] { color:light-dark(#006400, #85c89b); }
+:is(.sirc-switchbar, .sirc-dialog) [data-color="purple"] { color:light-dark(#800080, #d4a2e0); }
+:is(.sirc-switchbar, .sirc-dialog) [data-color="orange"] { color:light-dark(#994400, #ffc384); }
 .sirc-workspace { display:flex; flex:1; min-height:0; min-width:0; padding:0 2px 2px; }
 .sirc-panels, .sirc-transcript-panels { height:100%; min-height:0; min-width:0; }
 .sirc-client .sirc-resize {
@@ -93,26 +95,36 @@
   background:linear-gradient(to right, light-dark(#0a246a, #1a304e), light-dark(#416ea4, #364e6a));
   color:#fff; white-space:nowrap;
 }
-.sirc-caption { display:flex; align-items:center; gap:5px; flex:1; min-width:0; height:100%; text-align:left; }
-.sirc-caption strong { max-width:50%; flex-shrink:0; }
+.sirc-caption { display:flex; align-items:center; gap:5px; flex:0 1 auto; min-width:0; height:100%; text-align:left; }
+.sirc-caption strong { flex:0 1 auto; }
+.sirc-caption-topic { flex-shrink:4; }
 .sirc-caption:hover strong { text-decoration:underline; }
 .sirc-client .sirc-caption:focus-visible { outline:1px dotted #fff; }
-.sirc-channel-title .sirc-tool {
-  margin-left:auto; flex-basis:18px; width:18px; height:17px; padding:1px;
+.sirc-window-controls { display:flex; flex-shrink:0; gap:1px; margin-left:auto; }
+.sirc-window-controls button, .sirc-channel-title .sirc-tool {
+  display:grid; place-items:center; color:var(--sirc-ink); flex-basis:18px; width:18px; height:17px; padding:1px;
   box-shadow:var(--sirc-raised); background:var(--sirc-chrome);
 }
+.sirc-window-controls button:active { box-shadow:var(--sirc-inset); }
+.sirc-minimize { width:9px; height:9px; border-bottom:2px solid; }
+.sirc-maximize, .sirc-restore, .sirc-restore::before {
+  width:11px; height:10px; border:1px solid; border-top-width:3px; background:var(--sirc-chrome);
+}
+.sirc-restore { position:relative; width:9px; height:8px; margin-left:3px; margin-bottom:3px; }
+.sirc-restore::before { content:""; position:absolute; width:9px; height:8px; left:-4px; top:0; }
 .sirc-channel-title .sirc-tool .sirc-icon { width:14px; height:14px; }
 .sirc-log-wrap { position:relative; height:100%; }
 .sirc-log, .sirc-search-results article, .sirc-nicklist li button, .sirc-client .sirc-inputbar textarea {
-  font: var(--sirc-font-size)/1.25 "Fixedsys", "Courier New", Consolas, monospace;
+  font: var(--sirc-font-size)/1.25 var(--sirc-font);
   /* Keep punctuation literal in the bundled face, including -> and <=. */
   font-variant-ligatures: none;
 }
-.sirc-log[data-view="chat"], .sirc-search-results article, .sirc-nicklist li button { line-height:1; }
+.sirc-log[data-view="chat"], .sirc-search-results article, .sirc-nicklist li button { line-height:calc(var(--sirc-font-size) + var(--sirc-spacing)); }
 .sirc-log[data-view="chat"], .sirc-search-results article, .sirc-nicklist ul { color:light-dark(#000, var(--sirc-ink)); }
 .sirc-log { height:100%; overflow:auto; padding:7px 9px 12px; background:var(--sirc-paper); user-select:text; overflow-wrap:anywhere; }
 /* Short conversations sit above the input. Overflow keeps its normal scroll origin. */
 .sirc-log[data-view="chat"] { align-content:safe end; padding:3px 4px; }
+.sirc-marker { height:1px; background:var(--sirc-error); margin:1px 0; }
 .sirc-line { white-space:pre-wrap; min-height:1lh; }
 .sirc-time { color:var(--sirc-muted); font-weight:normal; }
 .sirc-system { color:var(--sirc-system); }
@@ -134,6 +146,9 @@
   display:block; field-sizing:content; width:100%; min-width:0; min-height:calc(1lh + 4px); height:auto; max-height:calc(5lh + 4px);
   resize:none; border:0; border-radius:0; padding:2px 4px; color:light-dark(#000, var(--sirc-ink)); background:var(--sirc-paper); box-shadow:none;
 }
+.sirc-client .sirc-inputbar[data-height="auto"] textarea { max-height:min(calc(5lh + 4px), 40cqh); }
+.sirc-client .sirc-inputbar[data-height="single"] textarea { height:calc(1lh + 4px); }
+.sirc-client .sirc-inputbar[data-height="double"] textarea { height:calc(2lh + 4px); }
 .sirc-client .sirc-inputbar textarea:focus-visible { outline:1px solid var(--sirc-link); outline-offset:-1px; }
 .sirc-client .sirc-small {
   min-height:25px; height:auto; min-width:0; border:0; border-radius:0; padding:3px 10px;

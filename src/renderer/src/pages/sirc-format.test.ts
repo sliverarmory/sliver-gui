@@ -33,8 +33,15 @@ describe("sIRC event formatting", () => {
 describe("nickname completion", () => {
   it("matches without changing exact certificate case and adds the first-word address separator", () => {
     expect(completeNickname("al", 2, ["Alina", "Alice Exact", "Bob"])).toEqual({ value: "Alice Exact: ", cursor: 13 });
-    expect(completeNickname("al", 2, ["Alina", "Alice Exact", "Bob"], true)).toEqual({ value: "Alina: ", cursor: 7 });
+    expect(completeNickname("al", 2, ["Alina", "Alice Exact", "Bob"], -1)).toEqual({ value: "Alina: ", cursor: 7 });
     expect(completeNickname("hello AL", 8, ["Alice"])).toEqual({ value: "hello Alice ", cursor: 12 });
+  });
+  it("wraps in both directions, deduplicates exact matches, and keeps existing whitespace", () => {
+    const names = ["Ava", "Alice", "Ava", "Ann", "Bob"];
+    expect([-4, -3, -2, -1, 0, 1, 2, 3].map(offset => completeNickname("A hello", 1, names, offset)?.value)).toEqual([
+      "Ava: hello", "Alice: hello", "Ann: hello", "Ava: hello", "Alice: hello", "Ann: hello", "Ava: hello", "Alice: hello",
+    ]);
+    expect(completeNickname("/msg Al hello", 7, ["Alice Exact"])).toEqual({ value: '/msg "Alice Exact" hello', cursor: 18 });
   });
   it("preserves text after the cursor and leaves unknown prefixes and command names alone", () => {
     expect(completeNickname("Al!", 2, ["Alice"])).toEqual({ value: "Alice: !", cursor: 7 });

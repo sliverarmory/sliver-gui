@@ -225,7 +225,8 @@ export function useChat(snapshot: SliverSnapshot, readEnabled = true, composerSc
 
   return {
     connection, channels, dms, target, setTarget, channel, joined, key, history, ready,
-    busy, loading, error, notice, draft, setDraft, clearDraft, send, run, refreshCatalog, refreshHistory,
+    busy, loading, error, notice, draft, draftFor: (scope: string) => drafts[scope] ?? "",
+    setDraft, clearDraft, send, run, refreshCatalog, refreshHistory,
     setError, setReady, setAtBottom, self, setSelf,
   };
 }

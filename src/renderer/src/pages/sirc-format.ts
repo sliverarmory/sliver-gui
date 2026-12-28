@@ -35,14 +35,16 @@ export function nickColor(name: string): number {
   return Math.abs(hash % 8);
 }
 
-export function completeNickname(value: string, cursor: number, names: string[], reverse = false): { value: string; cursor: number } | undefined {
+/** An offset of zero selects the first match, -1 the last. Always use the original prefix. */
+export function completeNickname(value: string, cursor: number, names: string[], offset = 0): { value: string; cursor: number } | undefined {
   const start = value.slice(0, cursor).search(/[^\s]*$/u);
-  const prefix = value.slice(start, cursor).replace(/: $/u, "");
+  const prefix = value.slice(start, cursor).toLocaleLowerCase();
   if (!prefix || prefix.startsWith("/")) return;
-  const candidates = names.filter(name => name.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase())).sort();
-  const completion = reverse ? candidates.at(-1) : candidates[0];
-  if (!completion) return;
+  const candidates = [...new Set(names.filter(name => name.toLocaleLowerCase().startsWith(prefix)))].sort();
+  if (!candidates.length) return;
+  const completion = candidates.at(offset % candidates.length)!;
   const commandArgument = value.startsWith("/") && start > 0;
-  const text = (commandArgument && /[\s"\\]/u.test(completion) ? JSON.stringify(completion) : completion) + (start === 0 ? ": " : " ");
+  const name = commandArgument && /[\s"\\]/u.test(completion) ? JSON.stringify(completion) : completion;
+  const text = name + (start === 0 ? ":" : "") + (/^\s/u.test(value.slice(cursor)) ? "" : " ");
   return { value: value.slice(0, start) + text + value.slice(cursor), cursor: start + text.length };
 }

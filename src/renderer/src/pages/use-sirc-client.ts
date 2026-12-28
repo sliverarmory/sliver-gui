@@ -7,7 +7,7 @@ import { parseSircCommand, SIRCCOMMAND_HELP } from "./sirc-commands";
 import { chatValue, useChat } from "./use-chat";
 
 export type SircView = "chat" | "status" | "list" | "search";
-export type SircDialog = "join" | "query" | "search" | "options" | "channel" | "away" | "help" | "about";
+export type SircDialog = "join" | "query" | "search" | "options" | "channel" | "away" | "help" | "about" | "favorites" | "colors" | "window";
 export interface SircLine { id: number; time: number; text: string; key: string; error?: boolean }
 export const rolePrefix = (role: number) => role === 3 ? "~" : role === 2 ? "@" : role === 1 ? "+" : "";
 export function channelModes(channel: ChatChannel): string {
@@ -16,10 +16,12 @@ export function channelModes(channel: ChatChannel): string {
     (channel.memberLimit ? `l ${channel.memberLimit}` : "");
 }
 
-export function useSircClient(snapshot: SliverSnapshot) {
+export function useSircClient(snapshot: SliverSnapshot, readEnabled = true) {
   const [view, setCurrentView] = useState<SircView>("chat");
+  const [navigation, setNavigation] = useState(0);
   const [dialog, setDialog] = useState<SircDialog>();
-  const chat = useChat(snapshot, view === "chat" && !dialog, view === "chat" ? undefined : `sirc:${view}`);
+  const chat = useChat(snapshot, readEnabled && view === "chat" && !dialog, view === "chat" ? undefined : `sirc:${view}`);
+  const [utilities, setUtilities] = useState<("list" | "search")[]>([]);
   const [queries, setQueries] = useState<string[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   const closedThrough = useRef(new Map<string, string>());
@@ -77,7 +79,11 @@ export function useSircClient(snapshot: SliverSnapshot) {
   }
   function setView(next: SircView) {
     searchSequence.current++;
-    if (alive.current) setCurrentView(next);
+    if (next === "list" || next === "search") setUtilities(previous => previous.includes(next) ? previous : [...previous, next]);
+    if (alive.current) {
+      setCurrentView(next);
+      setNavigation(revision => revision + 1);
+    }
   }
   function findChannel(name?: string): ChatChannel {
     const channel = name ? chat.channels.find(item => item.name.toLowerCase() === name.toLowerCase()) : chat.channel;
@@ -92,6 +98,7 @@ export function useSircClient(snapshot: SliverSnapshot) {
     return name.startsWith("#") ? { channelId: findChannel(name).id } : { operatorName: name };
   }
   function closeConversation() {
+    if (view === "list" || view === "search") setUtilities(previous => previous.filter(key => key !== view));
     if (view !== "chat" || !chat.target) { setView("status"); return; }
     const lastId = chat.channel?.lastEventId ?? chat.dms.find(dm => dm.operatorName === chat.target?.operatorName)?.lastEventId ?? chat.history.events.at(-1)?.id ?? "0";
     closedThrough.current.set(chat.key, lastId);
@@ -218,7 +225,7 @@ export function useSircClient(snapshot: SliverSnapshot) {
         case "list": await chat.refreshCatalog(); setView("list"); break;
         case "refresh": await Promise.all([chat.refreshCatalog(), chat.refreshHistory()]); break;
         case "clear":
-          setClearThrough(previous => ({ ...previous, [chat.key]: chat.history.events.at(-1)?.id ?? "0" }));
+          if (view === "chat") setClearThrough(previous => ({ ...previous, [chat.key]: chat.history.events.at(-1)?.id ?? "0" }));
           setLines(previous => previous.filter(line => line.key !== currentKey));
           break;
         case "help": setDialog("help"); break;
@@ -235,10 +242,12 @@ export function useSircClient(snapshot: SliverSnapshot) {
   const events: ChatEvent[] = chat.history.events.filter(event => BigInt(event.id) > BigInt(clearThrough[chat.key] ?? "0"));
   const queryNames = [...new Set([...chat.dms.map(dm => dm.operatorName), ...queries])];
   const windows = [
-    ...chat.channels.filter(channel => !!channel.readState).map(channel => ({ target: { channelId: channel.id } as ChatTarget, name: channel.name, unread: channel.readState?.unreadCount ?? "0" })),
+    ...chat.channels.filter(channel => !!channel.readState || (view === "chat" && channel.id === chat.target?.channelId))
+      .map(channel => ({ target: { channelId: channel.id } as ChatTarget, name: channel.name, unread: channel.readState?.unreadCount ?? "0" })),
     ...queryNames.map(operatorName => ({ target: { operatorName } as ChatTarget, name: operatorName, unread: chat.dms.find(dm => dm.operatorName === operatorName)?.readState?.unreadCount ?? "0" })),
   ].filter(item => !hidden.includes(conversationKey(item.target)));
-  return { chat, view, setView, dialog, setDialog, windows, queryNames, choose, join, execute, perform, working, locallyCleared: !!clearThrough[chat.key],
+  return { chat, view, navigation, setView, dialog, setDialog, windows, utilities, queryNames, choose, join, execute, perform, working, locallyCleared: !!clearThrough[chat.key],
+    clearThrough, linesFor: (key: string) => lines.filter(line => line.key === key),
     lines: lines.filter(line => line.key === currentKey), statusLines: lines.filter(line => line.key === "status"),
     events, presence, favorites, setFavorites, commandHistory, closeConversation, search, searchMessages,
     help: SIRCCOMMAND_HELP, print };
