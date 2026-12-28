@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { adjustWindow, arrangeWindows, type SircArrangement, type Size, type WindowRect } from "./sirc-desktop-layout";
+import { adjustWindow, arrangeWindows, type SircArrangement, type Size, type WindowAdjustment, type WindowRect } from "./sirc-desktop-layout";
 import "./sirc-desktop.css";
 
 type DesktopState = {
@@ -125,7 +125,9 @@ export function SircDesktop({ desktop, resizeLabel, children }: DesktopProps) {
   </div>;
 }
 
-type Drag = { id: number; x: number; y: number; start: WindowRect; resize: boolean };
+// The lower-right grip doubles as the keyboard control for moving and resizing.
+const edges = ["n", "e", "s", "w", "nw", "ne", "sw"] as const;
+type Drag = { id: number; x: number; y: number; start: WindowRect; action: WindowAdjustment };
 function ChildWindow({ name, desktop, resizeLabel, children, rect, surface }: DesktopProps & {
   name: string; rect: WindowRect | undefined; surface: Size;
 }) {
@@ -135,29 +137,32 @@ function ChildWindow({ name, desktop, resizeLabel, children, rect, surface }: De
   const moved = useRef(false);
   const frame = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    if (maximized) drag.current = null;
     if (active && !maximized) frame.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [active, maximized, desktop.mode]);
 
   function focus() {
     if (!active) desktop.activate(name, true);
   }
-  function begin(event: PointerEvent<HTMLElement>, resize: boolean) {
+  function begin(event: PointerEvent<HTMLElement>, action: WindowAdjustment) {
+    if (drag.current || event.button !== 0) return;
     moved.current = false;
-    if (!rect || event.button !== 0) return;
+    if (!rect) return;
     const button = (event.target as Element).closest("button");
-    if (!resize && button && !button.classList.contains("sirc-caption")) return;
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: rect, resize };
+    if (action === "move" && button && !button.classList.contains("sirc-caption")) return;
+    if (action !== "move" && action !== "se") event.preventDefault();
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: rect, action };
     // Preserve the original button as the click target when there was no movement.
     (button ?? event.currentTarget).setPointerCapture(event.pointerId);
   }
   function move(event: PointerEvent<HTMLElement>) {
-    const action = drag.current;
-    if (!action || action.id !== event.pointerId) return;
-    const dx = event.clientX - action.x;
-    const dy = event.clientY - action.y;
-    if (!moved.current && Math.abs(dx) + Math.abs(dy) < 4) return;
-    moved.current = true;
-    desktop.place(name, adjustWindow(action.start, surface, action.resize, dx, dy));
+    const gesture = drag.current;
+    if (!gesture || gesture.id !== event.pointerId) return;
+    const dx = Math.round(event.clientX - gesture.x);
+    const dy = Math.round(event.clientY - gesture.y);
+    if (gesture.action === "move" && !moved.current && Math.abs(dx) + Math.abs(dy) < 4) return;
+    moved.current = gesture.action === "move";
+    desktop.place(name, adjustWindow(gesture.start, surface, gesture.action, dx, dy));
   }
   function keyboardResize(event: KeyboardEvent<HTMLElement>) {
     if (!rect) return;
@@ -165,18 +170,24 @@ function ChildWindow({ name, desktop, resizeLabel, children, rect, surface }: De
     const dy = event.key === "ArrowUp" ? -12 : event.key === "ArrowDown" ? 12 : 0;
     if (!dx && !dy) return;
     event.preventDefault();
-    desktop.place(name, adjustWindow(rect, surface, !event.shiftKey, dx, dy));
+    desktop.place(name, adjustWindow(rect, surface, event.shiftKey ? "move" : "se", dx, dy));
   }
+  // Portaled system menu items still bubble through the React caption.
   const captionProps: HTMLAttributes<HTMLElement> = {
-    onPointerDown: event => begin(event, false),
+    onPointerDown: event => {
+      if (event.currentTarget.contains(event.target as Node)) begin(event, "move");
+    },
     onClickCapture: event => {
-      if (moved.current && event.detail > 0) {
+      // Only the topic button is both a drag handle and a click target.
+      // A previous drag must not consume a press on the window controls.
+      if (moved.current && event.detail > 0 && event.currentTarget.contains(event.target as Node) &&
+        (event.target as Element).closest(".sirc-caption")) {
         event.preventDefault();
         event.stopPropagation();
       }
     },
     onDoubleClick: event => {
-      if (!(event.target as Element).closest("button")) {
+      if (event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest("button")) {
         if (maximized) desktop.restore(name);
         else desktop.maximize(name);
       }
@@ -184,9 +195,13 @@ function ChildWindow({ name, desktop, resizeLabel, children, rect, surface }: De
   };
   return <div ref={frame} className="sirc-child-window" data-window-key={name} data-active={active} data-maximized={maximized}
     style={{ ...rect, zIndex: desktop.stack.indexOf(name) + 1 }} onFocusCapture={focus} onPointerDownCapture={focus}
-    onPointerMove={move} onLostPointerCapture={() => { drag.current = null; }}>
+    onPointerMove={move} onLostPointerCapture={event => { if (drag.current?.id === event.pointerId) drag.current = null; }}>
     {children({ key: name, active, maximized, captionProps })}
-    {!maximized && <span className="sirc-window-grip" role="group" tabIndex={0} aria-label={resizeLabel} title={resizeLabel}
-      onPointerDown={event => begin(event, true)} onKeyDown={keyboardResize} />}
+    {!maximized && <>
+      {edges.map(edge => <span key={edge} className="sirc-window-edge" aria-hidden="true" data-resize-edge={edge}
+        onPointerDown={event => begin(event, edge)} />)}
+      <span className="sirc-window-edge sirc-window-grip" data-resize-edge="se" role="group" tabIndex={0}
+        aria-label={resizeLabel} title={resizeLabel} onPointerDown={event => begin(event, "se")} onKeyDown={keyboardResize} />
+    </>}
   </div>;
 }

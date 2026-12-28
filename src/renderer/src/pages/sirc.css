@@ -40,8 +40,8 @@
 .auxiliary-window-frame[data-titlebar-style="hiddenInset"] .sirc-menubar {
   min-height:32px; padding-left:88px; -webkit-app-region:drag;
 }
-.sirc-menubar { display:flex; align-items:center; flex-wrap:wrap; flex-shrink:0; min-height:22px; padding:0 4px; border-bottom:1px solid var(--sirc-shadow); }
-.sirc-wordmark { display:flex; align-items:center; gap:3px; font-weight:700; margin-right:8px; }
+.sirc-menubar { display:flex; align-items:center; flex-wrap:wrap; flex-shrink:0; min-height:22px; padding:0 4px; box-shadow:inset 0 -1px var(--sirc-shadow); }
+.sirc-wordmark { display:flex; align-items:center; gap:3px; font-weight:700; margin-right:6px; }
 .sirc-wordmark .sirc-logo { width:18px; height:18px; }
 .sirc-client .sirc-menu-trigger {
   -webkit-app-region:no-drag; min-width:0; height:20px; min-height:0; padding:1px 6px;
@@ -56,13 +56,15 @@
   border-radius:0; background:var(--sirc-chrome); overflow-x:auto; flex-shrink:0;
 }
 .sirc-client .sirc-tool {
-  display:flex; flex:0 0 23px; width:23px; height:22px; min-width:0; min-height:0;
+  display:grid; place-items:center; flex:0 0 23px; width:23px; height:22px; min-width:0; min-height:0;
   padding:2px; border:0; border-radius:0; box-shadow:none; background:transparent; transition:none;
 }
-.sirc-client .sirc-tool .sirc-icon, .sirc-switchbar .sirc-icon, .sirc-channel-title>.sirc-icon { width:16px; height:16px; }
+.sirc-client .sirc-tool .sirc-icon, .sirc-switchbar .sirc-icon, .sirc-system-menu .sirc-icon { width:16px; height:16px; }
+/* HeroUI's responsive SVG margins exceed the available space in an 18px caption button. */
+.sirc-client .button svg { margin:0; }
 .sirc-toolbar-separator { height:18px; margin:0 4px; border-left:1px solid var(--sirc-shadow); border-right:1px solid var(--sirc-light); flex-shrink:0; }
 .sirc-toolbar-label { color:light-dark(#4b4b4b, #c7c7c7); margin-left:auto; padding-inline:12px 3px; }
-.sirc-toolbar-label, .sirc-switchbar span, .sirc-channel-title strong, .sirc-caption-topic { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sirc-toolbar-label, .sirc-switchbar span, .sirc-caption strong, strong.sirc-caption, .sirc-caption-topic { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sirc-switchbar { display:flex; gap:2px; padding:2px 3px; overflow-x:auto; border-top:1px solid var(--sirc-light); flex-shrink:0; }
 .sirc-switchbar button {
   display:flex; align-items:center; gap:4px; flex-shrink:0; white-space:nowrap; overflow:hidden;
@@ -91,7 +93,7 @@
   box-shadow:var(--sirc-inset); background:var(--sirc-paper);
 }
 .sirc-channel-title {
-  display:flex; align-items:center; gap:4px; flex:0 0 22px; padding:0 2px 0 4px;
+  display:flex; align-items:center; gap:4px; flex:0 0 22px; padding:0 2px;
   background:linear-gradient(to right, light-dark(#0a246a, #1a304e), light-dark(#416ea4, #364e6a));
   color:#fff; white-space:nowrap;
 }
@@ -100,19 +102,29 @@
 .sirc-caption-topic { flex-shrink:4; }
 .sirc-caption:hover strong { text-decoration:underline; }
 .sirc-client .sirc-caption:focus-visible { outline:1px dotted #fff; }
-.sirc-window-controls { display:flex; flex-shrink:0; gap:1px; margin-left:auto; }
-.sirc-window-controls button, .sirc-channel-title .sirc-tool {
-  display:grid; place-items:center; color:var(--sirc-ink); flex-basis:18px; width:18px; height:17px; padding:1px;
+/* With a maximized child, the application menu owns its system icon and controls.
+   Keep a clickable caption here, including on macOS where the native title is hidden. */
+.sirc-app-caption {
+  display:flex; flex:1 1 0; align-items:center; min-width:0; overflow:hidden; padding:0 8px;
+  white-space:nowrap; color:var(--sirc-ink);
+}
+.sirc-app-caption button { -webkit-app-region:no-drag; }
+.sirc-app-caption .sirc-caption { height:20px; padding-inline:4px; border-left:1px solid var(--sirc-border); }
+.sirc-client .sirc-system-menu {
+  flex:0 0 18px; width:18px; height:18px; padding:1px; display:grid; place-items:center;
+}
+.sirc-window-controls {
+  display:flex; flex:none; align-items:center; gap:1px; margin-left:auto; -webkit-app-region:no-drag;
+}
+.sirc-client .sirc-window-controls button {
+  min-width:0; min-height:0; transition:none; transform:none;
+  display:grid; place-items:center; flex:none; width:18px; height:18px; padding:0;
+  border:0; border-radius:0; line-height:0; color:var(--sirc-ink);
   box-shadow:var(--sirc-raised); background:var(--sirc-chrome);
 }
-.sirc-window-controls button:active { box-shadow:var(--sirc-inset); }
-.sirc-minimize { width:9px; height:9px; border-bottom:2px solid; }
-.sirc-maximize, .sirc-restore, .sirc-restore::before {
-  width:11px; height:10px; border:1px solid; border-top-width:3px; background:var(--sirc-chrome);
-}
-.sirc-restore { position:relative; width:9px; height:8px; margin-left:3px; margin-bottom:3px; }
-.sirc-restore::before { content:""; position:absolute; width:9px; height:8px; left:-4px; top:0; }
-.sirc-channel-title .sirc-tool .sirc-icon { width:14px; height:14px; }
+.sirc-window-controls svg { display:block; width:12px; height:12px; pointer-events:none; }
+.sirc-client .sirc-window-controls button:active { box-shadow:var(--sirc-inset); }
+.sirc-window-controls button:active svg { transform:translate(1px, 1px); }
 .sirc-log-wrap { position:relative; height:100%; }
 .sirc-log, .sirc-search-results article, .sirc-nicklist li button, .sirc-client .sirc-inputbar textarea {
   font: var(--sirc-font-size)/1.25 var(--sirc-font);
@@ -158,7 +170,7 @@
 .sirc-client .sirc-small[data-pressed="true"] { box-shadow:var(--sirc-inset); }
 .sirc-client .sirc-latest .sirc-icon { width:16px; height:16px; }
 .sirc-client .sirc-older { display:block; margin:0 auto 10px; font-size:11px; }
-.sirc-client .sirc-latest { position:absolute; right:14px; bottom:12px; box-shadow:0 1px 5px #0003; }
+.sirc-client .sirc-latest { position:absolute; right:20px; bottom:12px; box-shadow:0 1px 5px #0003; }
 .sirc-error { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-shrink:0; background:#ffeded; color:#9b111e; padding:5px 8px; border-bottom:1px solid #dd9fa6; }
 .sirc-error-line { color:#b01624; }
 .sirc-client[data-dark="true"] .sirc-error-line { color:#ff929a; }
@@ -220,5 +232,5 @@
 @media(max-width:760px) {
   .sirc-toolbar-label { display:none; }
   .sirc-wordmark { margin-right:3px; }
-  .sirc-client .sirc-menu-trigger { padding-inline:5px; }
+  .sirc-client .sirc-menu-trigger:not(.sirc-system-menu) { padding-inline:5px; }
 }

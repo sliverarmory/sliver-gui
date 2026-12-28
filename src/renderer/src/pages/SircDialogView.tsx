@@ -20,11 +20,13 @@ export function SircDialogView({ client, appearance, windowKey, windowName }: {
   const copy = useLocalizedCopy(sircCopy);
   const { chat, dialog } = client;
   const [value, setValue] = useState(dialog === "join" ? "#" : dialog === "away" ? client.presence[chat.self]?.awayMessage ?? "" : "");
-  const [globalSearch, setGlobalSearch] = useState(false);
+  const inConversation = client.view === "chat" && windowKey === chat.key && !!chat.target;
+  const [globalSearch, setGlobalSearch] = useState(!inConversation);
   const [privateNew, setPrivateNew] = useState(false);
-  const [channel, setChannel] = useState<ChatChannel | undefined>(chat.channel ? { ...chat.channel } : undefined);
+  const current = inConversation ? client.activeChannel : undefined;
+  const [channel, setChannel] = useState<ChatChannel | undefined>(current);
   const modes = visibleModes(channel);
-  const canEdit = (chat.channel?.members.find(member => member.operatorName === chat.self)?.role ?? 0) >= 2;
+  const canEdit = (current?.members.find(member => member.operatorName === chat.self)?.role ?? 0) >= 2;
   const [actionName, setActionName] = useState("");
   const titles = {
     join: copy.join, query: copy.query, search: copy.search, channel: copy.channelProperties, away: copy.away,
@@ -56,7 +58,6 @@ export function SircDialogView({ client, appearance, windowKey, windowName }: {
     if (perWindow) appearance.changeWindow(windowKey, changes);
     else setPreferences({ ...preferences, ...changes });
   }
-  const current = client.view === "chat" ? chat.channel : undefined;
   const favorite = current && client.favorites.includes(current.id);
   let content: ReactNode;
   if (dialog === "options" || perWindow) content = <>
@@ -115,7 +116,7 @@ export function SircDialogView({ client, appearance, windowKey, windowName }: {
   else content = <>
     <TextField autoFocus value={value} onChange={setValue}><Label>{dialog === "join" ? copy.channelName : dialog === "query" ? copy.operator : dialog === "search" ? copy.value : copy.awayMessage}</Label><Input onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); if (value.trim() || dialog === "away") void submit(); } }} /></TextField>
     {dialog === "join" && check(copy.privateNew, privateNew, setPrivateNew)}
-    {dialog === "search" && check(copy.globalSearch, globalSearch, setGlobalSearch)}
+    {dialog === "search" && check(copy.globalSearch, globalSearch, setGlobalSearch, !inConversation)}
     {dialog === "away" && <p>{copy.awayHint}</p>}
   </>;
   const informational = perWindow || dialog === "options" || dialog === "help" || dialog === "about" || dialog === "favorites" || dialog === "colors";

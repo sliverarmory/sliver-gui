@@ -4,7 +4,7 @@ import { CHAT_MESSAGE_MAX_BYTES } from "../../../shared/chat-contracts";
 import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { sircCopy } from "../i18n/sirc-copy";
 import type { WindowSettings } from "./sirc-appearance";
-import { completeNickname } from "./sirc-format";
+import { completeChatInput } from "./sirc-format";
 import type { useSircClient } from "./use-sirc-client";
 
 interface CompletionCycle {
@@ -15,8 +15,8 @@ interface CompletionCycle {
 }
 
 type Client = ReturnType<typeof useSircClient>;
-type EditorClient = Pick<Client, "view" | "queryNames" | "working" | "commandHistory" | "execute"> & {
-  chat: Pick<Client["chat"], "key" | "ready" | "busy" | "channel" | "draft" | "setDraft">;
+type EditorClient = Pick<Client, "view" | "activeChannel" | "queryNames" | "channelNames" | "recentQueries" | "working" | "commandHistory" | "execute"> & {
+  chat: Pick<Client["chat"], "key" | "ready" | "busy" | "draft" | "setDraft">;
 };
 
 export function SircEditLine({ client, input, onSubmitted, height, inactiveDraft }: {
@@ -50,9 +50,9 @@ export function SircEditLine({ client, input, onSubmitted, height, inactiveDraft
     else cycle.current = undefined;
   }, [draft, input]);
 
-  async function submit() {
+  async function submit(literal: boolean) {
     if (busy || tooLong || !chat.ready) return;
-    if (await client.execute()) {
+    if (await client.execute(chat.draft, literal)) {
       history.current = undefined;
       if (input.current) onSubmitted();
     }
@@ -64,9 +64,11 @@ export function SircEditLine({ client, input, onSubmitted, height, inactiveDraft
     const original = previous?.original ?? chat.draft;
     const cursor = previous?.cursor ?? selectionEnd;
     const offset = previous ? previous.offset + (reverse ? -1 : 1) : reverse ? -1 : 0;
-    const result = completeNickname(original, cursor, [
-      ...(chat.channel?.members.map(member => member.operatorName) ?? []), ...client.queryNames,
-    ], offset);
+    const result = completeChatInput(original, cursor, {
+      nicknames: [...(client.activeChannel?.members.map(member => member.operatorName) ?? []), ...client.queryNames],
+      channels: client.channelNames,
+      recentQueries: client.recentQueries,
+    }, offset);
     if (!result || result.value === chat.draft) {
       cycle.current = undefined;
       return false;
@@ -78,9 +80,9 @@ export function SircEditLine({ client, input, onSubmitted, height, inactiveDraft
   }
 
   function inputKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.nativeEvent.isComposing || event.metaKey || event.altKey) return;
     if (event.key === "Tab") {
-      if (complete(event.currentTarget, event.shiftKey)) event.preventDefault();
+      if (!event.ctrlKey && complete(event.currentTarget, event.shiftKey)) event.preventDefault();
       return;
     }
     if (event.key === "Shift") return;
@@ -89,8 +91,8 @@ export function SircEditLine({ client, input, onSubmitted, height, inactiveDraft
     const current = history.current;
     if (event.key === "Enter") {
       event.preventDefault();
-      void submit();
-    } else if (event.key === "ArrowUp" && commandHistory.length && (current || event.currentTarget.selectionStart === 0)) {
+      void submit(event.ctrlKey);
+    } else if (event.key === "ArrowUp" && commandHistory.length && (event.ctrlKey || current || event.currentTarget.selectionStart === 0)) {
       event.preventDefault();
       const position = Math.max(0, (current?.position ?? commandHistory.length) - 1);
       history.current = { position, draft: current?.draft ?? chat.draft };

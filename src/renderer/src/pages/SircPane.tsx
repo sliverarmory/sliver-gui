@@ -9,9 +9,10 @@ import { sircCopy } from "../i18n/sirc-copy";
 import { useApplicationContextMenuScope } from "../components/ApplicationContextMenu";
 import { rolePrefix, type useSircClient, type SircDialog } from "./use-sirc-client";
 import { eventText, sircTimeline, nickColor } from "./sirc-format";
-import { Menu, Tool, visibleModes, type MenuItem } from "./SircControls";
-import type { useSircDesktop } from "./SircDesktop";
+import { Menu, type MenuItem } from "./SircControls";
+import { WindowCaption, WindowControls, WindowMenu, useWindowContextMenu, type WindowCommands } from "./SircWindowControls";
 import { SircEditLine } from "./SircEditLine";
+import { SircFind } from "./SircFind";
 import type { Preferences } from "./sirc-appearance";
 import type { useSircActivity } from "./use-sirc-activity";
 import type { useSircPreviews } from "./use-sirc-previews";
@@ -40,7 +41,7 @@ function TranscriptEvent({ event, timestamps, colors }: { event: ChatEvent; time
 type PaneProps = {
   client: ReturnType<typeof useSircClient>;
   snapshot: SliverSnapshot;
-  desktop: ReturnType<typeof useSircDesktop>;
+  commands: WindowCommands;
   previews: ReturnType<typeof useSircPreviews>;
   activity: ReturnType<typeof useSircActivity>;
   name: string;
@@ -55,7 +56,7 @@ type PaneProps = {
   onBottom: (value: boolean) => void;
 };
 
-export function SircPane({ client, snapshot, desktop, previews, activity, name, windowKey, active,
+export function SircPane({ client, snapshot, commands, previews, activity, name, windowKey, active,
   maximized, captionProps, preferences, choose, openDialog, actions, onBottom }: PaneProps) {
   const copy = useLocalizedCopy(sircCopy);
   const { chat } = client;
@@ -65,7 +66,7 @@ export function SircPane({ client, snapshot, desktop, previews, activity, name, 
   const input = useRef<HTMLTextAreaElement>(null);
   const view = windowKey === "status" || windowKey === "list" || windowKey === "search" ? windowKey : "chat";
   const channel = windowKey.startsWith("channel:") ? chat.channels.find(item => item.id === windowKey.slice(8)) : undefined;
-  const modes = visibleModes(channel);
+  const windowScope = useWindowContextMenu(commands);
   const current = windowKey === chat.key;
   const page = previews.pages.get(windowKey);
   const cursor = client.clearThrough[windowKey] ?? "0";
@@ -77,7 +78,8 @@ export function SircPane({ client, snapshot, desktop, previews, activity, name, 
   const events = available.filter(event => BigInt(event.id) > BigInt(cursor));
   const lines = client.linesFor(windowKey);
   const marker = activity.markerId(windowKey, events);
-  const { transcript, atBottom, bottom, older, latest } = useSircTranscript(client, active, events, activity.markerAfter(windowKey), actions, onBottom);
+  const { transcript, atBottom, bottom, older, latest, finding, findInput, openFind, closeFind } =
+    useSircTranscript(client, active, events, activity.markerAfter(windowKey), actions, onBottom);
   const onMouseDown = useSircSelection(preferences.copyOnSelect, () => chat.setError(copy.copyFailed));
   const busy = client.working || chat.busy;
   const loading = current ? chat.loading : !page && (channel ? channel.lastEventId !== "0" : chat.dms.some(dm => dm.operatorName === name));
@@ -96,28 +98,17 @@ export function SircPane({ client, snapshot, desktop, previews, activity, name, 
   const transcriptScope = useApplicationContextMenuScope({ actions: [
     { id: "clear", label: copy.clear, onAction: run("/clear") },
     { id: "search", label: copy.search, onAction: () => openDialog("search") },
+    { id: "find", label: copy.find, onAction: openFind },
   ] });
   const channelRows = view !== "list" ? [] : chat.channels.filter(channel => (channel.name + " " + channel.topic).toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
 
   return <section className="sirc-conversation" aria-label={name} data-font-size={preferences.fontSize}
     data-font={preferences.font} data-spacing={preferences.spacing}>
-    <header className="sirc-channel-title" {...captionProps}>
-      <SircIcon name={view === "chat" ? channel ? "channel" : "user" : "server"} />
-      {channel ? <button className="sirc-caption" onClick={() => openDialog("channel")} title={copy.channelProperties} aria-haspopup="dialog">
-        <strong>{channel.name}</strong>
-        {modes && <span>[{modes}]</span>}
-        <span aria-label={`${channel.members.length} ${copy.users}`}>[{channel.members.length}]</span>
-        {channel.topic && <span className="sirc-caption-topic">{channel.topic}</span>}
-      </button> : <strong>{name}</strong>}
-      <span className="sirc-window-controls">
-        <button aria-label={copy.minimize} title={copy.minimize} onClick={() => desktop.minimize(windowKey)}><span className="sirc-minimize" /></button>
-        <button aria-label={maximized ? copy.restore : copy.maximize} title={maximized ? copy.restore : copy.maximize}
-          onClick={() => maximized ? desktop.restore(windowKey) : desktop.maximize(windowKey)}>
-          <span className={maximized ? "sirc-restore" : "sirc-maximize"} />
-        </button>
-        {view !== "status" && <Tool label={copy.closeConversation} icon="close" action={client.closeConversation} />}
-      </span>
-    </header>
+    {!maximized && <header className="sirc-channel-title" {...captionProps} {...windowScope}>
+      <WindowMenu commands={commands} name={name} />
+      <WindowCaption name={name} channel={channel} open={() => openDialog("channel")} />
+      <WindowControls commands={commands} />
+    </header>}
     {active && chat.error && <div className="sirc-error" role="alert"><span>{chat.error}</span><Button className="sirc-small" variant="ghost" onPress={() => chat.setError("")}>{copy.clearError}</Button></div>}
     {view === "list" ? <div className="sirc-directory">
       <Input aria-label={copy.filter} placeholder={copy.filter} value={filter} onChange={event => setFilter(event.target.value)} />
@@ -168,6 +159,8 @@ export function SircPane({ client, snapshot, desktop, previews, activity, name, 
           </aside>
         </Resizable.Panel></>}
     </Resizable>}
+    {active && finding && <SircFind transcript={transcript} input={findInput} onBottom={bottom}
+      onClose={() => { closeFind(); input.current?.focus(); }} />}
     <SircEditLine client={client} input={input} onSubmitted={latest} height={preferences.inputHeight}
       inactiveDraft={active ? undefined : chat.draftFor(view === "chat" ? windowKey : "sirc:" + view)} />
   </section>;

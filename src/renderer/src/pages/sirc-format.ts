@@ -35,16 +35,33 @@ export function nickColor(name: string): number {
   return Math.abs(hash % 8);
 }
 
+function quoteArgument(name: string) {
+  return /[\s"'\\]/u.test(name) ? JSON.stringify(name) : name;
+}
+
+interface CompletionTargets {
+  nicknames: string[];
+  channels?: string[];
+  recentQueries?: string[];
+}
+
 /** An offset of zero selects the first match, -1 the last. Always use the original prefix. */
-export function completeNickname(value: string, cursor: number, names: string[], offset = 0): { value: string; cursor: number } | undefined {
+export function completeChatInput(value: string, cursor: number,
+  { nicknames, channels = [], recentQueries = [] }: CompletionTargets, offset = 0): { value: string; cursor: number } | undefined {
+  if (!value && recentQueries.length) {
+    const text = "/msg " + quoteArgument(recentQueries.at(offset % recentQueries.length)!) + " ";
+    return { value: text, cursor: text.length };
+  }
   const start = value.slice(0, cursor).search(/[^\s]*$/u);
   const prefix = value.slice(start, cursor).toLocaleLowerCase();
   if (!prefix || prefix.startsWith("/")) return;
+  const channel = prefix.startsWith("#");
+  const names = channel ? channels : nicknames;
   const candidates = [...new Set(names.filter(name => name.toLocaleLowerCase().startsWith(prefix)))].sort();
   if (!candidates.length) return;
   const completion = candidates.at(offset % candidates.length)!;
   const commandArgument = value.startsWith("/") && start > 0;
-  const name = commandArgument && /[\s"\\]/u.test(completion) ? JSON.stringify(completion) : completion;
-  const text = name + (start === 0 ? ":" : "") + (/^\s/u.test(value.slice(cursor)) ? "" : " ");
+  const name = commandArgument ? quoteArgument(completion) : completion;
+  const text = name + (start === 0 && !channel ? ":" : "") + (/^\s/u.test(value.slice(cursor)) ? "" : " ");
   return { value: value.slice(0, start) + text + value.slice(cursor), cursor: start + text.length };
 }

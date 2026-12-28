@@ -7,6 +7,8 @@ import { _electron as electron, type ElectronApplication, type Locator, type Pag
 import type { SliverDesktopAPI } from "../shared/contracts.js";
 import type { ChatFixtureControl } from "./chat-fixture.js";
 import { CHAT_GENERAL_ID, CHAT_LOUNGE_ID } from "./chat-fixture.js";
+import { verifyWindowButtons } from "./sirc-window-checks.js";
+import { verifyLocalFind } from "./sirc-find-checks.js";
 import { verifyDesktopInteractions } from "./sirc-desktop-checks.js";
 import { cleanupOwnedApplication } from "./packaged-application-update-support.js";
 
@@ -86,6 +88,7 @@ for (const style of ["classic", "eva"] as const) {
       await verifyIconography(chat);
       await verifyDesktopLayout(chat, "#general [2] Team conversation");
       await verifyEditLine(composer);
+      await verifyLocalFind(chat);
       await verifyToolsMenu(chat, style, "light", artifacts);
       await verifyDialogs(chat, style, "light", artifacts);
       await verifyTooltips(chat, style, "light", artifacts);
@@ -152,7 +155,8 @@ for (const style of ["classic", "eva"] as const) {
         await composer.press(key);
         assert.equal(await composer.inputValue(), expected);
       }
-      await command(chat, "/close");
+      await chat.getByRole("button", { name: "Close conversation", exact: true }).click();
+      await chat.getByRole("tab", { name: "alina", exact: true }).waitFor({ state: "detached" });
       await command(chat, "/query alice");
       assert.equal(await transcript.getByText("Live sIRC update", { exact: true }).count(), 0);
       await command(chat, "Window private reply");
@@ -246,6 +250,7 @@ for (const style of ["classic", "eva"] as const) {
       await verifyIconography(chat);
       await verifyDesktopLayout(chat, updatedCaption);
       await verifyToolsMenu(chat, style, "dark", artifacts);
+      await verifyWindowButtons(chat, 1);
       await chat.screenshot({ path: join(artifacts, style + "-sirc-dark.png"), animations: "disabled" });
       await composer.clear();
       await verifyDialogs(chat, style, "dark", artifacts);
@@ -349,20 +354,23 @@ async function verifyDesktopLayout(page: Page, expectedCaption: string): Promise
   const shadows = await tabs.getByRole("tab").evaluateAll(buttons =>
     buttons.map(button => button.ownerDocument.defaultView!.getComputedStyle(button).boxShadow));
   assert.ok(shadows.every(shadow => shadow.includes("inset")) && shadows[0] !== shadows[1], "Raised and selected windows must have distinct bevels");
+  assert.ok((await page.title()).includes("[" + expectedCaption + "]"));
+  assert.equal(await page.locator(".sirc-desktop .sirc-channel-title").count(), 0);
+  await verifyWindowButtons(page, 1);
   const layout = await page.locator(".sirc-client").evaluate(client => {
     const bounds = (selector: string) => client.querySelector(selector)!.getBoundingClientRect();
-    const header = bounds(".sirc-channel-title");
+    const header = bounds(".sirc-app-caption");
     const log = bounds('[role="log"]');
     const member = bounds(".sirc-nicklist li");
     const input = bounds("textarea");
     return {
       toolbar: bounds(".sirc-toolbar").height, switchbar: bounds(".sirc-switchbar").height,
-      caption: header.height, topGap: log.top - header.bottom, memberGap: member.top - log.top,
-      input: input.height, widthGap: header.width - input.width, bottomGap: client.getBoundingClientRect().bottom - input.bottom,
+      caption: header.height, topGap: log.top - bounds(".sirc-switchbar").bottom, memberGap: member.top - log.top,
+      input: input.height, widthGap: bounds(".sirc-transcript-panels").width - input.width, bottomGap: client.getBoundingClientRect().bottom - input.bottom,
     };
   });
   assert.ok(layout.toolbar <= 28 && layout.switchbar <= 28 && layout.caption <= 24, JSON.stringify(layout));
-  assert.ok(Math.abs(layout.topGap) <= 1 && Math.abs(layout.memberGap) <= 4, JSON.stringify(layout));
+  assert.ok(Math.abs(layout.topGap) <= 2 && Math.abs(layout.memberGap) <= 4, JSON.stringify(layout));
   assert.ok(layout.input <= 26 && Math.abs(layout.widthGap) <= 1 && Math.abs(layout.bottomGap) <= 5, JSON.stringify(layout));
   assert.equal(await page.getByRole("button", { name: "Send", exact: true }).count(), 0);
 }
@@ -406,7 +414,7 @@ async function verifyChannelTopic(page: Page): Promise<void> {
   await dialog.waitFor({ state: "hidden" });
   const text = caption.getByText(longTopic, { exact: true });
   assert.ok(await text.evaluate(element => element.scrollWidth > element.clientWidth), "The topic must truncate inside the caption");
-  assert.ok(await page.locator(".sirc-channel-title").evaluate(header => header.scrollWidth <= header.clientWidth));
+  assert.ok(await page.locator(".sirc-app-caption").evaluate(header => header.scrollWidth <= header.clientWidth));
   await caption.click();
   assert.equal(await topic.inputValue(), longTopic);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();

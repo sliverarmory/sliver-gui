@@ -86,8 +86,9 @@ the server even when the UI enables or disables a control.
 Press **Enter** to send and **Shift+Enter** for a newline. Automatic input
 height expands to fit up to five lines and then scrolls. An oversized draft
 displays a warning.
-Drafts are scoped to each conversation and separately to the status, list,
-and search composers. A failed command or send retains its input. A completed
+Drafts and input histories are scoped to each conversation and separately
+to the status, list, and search composers. Each keeps up to 100 recent
+distinct successful entries during this session. A failed command or send retains its input. A completed
 operation does not erase later edits or a draft in another conversation. Once
 the server acknowledges a message, a follow-up refresh failure is reported as
 a refresh problem rather than an unsent message. Drafts, command history,
@@ -104,12 +105,19 @@ window can load that server history again.
 
 ## Windows and appearance
 
-sIRC starts with one maximized conversation. **Window → Tile horizontally**,
+sIRC starts with one maximized conversation. Its caption appears in the
+application title and remains clickable in the menu bar. The window icon
+opens the child window menu. Right-click a switchbar tab, tree window or
+restored caption for the same actions. Ctrl+click a tab or tree window to
+minimize it, or Shift+click to close it without leaving the channel.
+Status can be minimized and cannot be closed separately.
+
+**Window → Tile horizontally**,
 **Tile vertically**, and **Cascade** arrange the open views inside the same
 native chat window. Click a pane to activate it. Drag a caption to move it
-and the lower-right corner to resize. With the corner focused, arrow keys
-resize the pane and Shift+arrows move it. Double-click a blank part of the
-caption to maximize or restore.
+and drag any edge or corner to resize. With the lower-right grip focused,
+arrow keys resize the pane and Shift+arrows move it. Double-click a blank
+part of a restored caption to maximize the child. Use Alt+X to toggle.
 
 Minimizing keeps a conversation in the switchbar. Select its tab to bring it
 back. After **Minimize all**, choosing a layout brings all views back.
@@ -136,7 +144,8 @@ selected size, from 11 to 22 pixels. The default is 16 pixels for the classic
 Favorites provide local shortcuts to channels.
 
 **Copy on selection** is on by default. Selecting transcript or search-result
-text with the primary mouse button copies plain text on release. Disable
+text with the primary mouse button copies plain text on release. Hold
+Shift when starting or ending the selection to preserve visible line wraps. Disable
 the option to use manual copying. The edit line always uses manual copying.
 
 **Tools → Colors** sets separate switchbar colors for events, messages,
@@ -157,7 +166,8 @@ Commands are case-insensitive; operator names retain their exact case.
 Quote operator names containing spaces, for example
 `/msg "Alice Smith" Hello`. Channel names start with `#`, use letters,
 digits, underscores or hyphens, and are normalized to lowercase. An omitted
-`[#channel]` means the selected channel. This parser dispatches a fixed set of
+`[#channel]` requires an active channel. In Status, Channels list, Search
+results or a private conversation, specify the channel explicitly. This parser dispatches a fixed set of
 operations; it does not evaluate scripts or execute shell commands.
 
 | Input | Behavior |
@@ -194,7 +204,10 @@ operations; it does not evaluate scripts or execute shell commands.
 | `/quit` | Close this native chat window. |
 | `/help` | Open the built-in command reference. |
 
-Search passes query text to the server API and displays paginated results
+**Find in window** searches only text already displayed in the active
+channel, query or Status window. Enter and Shift+Enter cycle through matches,
+and Escape returns focus to the composer. **Search messages** passes query
+text to the server API and displays paginated results
 with deduplicated boundaries. The UI does not evaluate regular expressions
 or scripts.
 The UI exposes conversation/global text search; actor and timestamp filters
@@ -216,13 +229,20 @@ Sliver roles are not independent IRC privilege bits. Role prefixes are `~`
 | Shortcut | Action |
 | --- | --- |
 | Enter / Shift+Enter | Submit / add a newline. |
-| Up / Down in the composer | Recall successful commands or messages and restore the unfinished input. Up starts recall at the start of the input; otherwise normal cursor movement remains available. |
-| Tab / Shift+Tab on a name prefix | Cycle forward or backward through matching names. Command arguments are quoted when needed. |
+| Ctrl+Enter | Send literal text, including a leading slash. Recalled slash-prefixed lines retain the extra escape slash. |
+| Up / Down in the composer | Recall this window's entries and restore unfinished input. Start recall at the start of the input. |
+| Ctrl+Up / Ctrl+Down | Recall from anywhere in a multiline draft. |
+| Page Up / Page Down | Scroll the transcript by a page. Hold Ctrl for one line. At the top, Page Up can load older history. |
+| Tab / Shift+Tab | Cycle through matching names or open and favorite #channels. On an empty line, cycle through recent private correspondents with a `/msg` prefix. |
+| Ctrl+T | Toggle focus between the visible tree and the composer. |
+| Ctrl+N / Ctrl+Q | Cycle through channels / private conversations. Hold Shift to reverse. |
+| Alt+X | Maximize or restore the active child window. |
 | Ctrl+Tab / Ctrl+Shift+Tab, or Cmd equivalents | Select the next or previous switchbar window. |
 | Alt+1 through Alt+9 | Select a window in switchbar order. The server is first. |
 | Ctrl+L or Cmd+L | Scroll to the unread marker. |
 | Ctrl+F4 | Close the active conversation or utility view. |
-| Ctrl+F or Cmd+F | Open message search. |
+| Ctrl+F or Cmd+F | Find in the current transcript. In Channels list, focus the filter. In Search results, reopen message search. |
+| Ctrl+Shift+F or Cmd+Shift+F | Open server message search. |
 | Alt+J / Alt+K / Alt+L / Alt+O | Open Favorites, Colors, the channel list, or Options. |
 | F1 | Open command help. |
 
@@ -262,7 +282,7 @@ window controls follow the application's seven supported languages.
 
 ```sh
 npm run typecheck
-npx vitest run src/renderer/src/pages/SircDesktop.test.tsx src/renderer/src/pages/SircEditLine.test.tsx src/renderer/src/pages/use-sirc-activity.test.tsx
+npx vitest run src/renderer/src/pages/SircDesktop.test.tsx src/renderer/src/pages/SircEditLine.test.tsx src/renderer/src/pages/SircFind.test.tsx src/renderer/src/pages/use-sirc-activity.test.tsx
 npx vitest run src/main/chat-windows.test.ts src/main/window-options.test.ts src/main/ipc.test.ts src/preload/index.test.ts src/shared/chat-contracts.test.ts src/renderer/src/pages/use-chat.test.tsx src/renderer/src/pages/use-sirc-client.test.tsx src/renderer/src/pages/sirc-commands.test.ts src/renderer/src/pages/sirc-format.test.ts src/renderer/src/i18n/all-feature-copy.test.ts
 npm run test:e2e:chat
 ```
@@ -277,6 +297,7 @@ checkout or platform has passed them. The suites cover distinct layers:
 | `src/e2e/chat.e2e.ts` | Classic and Eva Chat pages through Electron, preload, typed IPC and the real connection registry, using a deterministic client fixture. |
 | `src/e2e/sirc-window.e2e.ts` | Launch from both themes, native sandbox/options, window reuse, history and live deduplication, sends/failures, commands/dialogs, moderation, presence/search, compact layout, tree and switchbar navigation, multiline input, close/reopen, independent connection lifetime, and stale calls after disconnect. |
 | `src/e2e/sirc-desktop-checks.ts` | Mouse selection with an intercepted clipboard write, keyboard shortcuts, activity and paged unread markers, multiple live panes, scoped settings, tiling, cascading, movement, resizing, and minimizing. |
+| `src/e2e/sirc-window-checks.ts`, `sirc-edge-checks.ts`, `sirc-find-checks.ts` | Button and glyph geometry, window menus, inactive tabs, recall isolation, scrollback, highlights, wrapped copies, and eight resize handles. |
 | `src/e2e/chat-client.e2e.ts` | The published `SliverClient` over real local mTLS gRPC and protobuf encoding, against a deterministic service fixture, including messages, roles, bans, presence, search and cursors beyond JavaScript's safe integer limit. |
 
 The Electron fixture does not run the deployed Sliver server. The mTLS test

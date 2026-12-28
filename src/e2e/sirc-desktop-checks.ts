@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import type { ElectronApplication, Page } from "playwright-core";
+import { verifyWindowEdges } from "./sirc-edge-checks.js";
+import { verifyWindowButtons, verifyWindowInteractions } from "./sirc-window-checks.js";
 import { CHAT_GENERAL_ID, type ChatFixtureControl } from "./chat-fixture.js";
 
 async function windowMenu(page: Page, name: string) {
@@ -65,6 +67,7 @@ export async function verifyDesktopInteractions(
     (globalThis as unknown as { __SLIVER_GUI_CHAT_E2E_CONTROL__: ChatFixtureControl }).__SLIVER_GUI_CHAT_E2E_CONTROL__.incoming(message);
   }, body);
   await verifySelection(page);
+  await verifyWindowInteractions(page);
   await page.keyboard.press("Alt+2");
   await general.getByRole("log").getByText("Latest channel message", { exact: true }).waitFor();
   await page.keyboard.press("Alt+j");
@@ -99,6 +102,7 @@ export async function verifyDesktopInteractions(
   await page.locator('.sirc-desktop[data-layout="vertical"]').waitFor();
   await general.getByText("Latest channel message", { exact: true }).waitFor();
   assert.equal(await desktop.locator(".sirc-child-window").count(), 3);
+  await verifyWindowButtons(page, 3);
   const first = await general.boundingBox();
   const second = await alice.boundingBox();
   assert.ok(first && second && first.x + first.width <= second.x);
@@ -154,14 +158,16 @@ export async function verifyDesktopInteractions(
   const start = await general.boundingBox();
   const heading = await general.locator("header").boundingBox();
   assert.ok(start && heading);
-  await page.mouse.move(heading.x + 12, heading.y + 9);
+  await page.mouse.move(heading.x + heading.width - 84, heading.y + 9);
   await page.mouse.down();
-  await page.mouse.move(heading.x + 42, heading.y + 29, { steps: 5 });
+  await page.mouse.move(heading.x + heading.width - 54, heading.y + 29, { steps: 5 });
   await page.mouse.up();
   const moved = await general.boundingBox();
   assert.ok(moved && moved.x > start.x && moved.y > start.y, JSON.stringify({ start, moved }));
   await general.locator(".sirc-window-grip").press("ArrowLeft");
   assert.equal((await general.boundingBox())!.width, moved.width - 12);
+  await verifyWindowEdges(page, general);
+  await verifyWindowButtons(page, 3);
   await page.screenshot({ path: join(artifacts, shell + "-sirc-cascade.png"), animations: "disabled" });
   await general.getByRole("button", { name: "Minimize", exact: true }).click();
   await general.waitFor({ state: "hidden" });
@@ -169,7 +175,8 @@ export async function verifyDesktopInteractions(
   await generalTab.click();
   await general.getByRole("button", { name: "Maximize", exact: true }).click();
   assert.equal(await desktop.locator(".sirc-child-window").count(), 1);
-  await general.getByRole("button", { name: "Restore", exact: true }).click();
+  await verifyWindowButtons(page, 1);
+  await page.locator(".sirc-menubar").getByRole("button", { name: "Restore", exact: true }).click();
   await alice.waitFor();
   await windowMenu(page, "Minimize all");
   assert.equal(await desktop.locator(".sirc-child-window").count(), 0);

@@ -2,12 +2,23 @@ import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef
 import type { ChatEvent } from "../../../shared/chat-contracts";
 import type { useSircClient } from "./use-sirc-client";
 
-export interface TranscriptActions { jumpToMarker: () => void }
+export interface TranscriptActions {
+  jumpToMarker: () => void;
+  openFind: () => void;
+  scrollPage: (direction: -1 | 1, byLine: boolean) => void;
+}
 
-export function useSircTranscript(client: ReturnType<typeof useSircClient>, active: boolean,
+type Client = ReturnType<typeof useSircClient>;
+type TranscriptClient = Pick<Client, "locallyCleared" | "view"> & {
+  chat: Pick<Client["chat"], "loading" | "history" | "refreshHistory">;
+};
+
+export function useSircTranscript(client: TranscriptClient, active: boolean,
   events: ChatEvent[], boundary: string | undefined, actions: Ref<TranscriptActions>, onBottom: (value: boolean) => void) {
   const { chat } = client;
   const transcript = useRef<HTMLDivElement>(null);
+  const findInput = useRef<HTMLInputElement>(null);
+  const [finding, setFinding] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const follow = useRef(true);
   const [jump, setJump] = useState(false);
@@ -19,7 +30,10 @@ export function useSircTranscript(client: ReturnType<typeof useSircClient>, acti
   }
   useLayoutEffect(() => {
     if (active) bottom(follow.current);
-    else setJump(false);
+    else {
+      setJump(false);
+      setFinding(false);
+    }
   }, [active]);
   const reconcile = useEffectEvent(() => {
     const element = transcript.current;
@@ -36,15 +50,35 @@ export function useSircTranscript(client: ReturnType<typeof useSircClient>, acti
     return () => observer.disconnect();
   }, []);
 
-  // The unread boundary can be older than one history page. Request one page
-  // at a time and stop on a repeated first ID or a change of active window.
+  function openFind() {
+    if (!active || !transcript.current) return;
+    setFinding(true);
+    findInput.current?.focus();
+    findInput.current?.select();
+  }
+
   useImperativeHandle(actions, () => ({
+    openFind,
+    scrollPage(direction, byLine) {
+      const element = transcript.current;
+      if (!active || !element) return;
+      const line = Number.parseFloat(getComputedStyle(element).lineHeight) || 16;
+      const step = byLine ? line : Math.max(line, element.clientHeight - line);
+      if (direction < 0 && element.scrollTop <= 0 && client.view === "chat" && chat.history.hasMore && !client.locallyCleared) {
+        void older(step);
+        return;
+      }
+      element.scrollTop += direction * step;
+      bottom(element.scrollHeight - element.scrollTop - element.clientHeight < 8);
+    },
     jumpToMarker() {
       if (boundary === undefined || !transcript.current) return;
       requested.current = undefined;
       setJump(true);
     },
   }));
+  // The unread boundary can be older than one history page. Request one page
+  // at a time and stop on a repeated first ID or a change of active window.
   useLayoutEffect(() => {
     const element = transcript.current;
     if (!active || !jump || !element || chat.loading) return;
@@ -64,39 +98,89 @@ export function useSircTranscript(client: ReturnType<typeof useSircClient>, acti
     setJump(false);
   });
 
-  async function older() {
+  async function older(step = 0) {
     const element = transcript.current;
-    if (!element || !active) return;
+    if (!element || !active || chat.loading) return;
     const offset = element.scrollHeight - element.scrollTop;
     bottom(false);
     await chat.refreshHistory(true);
     requestAnimationFrame(() => {
-      if (element === transcript.current && !follow.current) element.scrollTop = element.scrollHeight - offset;
+      if (element === transcript.current && !follow.current) element.scrollTop = element.scrollHeight - offset - step;
     });
   }
   function latest() {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
     bottom(true);
   }
-  return { transcript, atBottom, bottom, older, latest };
+  return { transcript, atBottom, bottom, older, latest, finding, findInput, openFind, closeFind: () => setFinding(false) };
+}
+
+/** Keep Chromium's block separators and add soft wraps only for Shift+copy. */
+function wrappedText(selection: Selection, text: string) {
+  if (!selection.rangeCount) return text;
+  const selected = selection.getRangeAt(0);
+  const range = document.createRange();
+  if (!range.getClientRects) return text;
+  const ancestor = selected.commonAncestorContainer;
+  const walker = document.createTreeWalker(ancestor, NodeFilter.SHOW_TEXT);
+  const parts: string[] = [];
+  let start = 0;
+  let offset = 0;
+  let previous: DOMRect | undefined;
+  // Split only runs spanning several rows, avoiding layout queries for every character.
+  function measure(node: Text, from: number, to: number, base: number) {
+    if (to <= from) return;
+    range.setStart(node, from);
+    range.setEnd(node, to);
+    const rects = range.getClientRects();
+    const first = rects[0];
+    const last = rects[rects.length - 1];
+    if (!first || !last) return;
+    if (to - from > 1 && last.top > first.top + first.height / 2) {
+      const mid = Math.floor((from + to) / 2);
+      measure(node, from, mid, base);
+      measure(node, mid, to, base);
+      return;
+    }
+    const index = base + from;
+    if (previous && first.top > previous.top + previous.height / 2 && text[index - 1] !== "\n" && text[index] !== "\n") {
+      parts.push(text.slice(start, index));
+      start = index;
+    }
+    previous = last;
+  }
+  let node = ancestor instanceof Text ? ancestor : walker.nextNode();
+  for (; node; node = walker.nextNode()) {
+    if (!(node instanceof Text) || !selected.intersectsNode(node)) continue;
+    const from = selected.startContainer === node ? selected.startOffset : 0;
+    const to = selected.endContainer === node ? selected.endOffset : node.length;
+    const index = text.indexOf(node.data.slice(from, to), offset);
+    if (index < 0) return text; // Native whitespace normalization changed this run.
+    measure(node, from, to, index - from);
+    offset = index + to - from;
+  }
+  parts.push(text.slice(start));
+  return parts.join("\n");
 }
 
 /** Only a primary-button selection that starts and ends in this transcript may copy. */
 export function useSircSelection(enabled: boolean, failed: () => void) {
-  const start = useRef<HTMLElement | null>(null);
+  const start = useRef<{ root: HTMLElement; shift: boolean } | null>(null);
   const reportFailure = useEffectEvent(failed);
   useEffect(() => {
     if (!enabled) return;
     const clear = () => { start.current = null; };
     const release = async (event: MouseEvent) => {
-      const root = start.current;
+      const drag = start.current;
       clear();
-      if (!root || event.button !== 0) return;
+      if (!drag || event.button !== 0) return;
+      const { root } = drag;
       const selection = root.ownerDocument.getSelection();
       if (!selection || selection.isCollapsed || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return;
       const text = selection.toString();
       if (!text) return;
-      try { await navigator.clipboard.writeText(text); } catch { reportFailure(); }
+      try { await navigator.clipboard.writeText(drag.shift || event.shiftKey ? wrappedText(selection, text) : text); }
+      catch { reportFailure(); }
     };
     document.addEventListener("mouseup", release);
     window.addEventListener("blur", clear);
@@ -106,6 +190,8 @@ export function useSircSelection(enabled: boolean, failed: () => void) {
     };
   }, [enabled]);
   return (event: React.MouseEvent<HTMLElement>) => {
-    if (enabled && event.button === 0 && !(event.target as Element).closest("button, input")) start.current = event.currentTarget;
+    if (enabled && event.button === 0 && !(event.target as Element).closest("button, input")) {
+      start.current = { root: event.currentTarget, shift: event.shiftKey };
+    }
   };
 }

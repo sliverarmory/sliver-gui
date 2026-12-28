@@ -11,9 +11,12 @@ export function visibleModes(channel?: ChatChannel): string {
   const modes = channel ? channelModes(channel) : "";
   return modes === "+" ? "" : modes;
 }
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+export function Menu({ label, items, icon }: { label: string; items: MenuItem[]; icon?: SircIconName }) {
   const dark = useContext(SircAppearance);
-  return <Dropdown><Button className="sirc-menu-trigger" variant="ghost">{label}</Button>
+  return <Dropdown><Button className={icon ? "sirc-menu-trigger sirc-system-menu" : "sirc-menu-trigger"}
+    variant="ghost" isIconOnly={!!icon} aria-label={label}>
+    {icon ? <SircIcon name={icon} /> : label}
+  </Button>
     <Dropdown.Popover className="sirc-popup" data-dark={dark}><Dropdown.Menu aria-label={label}>
       {items.map((item, index) => <Dropdown.Item key={index} id={String(index)} textValue={item.label} isDisabled={item.disabled ?? false} onAction={item.action}>
         <span className="sirc-menu-check" aria-hidden="true">{item.checked ? "✓" : ""}</span><Label>{item.label}</Label>

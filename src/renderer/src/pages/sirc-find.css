@@ -1,0 +1,16 @@
+.sirc-find {
+  display:flex; align-items:center; flex-shrink:0; gap:2px; padding:2px 4px;
+  background:var(--sirc-chrome); border-top:1px solid var(--sirc-shadow);
+}
+.sirc-find .input {
+  flex:1; min-width:0; height:22px; min-height:0; padding:1px 5px;
+  color:var(--sirc-ink); background:var(--sirc-paper); font:inherit;
+  box-shadow:var(--sirc-inset); border:0; border-radius:0;
+}
+.sirc-find output { padding:0 4px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.sirc-client .sirc-find .sirc-small {
+  display:grid; place-items:center; flex:0 0 22px; width:22px; height:22px;
+  min-height:0; padding:0;
+}
+.sirc-find svg { width:12px; height:12px; }
+.sirc-log ::highlight(sirc-find-current) { background-color:#ffd352; color:#151515; }

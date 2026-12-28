@@ -1,6 +1,7 @@
 export type SircArrangement = "horizontal" | "vertical" | "cascade";
 export type Size = { width: number; height: number };
 export type WindowRect = Size & { left: number; top: number };
+export type WindowAdjustment = "move" | "n" | "e" | "s" | "w" | "ne" | "se" | "sw" | "nw";
 
 // Leave room for the transcript, member list, splitter and frame.
 const minWidth = 284;
@@ -45,15 +46,23 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Constrain the original rectangle first, including when the outer window shrinks. */
-export function adjustWindow(rect: WindowRect, size: Size, resize = false, dx = 0, dy = 0): WindowRect {
-  const width = Math.min(rect.width, size.width);
-  const height = Math.min(rect.height, size.height);
-  const left = clamp(rect.left + (resize ? 0 : dx), 0, size.width - width);
-  const top = clamp(rect.top + (resize ? 0 : dy), 0, size.height - height);
+/** Fit to the current desktop first, then hold the opposite edge fixed during resizing. */
+export function adjustWindow(rect: WindowRect, size: Size, action: WindowAdjustment = "move", dx = 0, dy = 0): WindowRect {
+  const width = clamp(rect.width, minWidth, size.width);
+  const height = clamp(rect.height, minHeight, size.height);
+  const left = clamp(rect.left, 0, size.width - width);
+  const top = clamp(rect.top, 0, size.height - height);
+  if (action === "move") {
+    return { width, height, left: clamp(left + dx, 0, size.width - width), top: clamp(top + dy, 0, size.height - height) };
+  }
+
+  const right = left + width;
+  const bottom = top + height;
+  const nextLeft = action.includes("w") ? clamp(left + dx, 0, right - Math.min(minWidth, width)) : left;
+  const nextTop = action.includes("n") ? clamp(top + dy, 0, bottom - Math.min(minHeight, height)) : top;
   return {
-    left, top,
-    width: resize ? clamp(width + dx, minWidth, size.width - left) : width,
-    height: resize ? clamp(height + dy, minHeight, size.height - top) : height,
+    left: nextLeft, top: nextTop,
+    width: action.includes("e") ? clamp(width + dx, minWidth, size.width - left) : right - nextLeft,
+    height: action.includes("s") ? clamp(height + dy, minHeight, size.height - top) : bottom - nextTop,
   };
 }

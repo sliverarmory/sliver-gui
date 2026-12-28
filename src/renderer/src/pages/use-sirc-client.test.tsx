@@ -58,6 +58,105 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); Reflect.deleteProperty(window, "sliver"); });
 
 describe("sIRC command controller", () => {
+  it("isolates successful history in channels, private conversations and utility views", async () => {
+    const api = installAPI();
+    const { result } = await mountedClient();
+    await act(async () => { await result.current.execute("channel line"); });
+    await act(async () => result.current.choose({ operatorName: "Bob" }));
+    expect(result.current.commandHistory).toEqual([]);
+    api.chatSend.mockResolvedValue(ok({ ...event(), channelId: "", targetName: "Bob", body: "private line" }));
+    await act(async () => { await result.current.execute("private line"); });
+    expect(result.current.commandHistory).toEqual(["private line"]);
+    const views = [["status", "/who"], ["list", "/help"], ["search", "/clear"]] as const;
+    for (const [view, command] of views) {
+      act(() => result.current.setView(view));
+      expect(result.current.commandHistory).toEqual([]);
+      await act(async () => { await result.current.execute(command); });
+    }
+    for (const [view, command] of views) {
+      act(() => result.current.setView(view));
+      expect(result.current.commandHistory).toEqual([command]);
+    }
+    await act(async () => result.current.choose({ channelId: CHANNEL_ID }));
+    expect(result.current.commandHistory).toEqual(["channel line"]);
+  });
+
+  it.each(["status", "list", "search"] as const)("requires an explicit channel outside chat in %s", async view => {
+    const api = installAPI();
+    const { result } = await mountedClient();
+    expect(result.current.activeChannel?.name).toBe("#general");
+    act(() => result.current.setView(view));
+    expect(result.current.activeChannel).toBeUndefined();
+    for (const raw of ["/part", "/topic changed", "/voice Bob", "/lastlog words"]) {
+      await act(async () => { expect(await result.current.execute(raw)).toBe(false); });
+    }
+    expect(api.chatPartChannel).not.toHaveBeenCalled();
+    expect(api.chatUpdateChannel).not.toHaveBeenCalled();
+    expect(api.chatMember).not.toHaveBeenCalled();
+    expect(api.chatSearch).not.toHaveBeenCalled();
+    await act(async () => { expect(await result.current.execute("/names #general")).toBe(true); });
+    expect(result.current.view).toBe(view);
+  });
+
+  it("escapes literal slash text in recall history without changing the sent message", async () => {
+    const api = installAPI();
+    const { result } = await mountedClient();
+    act(() => result.current.chat.setDraft("/part"));
+    await act(async () => { expect(await result.current.execute(undefined, true)).toBe(true); });
+    expect(api.chatPartChannel).not.toHaveBeenCalled();
+    expect(api.chatSend).toHaveBeenCalledExactlyOnceWith({ ...identity, target: { channelId: CHANNEL_ID }, kind: 0, body: "/part" });
+    expect(result.current.chat.draft).toBe("");
+    expect(result.current.commandHistory).toEqual(["//part"]);
+  });
+
+  it("closes an inactive conversation or utility without changing selection or leaving a channel", async () => {
+    const api = installAPI();
+    const { result } = await mountedClient();
+    act(() => result.current.setView("list"));
+    await act(async () => result.current.choose({ operatorName: "Bob" }));
+    act(() => result.current.chat.setDraft("Keep typing"));
+    act(() => result.current.closeConversation("list"));
+    act(() => result.current.closeConversation("channel:" + CHANNEL_ID));
+    expect(result.current.utilities).toEqual([]);
+    expect(result.current.windows.map(item => item.name)).toEqual(["Bob"]);
+    expect(result.current.chat.target).toEqual({ operatorName: "Bob" });
+    expect(result.current.chat.draft).toBe("Keep typing");
+    expect(api.chatPartChannel).not.toHaveBeenCalled();
+  });
+
+  it("leaves the new active pane untouched when a previous channel departure finishes", async () => {
+    const api = installAPI();
+    const pending = deferred<OperationResultWithValue<null>>();
+    api.chatPartChannel.mockReturnValue(pending.promise);
+    const { result } = await mountedClient();
+    let leaving!: Promise<boolean>;
+    act(() => { leaving = result.current.execute("/part"); });
+    await act(async () => result.current.choose({ operatorName: "Bob" }));
+    act(() => result.current.chat.setDraft("Private draft"));
+    await act(async () => { pending.resolve(ok(null)); await leaving; });
+    expect(result.current.view).toBe("chat");
+    expect(result.current.chat.target).toEqual({ operatorName: "Bob" });
+    expect(result.current.chat.draft).toBe("Private draft");
+    expect(result.current.commandHistory).toEqual([]);
+  });
+
+  it("orders private completions by exact latest event ID and includes favorite channels even when closed", async () => {
+    const api = installAPI();
+    api.chatListDMs.mockResolvedValue(ok({ conversations: [
+      { operatorName: "Bob", lastEventId: "9007199254740992" },
+      { operatorName: "Zoe", lastEventId: "9007199254740993" },
+      { operatorName: "#ambiguous", lastEventId: "9007199254740994" },
+      { operatorName: "Empty", lastEventId: "0" },
+    ], nextName: "" }));
+    const { result } = await mountedClient();
+    expect(result.current.recentQueries).toEqual(["Zoe", "Bob"]);
+    expect(result.current.channelNames).toEqual(["#general"]);
+    act(() => result.current.closeConversation());
+    expect(result.current.channelNames).toEqual([]);
+    act(() => result.current.setFavorites([CHANNEL_ID]));
+    expect(result.current.channelNames).toEqual(["#general"]);
+  });
+
   it("clears only status output when a channel is open beside Status", async () => {
     const api = installAPI();
     api.chatHistory.mockResolvedValue(ok({ events: [event()], hasMore: false }));
@@ -156,8 +255,10 @@ describe("sIRC command controller", () => {
     await act(async () => { pending.resolve(ok(channel())); await operation; });
     expect(result.current.chat.target).toEqual({ operatorName: "Bob" });
     expect(result.current.chat.draft).toBe("Bob draft");
+    expect(result.current.commandHistory).toEqual([]);
     act(() => result.current.choose({ channelId: CHANNEL_ID }));
     expect(result.current.chat.draft).toBe("Next channel message");
+    expect(result.current.commandHistory).toEqual(["/topic new topic"]);
   });
 
   it("keeps a conversation draft separate from the status composer", async () => {

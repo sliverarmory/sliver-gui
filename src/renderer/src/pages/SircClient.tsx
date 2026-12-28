@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Toolbar } from "@heroui/react";
 import { Resizable } from "@heroui-pro/react/resizable";
+import type { GroupProps } from "react-resizable-panels";
 import type { SliverSnapshot } from "../../../shared/contracts";
 import type { ChatTarget } from "../../../shared/chat-contracts";
 import { SircIcon } from "../components/sirc/SircIcon";
@@ -13,11 +14,18 @@ import { SircDesktop, useSircDesktop } from "./SircDesktop";
 import { SircDialogView } from "./SircDialogView";
 import { SircPane } from "./SircPane";
 import { SircTree } from "./SircTree";
+import { WindowButton, WindowCaption, WindowControls, WindowMenu, useWindowCommands, windowCaption, windowIcon } from "./SircWindowControls";
 import { useSircAppearance } from "./sirc-appearance";
 import { useSircActivity } from "./use-sirc-activity";
 import { useSircClient, type SircDialog } from "./use-sirc-client";
 import { useSircPreviews } from "./use-sirc-previews";
 import type { TranscriptActions } from "./use-sirc-transcript";
+
+// HeroUI forwards group props. Keep the splitter's expanded hit area out of
+// restored panes so the west handles can be dragged away from the tree.
+const restoredPanels = {
+  orientation: "horizontal", resizeTargetMinimumSize: { fine: 4, coarse: 4 },
+} satisfies Pick<GroupProps, "orientation" | "resizeTargetMinimumSize">;
 
 export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JSX.Element {
   const copy = useLocalizedCopy(sircCopy);
@@ -36,6 +44,14 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
   const keys = ["status", ...conversations.keys(), ...client.utilities];
   const desktop = useSircDesktop(keys, selected, activate, client.navigation);
   const { activeKey } = desktop;
+  const commands = useWindowCommands(desktop, client, openDialog);
+  const maximized = activeKey && desktop.maximized ? commands(activeKey) : undefined;
+  const activeChannel = activeKey === chat.key ? client.activeChannel : undefined;
+  const canFind = !!activeKey && activeKey !== "list" && activeKey !== "search";
+  const caption = maximized ? windowCaption(nameOf(maximized.key), activeChannel) : "";
+  useLayoutEffect(() => {
+    document.title = caption ? `sIRC - [${caption}] — ${serverName}` : `sIRC — ${serverName}`;
+  }, [caption, serverName]);
   const previews = useSircPreviews(client, desktop.visibleKeys);
   const activity = useSircActivity(client, atBottom, previews.events, activeKey ?? "");
   const busy = client.working || chat.busy;
@@ -84,9 +100,19 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
     if (conversations.has(key)) desktop.activate(key);
     else { client.choose(target); focusInput(); }
   }
-  function switchWindow(direction: number) {
-    const key = keys[(keys.indexOf(selected) + direction + keys.length) % keys.length];
-    if (key) desktop.activate(key);
+  function switchWindow(direction: number, prefix?: "channel:" | "dm:") {
+    const windows = prefix ? keys.filter(key => key.startsWith(prefix)) : keys;
+    if (!windows.length) return;
+    const start = windows.indexOf(selected);
+    const index = start < 0 && direction < 0 ? 0 : start;
+    desktop.activate(windows[(index + direction + windows.length) % windows.length]!);
+  }
+  function toggleTreeFocus() {
+    const tree = container.current?.querySelector(".sirc-tree");
+    if (!tree || tree.contains(document.activeElement)) { focusInput(); return; }
+    const current = tree.querySelector<HTMLButtonElement>('button[aria-current="true"]');
+    const target = current?.getClientRects().length ? current : tree.querySelector<HTMLButtonElement>(".sirc-tree-server");
+    target?.focus();
   }
   function openDialog(dialog: SircDialog) { chat.setError(""); client.setDialog(dialog); }
   function toggle(name: "treebar" | "nicklist" | "timestamps" | "colors" | "dark") {
@@ -99,7 +125,20 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
       const key = event.key.toLowerCase();
       if (modifier && key === "tab") switchWindow(event.shiftKey ? -1 : 1);
       else if (key === "f1") openDialog("help");
-      else if (modifier && key === "f") openDialog("search");
+      else if (modifier && key === "f" && !event.altKey) {
+        if (event.shiftKey) openDialog("search");
+        else if (canFind) actions.current?.openFind();
+        else if (activeKey === "list") container.current?.querySelector<HTMLInputElement>(".sirc-directory input")?.focus();
+        else openDialog("search");
+      }
+      else if (event.ctrlKey && !event.metaKey && !event.altKey && key === "t" && preferences.treebar) toggleTreeFocus();
+      else if (event.ctrlKey && !event.metaKey && !event.altKey && (key === "n" || key === "q")) {
+        switchWindow(event.shiftKey ? -1 : 1, key === "n" ? "channel:" : "dm:");
+      }
+      else if (canFind && (key === "pageup" || key === "pagedown") && !event.shiftKey && !event.altKey && !event.metaKey &&
+        event.target instanceof HTMLTextAreaElement && event.target.closest(".sirc-inputbar")) {
+        actions.current?.scrollPage(key === "pageup" ? -1 : 1, event.ctrlKey);
+      }
       else if (modifier && key === "l") actions.current?.jumpToMarker();
       else if (modifier && key === "f4" && activeKey && activeKey !== "status") client.closeConversation();
       else if (event.altKey && !modifier && !event.shiftKey) {
@@ -109,6 +148,10 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
         else if (code === "KeyK" || key === "k") openDialog("colors");
         else if (code === "KeyL" || key === "l") run("/list")();
         else if (code === "KeyO" || key === "o") openDialog("options");
+        else if ((code === "KeyX" || key === "x") && activeKey) {
+          if (desktop.maximized) desktop.restore(activeKey);
+          else desktop.maximize(activeKey);
+        }
         else {
           const number = /^(?:Digit|Numpad)?([1-9])$/u.exec(code)?.[1];
           const target = number && keys[Number(number) - 1];
@@ -126,6 +169,7 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
     data-application-context-menu-appearance={preferences.dark ? "sirc-dark" : "sirc-light"}>
     <div className="sirc-menubar" aria-label="sIRC menus">
       <span className="sirc-wordmark"><SircLogo /> sIRC</span>
+      {maximized && <WindowMenu commands={maximized} name={nameOf(maximized.key)} />}
       <Menu label={copy.file} items={[
         { label: copy.connection, action: () => desktop.activate("status") }, { label: copy.refresh, action: run("/refresh"), disabled: busy },
         { label: copy.closeWindow, action: () => window.close() },
@@ -133,17 +177,19 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
       <Menu label={copy.view} items={(["treebar", "nicklist", "timestamps", "colors", "dark"] as const).map(key => ({ label: copy[key], action: () => toggle(key), checked: preferences[key] }))} />
       <Menu label={copy.favorites} items={[
         { label: copy.favoritesDialog, action: () => openDialog("favorites") },
-        { label: chat.channel && client.favorites.includes(chat.channel.id) ? copy.removeFavorite : copy.addFavorite, disabled: !chat.channel,
-          action: () => { if (chat.channel) client.setFavorites(previous => previous.includes(chat.channel!.id) ? previous.filter(id => id !== chat.channel!.id) : [...previous, chat.channel!.id]); } },
+        { label: activeChannel && client.favorites.includes(activeChannel.id) ? copy.removeFavorite : copy.addFavorite, disabled: !activeChannel,
+          action: () => { if (activeChannel) client.setFavorites(previous => previous.includes(activeChannel.id) ? previous.filter(id => id !== activeChannel.id) : [...previous, activeChannel.id]); } },
         ...client.favorites.flatMap(id => { const channel = chat.channels.find(item => item.id === id); return channel ? [{ label: channel.name, action: () => choose({ channelId: id }) }] : []; }),
       ]} />
       <Menu label={copy.tools} items={[
-        { label: copy.channelList, action: run("/list") }, { label: copy.search, action: () => openDialog("search") }, { label: copy.colorsDialog, action: () => openDialog("colors") }, { label: copy.options, action: () => openDialog("options") },
+        { label: copy.channelList, action: run("/list") }, { label: copy.search, action: () => openDialog("search") },
+        { label: copy.find, action: () => actions.current?.openFind(), disabled: !canFind },
+        { label: copy.colorsDialog, action: () => openDialog("colors") }, { label: copy.options, action: () => openDialog("options") },
       ]} />
       <Menu label={copy.commands} items={[
         { label: copy.join, action: () => openDialog("join") }, { label: copy.query, action: () => openDialog("query") },
-        { label: copy.channelProperties, action: () => openDialog("channel"), disabled: !chat.channel },
-        { label: copy.away, action: () => openDialog("away") }, { label: copy.part, action: run("/part"), disabled: !chat.channel?.readState },
+        { label: copy.channelProperties, action: () => openDialog("channel"), disabled: !activeChannel },
+        { label: copy.away, action: () => openDialog("away") }, { label: copy.part, action: run("/part"), disabled: !activeChannel?.readState },
       ]} />
       <Menu label={copy.windows} items={[
         { label: copy.cascade, action: () => desktop.arrange("cascade") },
@@ -153,10 +199,16 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
         { label: copy.windowOptions, action: () => openDialog("window"), disabled: !activeKey },
         { label: copy.jumpUnread, action: () => actions.current?.jumpToMarker(), disabled: !activeKey || activity.markerAfter(selected) === undefined },
         { label: copy.next, action: () => switchWindow(1) }, { label: copy.previous, action: () => switchWindow(-1) },
-        { label: copy.closeConversation, action: client.closeConversation, disabled: !activeKey || activeKey === "status" },
+        { label: copy.closeConversation, action: () => client.closeConversation(), disabled: !activeKey || activeKey === "status" },
         ...keys.map(key => ({ label: nameOf(key), checked: activeKey === key, action: () => desktop.activate(key) })),
       ]} />
       <Menu label={copy.help} items={[{ label: copy.reference, action: () => openDialog("help") }, { label: copy.about, action: () => openDialog("about") }]} />
+      {maximized && <>
+        <div className="sirc-app-caption">
+          <WindowCaption name={nameOf(maximized.key)} channel={activeChannel} open={() => openDialog("channel")} />
+        </div>
+        <WindowControls commands={maximized} />
+      </>}
     </div>
     <Toolbar className="sirc-toolbar" aria-label="sIRC toolbar">
       <Tool label={copy.connection} icon="connection" action={() => desktop.activate("status")} />
@@ -183,26 +235,24 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
         const level = activity.activity(key);
         const color = level && preferences[`${level}Color`];
         const label = nameOf(key);
-        return <button key={key} role="tab" aria-selected={activeKey === key}
+        return <WindowButton key={key} commands={commands(key)} role="tab" aria-selected={activeKey === key}
           data-minimized={desktop.isMinimized(key)} data-activity={level} data-color={color}
-          data-warning={key === "status" && !!connectionWarning} title={key === "status" && connectionWarning || label}
-          onClick={() => desktop.activate(key)}>
-          <SircIcon name={key === "status" ? "server" : key === "list" ? "channels" : key === "search" ? "search" : item?.target.channelId ? "channel" : "user"} />
+          data-warning={key === "status" && !!connectionWarning} title={key === "status" && connectionWarning || label}>
+          <SircIcon name={windowIcon(key)} />
           <span>{key === "status" ? serverName : label}</span>
           {item && BigInt(item.unread) > 0n && <small>({item.unread})</small>}
-        </button>;
+        </WindowButton>;
       })}
     </div>
     <div className="sirc-workspace">
-      <Resizable orientation="horizontal" className="sirc-panels">
+      <Resizable className="sirc-panels" {...(desktop.maximized ? { orientation: "horizontal" as const } : restoredPanels)}>
         {preferences.treebar && <><Resizable.Panel id="tree" defaultSize="155px" minSize="115px" maxSize="320px" groupResizeBehavior="preserve-pixel-size">
-          <SircTree client={client} serverName={serverName} onChoose={choose} activeKey={activeKey}
-            onStatus={() => desktop.activate("status")} />
+          <SircTree client={client} serverName={serverName} activeKey={activeKey} commands={commands} />
         </Resizable.Panel><Resizable.Handle className="sirc-resize" /></>}
         <Resizable.Panel id="conversation" minSize="280px">
           <SircDesktop desktop={desktop} resizeLabel={copy.resizeWindow}>
             {({ key, active, maximized, captionProps }) => <SircPane client={client} snapshot={snapshot}
-              desktop={desktop} previews={previews} activity={activity} name={nameOf(key)} windowKey={key}
+              commands={commands(key)} previews={previews} activity={activity} name={nameOf(key)} windowKey={key}
               active={active} maximized={maximized} captionProps={captionProps} preferences={appearance.settingsFor(key)}
               choose={choose} openDialog={openDialog} actions={active ? actions : null} onBottom={setAtBottom} />}
           </SircDesktop>
@@ -210,6 +260,6 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
       </Resizable>
     </div>
     {client.dialog && <SircDialogView key={client.dialog + selected} client={client} appearance={appearance}
-      windowKey={selected} windowName={nameOf(selected)} />}
+      windowKey={activeKey ?? ""} windowName={nameOf(selected)} />}
   </div></SircAppearance>;
 }

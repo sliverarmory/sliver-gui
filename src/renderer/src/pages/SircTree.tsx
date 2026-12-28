@@ -4,6 +4,7 @@ import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { sircCopy } from "../i18n/sirc-copy";
 import { conversationKey } from "./chat-state";
 import type { useSircClient } from "./use-sirc-client";
+import { WindowButton, type WindowCommands } from "./SircWindowControls";
 import "./sirc-tree.css";
 
 type Client = ReturnType<typeof useSircClient>;
@@ -21,12 +22,11 @@ function Folder({ label, count, children }: { label: string; count: number; chil
   </li>;
 }
 
-export function SircTree({ client, serverName, onChoose, activeKey, onStatus }: {
+export function SircTree({ client, serverName, activeKey, commands }: {
   client: Client;
   serverName: string;
   activeKey: string | undefined;
-  onStatus: () => void;
-  onChoose: Client["choose"];
+  commands: (key: string) => WindowCommands;
 }) {
   const copy = useLocalizedCopy(sircCopy);
   const [expanded, setExpanded] = useState(true);
@@ -41,12 +41,11 @@ export function SircTree({ client, serverName, onChoose, activeKey, onStatus }: 
     const channelId = item.target.channelId;
     const icon = channelId ? client.favorites.includes(channelId) ? "favorite" : "channel" : "user";
     return <li key={key}>
-      <button type="button" data-active={active} aria-current={active} data-unread={unread}
-        onClick={() => onChoose(item.target)}>
+      <WindowButton commands={commands(key)} data-active={active} aria-current={active} data-unread={unread}>
         <SircIcon name={icon} />
         <span className="sirc-tree-label" title={item.name}>{item.name}</span>
         {unread && <small>({item.unread})</small>}
-      </button>
+      </WindowButton>
     </li>;
   }
 
@@ -56,22 +55,31 @@ export function SircTree({ client, serverName, onChoose, activeKey, onStatus }: 
         onClick={() => setExpanded(value => !value)}>
         <span className="sirc-tree-box" aria-hidden="true" />
       </button>
-      <button type="button" className="sirc-tree-server" data-active={activeKey === "status"}
-        aria-current={activeKey === "status"} onClick={onStatus}>
+      <WindowButton commands={commands("status")} className="sirc-tree-server" data-active={activeKey === "status"}
+        aria-current={activeKey === "status"}>
         <SircIcon name="server" />
         <strong className="sirc-tree-label" title={serverName}>{serverName}</strong>
-      </button>
+      </WindowButton>
     </div>
     <ul id={id} hidden={!expanded}>
       <Folder label={copy.channels} count={channels.length}>{channels.map(conversation)}</Folder>
       <Folder label={copy.queries} count={queries.length}>{queries.map(conversation)}</Folder>
       <li>
-        <button type="button" className="sirc-tree-list" data-active={activeKey === "list"}
-          aria-current={activeKey === "list"} onClick={() => void client.execute("/list")}>
+        {client.utilities.includes("list") ? <WindowButton commands={commands("list")} className="sirc-tree-list"
+          data-active={activeKey === "list"} aria-current={activeKey === "list"}>
           <SircIcon name="channels" />
           <span className="sirc-tree-label" title={copy.channelList}>{copy.channelList}</span>
-        </button>
+        </WindowButton> : <button type="button" className="sirc-tree-list" onClick={() => void client.execute("/list")}>
+          <SircIcon name="channels" />
+          <span className="sirc-tree-label" title={copy.channelList}>{copy.channelList}</span>
+        </button>}
       </li>
+      {client.utilities.includes("search") && <li>
+        <WindowButton commands={commands("search")} data-active={activeKey === "search"} aria-current={activeKey === "search"}>
+          <SircIcon name="search" />
+          <span className="sirc-tree-label" title={copy.results}>{copy.results}</span>
+        </WindowButton>
+      </li>}
     </ul>
   </nav>;
 }

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SircEditLine } from "./SircEditLine";
 
-function renderEditor(inactiveDraft?: string) {
+function renderEditor(inactiveDraft?: string, recentQueries: string[] = []) {
   const execute = vi.fn().mockResolvedValue(true);
   const onSubmitted = vi.fn();
   function Editor({ conversation }: { conversation: string }) {
@@ -12,7 +12,8 @@ function renderEditor(inactiveDraft?: string) {
     const input = useRef<HTMLTextAreaElement>(null);
     const client = {
       view: "chat" as const, commandHistory: ["history entry"], queryNames: ["Anna", "Alice Exact", "Anya", "Bob"],
-      working: false, execute, chat: { key: conversation, ready: true, busy: false, draft, setDraft, channel: undefined },
+      channelNames: ["#general", "#guides"], activeChannel: undefined, recentQueries,
+      working: false, execute, chat: { key: conversation, ready: true, busy: false, draft, setDraft },
     };
     return <SircEditLine client={client} input={input} onSubmitted={onSubmitted} height="auto"
       inactiveDraft={conversation === "alice" ? inactiveDraft : undefined} />;
@@ -62,6 +63,7 @@ describe("sIRC edit line", () => {
 
   it("leaves window switching, composition, and ordinary focus navigation to their handlers", () => {
     const { input, execute } = renderEditor();
+    expect(fireEvent.keyDown(input, { key: "Tab" })).toBe(true);
     fireEvent.change(input, { target: { value: "A" } });
     for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }]) {
       expect(fireEvent.keyDown(input, { key: "Tab", ...modifier })).toBe(true);
@@ -72,6 +74,37 @@ describe("sIRC edit line", () => {
     expect(execute).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: "no-match" } });
     expect(fireEvent.keyDown(input, { key: "Tab" })).toBe(true);
+  });
+
+  it("cycles recent private correspondents on an empty line and channels after #", async () => {
+    const user = userEvent.setup();
+    const { input } = renderEditor(undefined, ["Zoe", "Bob Exact"]);
+    await user.tab();
+    expect(input).toHaveValue("/msg Zoe ");
+    await user.tab({ shift: true });
+    expect(input).toHaveValue('/msg "Bob Exact" ');
+    await user.clear(input);
+    await user.keyboard("#g{Tab}");
+    expect(input).toHaveValue("#general ");
+    await user.tab();
+    expect(input).toHaveValue("#guides ");
+    await user.tab({ shift: true });
+    expect(input).toHaveValue("#general ");
+  });
+
+  it("uses Ctrl+arrows for history from inside multiline drafts and Ctrl+Enter for literal input", () => {
+    const { input, execute } = renderEditor();
+    const draft = "part one\npart two";
+    fireEvent.change(input, { target: { value: draft } });
+    input.setSelectionRange(10, 10);
+    expect(fireEvent.keyDown(input, { key: "ArrowUp" })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: "ArrowUp", ctrlKey: true })).toBe(false);
+    expect(input).toHaveValue("history entry");
+    fireEvent.keyDown(input, { key: "ArrowDown", ctrlKey: true });
+    expect(input).toHaveValue(draft);
+    fireEvent.change(input, { target: { value: "/help" } });
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    expect(execute).toHaveBeenCalledExactlyOnceWith("/help", true);
   });
 
   it("abandons a completion after editing, moving the caret, or switching conversations", async () => {

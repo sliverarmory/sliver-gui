@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SliverSnapshot } from "../../../shared/contracts";
 import type { ChatChannel, ChatEvent, ChatPresence, ChatSearchResults, ChatTarget } from "../../../shared/chat-contracts";
 import { parseChatTarget } from "../../../shared/chat-contracts";
@@ -29,16 +29,20 @@ export function useSircClient(snapshot: SliverSnapshot, readEnabled = true) {
   const [lines, setLines] = useState<SircLine[]>([]);
   const [clearThrough, setClearThrough] = useState<Record<string, string>>({});
   const [presence, setPresence] = useState<Record<string, ChatPresence>>({});
-  const [commandHistory, setCommandHistory] = useState<string[]>([]);
+  const [histories, setHistories] = useState(() => new Map<string, string[]>());
   const [search, setSearch] = useState<{query: string; target?: ChatTarget; result: ChatSearchResults}>();
   const [working, setWorking] = useState(false);
   const commandLock = useRef(false);
   const alive = useRef(true);
   const sequence = useRef(0);
   const searchSequence = useRef(0);
-  const chatRef = useRef(chat);
-  chatRef.current = chat;
-  const currentKey = view === "chat" ? chat.key : "status";
+  // Utility windows share Status output, but each has a separate edit line.
+  const selectedKey = view === "chat" ? chat.key || "status" : view;
+  const currentKey = view === "chat" ? selectedKey : "status";
+  const activeChannel = view === "chat" ? chat.channel : undefined;
+  const commandHistory = histories.get(selectedKey) ?? [];
+  const latest = useRef({ chat, selectedKey });
+  latest.current = { chat, selectedKey };
   useEffect(() => { alive.current = true; return () => { alive.current = false; searchSequence.current++; }; }, []);
 
   function print(text: string, key = currentKey, error = false) {
@@ -86,7 +90,7 @@ export function useSircClient(snapshot: SliverSnapshot, readEnabled = true) {
     }
   }
   function findChannel(name?: string): ChatChannel {
-    const channel = name ? chat.channels.find(item => item.name.toLowerCase() === name.toLowerCase()) : chat.channel;
+    const channel = name ? chat.channels.find(item => item.name.toLowerCase() === name.toLowerCase()) : activeChannel;
     if (!channel) throw new Error(name ? `Channel ${name} was not found. Use /list to refresh available channels.` : "Select a channel first.");
     return channel;
   }
@@ -97,17 +101,24 @@ export function useSircClient(snapshot: SliverSnapshot, readEnabled = true) {
     }
     return name.startsWith("#") ? { channelId: findChannel(name).id } : { operatorName: name };
   }
-  function closeConversation() {
-    if (view === "list" || view === "search") setUtilities(previous => previous.filter(key => key !== view));
-    if (view !== "chat" || !chat.target) { setView("status"); return; }
-    const lastId = chat.channel?.lastEventId ?? chat.dms.find(dm => dm.operatorName === chat.target?.operatorName)?.lastEventId ?? chat.history.events.at(-1)?.id ?? "0";
-    closedThrough.current.set(chat.key, lastId);
-    setHidden(previous => previous.includes(chat.key) ? previous : [...previous, chat.key]);
-    chat.setTarget(undefined);
-    setView("status");
+  function closeConversation(key = selectedKey) {
+    if (key === "status") return;
+    if (key === "list" || key === "search") {
+      setUtilities(previous => previous.filter(item => item !== key));
+    } else {
+      const target = windows.find(item => conversationKey(item.target) === key)?.target;
+      if (!target) return;
+      const lastId = target.channelId ? chat.channels.find(channel => channel.id === target.channelId)?.lastEventId
+        : chat.dms.find(dm => dm.operatorName === target.operatorName)?.lastEventId;
+      closedThrough.current.set(key, lastId ?? (key === chat.key ? chat.history.events.at(-1)?.id : undefined) ?? "0");
+      setHidden(previous => previous.includes(key) ? previous : [...previous, key]);
+      // A /part can finish after the user activates a different pane.
+      if (key === latest.current.chat.key) chat.setTarget(undefined);
+    }
+    if (key === latest.current.selectedKey) setView("status");
   }
   async function join(name: string, create = false, privateChannel = false) {
-    let channel = chatRef.current.channels.find(item => item.name.toLowerCase() === name.toLowerCase());
+    let channel = latest.current.chat.channels.find(item => item.name.toLowerCase() === name.toLowerCase());
     if (!channel) {
       // A complete catalog is loaded before commands are enabled. Unknown /join
       // names follow IRC's create-on-join behavior; authorization stays server-side.
@@ -122,6 +133,7 @@ export function useSircClient(snapshot: SliverSnapshot, readEnabled = true) {
     return channel;
   }
   async function searchMessages(query: string, global = false, more = false) {
+    if (!more && !global && (view !== "chat" || !chat.target)) throw new Error("Select a channel or query before searching.");
     const request = ++searchSequence.current;
     const target = more ? search?.target : global ? undefined : chat.target;
     if (more && !search?.result.hasMore) return;
@@ -153,12 +165,14 @@ export function useSircClient(snapshot: SliverSnapshot, readEnabled = true) {
       if (alive.current) setWorking(false);
     }
   }
-  async function execute(raw = chat.draft): Promise<boolean> {
+  async function execute(raw = chat.draft, literal = false): Promise<boolean> {
     if (!raw.trim()) return false;
+    // Keep the escape in history so recalling a literal /command cannot run it.
+    const input = literal && raw.startsWith("/") ? "/" + raw : raw;
     let sent = false;
     let sendFailed = false;
     const ok = await perform(async () => {
-      const command = parseSircCommand(raw);
+      const command = parseSircCommand(input);
       switch (command.command) {
         case "send": {
           const target = destination(command.destination);
@@ -172,7 +186,7 @@ export function useSircClient(snapshot: SliverSnapshot, readEnabled = true) {
         case "part": {
           const channel = findChannel(command.channel);
           chatValue(await window.sliver.chatPartChannel({ ...chat.connection, channelId: channel.id, reason: command.reason }));
-          if (chat.target?.channelId === channel.id) closeConversation();
+          closeConversation(conversationKey({ channelId: channel.id }));
           await chat.refreshCatalog();
           print(`* Left ${channel.name}`, "status");
           break;
@@ -234,19 +248,31 @@ export function useSircClient(snapshot: SliverSnapshot, readEnabled = true) {
       }
     });
     if (ok && !sendFailed && alive.current) {
-      setCommandHistory(previous => [...previous.filter(item => item !== raw), raw].slice(-100));
+      setHistories(previous => {
+        const history = previous.get(selectedKey) ?? [];
+        return new Map(previous).set(selectedKey, [...history.filter(item => item !== input), input].slice(-100));
+      });
       if (!sent) chat.clearDraft(raw);
     }
     return ok && !sendFailed;
   }
   const events: ChatEvent[] = chat.history.events.filter(event => BigInt(event.id) > BigInt(clearThrough[chat.key] ?? "0"));
   const queryNames = [...new Set([...chat.dms.map(dm => dm.operatorName), ...queries])];
+  // DM metadata identifies recent correspondents even if their query is closed.
+  const recentQueries = useMemo(() => chat.dms
+    .filter(dm => dm.lastEventId !== "0" && dm.operatorName !== chat.self && !dm.operatorName.startsWith("#"))
+    .sort((a, b) => Number(BigInt(b.lastEventId) - BigInt(a.lastEventId)))
+    .map(dm => dm.operatorName), [chat.dms, chat.self]);
   const windows = [
     ...chat.channels.filter(channel => !!channel.readState || (view === "chat" && channel.id === chat.target?.channelId))
       .map(channel => ({ target: { channelId: channel.id } as ChatTarget, name: channel.name, unread: channel.readState?.unreadCount ?? "0" })),
     ...queryNames.map(operatorName => ({ target: { operatorName } as ChatTarget, name: operatorName, unread: chat.dms.find(dm => dm.operatorName === operatorName)?.readState?.unreadCount ?? "0" })),
   ].filter(item => !hidden.includes(conversationKey(item.target)));
-  return { chat, view, navigation, setView, dialog, setDialog, windows, utilities, queryNames, choose, join, execute, perform, working, locallyCleared: !!clearThrough[chat.key],
+  const channelNames = [
+    ...windows.filter(item => item.target.channelId).map(item => item.name),
+    ...chat.channels.filter(channel => favorites.includes(channel.id)).map(channel => channel.name),
+  ];
+  return { chat, view, navigation, setView, dialog, setDialog, windows, utilities, activeChannel, queryNames, recentQueries, channelNames, choose, join, execute, perform, working, locallyCleared: !!clearThrough[chat.key],
     clearThrough, linesFor: (key: string) => lines.filter(line => line.key === key),
     lines: lines.filter(line => line.key === currentKey), statusLines: lines.filter(line => line.key === "status"),
     events, presence, favorites, setFavorites, commandHistory, closeConversation, search, searchMessages,

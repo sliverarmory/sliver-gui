@@ -8,6 +8,7 @@ import { Button } from "@heroui/react";
 import { useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
 import { sircCopy } from "./i18n/sirc-copy";
 import "./pages/sirc.css";
+import "./pages/sirc-scrollbars.css";
 
 export function ChatWindowApp(): React.JSX.Element {
   const copy = useLocalizedCopy(sircCopy);
@@ -25,11 +26,12 @@ export function ChatWindowApp(): React.JSX.Element {
     }).catch(failure => { if (current) setError(String(failure)); });
     return () => { current = false; unsubscribe(); };
   }, []);
-  useEffect(() => {
-    document.title = `sIRC — ${snapshot?.connection.server ?? "Sliver Chat"}`;
-  }, [snapshot?.connection.server]);
+
   const active = snapshot && ["connected", "degraded", "reconnecting"].includes(snapshot.connection.status)
     && snapshot.connection.epoch && snapshot.connection.incarnation;
+  useEffect(() => {
+    if (!active) document.title = "sIRC · Sliver Chat";
+  }, [active]);
   return <ConnectionProvider connection={snapshot?.connection}>
     <AuxiliaryWindowFrame ariaLabel="sIRC chat window" className="sirc-window">
       {active ? <SircClient key={`${snapshot.connection.epoch}:${snapshot.connection.incarnation}`} snapshot={snapshot} /> :

@@ -18,15 +18,41 @@
   user-select: none;
 }
 .sirc-child-window[data-maximized="false"] .sirc-inputbar textarea { padding-right: 14px; }
-.sirc-window-grip {
+.sirc-window-edge {
   position: absolute;
-  bottom: 2px;
-  right: 2px;
-  width: 13px;
-  height: 13px;
-  background: repeating-linear-gradient(135deg, transparent 0 2px, var(--sirc-shadow) 2px 3px, var(--sirc-light) 3px 4px);
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
-  cursor: nwse-resize;
+  z-index: 1;
   touch-action: none;
+  user-select: none;
 }
-.sirc-window-grip:focus-visible { clip-path: none; outline: 1px dotted var(--sirc-link); }
+.sirc-window-edge[data-resize-edge="n"] { inset: 0 0 auto; height: 3px; cursor: ns-resize; }
+.sirc-window-edge[data-resize-edge="s"] { inset: auto 0 0; height: 3px; cursor: ns-resize; }
+.sirc-window-edge[data-resize-edge="w"] { inset: 0 auto 0 0; width: 3px; cursor: ew-resize; }
+.sirc-window-edge[data-resize-edge="e"] { inset: 0 0 0 auto; width: 3px; cursor: ew-resize; }
+/* Keep diagonal targets clear of the title buttons and the edit line. */
+.sirc-window-edge[data-resize-edge="nw"] {
+  top: 0; left: 0; width: 8px; height: 8px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  cursor: nwse-resize;
+}
+.sirc-window-edge[data-resize-edge="ne"] {
+  top: 0; right: 0; width: 8px; height: 8px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  cursor: nesw-resize;
+}
+.sirc-window-edge[data-resize-edge="sw"] {
+  bottom: 0; left: 0; width: 8px; height: 8px;
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+  cursor: nesw-resize;
+}
+.sirc-window-grip {
+  bottom: 0; right: 0; width: 15px; height: 15px;
+  cursor: nwse-resize;
+}
+.sirc-window-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0 2px 2px 0;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  background: repeating-linear-gradient(135deg, transparent 0 2px, var(--sirc-shadow) 2px 3px, var(--sirc-light) 3px 4px);
+}
+.sirc-window-grip:focus-visible { outline: 1px dotted var(--sirc-link); outline-offset: -2px; }
