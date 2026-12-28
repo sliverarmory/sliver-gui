@@ -4,8 +4,12 @@ Open **Data → Chat** from a connected workspace and press **sIRC**. The button
 is available in both Classic HeroUI and Eva. It opens a dedicated native
 window with a traditional chat layout: menus, toolbar, server tree,
 conversation switchbar, transcript, nickname list, composer, and status bar.
-The window uses the application's HeroUI components, fixed menus, Font Awesome
-icons, and its own CSS.
+The window uses the application's HeroUI components, fixed menus, original
+sIRC icons, and its own CSS. The sIRC launch button, menubar, About dialog, and
+disconnected screen share a dedicated emblem. Toolbar and navigation icons are
+small SVGs with scoped light/dark colors; accessible labels remain on the controls.
+Asset sources and the emblem's generation prompt are recorded in the
+[iconography notes](../src/renderer/src/assets/sirc/README.md).
 
 sIRC is a from-scratch chat client for Sliver. Authentication and chat
 operations use the connected Sliver server through the pinned

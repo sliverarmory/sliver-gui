@@ -133,5 +133,5 @@
   display: flex; align-items: center; gap: 8px; margin-bottom: 4px;
   color: var(--sirc-ink); font: 700 18px/1.4 Tahoma, "Segoe UI", Arial, sans-serif;
 }
-.sirc-modal .sirc-dialog .sirc-about-title svg { color: var(--sirc-link); }
+.sirc-modal .sirc-dialog .sirc-about-title .sirc-logo { width: 44px; height: 44px; }
 .sirc-modal .sirc-dialog .sirc-member-management > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

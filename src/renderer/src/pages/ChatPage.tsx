@@ -5,6 +5,7 @@ import { Avatar, Button, Input, Label, Modal, Popover, ScrollShadow, SearchField
 import { ChatConversation, ChatListView, ChatMessage, Segment, useChatConversation } from "@heroui-pro/react";
 import { EmptyState } from "../eva/empty-state";
 import { useEvaInterface } from "../eva/use-eva-interface";
+import { SircLogo } from "../components/sirc/SircLogo";
 import { useApplicationLanguage, useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
 import { chatCopy } from "../i18n/chat-copy";
 import type { SliverSnapshot } from "../../../shared/contracts";
@@ -145,7 +146,7 @@ export function ChatPage({ snapshot }: { snapshot: SliverSnapshot }) {
             onPress={() => void chat.run(async () => {
               const result = await window.sliver.openChatWindow(chat.connection);
               if (!result.ok) throw new Error(result.error);
-            })}>sIRC</Button><Tooltip.Content>{copy.sirc}</Tooltip.Content></Tooltip>
+            })}><SircLogo />sIRC</Button><Tooltip.Content>{copy.sirc}</Tooltip.Content></Tooltip>
           <Tooltip><Button isIconOnly variant="ghost" aria-label={copy.newMessage} onPress={() => openDialog("dm")} isDisabled={!chat.ready}>
             <FontAwesomeIcon icon={faPenToSquare} />
           </Button><Tooltip.Content>{copy.newMessage}</Tooltip.Content></Tooltip>

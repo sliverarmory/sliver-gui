@@ -1,0 +1,60 @@
+/* Original sIRC tool artwork; color stays local to these decorative SVGs. */
+.sirc-icon {
+  --sirc-icon-outline: #344353;
+  --sirc-icon-detail: #344353;
+  --sirc-icon-muted: #82909b;
+  --sirc-icon-metal: #c4ced6;
+  --sirc-icon-paper: #f7fbff;
+  --sirc-icon-blue: #66a9e0;
+  --sirc-icon-green: #80bb78;
+  --sirc-icon-gold: #f1c65b;
+  --sirc-icon-gold-shade: #d69c36;
+  --sirc-icon-red: #d57969;
+  --sirc-icon-skin: #efc2a0;
+  --sirc-icon-glass: #d4edf3;
+  --sirc-icon-highlight: #fff;
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  vertical-align: middle;
+  fill: none;
+  stroke: var(--sirc-icon-outline);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+:is(.sirc-client, .sirc-modal, .sirc-popup, .sirc-context-menu)[data-dark="true"] .sirc-icon {
+  --sirc-icon-outline: #18212c;
+  --sirc-icon-detail: #a1b0bf;
+  --sirc-icon-muted: #a1b0bf;
+  --sirc-icon-metal: #a2b4c4;
+  --sirc-icon-paper: #dce8f2;
+  --sirc-icon-blue: #8bc4ef;
+  --sirc-icon-green: #a0d097;
+  --sirc-icon-gold: #f5d27c;
+  --sirc-icon-gold-shade: #d9ac50;
+  --sirc-icon-red: #ee9b8e;
+  --sirc-icon-skin: #f0ceb0;
+  --sirc-icon-glass: #cae8f0;
+  --sirc-icon-highlight: #f4fbff;
+}
+
+.sirc-icon .sirc-icon-metal { fill: var(--sirc-icon-metal); }
+.sirc-icon .sirc-icon-paper { fill: var(--sirc-icon-paper); }
+.sirc-icon .sirc-icon-blue { fill: var(--sirc-icon-blue); }
+.sirc-icon .sirc-icon-green { fill: var(--sirc-icon-green); }
+.sirc-icon .sirc-icon-gold { fill: var(--sirc-icon-gold); }
+.sirc-icon .sirc-icon-red { fill: var(--sirc-icon-red); }
+.sirc-icon .sirc-icon-skin { fill: var(--sirc-icon-skin); }
+.sirc-icon .sirc-icon-glass { fill: var(--sirc-icon-glass); }
+.sirc-icon .sirc-icon-ink { fill: var(--sirc-icon-outline); stroke: none; }
+.sirc-icon .sirc-icon-gold-shade { fill: var(--sirc-icon-gold-shade); stroke: none; }
+.sirc-icon .sirc-icon-highlight { fill: var(--sirc-icon-highlight); stroke: none; }
+.sirc-icon .sirc-icon-line { fill: none; }
+.sirc-icon .sirc-icon-connector { fill: none; stroke: var(--sirc-icon-detail); }
+.sirc-icon .sirc-icon-muted-line { fill: none; stroke: var(--sirc-icon-muted); stroke-width: 1; }
+.sirc-icon .sirc-icon-shine { fill: none; stroke: var(--sirc-icon-highlight); stroke-width: 1; }
+.sirc-icon .sirc-icon-question { fill: none; stroke: var(--sirc-icon-highlight); stroke-width: 2; }

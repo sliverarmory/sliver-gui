@@ -49,8 +49,10 @@ for (const style of ["classic", "eva"] as const) {
       await workspace.getByRole("heading", { name: "Overview", exact: true }).waitFor();
       await workspace.getByRole("row", { name: "Chat", exact: true }).click();
       await workspace.getByRole("heading", { name: "Chat", exact: true }).waitFor();
+      await verifyLogo(workspace.getByRole("button", { name: "sIRC", exact: true }).locator("img[data-sirc-logo]"));
       const workspaceDialogBefore = await workspaceDialogAppearance(workspace, style);
       const workspaceMenuBefore = await workspaceContextAppearance(workspace, style);
+      const workspaceTooltipBefore = await workspaceTooltipAppearance(workspace, style);
       await workspace.getByRole("button", { name: "sIRC", exact: true }).click();
       let chat = await chatPage(application);
       await chat.emulateMedia({ reducedMotion: "reduce" });
@@ -71,8 +73,10 @@ for (const style of ["classic", "eva"] as const) {
 
       const transcript = chat.getByRole("log", { name: "Chat transcript", exact: true });
       await transcript.getByText("Latest channel message", { exact: true }).waitFor();
+      await verifyIconography(chat);
       await verifyToolsMenu(chat, style, "light", artifacts);
       await verifyDialogs(chat, style, "light", artifacts);
+      await verifyTooltips(chat, style, "light", artifacts);
       assert.equal(await transcript.getByText("Earlier channel message", { exact: true }).count(), 0);
       await chat.getByRole("button", { name: "Load older messages", exact: true }).click();
       await transcript.getByText("Earlier channel message", { exact: true }).waitFor();
@@ -193,12 +197,15 @@ for (const style of ["classic", "eva"] as const) {
       assert.equal(await options.isVisible(), true, "changing the palette must update the open Options dialog");
       await options.getByRole("button", { name: "Done", exact: true }).click();
       assert.equal(await chat.locator(".sirc-client").getAttribute("data-dark"), "true");
+      await verifyIconography(chat);
       await verifyToolsMenu(chat, style, "dark", artifacts);
       await chat.screenshot({ path: join(artifacts, style + "-sirc-dark.png"), animations: "disabled" });
       await verifyDialogs(chat, style, "dark", artifacts);
       await verifyContextMenus(chat, style, "dark", artifacts);
+      await verifyTooltips(chat, style, "dark", artifacts);
       assert.deepEqual(await workspaceDialogAppearance(workspace, style), workspaceDialogBefore, "sIRC dialogs must not change workspace modal appearance");
       assert.deepEqual(await workspaceContextAppearance(workspace, style), workspaceMenuBefore, "sIRC context menus must not change workspace menu appearance");
+      assert.deepEqual(await workspaceTooltipAppearance(workspace, style), workspaceTooltipBefore, "sIRC tooltips must not change workspace tooltip appearance");
       await chat.bringToFront();
 
       const closed = chat.waitForEvent("close");
@@ -223,6 +230,7 @@ for (const style of ["classic", "eva"] as const) {
       assert.equal(await application.evaluate(() => (globalThis as unknown as { __SLIVER_GUI_E2E_STATE__: { disconnects: number } }).__SLIVER_GUI_E2E_STATE__.disconnects), disconnects);
       await chat.evaluate(() => (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver.disconnect());
       await chat.getByText(/Disconnected\. Open sIRC/u).waitFor();
+      await verifyLogo(chat.locator("img[data-sirc-logo]"));
       const staleResult = await chat.evaluate(input => (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver.chatSend(input), staleInput);
       assert.equal(staleResult.ok, false);
       assert.equal(await chat.getByText("Chat owns the remaining connection", { exact: true }).count(), 0);
@@ -252,6 +260,47 @@ async function chatPage(application: ElectronApplication): Promise<Page> {
   throw new Error("Timed out waiting for the sIRC chat window");
 }
 
+async function verifyLogo(logo: Locator): Promise<void> {
+  await logo.waitFor();
+  const image = await logo.evaluate(async element => {
+    const raster = element as unknown as { decode(): Promise<void>; complete: boolean; naturalWidth: number; naturalHeight: number; alt: string };
+    await raster.decode();
+    const bounds = element.getBoundingClientRect();
+    return { complete: raster.complete, width: raster.naturalWidth, height: raster.naturalHeight,
+      renderedWidth: bounds.width, renderedHeight: bounds.height, alt: raster.alt, hidden: element.getAttribute("aria-hidden") };
+  });
+  assert.equal(image.complete, true);
+  assert.ok(image.width > 0 && image.height > 0, "the local sIRC logo must decode");
+  assert.ok(image.renderedWidth >= 16 && image.renderedWidth <= 160 && image.renderedHeight >= 16 && image.renderedHeight <= 160, "the logo must remain bounded in its UI context");
+  assert.equal(image.alt, "");
+  assert.equal(image.hidden, "true");
+}
+
+async function verifyIconography(page: Page): Promise<void> {
+  await verifyLogo(page.locator(".sirc-menubar img[data-sirc-logo]"));
+  const toolbar = page.getByRole("toolbar", { name: "sIRC toolbar", exact: true });
+  const icons = {
+    "Connection information": "connection", "Options": "options", "Channels list": "channels", "Join channel": "join",
+    "New query": "query", "Search messages": "search", "Set away message": "away", "Treebar": "tree",
+    "Nickname list": "users", "Refresh": "refresh", "Command reference": "help",
+  };
+  assert.equal(await toolbar.getByRole("button").count(), Object.keys(icons).length);
+  for (const [label, name] of Object.entries(icons)) {
+    const icon = toolbar.getByRole("button", { name: label, exact: true }).locator("svg[data-sirc-icon]");
+    assert.equal(await icon.count(), 1, `${label} must have one semantic SVG icon`);
+    const appearance = await icon.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return { name: element.getAttribute("data-sirc-icon"), hidden: element.getAttribute("aria-hidden"),
+        focusable: element.getAttribute("focusable"), viewBox: element.getAttribute("viewBox"), width: bounds.width, height: bounds.height };
+    });
+    assert.equal(appearance.name, name);
+    assert.equal(appearance.hidden, "true");
+    assert.equal(appearance.focusable, "false");
+    assert.equal(appearance.viewBox, "0 0 24 24");
+    assert.ok(appearance.width >= 12 && appearance.width <= 28 && appearance.height >= 12 && appearance.height <= 28, `${label} must render a compact visible SVG`);
+  }
+}
+
 async function command(page: Page, input: string): Promise<void> {
   const composer = page.getByRole("textbox", { name: "Message or command", exact: true });
   await composer.fill(input);
@@ -264,6 +313,80 @@ async function command(page: Page, input: string): Promise<void> {
 
 async function fixtureHistory(application: ElectronApplication, target: { channelId: string } | { operatorName: string }) {
   return application.evaluate((_electron, target) => (globalThis as unknown as { __SLIVER_GUI_CHAT_E2E_CONTROL__: ChatFixtureControl }).__SLIVER_GUI_CHAT_E2E_CONTROL__.history(target), target);
+}
+
+async function tooltipAppearance(tooltip: Locator) {
+  await tooltip.waitFor();
+  await tooltip.evaluate(async element => {
+    await Promise.all(element.getAnimations().map((animation: { finished: Promise<unknown> }) => animation.finished.catch(() => undefined)));
+  });
+  return tooltip.evaluate(element => {
+    const style = element.ownerDocument.defaultView!.getComputedStyle(element);
+    return { sirc: element.classList.contains("sirc-tooltip"), dark: element.getAttribute("data-dark"),
+      token: style.getPropertyValue("--sirc-face").trim(), background: style.backgroundColor, color: style.color,
+      borderColor: style.borderTopColor, borderWidth: style.borderTopWidth, radius: style.borderTopLeftRadius,
+      font: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight, lineHeight: style.lineHeight,
+      textTransform: style.textTransform, height: element.getBoundingClientRect().height };
+  });
+}
+
+async function workspaceTooltipAppearance(page: Page, shell: "classic" | "eva") {
+  await page.bringToFront();
+  await page.getByRole("button", { name: "sIRC", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  const tooltip = page.getByRole("tooltip", { name: "New message", exact: true });
+  const appearance = await tooltipAppearance(tooltip);
+  assert.equal(appearance.sirc, false);
+  assert.equal(appearance.token, "");
+  assert.doesNotMatch(appearance.font, /^Tahoma(?:,|$)/u);
+  if (shell === "eva") {
+    assert.match(appearance.font, /Eva Share Tech Mono/u);
+    assert.equal(appearance.background, "rgb(11, 6, 7)");
+    assert.equal(appearance.borderColor, "rgb(240, 135, 36)");
+  } else assert.ok(parseFloat(appearance.radius) > 2);
+  await page.keyboard.press("Escape");
+  await tooltip.waitFor({ state: "hidden" });
+  await page.getByRole("searchbox", { name: "Search conversations", exact: true }).focus();
+  return appearance;
+}
+
+async function verifyTooltips(page: Page, shell: "classic" | "eva", palette: "light" | "dark", artifacts: string): Promise<void> {
+  await page.bringToFront();
+  // Establish pointer modality before entering a trigger after keyboard commands.
+  await page.mouse.move(1, 1);
+  for (const label of ["New query", "Close conversation"]) {
+    const trigger = page.getByRole("button", { name: label, exact: true });
+    const tooltip = page.getByRole("tooltip", { name: label, exact: true });
+    await trigger.hover();
+    const appearance = await tooltipAppearance(tooltip);
+    assert.equal(appearance.sirc, true);
+    assert.equal(appearance.dark, String(palette === "dark"));
+    assert.equal(appearance.background, palette === "light" ? "rgb(239, 239, 239)" : "rgb(37, 39, 43)");
+    assert.equal(appearance.color, palette === "light" ? "rgb(22, 22, 22)" : "rgb(232, 232, 232)");
+    assert.equal(appearance.borderColor, palette === "light" ? "rgb(162, 162, 162)" : "rgb(85, 85, 85)");
+    assert.equal(appearance.borderWidth, "1px");
+    assert.match(appearance.font, /^Tahoma(?:,|$)/u);
+    assert.equal(appearance.fontSize, "12px");
+    assert.equal(appearance.fontWeight, "400");
+    assert.equal(appearance.lineHeight, "16.8px");
+    assert.equal(appearance.textTransform, "none");
+    assert.ok(appearance.height >= 23 && appearance.height <= 32);
+    assert.ok(parseFloat(appearance.radius) <= 2);
+    assert.ok((await trigger.getAttribute("aria-describedby"))?.split(" ").includes((await tooltip.getAttribute("id"))!));
+    if (label === "New query") await page.screenshot({ path: join(artifacts, `${shell}-sirc-tooltip-${palette}.png`), animations: "disabled" });
+    await page.mouse.move(1, 1);
+    await tooltip.waitFor({ state: "hidden" });
+  }
+  await page.getByRole("button", { name: "Join channel", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  const query = page.getByRole("button", { name: "New query", exact: true });
+  const tooltip = page.getByRole("tooltip", { name: "New query", exact: true });
+  await tooltip.waitFor();
+  assert.equal(await query.evaluate(element => element.ownerDocument.activeElement === element), true);
+  assert.ok((await query.getAttribute("aria-describedby"))?.split(" ").includes((await tooltip.getAttribute("id"))!));
+  await page.keyboard.press("Escape");
+  await tooltip.waitFor({ state: "hidden" });
+  await page.getByRole("textbox", { name: "Message or command", exact: true }).focus();
 }
 
 async function workspaceContextAppearance(page: Page, shell: "classic" | "eva") {
@@ -408,6 +531,10 @@ async function verifyDialogs(page: Page, shell: "classic" | "eva", palette: "lig
     await page.mouse.move(1, 1);
     await verifyDialogAppearance(dialog, palette);
     if (title === "Command reference") await page.screenshot({ path: join(artifacts, `${shell}-sirc-help-${palette}.png`), animations: "disabled" });
+    if (title === "About") {
+      await verifyLogo(dialog.locator("img[data-sirc-logo]"));
+      await page.screenshot({ path: join(artifacts, `${shell}-sirc-about-${palette}.png`), animations: "disabled" });
+    }
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
   }

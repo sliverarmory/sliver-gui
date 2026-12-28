@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { SliverSnapshot } from "../../shared/contracts";
 import { AuxiliaryWindowFrame } from "./components/AuxiliaryWindowFrame";
 import { ConnectionProvider } from "./components/ConnectionProvider";
+import { SircLogo } from "./components/sirc/SircLogo";
 import { SircClient } from "./pages/SircClient";
 import { Button } from "@heroui/react";
 import { useLocalizedCopy } from "./i18n/ApplicationLocaleProvider";
@@ -32,7 +33,7 @@ export function ChatWindowApp(): React.JSX.Element {
   return <ConnectionProvider connection={snapshot?.connection}>
     <AuxiliaryWindowFrame ariaLabel="sIRC chat window" className="sirc-window">
       {active ? <SircClient key={`${snapshot.connection.epoch}:${snapshot.connection.incarnation}`} snapshot={snapshot} /> :
-        <div className="sirc-disconnected"><h1>sIRC · Sliver Chat</h1>
+        <div className="sirc-disconnected"><SircLogo /><h1>sIRC · Sliver Chat</h1>
           <p role="status">{error || (snapshot ? copy.windowUnavailable : copy.opening)}</p>
           <Button onPress={() => window.close()}>{copy.closeWindow}</Button>
         </div>}
