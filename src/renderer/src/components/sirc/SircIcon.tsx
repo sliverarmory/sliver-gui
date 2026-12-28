@@ -4,7 +4,7 @@ import "./sirc-icons.css";
 export type SircIconName =
   | "connection" | "options" | "channels" | "join" | "query" | "search"
   | "away" | "tree" | "users" | "refresh" | "help" | "server"
-  | "channel" | "user" | "favorite" | "close" | "latest" | "send";
+  | "channel" | "user" | "folder" | "favorite" | "close" | "latest";
 
 /** Original, small-format desktop artwork. Shared colors keep every tool related. */
 const artwork: Record<SircIconName, ReactNode> = {
@@ -99,6 +99,11 @@ const artwork: Record<SircIconName, ReactNode> = {
     <circle className="sirc-icon-skin" cx="12" cy="7.5" r="4.5" />
     <path className="sirc-icon-shine" d="M7 18v-1a5 5 0 0 1 1-3" />
   </>,
+  folder: <>
+    <path className="sirc-icon-gold" d="M2 19.5v-15h7l2.5 2.5H22v12.5z" />
+    <path className="sirc-icon-gold-shade" d="M3 8.5h18v2H3z" />
+    <path className="sirc-icon-shine" d="M3.5 18V10h17" />
+  </>,
   favorite: <>
     <path className="sirc-icon-gold" d="m12 2.5 3 6.1 6.7 1-4.9 4.8 1.2 6.7-6-3.2-6 3.2 1.2-6.7-4.9-4.8 6.7-1z" />
     <path className="sirc-icon-shine" d="m5.5 10.5 4.5-.7 2-4" />
@@ -112,12 +117,6 @@ const artwork: Record<SircIconName, ReactNode> = {
     <path className="sirc-icon-blue" d="M9 3.5h6v9h5l-8 8-8-8h5z" />
     <path className="sirc-icon-shine" d="M10.5 5v9H7" />
     <path className="sirc-icon-connector" d="M4 22h16" />
-  </>,
-  send: <>
-    <path className="sirc-icon-paper" d="m2.5 10 19-7.5-6 19-4.5-8z" />
-    <path className="sirc-icon-blue" d="m11 13.5 10.5-11-6 19z" />
-    <path className="sirc-icon-metal" d="m11 13.5-.5 6 3-2z" />
-    <path className="sirc-icon-shine" d="m5.5 10 12-4.5" />
   </>,
 };
 

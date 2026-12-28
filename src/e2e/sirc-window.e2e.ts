@@ -74,22 +74,42 @@ for (const style of ["classic", "eva"] as const) {
       const transcript = chat.getByRole("log", { name: "Chat transcript", exact: true });
       const message = transcript.getByText("Latest channel message", { exact: true });
       const composer = chat.getByRole("textbox", { name: "Message or command", exact: true });
+      const members = chat.getByRole("complementary", { name: "Nickname list", exact: true });
+      const alice = members.getByRole("button", { name: /^[+@~]?alice$/u });
       await verifyChatFont(message, 16);
+      await verifyChatFont(alice, 16);
+      await verifyChatFont(members.locator(".sirc-role").first(), 16);
+      assert.equal(await alice.evaluate(button => button.getBoundingClientRect().height), 16);
+      assert.equal(await transcript.locator("time").count(), 0);
+      assert.ok(await transcript.evaluate(log => log.scrollHeight > log.clientHeight), "long history must overflow");
       await verifyIconography(chat);
+      await verifyDesktopLayout(chat, "#general [2] Team conversation");
+      await verifyEditLine(composer);
       await verifyToolsMenu(chat, style, "light", artifacts);
       await verifyDialogs(chat, style, "light", artifacts);
       await verifyTooltips(chat, style, "light", artifacts);
       assert.equal(await transcript.getByText("Earlier channel message", { exact: true }).count(), 0);
       await chat.getByRole("button", { name: "Load older messages", exact: true }).click();
       await transcript.getByText("Earlier channel message", { exact: true }).waitFor();
+      const nick = transcript.locator(".sirc-nick").first();
+      await verifyChatFont(nick, 16);
+      assert.equal(await textColor(nick), "rgb(0, 0, 0)");
+      assert.equal(await textColor(alice), await textColor(nick));
       await chat.getByRole("button", { name: "Options", exact: true }).click();
       const options = chat.getByRole("dialog", { name: "Options", exact: true });
-      await options.getByRole("checkbox", { name: "Timestamps", exact: true }).uncheck();
+      const timestamps = options.getByRole("checkbox", { name: "Timestamps", exact: true });
+      const colors = options.getByRole("checkbox", { name: "Colored nicknames", exact: true });
+      await timestamps.check();
+      await colors.check();
+      await options.getByRole("button", { name: "Done", exact: true }).click();
+      assert.ok(await transcript.locator("time").count() > 0);
+      assert.notEqual(await textColor(nick), "rgb(0, 0, 0)");
+      assert.equal(await textColor(alice), await textColor(nick));
+      await chat.getByRole("button", { name: "Options", exact: true }).click();
+      await timestamps.uncheck();
+      await colors.uncheck();
       await options.getByRole("button", { name: "Done", exact: true }).click();
       assert.equal(await transcript.locator("time").count(), 0);
-      await chat.getByRole("button", { name: "Options", exact: true }).click();
-      await options.getByRole("checkbox", { name: "Timestamps", exact: true }).check();
-      await options.getByRole("button", { name: "Done", exact: true }).click();
       await command(chat, "Window message from " + style);
       await transcript.getByText("Window message from " + style, { exact: true }).waitFor();
       await application.evaluate(() => (globalThis as unknown as { __SLIVER_GUI_CHAT_E2E_CONTROL__: ChatFixtureControl }).__SLIVER_GUI_CHAT_E2E_CONTROL__.failNextSend());
@@ -121,6 +141,8 @@ for (const style of ["classic", "eva"] as const) {
       assert.equal(notice.at(-1)?.MessageKind, 1);
       await command(chat, "/query alice");
       await transcript.getByText("Private hello from alice", { exact: true }).waitFor();
+      await verifyShortTranscript(transcript);
+      await verifyTreeNavigation(chat, composer);
       assert.equal(await transcript.getByText("Live sIRC update", { exact: true }).count(), 0);
       await command(chat, "Window private reply");
       await transcript.getByText("Window private reply", { exact: true }).waitFor();
@@ -131,6 +153,7 @@ for (const style of ["classic", "eva"] as const) {
       await command(chat, "/create #sirc-room private");
       await command(chat, "Created from the sIRC command line");
       await transcript.getByText("Created from the sIRC command line", { exact: true }).waitFor();
+      await verifyChannelTopic(chat);
       await command(chat, "/join #general");
       await command(chat, "/topic #general Window topic");
       await command(chat, "/mode #general +m");
@@ -149,11 +172,12 @@ for (const style of ["classic", "eva"] as const) {
       await properties.getByRole("textbox", { name: "Topic", exact: true }).fill("Updated in channel properties");
       await properties.getByRole("button", { name: "Save", exact: true }).click();
       await properties.waitFor({ state: "hidden" });
-      await chat.getByTitle("Channel properties", { exact: true }).filter({ hasText: "Topic: Updated in channel properties" }).waitFor();
+      await chat.getByTitle("Channel properties", { exact: true }).filter({ hasText: "Updated in channel properties" }).waitFor();
       await command(chat, "/bans #general");
       await transcript.getByText(/#general ban list: empty/u).waitFor();
       await command(chat, "/search Window message");
       await verifyChatFont(chat.locator(".sirc-search-results").getByText("Window message from " + style, { exact: true }), 16);
+      assert.equal(await chat.locator(".sirc-search-results time").count(), 0);
       await chat.getByRole("button", { name: "New query", exact: true }).click();
       const query = chat.getByRole("dialog", { name: "New query", exact: true });
       await query.getByRole("textbox", { name: "Operator name", exact: true }).fill("bob");
@@ -189,9 +213,15 @@ for (const style of ["classic", "eva"] as const) {
       await transcript.getByText("History, private queries and channel tools are available.", { exact: true }).waitFor();
       await composer.fill("Thanks, alice! See you in #lounge :)");
       await verifyChatFont(composer, 16);
+      await verifyShortTranscript(transcript);
+      assert.equal(await textColor(transcript.locator(".sirc-action").first()), "rgb(128, 0, 128)");
+      const updatedCaption = "#general [+m] [2] Updated in channel properties";
+      await verifyDesktopLayout(chat, updatedCaption);
       await chat.screenshot({ path: join(artifacts, style + "-sirc.png"), animations: "disabled" });
       await native.evaluate(window => window.setSize(960, 700));
       assert.ok(await chat.locator(".sirc-client").evaluate(element => element.scrollWidth <= element.clientWidth));
+      await verifyShortTranscript(transcript);
+      await verifyDesktopLayout(chat, updatedCaption);
       await chat.screenshot({ path: join(artifacts, style + "-sirc-compact.png"), animations: "disabled" });
       await native.evaluate(window => window.setSize(1280, 900));
       await chat.getByRole("button", { name: "Options", exact: true }).click();
@@ -200,7 +230,10 @@ for (const style of ["classic", "eva"] as const) {
       assert.equal(await options.isVisible(), true, "changing the palette must update the open Options dialog");
       await options.getByRole("button", { name: "Done", exact: true }).click();
       assert.equal(await chat.locator(".sirc-client").getAttribute("data-dark"), "true");
+      assert.equal(await textColor(nick), "rgb(232, 232, 232)");
+      assert.equal(await textColor(alice), await textColor(nick));
       await verifyIconography(chat);
+      await verifyDesktopLayout(chat, updatedCaption);
       await verifyToolsMenu(chat, style, "dark", artifacts);
       await chat.screenshot({ path: join(artifacts, style + "-sirc-dark.png"), animations: "disabled" });
       await composer.clear();
@@ -218,6 +251,7 @@ for (const style of ["classic", "eva"] as const) {
       await fontSize.press("End");
       await options.getByRole("button", { name: "Done", exact: true }).click();
       await verifyChatFont(composer, 22);
+      await verifyChatFont(alice, 22);
       await chat.getByRole("button", { name: "Options", exact: true }).click();
       await fontSize.fill("13");
       await options.getByRole("button", { name: "Done", exact: true }).click();
@@ -290,6 +324,127 @@ async function verifyLogo(logo: Locator): Promise<void> {
   assert.equal(image.hidden, "true");
 }
 
+async function textColor(locator: Locator): Promise<string> {
+  return locator.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).color);
+}
+
+async function verifyDesktopLayout(page: Page, expectedCaption: string): Promise<void> {
+  const caption = page.getByTitle("Channel properties", { exact: true });
+  assert.equal((await caption.innerText()).replace(/\s+/gu, " "), expectedCaption);
+  const tabs = page.getByRole("tablist", { name: "Open windows" });
+  assert.equal(await tabs.getByRole("tab").first().innerText(), "chat");
+  const selected = tabs.getByRole("tab", { selected: true });
+  assert.equal(await selected.innerText(), "#general");
+  const shadows = await tabs.getByRole("tab").evaluateAll(buttons =>
+    buttons.map(button => button.ownerDocument.defaultView!.getComputedStyle(button).boxShadow));
+  assert.ok(shadows.every(shadow => shadow.includes("inset")) && shadows[0] !== shadows[1], "Raised and selected windows must have distinct bevels");
+  const layout = await page.locator(".sirc-client").evaluate(client => {
+    const bounds = (selector: string) => client.querySelector(selector)!.getBoundingClientRect();
+    const header = bounds(".sirc-channel-title");
+    const log = bounds('[role="log"]');
+    const member = bounds(".sirc-nicklist li");
+    const input = bounds("textarea");
+    return {
+      toolbar: bounds(".sirc-toolbar").height, switchbar: bounds(".sirc-switchbar").height,
+      caption: header.height, topGap: log.top - header.bottom, memberGap: member.top - log.top,
+      input: input.height, widthGap: header.width - input.width, bottomGap: client.getBoundingClientRect().bottom - input.bottom,
+    };
+  });
+  assert.ok(layout.toolbar <= 28 && layout.switchbar <= 28 && layout.caption <= 24, JSON.stringify(layout));
+  assert.ok(Math.abs(layout.topGap) <= 1 && Math.abs(layout.memberGap) <= 4, JSON.stringify(layout));
+  assert.ok(layout.input <= 26 && Math.abs(layout.widthGap) <= 1 && Math.abs(layout.bottomGap) <= 5, JSON.stringify(layout));
+  assert.equal(await page.getByRole("button", { name: "Send", exact: true }).count(), 0);
+}
+
+async function verifyEditLine(composer: Locator): Promise<void> {
+  await composer.fill("ali");
+  await composer.press("Tab");
+  assert.equal(await composer.inputValue(), "alice: ");
+  const singleLine = await composer.evaluate(input => input.clientHeight);
+  await composer.press("Shift+Enter");
+  await composer.press("x");
+  assert.equal(await composer.inputValue(), "alice: \nx");
+  assert.ok(await composer.evaluate((input, height) => input.scrollHeight <= input.clientHeight && input.clientHeight > height, singleLine));
+  const atLimit = "é".repeat(2048);
+  await composer.fill(atLimit);
+  assert.notEqual(await composer.getAttribute("aria-invalid"), "true");
+  const oversized = atLimit + "x";
+  await composer.fill(oversized);
+  await composer.press("Enter");
+  assert.equal(await composer.getAttribute("aria-invalid"), "true");
+  assert.equal(await composer.inputValue(), oversized);
+  const warning = composer.page().getByRole("alert").filter({ hasText: "Input too long (4097 / 4096 B)" });
+  await warning.waitFor();
+  await composer.fill("/me " + atLimit);
+  await warning.waitFor({ state: "hidden" });
+  assert.notEqual(await composer.getAttribute("aria-invalid"), "true");
+  await composer.clear();
+  assert.equal(await composer.evaluate(input => input.clientHeight), singleLine);
+}
+
+async function verifyChannelTopic(page: Page): Promise<void> {
+  const caption = page.getByTitle("Channel properties", { exact: true });
+  assert.equal((await caption.innerText()).replace(/\s+/gu, " "), "#sirc-room [+p] [1]");
+  await caption.click();
+  const dialog = page.getByRole("dialog", { name: "Channel properties" });
+  const topic = dialog.getByRole("textbox", { name: "Topic", exact: true });
+  assert.equal(await topic.inputValue(), "");
+  const longTopic = "Wide topic ".repeat(40).trim();
+  await topic.fill(longTopic);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  const text = caption.getByText(longTopic, { exact: true });
+  assert.ok(await text.evaluate(element => element.scrollWidth > element.clientWidth), "The topic must truncate inside the caption");
+  assert.ok(await page.locator(".sirc-channel-title").evaluate(header => header.scrollWidth <= header.clientWidth));
+  await caption.click();
+  assert.equal(await topic.inputValue(), longTopic);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+}
+
+async function verifyTreeNavigation(page: Page, composer: Locator): Promise<void> {
+  const tree = page.getByRole("navigation", { name: "Server and conversations" });
+  const root = tree.getByRole("button", { name: "Server and conversations" });
+  const channels = tree.getByRole("button", { name: /^Channels \(\d+\)$/u });
+  const queries = tree.getByRole("button", { name: /^Queries \(\d+\)$/u });
+  const general = tree.getByRole("button", { name: "#general", exact: true });
+  const alice = tree.getByRole("button", { name: "alice", exact: true });
+  await composer.fill("Unfinished query");
+  for (const [toggle, child] of [[channels, general], [queries, alice], [root, channels]] as const) {
+    await child.waitFor();
+    await toggle.press("Space");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(await child.isVisible(), false);
+    await toggle.press("Enter");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    await child.waitFor();
+  }
+  assert.equal(await alice.getAttribute("aria-current"), "true");
+  const tabs = page.getByRole("tablist", { name: "Open windows" });
+  await tree.getByRole("button", { name: "chat", exact: true }).click();
+  await tabs.getByRole("tab", { name: "chat", exact: true, selected: true }).waitFor();
+  await general.click();
+  await tabs.getByRole("tab", { name: "#general", selected: true }).waitFor();
+  await page.locator("textarea:focus").waitFor();
+  assert.equal(await composer.inputValue(), "");
+  await tabs.getByRole("tab", { name: "alice", exact: true }).click();
+  await page.locator("textarea:focus").waitFor();
+  assert.equal(await alice.getAttribute("aria-current"), "true");
+  assert.equal(await composer.inputValue(), "Unfinished query");
+  await composer.clear();
+}
+
+async function verifyShortTranscript(transcript: Locator): Promise<void> {
+  const layout = await transcript.evaluate(log => {
+    const last = log.lastElementChild!;
+    const input = log.ownerDocument.querySelector(".sirc-inputbar textarea")!;
+    const gap = input.getBoundingClientRect().top - last.getBoundingClientRect().bottom;
+    return { gap, overflow: log.scrollHeight - log.clientHeight };
+  });
+  assert.equal(layout.overflow, 0);
+  assert.ok(layout.gap >= 0 && layout.gap <= 4, `Short transcript should end just above the input, got ${layout.gap}px`);
+}
+
 async function verifyChatFont(locator: Locator, size: number): Promise<void> {
   const appearance = await locator.evaluate(async element => {
     const document = element.ownerDocument;
@@ -297,12 +452,13 @@ async function verifyChatFont(locator: Locator, size: number): Promise<void> {
     const family = style.fontFamily.split(",")[0]!.trim().replace(/^["']|["']$/gu, "");
     const faces = await document.fonts.load(`${style.fontSize} "${family}"`, "Hello ->");
     return {
-      family, size: style.fontSize, ligatures: style.fontVariantLigatures,
+      family, size: style.fontSize, weight: style.fontWeight, ligatures: style.fontVariantLigatures,
+      compact: element.matches("textarea") || style.lineHeight === style.fontSize,
       loaded: faces.some((face: { status: string }) => face.status === "loaded"),
       clipped: element.matches("textarea") && element.scrollHeight > element.clientHeight,
     };
   });
-  assert.deepEqual(appearance, { family: "Fixedsys", size: `${size}px`, ligatures: "none", loaded: true, clipped: false });
+  assert.deepEqual(appearance, { family: "Fixedsys", size: `${size}px`, weight: "400", ligatures: "none", compact: true, loaded: true, clipped: false });
 }
 
 async function verifyIconography(page: Page): Promise<void> {
@@ -381,8 +537,9 @@ async function workspaceTooltipAppearance(page: Page, shell: "classic" | "eva") 
 
 async function verifyTooltips(page: Page, shell: "classic" | "eva", palette: "light" | "dark", artifacts: string): Promise<void> {
   await page.bringToFront();
-  // Establish pointer modality before entering a trigger after keyboard commands.
-  await page.mouse.move(1, 1);
+  // Move through the content area, clear of the draggable macOS title bar.
+  const transcript = page.getByRole("log", { name: "Chat transcript" });
+  await transcript.hover();
   for (const label of ["New query", "Close conversation"]) {
     const trigger = page.getByRole("button", { name: label, exact: true });
     const tooltip = page.getByRole("tooltip", { name: label, exact: true });
@@ -403,7 +560,7 @@ async function verifyTooltips(page: Page, shell: "classic" | "eva", palette: "li
     assert.ok(parseFloat(appearance.radius) <= 2);
     assert.ok((await trigger.getAttribute("aria-describedby"))?.split(" ").includes((await tooltip.getAttribute("id"))!));
     if (label === "New query") await page.screenshot({ path: join(artifacts, `${shell}-sirc-tooltip-${palette}.png`), animations: "disabled" });
-    await page.mouse.move(1, 1);
+    await transcript.hover();
     await tooltip.waitFor({ state: "hidden" });
   }
   await page.getByRole("button", { name: "Join channel", exact: true }).focus();

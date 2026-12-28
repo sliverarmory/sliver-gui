@@ -2,8 +2,9 @@
 
 Open **Data → Chat** from a connected workspace and press **sIRC**. The button
 is available in both Classic HeroUI and Eva. It opens a dedicated native
-window with a traditional chat layout: menus, toolbar, server tree,
-conversation switchbar, transcript, nickname list, composer, and status bar.
+window with compact menus and a toolbar above the conversation switchbar.
+The server tree, transcript, and nickname list share the main area.
+The input runs along the bottom of the conversation.
 The window uses the application's HeroUI components, fixed menus, original
 sIRC icons, and its own CSS. The sIRC launch button, menubar, About dialog, and
 disconnected screen share a dedicated emblem. Toolbar and navigation icons are
@@ -67,16 +68,23 @@ stale operations and results after the window is disconnected or rebound.
 ## Conversations, display, and drafts
 
 The tree and switchbar navigate joined channels and direct conversations.
+Select the server name to open Status. Use the plus and minus controls to
+expand or collapse the server, Channels, and Queries. Collapsing a folder
+leaves its conversations open in the switchbar.
 The channel list also shows accessible channels that have not been joined.
 Joining an unknown valid channel name creates a channel if the server permits
 it; explicit creation reports an existing channel instead of silently joining
 it. Private-channel creation is available from the join dialog or `/create`.
 
-Channel properties expose topic, privacy, invitation requirements, moderation,
+The channel caption shows the name, active modes, member count, and topic
+on one line. Click it to open **Channel properties**, even with an empty
+topic. Channel properties expose topic, privacy, invitation requirements, moderation,
 topic permissions, and member limit. The nickname list shows member roles and
 provides query, presence, and moderation actions. Permissions are enforced by
 the server even when the UI enables or disables a control.
 
+Press **Enter** to send and **Shift+Enter** for a newline. The input expands
+up to five lines and then scrolls. An oversized draft displays a warning.
 Drafts are scoped to each conversation and separately to the status, list,
 and search composers. A failed command or send retains its input. A completed
 operation does not erase later edits or a draft in another conversation. Once
@@ -94,13 +102,16 @@ it does not delete messages or change other clients. Reopening the native
 window can load that server history again.
 
 Options control the tree, nickname list, timestamps, nickname colors, dark
-background, and font size. Appearance preferences are stored locally and
-restored when the window reopens. Messages, search results, and the message
-input use Fixedsys, with Fixedsys Excelsior bundled for systems without it.
-The default size is 16 pixels for the classic 8×16 character grid. Saved
-sizes from 11 to 22 pixels are preserved.
-Resize handles adjust the tree and nickname panes. Nickname colors are stable
-for each exact operator name. Favorites provide local shortcuts to channels.
+background, and font size. Timestamps and colored nicknames start off.
+Saved preferences take precedence when the window reopens. When enabled,
+nickname colors match across the transcript, search results, and nickname list.
+
+Short conversations sit just above the input. Messages, search results, the
+nickname list, and the input use Fixedsys, with Fixedsys Excelsior bundled
+for systems without it. Messages and nicknames use one row per line at the
+selected size, from 11 to 22 pixels. The default is 16 pixels for the classic
+8×16 character grid. Resize handles adjust the tree and nickname panes.
+Favorites provide local shortcuts to channels.
 
 Older history is loaded with server cursors. Incoming history and send
 acknowledgments are deduplicated by their decimal event IDs; live refresh
@@ -225,7 +236,7 @@ checkout or platform has passed them. The suites cover distinct layers:
 | Window/options/IPC tests | Trusted source frames, malformed inputs, stale bindings, sandbox settings, connection inheritance, singleton/concurrent launches, and load/crash/close cleanup. |
 | Chat hooks, parser, formatting and catalog tests | Scoped drafts, failed and acknowledged sends, request ordering, forward/backward history, read visibility, command dispatch, mode values, literal text, exact names, and complete localization catalogs. |
 | `src/e2e/chat.e2e.ts` | Classic and Eva Chat pages through Electron, preload, typed IPC and the real connection registry, using a deterministic client fixture. |
-| `src/e2e/sirc-window.e2e.ts` | Launch from both themes, native sandbox/options, window reuse, history and live deduplication, sends/failures, commands/dialogs, moderation, presence/search, compact layout, close/reopen, independent connection lifetime, and stale calls after disconnect. |
+| `src/e2e/sirc-window.e2e.ts` | Launch from both themes, native sandbox/options, window reuse, history and live deduplication, sends/failures, commands/dialogs, moderation, presence/search, compact layout, tree and switchbar navigation, multiline input, close/reopen, independent connection lifetime, and stale calls after disconnect. |
 | `src/e2e/chat-client.e2e.ts` | The published `SliverClient` over real local mTLS gRPC and protobuf encoding, against a deterministic service fixture, including messages, roles, bans, presence, search and cursors beyond JavaScript's safe integer limit. |
 
 The Electron fixture does not run the deployed Sliver server. The mTLS test

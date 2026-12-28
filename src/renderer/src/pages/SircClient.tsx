@@ -6,7 +6,7 @@ import { SircLogo } from "../components/sirc/SircLogo";
 import type { SliverSnapshot } from "../../../shared/contracts";
 import type { ChatChannel, ChatEvent, ChatTarget } from "../../../shared/chat-contracts";
 import { CHAT_MESSAGE_MAX_BYTES } from "../../../shared/chat-contracts";
-import { useLocalizedCopy } from "../i18n/ApplicationLocaleProvider";
+import { useLocalizedCopy, useMessages } from "../i18n/ApplicationLocaleProvider";
 import { sircCopy } from "../i18n/sirc-copy";
 import { useApplicationContextMenuScope } from "../components/ApplicationContextMenu";
 import { conversationKey } from "./chat-state";
@@ -14,12 +14,17 @@ import { chatValue } from "./use-chat";
 import { channelModes, rolePrefix, useSircClient, type SircDialog } from "./use-sirc-client";
 import { completeNickname, eventText, sircTimeline, nickColor } from "./sirc-format";
 import { SircModal } from "./SircModal";
+import { SircTree } from "./SircTree";
 
 type MenuItem = { label: string; action: () => void; disabled?: boolean; checked?: boolean };
 type Preferences = { treebar: boolean; nicklist: boolean; timestamps: boolean; colors: boolean; dark: boolean; fontSize: number };
-const defaults: Preferences = { treebar: true, nicklist: true, timestamps: true, colors: true, dark: false, fontSize: 16 };
+const defaults: Preferences = { treebar: true, nicklist: true, timestamps: false, colors: false, dark: false, fontSize: 16 };
 // Portaled menus and tooltips need the client's appearance independently of the host shell.
 const SircAppearance = createContext(false);
+function visibleModes(channel?: ChatChannel): string {
+  const modes = channel ? channelModes(channel) : "";
+  return modes === "+" ? "" : modes;
+}
 function readPreferences(): Preferences {
   try {
     const value = JSON.parse(localStorage.getItem("sliver:sirc:appearance") ?? "{}");
@@ -49,9 +54,10 @@ function Clock({ time }: { time: number }) {
   return Number.isFinite(date.getTime()) ? <time className="sirc-time" dateTime={date.toISOString()} title={date.toLocaleString()}>
     [{date.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" })}] </time> : null;
 }
-function NickRow({ name, role, selected, actions, onSelect, onOpen }: { name: string; role: number; selected: boolean; actions: MenuItem[]; onSelect: () => void; onOpen: () => void }) {
+function NickRow({ name, role, colors, selected, actions, onSelect, onOpen }: { name: string; role: number; colors: boolean; selected: boolean; actions: MenuItem[]; onSelect: () => void; onOpen: () => void }) {
   const scope = useApplicationContextMenuScope({ actions: actions.map((item, index) => ({ id: `nick-${index}`, label: item.label, isDisabled: item.disabled ?? false, onAction: item.action })) });
-  return <li><button {...scope} data-selected={selected} onClick={onSelect} onContextMenu={onSelect} onDoubleClick={onOpen}
+  return <li><button {...scope} className={colors ? `sirc-nick-${nickColor(name)}` : undefined}
+    data-selected={selected} onClick={onSelect} onContextMenu={onSelect} onDoubleClick={onOpen}
     onKeyDown={event => { if (event.key === "Enter") onOpen(); }} title={name}>
     <span className="sirc-role">{rolePrefix(role)}</span>{name}
   </button></li>;
@@ -65,6 +71,7 @@ function TranscriptEvent({ event, timestamps, colors }: { event: ChatEvent; time
 
 export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JSX.Element {
   const copy = useLocalizedCopy(sircCopy);
+  const { shell } = useMessages();
   const client = useSircClient(snapshot);
   const { chat } = client;
   const [preferences, setPreferences] = useState(readPreferences);
@@ -77,14 +84,23 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
   const transcript = useRef<HTMLDivElement>(null);
   const scrollIntent = useRef<"bottom" | "preserve">("bottom");
   const activeName = chat.channel?.name ?? chat.target?.operatorName ?? copy.status;
-  const tooLong = new TextEncoder().encode(chat.draft).byteLength > CHAT_MESSAGE_MAX_BYTES + 256;
+  const serverName = snapshot.connection.configName || snapshot.connection.server || copy.status;
+  const channel = client.view === "chat" ? chat.channel : undefined;
+  const modes = visibleModes(channel);
+  // Only slash commands need extra space for the command and destination.
+  const maxDraftBytes = CHAT_MESSAGE_MAX_BYTES + (chat.draft.startsWith("/") ? 256 : 0);
+  const draftBytes = new TextEncoder().encode(chat.draft).byteLength;
+  const tooLong = draftBytes > maxDraftBytes;
   const busy = client.working || chat.busy;
+  const connectionWarning = snapshot.connection.status === "reconnecting" ? shell.backendReconnecting
+    : snapshot.connection.status === "degraded" ? copy.degraded : "";
+  const activity = connectionWarning || (busy ? copy.sending : !chat.ready ? copy.loading : "");
   const currentPresence = client.presence[chat.self];
   useEffect(() => { try { localStorage.setItem("sliver:sirc:appearance", JSON.stringify(preferences)); } catch { /* Optional preferences. */ } }, [preferences]);
   useEffect(() => { setHistoryPosition(undefined); setSelectedNick(""); scrollIntent.current = "bottom"; setAtBottom(true); }, [chat.key, client.view]);
   useLayoutEffect(() => {
     if (transcript.current && scrollIntent.current === "bottom") transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [chat.key, client.view, client.events, client.lines, client.search, preferences.fontSize]);
+  }, [chat.key, client.view, client.events, client.lines, client.search, preferences.fontSize, preferences.timestamps]);
   useEffect(() => {
     const element = transcript.current;
     if (!element) return;
@@ -211,40 +227,42 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
       <Tool label={copy.nicklist} icon="users" action={() => toggle("nicklist")} />
       <Tool label={copy.refresh} icon="refresh" action={run("/refresh")} disabled={!chat.ready || busy} />
       <Tool label={copy.reference} icon="help" action={() => openDialog("help")} />
-      <span className="sirc-toolbar-label">{snapshot.connection.server} · {chat.self}</span>
+      <span className="sirc-toolbar-label" title={activity || copy.ready}>
+        {activity && `${activity} · `}
+        {snapshot.connection.server} · {chat.self}{currentPresence?.awayMessage && ` (${copy.awayStatus})`}
+      </span>
     </Toolbar>
     <div className="sirc-switchbar" role="tablist" aria-label={copy.tabs}>
-      <button role="tab" aria-selected={client.view === "status"} onClick={() => client.setView("status")}><SircIcon name="server" /> {copy.status}</button>
+      <button role="tab" aria-selected={client.view === "status"} title={connectionWarning || copy.status}
+        data-warning={!!connectionWarning} onClick={() => client.setView("status")}>
+        <SircIcon name="server" /><span>{serverName}</span>
+      </button>
       {client.windows.map(item => <button key={conversationKey(item.target)} role="tab" aria-selected={client.view === "chat" && chat.key === conversationKey(item.target)}
-        data-unread={BigInt(item.unread) > 0n} onClick={() => choose(item.target)}><SircIcon name={item.target.channelId ? "channel" : "user"} /> {item.name}{BigInt(item.unread) > 0n ? ` (${item.unread})` : ""}</button>)}
+        data-unread={BigInt(item.unread) > 0n} title={item.name} onClick={() => choose(item.target)}>
+        <SircIcon name={item.target.channelId ? "channel" : "user"} /><span>{item.name}</span>
+        {BigInt(item.unread) > 0n && <small>({item.unread})</small>}
+      </button>)}
       {client.view === "list" && <button role="tab" aria-selected="true">{copy.channelList}</button>}
       {client.view === "search" && <button role="tab" aria-selected="true">{copy.results}</button>}
     </div>
     <div className="sirc-workspace">
       <Resizable orientation="horizontal" className="sirc-panels">
-        {preferences.treebar && <><Resizable.Panel id="tree" defaultSize="190px" minSize="130px" maxSize="320px" groupResizeBehavior="preserve-pixel-size">
-          <nav className="sirc-tree" aria-label={copy.tree}>
-            <button className="sirc-tree-server" onClick={() => client.setView("status")}><SircIcon name="server" /><strong>{snapshot.connection.configName || "Sliver"}</strong></button>
-            <p>{copy.channels} ({client.windows.filter(item => item.target.channelId).length})</p>
-            {chat.channels.filter(channel => client.windows.some(item => item.target.channelId === channel.id)).map(channel => <button key={channel.id} data-active={client.view === "chat" && chat.target?.channelId === channel.id}
-              data-unread={BigInt(channel.readState?.unreadCount ?? "0") > 0n} onClick={() => choose({ channelId: channel.id })}>
-              <SircIcon name={client.favorites.includes(channel.id) ? "favorite" : "channel"} /><span>{channel.name}</span>
-              {BigInt(channel.readState?.unreadCount ?? "0") > 0n && <small>{channel.readState!.unreadCount}</small>}
-            </button>)}
-            <p>{copy.queries} ({client.windows.filter(item => item.target.operatorName).length})</p>
-            {client.windows.filter(item => item.target.operatorName).map(item => <button key={item.name} data-active={client.view === "chat" && chat.target?.operatorName === item.name} onClick={() => choose(item.target)}><SircIcon name="user" /><span>{item.name}</span></button>)}
-            <button className="sirc-tree-list" onClick={run("/list")}><SircIcon name="channels" />{copy.channelList}</button>
-          </nav>
+        {preferences.treebar && <><Resizable.Panel id="tree" defaultSize="155px" minSize="115px" maxSize="320px" groupResizeBehavior="preserve-pixel-size">
+          <SircTree client={client} serverName={serverName} onChoose={choose} />
         </Resizable.Panel><Resizable.Handle className="sirc-resize" /></>}
         <Resizable.Panel id="conversation" minSize="280px">
           <section className="sirc-conversation">
-            <header className="sirc-channel-title"><SircIcon name={client.view === "chat" ? chat.channel ? "channel" : "user" : "server"} />
-              <strong>{client.view === "chat" ? activeName : client.view === "list" ? copy.channelList : client.view === "search" ? copy.results : copy.status}</strong>
-              {client.view === "chat" && chat.channel && <span>{channelModes(chat.channel)} · {chat.channel.members.length} {copy.users}</span>}
+            <header className="sirc-channel-title">
+              <SircIcon name={client.view === "chat" ? channel ? "channel" : "user" : "server"} />
+              {channel ? <button className="sirc-caption" onClick={() => openDialog("channel")} title={copy.channelProperties} aria-haspopup="dialog">
+                <strong>{channel.name}</strong>
+                {modes && <span>[{modes}]</span>}
+                <span aria-label={`${channel.members.length} ${copy.users}`}>[{channel.members.length}]</span>
+                {channel.topic && <span className="sirc-caption-topic">{channel.topic}</span>}
+              </button> : <strong>{client.view === "chat" ? activeName : client.view === "list" ? copy.channelList : client.view === "search" ? copy.results : copy.status}</strong>}
               <Tool label={copy.closeConversation} icon="close" action={client.closeConversation} />
             </header>
             {chat.error && <div className="sirc-error" role="alert"><span>{chat.error}</span><Button className="sirc-small" variant="ghost" onPress={() => chat.setError("")}>{copy.clearError}</Button></div>}
-            {client.view === "chat" && chat.channel && <button className="sirc-topic" onClick={() => openDialog("channel")} title={copy.channelProperties}>{copy.topic}: {chat.channel.topic || "—"}</button>}
             {client.view === "list" ? <div className="sirc-directory">
               <Input aria-label={copy.filter} placeholder={copy.filter} value={filter} onChange={event => setFilter(event.target.value)} />
               <div className="sirc-table-scroll"><table><thead><tr><th>{copy.channelName}</th><th>{copy.members}</th><th>{copy.topic}</th><th /></tr></thead>
@@ -255,12 +273,12 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
               <p className="sirc-search-caption">{client.search?.query} · {client.search?.result.events.length ?? 0} {copy.results.toLocaleLowerCase()}</p>
               {client.search?.result.events.map(event => <article key={event.id}><button className="sirc-result-target" onClick={() => choose(event.channelId ? { channelId: event.channelId } : { operatorName: event.actorName === chat.self ? event.targetName : event.actorName })}>
                 {chat.channels.find(channel => channel.id === event.channelId)?.name ?? (event.actorName === chat.self ? event.targetName : event.actorName)}
-              </button><TranscriptEvent event={event} timestamps colors={preferences.colors} /></article>)}
+              </button><TranscriptEvent event={event} timestamps={preferences.timestamps} colors={preferences.colors} /></article>)}
               {!client.search?.result.events.length && <p>{copy.noResults}</p>}
               {client.search?.result.hasMore && <Button className="sirc-small" isPending={busy} onPress={() => void client.perform(() => client.searchMessages(client.search!.query, false, true))}>{copy.more}</Button>}
             </div> : <Resizable orientation="horizontal" className="sirc-transcript-panels">
               <Resizable.Panel id="messages" minSize="180px">
-                <div className="sirc-log-wrap"><div ref={transcript} className="sirc-log" role="log" aria-label={copy.transcript} aria-live="polite" aria-relevant="additions" tabIndex={0}
+                <div className="sirc-log-wrap"><div ref={transcript} className="sirc-log" data-view={client.view} role="log" aria-label={copy.transcript} aria-live="polite" aria-relevant="additions" tabIndex={0}
                   {...transcriptScope} onScroll={event => {
                     const element = event.currentTarget;
                     const bottom = element.scrollHeight - element.scrollTop - element.clientHeight < 8;
@@ -283,28 +301,27 @@ export function SircClient({ snapshot }: { snapshot: SliverSnapshot }): React.JS
                   </>}
                 </div>{!atBottom && <Button className="sirc-small sirc-latest" onPress={() => { scrollIntent.current = "bottom"; transcript.current?.scrollTo({ top: transcript.current.scrollHeight }); chat.setAtBottom(true); setAtBottom(true); }}><SircIcon name="latest" />{copy.latest}</Button>}</div>
               </Resizable.Panel>
-              {preferences.nicklist && client.view === "chat" && chat.channel && <><Resizable.Handle className="sirc-resize" />
-                <Resizable.Panel id="members" defaultSize="160px" minSize="110px" maxSize="280px" groupResizeBehavior="preserve-pixel-size">
-                  <aside className="sirc-nicklist" aria-label={copy.nicklist}><header>{chat.channel.members.length} {copy.users}</header>
-                    <ul>{[...chat.channel.members].sort((a, b) => b.role - a.role || a.operatorName.localeCompare(b.operatorName)).map(member => <NickRow key={member.operatorName}
-                      name={member.operatorName} role={member.role} selected={selectedNick === member.operatorName} actions={nickActions(member.operatorName)}
+              {preferences.nicklist && channel && <><Resizable.Handle className="sirc-resize" />
+                <Resizable.Panel id="members" defaultSize="124px" minSize="90px" maxSize="280px" groupResizeBehavior="preserve-pixel-size">
+                  <aside className="sirc-nicklist" aria-label={copy.nicklist}>
+                    <ul>{[...channel.members].sort((a, b) => b.role - a.role || a.operatorName.localeCompare(b.operatorName)).map(member => <NickRow key={member.operatorName}
+                      name={member.operatorName} role={member.role} colors={preferences.colors} selected={selectedNick === member.operatorName} actions={nickActions(member.operatorName)}
                       onSelect={() => setSelectedNick(member.operatorName)} onOpen={() => choose({ operatorName: member.operatorName })} />)}</ul>
                     {selectedNick && <Menu label={copy.memberActions + " " + selectedNick} items={nickActions(selectedNick)} />}
                   </aside>
                 </Resizable.Panel></>}
             </Resizable>}
-            <div className="sirc-inputbar"><span className="sirc-self" title={chat.self}>{chat.self}{currentPresence?.awayMessage ? " (away)" : ""}</span>
-              <TextArea ref={input} aria-label={copy.input} rows={1} value={chat.draft} disabled={!chat.ready}
+            <div className="sirc-inputbar">
+              {tooLong && <div id="sirc-draft-limit" className="sirc-error-line" role="alert">{copy.draftTooLong} ({draftBytes} / {maxDraftBytes} B)</div>}
+              <TextArea ref={input} aria-label={copy.input} aria-description={copy.commandHint} aria-busy={busy}
+                aria-invalid={tooLong} aria-describedby={tooLong ? "sirc-draft-limit" : undefined}
+                rows={1} value={chat.draft} disabled={!chat.ready}
                 onChange={event => { chat.setDraft(event.target.value); setHistoryPosition(undefined); }} onKeyDown={inputKey} spellCheck={false} />
-              <Button className="sirc-send" isPending={busy} isDisabled={!chat.ready || !chat.draft.trim() || tooLong} onPress={() => void submit()}><SircIcon name="send" />{copy.send}</Button>
             </div>
           </section>
         </Resizable.Panel>
       </Resizable>
     </div>
-    <footer className="sirc-statusbar"><span className="sirc-connection-led" data-connected={snapshot.connection.status === "connected"} />
-      <span>{busy ? copy.sending : chat.ready ? copy.ready : copy.loading}</span><span className="sirc-status-hint">{copy.commandHint}</span><span>{new TextEncoder().encode(chat.draft).byteLength} B</span>
-    </footer>
     {client.dialog && <SircDialogView key={client.dialog + (chat.channel?.id ?? "")} client={client} preferences={preferences} setPreferences={setPreferences} />}
   </div></SircAppearance>;
 }
@@ -316,6 +333,7 @@ function SircDialogView({ client, preferences, setPreferences }: { client: Retur
   const [globalSearch, setGlobalSearch] = useState(false);
   const [privateNew, setPrivateNew] = useState(false);
   const [channel, setChannel] = useState<ChatChannel | undefined>(chat.channel ? { ...chat.channel } : undefined);
+  const modes = visibleModes(channel);
   const canEdit = (chat.channel?.members.find(member => member.operatorName === chat.self)?.role ?? 0) >= 2;
   const [actionName, setActionName] = useState("");
   const title = dialog === "join" ? copy.join : dialog === "query" ? copy.query : dialog === "search" ? copy.search : dialog === "channel" ? copy.channelProperties : dialog === "away" ? copy.away : dialog === "help" ? copy.reference : dialog === "about" ? copy.about : copy.options;
@@ -346,7 +364,7 @@ function SircDialogView({ client, preferences, setPreferences }: { client: Retur
   else if (dialog === "help") content = <><p>{copy.helpIntro}</p><ul className="sirc-help-commands">{client.help.map(line => <li key={line}><code>{line}</code></li>)}</ul><p>{copy.limitations}</p></>;
   else if (dialog === "about") content = <><h2 className="sirc-about-title"><SircLogo /> sIRC · {copy.title}</h2><p>{copy.aboutText}</p><p>{copy.limitations}</p></>;
   else if (dialog === "channel" && channel) content = <>
-    <p><strong>{channel.name}</strong> · {channelModes(channel)}</p>
+    <p><strong>{channel.name}</strong>{modes && ` · ${modes}`}</p>
     <TextField value={channel.topic} onChange={topic => setChannel({ ...channel, topic })} isDisabled={channel.topicRestricted && !canEdit}><Label>{copy.topic}</Label><Input maxLength={512} /></TextField>
     <fieldset disabled={!canEdit}>{(["private", "inviteOnly", "moderated", "topicRestricted"] as const).map(key => <div key={key}>{check(copy[key], channel[key], value => setChannel({ ...channel, [key]: value }))}</div>)}
       <label className="sirc-number">{copy.memberLimit}<input aria-label={copy.memberLimit} type="number" min="0" max="1000" value={channel.memberLimit} onChange={event => setChannel({ ...channel, memberLimit: Number(event.target.value) })} /></label>
