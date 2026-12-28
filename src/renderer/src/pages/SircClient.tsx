@@ -17,7 +17,7 @@ import { SircModal } from "./SircModal";
 
 type MenuItem = { label: string; action: () => void; disabled?: boolean; checked?: boolean };
 type Preferences = { treebar: boolean; nicklist: boolean; timestamps: boolean; colors: boolean; dark: boolean; fontSize: number };
-const defaults: Preferences = { treebar: true, nicklist: true, timestamps: true, colors: true, dark: false, fontSize: 13 };
+const defaults: Preferences = { treebar: true, nicklist: true, timestamps: true, colors: true, dark: false, fontSize: 16 };
 // Portaled menus and tooltips need the client's appearance independently of the host shell.
 const SircAppearance = createContext(false);
 function readPreferences(): Preferences {

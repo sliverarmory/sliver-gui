@@ -74,6 +74,12 @@ https://github.com/JetBrains/JetBrainsMono,
 https://github.com/microsoft/cascadia-code, and
 https://github.com/adobe-fonts/source-code-pro.
 
+sIRC bundles the unmodified `FSEX302.ttf` from
+[Fixedsys Excelsior v3.09.10](https://github.com/kika/fixedsys/releases/tag/v3.09.10)
+by Darien Valentine and Kirill Pertsev. The authors released the font into
+the public domain, with [CC0 as a fallback](https://github.com/kika/fixedsys#distribution-terms)
+where a public domain dedication is unavailable.
+
 Evangelion UI is published by Soham Waychal under the MIT License. The
 renderer vendors the Original theme's tokens and primitive styles from the
 [Evangelion UI registry](https://www.ff.bio/r/eva-ui.json), SHA-256

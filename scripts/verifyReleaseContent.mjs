@@ -192,6 +192,10 @@ async function listFiles(directory) {
   return files;
 }
 
+function isRendererFont(filePath) {
+  return filePath.endsWith(".woff2") || /[\\/]FSEX302-[\w-]+\.ttf$/u.test(filePath);
+}
+
 async function verifyRendererFontAssets(distributionFiles) {
   const manifestPath = join(rootDir, "protocol/terminal-fonts-provenance.json");
   const manifestBytes = await readFile(manifestPath);
@@ -309,8 +313,16 @@ async function verifyRendererFontAssets(distributionFiles) {
     expectedFiles.push({ sha256: font.sha256, size: font.size });
   }
 
+  // Unmodified Fixedsys Excelsior v3.09.10 from the upstream release.
+  const sircFont = { size: 580_724, sha256: "842f8fbf80f57d867aeb1d2988140d3ea8b4718e5f687035b0a3b66756df3899" };
+  const fixedsys = await readFile(join(rootDir, "src/renderer/src/assets/fonts/fixedsys-excelsior/FSEX302.ttf"));
+  if (fixedsys.byteLength !== sircFont.size || sha256(fixedsys) !== sircFont.sha256) {
+    throw new Error("sIRC Fixedsys Excelsior font source failed its integrity check");
+  }
+  expectedFiles.push(sircFont);
+
   const builtFontFiles = distributionFiles.filter((filePath) =>
-    filePath.endsWith(".woff2") && filePath.startsWith(join(distDir, "renderer", "assets")),
+    isRendererFont(filePath) && filePath.startsWith(join(distDir, "renderer", "assets")),
   );
   const builtFiles = await Promise.all(builtFontFiles.map(async (filePath) => {
     const content = await readFile(filePath);
@@ -920,7 +932,7 @@ function verifyArchive(archivePath, rendererFontEvidence, sliverClientEvidence, 
   }
   verifyRdpArchiveRecord(archivePath, entries, rdpRecordBytes, extractFile);
   const packagedFontEntries = entries.filter(({ normalizedPath }) =>
-    normalizedPath.startsWith("dist/renderer/assets/") && normalizedPath.endsWith(".woff2"),
+    normalizedPath.startsWith("dist/renderer/assets/") && isRendererFont(normalizedPath),
   );
   const packagedFonts = packagedFontEntries.map((entry) => {
     const content = extractFile(archivePath, entry.lookupPath, false);

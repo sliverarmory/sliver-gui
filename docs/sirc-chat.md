@@ -95,7 +95,10 @@ window can load that server history again.
 
 Options control the tree, nickname list, timestamps, nickname colors, dark
 background, and font size. Appearance preferences are stored locally and
-restored when the window reopens. Font size ranges from 11 to 22 pixels.
+restored when the window reopens. Messages, search results, and the message
+input use Fixedsys, with Fixedsys Excelsior bundled for systems without it.
+The default size is 16 pixels for the classic 8×16 character grid. Saved
+sizes from 11 to 22 pixels are preserved.
 Resize handles adjust the tree and nickname panes. Nickname colors are stable
 for each exact operator name. Favorites provide local shortcuts to channels.
 

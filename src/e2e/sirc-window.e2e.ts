@@ -72,7 +72,9 @@ for (const style of ["classic", "eva"] as const) {
       assert.equal(await (await application.browserWindow(await chatPage(application))).evaluate(window => window.id), identity.id);
 
       const transcript = chat.getByRole("log", { name: "Chat transcript", exact: true });
-      await transcript.getByText("Latest channel message", { exact: true }).waitFor();
+      const message = transcript.getByText("Latest channel message", { exact: true });
+      const composer = chat.getByRole("textbox", { name: "Message or command", exact: true });
+      await verifyChatFont(message, 16);
       await verifyIconography(chat);
       await verifyToolsMenu(chat, style, "light", artifacts);
       await verifyDialogs(chat, style, "light", artifacts);
@@ -90,7 +92,6 @@ for (const style of ["classic", "eva"] as const) {
       await options.getByRole("button", { name: "Done", exact: true }).click();
       await command(chat, "Window message from " + style);
       await transcript.getByText("Window message from " + style, { exact: true }).waitFor();
-      const composer = chat.getByRole("textbox", { name: "Message or command", exact: true });
       await application.evaluate(() => (globalThis as unknown as { __SLIVER_GUI_CHAT_E2E_CONTROL__: ChatFixtureControl }).__SLIVER_GUI_CHAT_E2E_CONTROL__.failNextSend());
       await composer.fill("Retry this window message");
       await composer.press("Enter");
@@ -152,7 +153,7 @@ for (const style of ["classic", "eva"] as const) {
       await command(chat, "/bans #general");
       await transcript.getByText(/#general ban list: empty/u).waitFor();
       await command(chat, "/search Window message");
-      await chat.locator(".sirc-search-results").getByText("Window message from " + style, { exact: true }).waitFor();
+      await verifyChatFont(chat.locator(".sirc-search-results").getByText("Window message from " + style, { exact: true }), 16);
       await chat.getByRole("button", { name: "New query", exact: true }).click();
       const query = chat.getByRole("dialog", { name: "New query", exact: true });
       await query.getByRole("textbox", { name: "Operator name", exact: true }).fill("bob");
@@ -186,6 +187,8 @@ for (const style of ["classic", "eva"] as const) {
       await command(chat, "/me reviews the channel topic");
       await application.evaluate(() => (globalThis as unknown as { __SLIVER_GUI_CHAT_E2E_CONTROL__: ChatFixtureControl }).__SLIVER_GUI_CHAT_E2E_CONTROL__.incoming("History, private queries and channel tools are available."));
       await transcript.getByText("History, private queries and channel tools are available.", { exact: true }).waitFor();
+      await composer.fill("Thanks, alice! See you in #lounge :)");
+      await verifyChatFont(composer, 16);
       await chat.screenshot({ path: join(artifacts, style + "-sirc.png"), animations: "disabled" });
       await native.evaluate(window => window.setSize(960, 700));
       assert.ok(await chat.locator(".sirc-client").evaluate(element => element.scrollWidth <= element.clientWidth));
@@ -200,6 +203,7 @@ for (const style of ["classic", "eva"] as const) {
       await verifyIconography(chat);
       await verifyToolsMenu(chat, style, "dark", artifacts);
       await chat.screenshot({ path: join(artifacts, style + "-sirc-dark.png"), animations: "disabled" });
+      await composer.clear();
       await verifyDialogs(chat, style, "dark", artifacts);
       await verifyContextMenus(chat, style, "dark", artifacts);
       await verifyTooltips(chat, style, "dark", artifacts);
@@ -208,6 +212,15 @@ for (const style of ["classic", "eva"] as const) {
       assert.deepEqual(await workspaceTooltipAppearance(workspace, style), workspaceTooltipBefore, "sIRC tooltips must not change workspace tooltip appearance");
       await chat.bringToFront();
 
+      await composer.fill("Checking the largest font size");
+      await chat.getByRole("button", { name: "Options", exact: true }).click();
+      const fontSize = options.getByRole("slider", { name: "Font size", exact: true });
+      await fontSize.press("End");
+      await options.getByRole("button", { name: "Done", exact: true }).click();
+      await verifyChatFont(composer, 22);
+      await chat.getByRole("button", { name: "Options", exact: true }).click();
+      await fontSize.fill("13");
+      await options.getByRole("button", { name: "Done", exact: true }).click();
       const closed = chat.waitForEvent("close");
       await chat.getByRole("textbox", { name: "Message or command", exact: true }).fill("/quit");
       await Promise.all([closed, chat.getByRole("textbox", { name: "Message or command", exact: true }).press("Enter").catch(error => {
@@ -215,7 +228,8 @@ for (const style of ["classic", "eva"] as const) {
       })]);
       await workspace.getByRole("button", { name: "sIRC", exact: true }).click();
       chat = await chatPage(application);
-      await chat.getByRole("log", { name: "Chat transcript", exact: true }).getByText("Window message from " + style, { exact: true }).waitFor();
+      await verifyChatFont(chat.getByRole("log", { name: "Chat transcript", exact: true }).getByText("Window message from " + style, { exact: true }), 13);
+      await verifyChatFont(chat.getByRole("textbox", { name: "Message or command", exact: true }), 13);
       assert.equal(await chat.locator(".sirc-client").getAttribute("data-dark"), "true", "appearance preference must survive reopening the window");
       const staleInput = await chat.evaluate(async channelId => {
         const api = (globalThis as unknown as { sliver: SliverDesktopAPI }).sliver;
@@ -274,6 +288,21 @@ async function verifyLogo(logo: Locator): Promise<void> {
   assert.ok(image.renderedWidth >= 16 && image.renderedWidth <= 160 && image.renderedHeight >= 16 && image.renderedHeight <= 160, "the logo must remain bounded in its UI context");
   assert.equal(image.alt, "");
   assert.equal(image.hidden, "true");
+}
+
+async function verifyChatFont(locator: Locator, size: number): Promise<void> {
+  const appearance = await locator.evaluate(async element => {
+    const document = element.ownerDocument;
+    const style = document.defaultView!.getComputedStyle(element);
+    const family = style.fontFamily.split(",")[0]!.trim().replace(/^["']|["']$/gu, "");
+    const faces = await document.fonts.load(`${style.fontSize} "${family}"`, "Hello ->");
+    return {
+      family, size: style.fontSize, ligatures: style.fontVariantLigatures,
+      loaded: faces.some((face: { status: string }) => face.status === "loaded"),
+      clipped: element.matches("textarea") && element.scrollHeight > element.clientHeight,
+    };
+  });
+  assert.deepEqual(appearance, { family: "Fixedsys", size: `${size}px`, ligatures: "none", loaded: true, clipped: false });
 }
 
 async function verifyIconography(page: Page): Promise<void> {
