@@ -178,7 +178,7 @@
     "ssh2@1.17.0": false
   },
   "dependencies": {
-    "@aws-sdk/client-acm": "3.1189.0",
+    "@aws-sdk/client-acm": "3.1197.0",
     "@aws-sdk/client-ec2": "3.1189.0",
     "@aws-sdk/client-elastic-load-balancing-v2": "3.1189.0",
     "@aws-sdk/client-pricing": "3.1189.0",
